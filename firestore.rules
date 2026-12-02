@@ -1,0 +1,144 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedSuperAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'nguyenthanhhungb6@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedSuperAdmin()
+        || (isVerifiedUser()
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true);
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidCmsBundle(data) {
+      return data.keys().hasAll(['bundleKey', 'version', 'payload', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['bundleKey', 'version', 'payload', 'updatedBy', 'updatedAt'])
+        && data.bundleKey is string && data.bundleKey.size() >= 2 && data.bundleKey.size() <= 64
+        && data.bundleKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.version is number && data.version >= 1 && data.version <= 1000000
+        && data.payload is map
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserBookmark(data, userId) {
+      return data.keys().hasAll(['ownerId', 'bookId', 'chapterId', 'scrollPercentage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'bookId', 'chapterId', 'scrollPercentage', 'note', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.bookId is string && data.bookId.size() >= 1 && data.bookId.size() <= 80
+        && data.bookId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.chapterId is string && data.chapterId.size() >= 1 && data.chapterId.size() <= 80
+        && data.chapterId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.scrollPercentage is number && data.scrollPercentage >= 0 && data.scrollPercentage <= 100
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminRole(data, adminUid) {
+      return data.keys().hasAll(['uid', 'role', 'active', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'active', 'createdAt'])
+        && data.uid is string && data.uid == adminUid && isValidId(data.uid)
+        && data.role is string && data.role in ['SUPER_ADMIN', 'LITURGY_EDITOR', 'HERITAGE_EDITOR', 'TRANSLATOR']
+        && data.active is bool;
+    }
+
+    // 4. Collection Rules
+
+    // Public liturgical & heritage CMS bundles (Admin-write only)
+    match /cms_bundles/{bundleId} {
+      allow get: if isValidId(bundleId);
+      allow list: if resource.data.bundleKey is string;
+      allow create: if isVerifiedUser()
+        && isValidId(bundleId)
+        && isValidCmsBundle(incoming())
+        && incoming().bundleKey == bundleId
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(bundleId)
+        && isValidCmsBundle(incoming())
+        && incoming().bundleKey == existing().bundleKey
+        && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'payload', 'updatedBy', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(bundleId) && isAdmin();
+    }
+
+    // Private per-user library reading bookmarks & progress
+    match /user_bookmarks/{userId}/items/{itemId} {
+      allow get: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+      allow list: if isValidId(userId) && (
+        (isVerifiedUser() && resource.data.ownerId == request.auth.uid && userId == request.auth.uid)
+        || isAdmin()
+      );
+      allow create: if isValidId(userId)
+        && isValidId(itemId)
+        && isOwner(userId)
+        && isValidUserBookmark(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(itemId)
+        && isValidUserBookmark(incoming(), userId)
+        && (
+          (isOwner(userId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['chapterId', 'scrollPercentage', 'note', 'updatedAt']))
+          || isAdmin()
+        );
+      allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Admin RBAC collection (PII / Role isolated)
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminUid)
+        && isValidAdminRole(incoming(), adminUid)
+        && incoming().createdAt == request.time
+        && isBootstrappedSuperAdmin();
+      allow update: if isValidId(adminUid)
+        && isValidAdminRole(incoming(), adminUid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active'])
+        && isBootstrappedSuperAdmin();
+      allow delete: if isValidId(adminUid) && isBootstrappedSuperAdmin();
+    }
+  }
+}

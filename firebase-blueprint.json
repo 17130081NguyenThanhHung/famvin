@@ -1,0 +1,113 @@
+{
+  "entities": {
+    "CmsBundle": {
+      "title": "CmsBundle",
+      "description": "Data-driven CMS document storing dynamic Vincentian liturgical rules, texts, heritage items, translations, or theme settings.",
+      "type": "object",
+      "properties": {
+        "bundleKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "number"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["bundleKey", "version", "payload", "updatedBy", "updatedAt"]
+    },
+    "UserBookmark": {
+      "title": "UserBookmark",
+      "description": "Private reading bookmark and scroll position for a signed-in user in the Vincentian Heritage Library.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chapterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scrollPercentage": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "bookId", "chapterId", "scrollPercentage", "createdAt", "updatedAt"]
+    },
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized CMS administrator profile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["SUPER_ADMIN", "LITURGY_EDITOR", "HERITAGE_EDITOR", "TRANSLATOR"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "active", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/cms_bundles/{bundleId}": {
+      "schema": { "$ref": "#/entities/CmsBundle" },
+      "description": "Publicly readable, admin-managed liturgical rules, texts, heritage archive, translations, and theme configurations."
+    },
+    "/user_bookmarks/{userId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/UserBookmark" },
+      "description": "User-private reading positions and bookmarked chapters."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "CMS admin RBAC registry isolated from public reads."
+    }
+  }
+}

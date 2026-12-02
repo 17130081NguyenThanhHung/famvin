@@ -1,0 +1,246 @@
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import type { LiturgicalColor, StudioPreferences } from '../types/liturgy';
+import { useAppData } from './AppDataContext';
+import type { DailyNotificationSchedule } from '../services/daily-notification-scheduler';
+import { dailyPushNotificationService } from '../services/push-notification-service';
+
+const DEFAULT_PREFERENCES: StudioPreferences = {
+  branchCode: 'CM',
+  primaryLanguage: 'vi',
+  bilingualEnabled: false,
+  secondaryLanguage: 'en',
+  bilingualLayout: 'SPLIT',
+  themePresetSlug: 'warm-sepia',
+  syncLiturgicalAccent: true,
+  manualAccentColor: 'GREEN',
+  readingLayout: 'CHOIR',
+  fontSlug: 'eb-garamond',
+  fontSizePx: 18,
+  lineHeight: 1.78,
+  showRubrics: true,
+};
+
+interface ThemePalette {
+  bgPrimary: string;
+  bgSecondary: string;
+  bgElevated: string;
+  textPrimary: string;
+  textMuted: string;
+  rubric: string;
+  border: string;
+  isDark: boolean;
+}
+
+const THEME_PALETTES: Record<StudioPreferences['themePresetSlug'], ThemePalette> = {
+  'pure-light': {
+    bgPrimary: '#FFFFFF',
+    bgSecondary: '#F6F6F4',
+    bgElevated: '#FFFFFF',
+    textPrimary: '#141413',
+    textMuted: '#57534E',
+    rubric: '#A61B29',
+    border: '#E7E5E4',
+    isDark: false,
+  },
+  'warm-sepia': {
+    bgPrimary: '#FBF9F5',
+    bgSecondary: '#F2ECE1',
+    bgElevated: '#FFFDF9',
+    textPrimary: '#1C1917',
+    textMuted: '#57534E',
+    rubric: '#9F1239',
+    border: '#E5DDD0',
+    isDark: false,
+  },
+  'soft-dark': {
+    bgPrimary: '#171615',
+    bgSecondary: '#211F1D',
+    bgElevated: '#262421',
+    textPrimary: '#F3EFEA',
+    textMuted: '#B2AAA0',
+    rubric: '#F27D7D',
+    border: '#34312D',
+    isDark: true,
+  },
+  'oled-black': {
+    bgPrimary: '#000000',
+    bgSecondary: '#0E0D0C',
+    bgElevated: '#141312',
+    textPrimary: '#F5F2EE',
+    textMuted: '#A8A29E',
+    rubric: '#F87171',
+    border: '#262422',
+    isDark: true,
+  },
+};
+
+const LITURGICAL_ACCENTS_LIGHT: Record<LiturgicalColor, { primary: string; softBg: string; labelVi: string; labelEn: string }> = {
+  GREEN: { primary: '#166534', softBg: 'rgba(22, 101, 52, 0.10)', labelVi: 'Xanh lá', labelEn: 'Green' },
+  WHITE: { primary: '#92600A', softBg: 'rgba(146, 96, 10, 0.12)', labelVi: 'Trắng / Vàng kim', labelEn: 'White / Gold' },
+  RED: { primary: '#991B1B', softBg: 'rgba(153, 27, 27, 0.11)', labelVi: 'Đỏ', labelEn: 'Red' },
+  VIOLET: { primary: '#5B21B6', softBg: 'rgba(91, 33, 182, 0.10)', labelVi: 'Tím', labelEn: 'Violet' },
+  ROSE: { primary: '#9D174D', softBg: 'rgba(157, 23, 77, 0.10)', labelVi: 'Hồng', labelEn: 'Rose' },
+  BLACK: { primary: '#374151', softBg: 'rgba(55, 65, 81, 0.12)', labelVi: 'Đen', labelEn: 'Black' },
+};
+
+const LITURGICAL_ACCENTS_DARK: Record<LiturgicalColor, { primary: string; softBg: string; labelVi: string; labelEn: string }> = {
+  GREEN: { primary: '#4ADE80', softBg: 'rgba(74, 222, 128, 0.14)', labelVi: 'Xanh lá', labelEn: 'Green' },
+  WHITE: { primary: '#EAB308', softBg: 'rgba(234, 179, 8, 0.16)', labelVi: 'Trắng / Vàng kim', labelEn: 'White / Gold' },
+  RED: { primary: '#F87171', softBg: 'rgba(248, 113, 113, 0.16)', labelVi: 'Đỏ', labelEn: 'Red' },
+  VIOLET: { primary: '#C084FC', softBg: 'rgba(192, 132, 252, 0.16)', labelVi: 'Tím', labelEn: 'Violet' },
+  ROSE: { primary: '#F472B6', softBg: 'rgba(244, 114, 182, 0.16)', labelVi: 'Hồng', labelEn: 'Rose' },
+  BLACK: { primary: '#9CA3AF', softBg: 'rgba(156, 163, 175, 0.16)', labelVi: 'Đen', labelEn: 'Black' },
+};
+
+interface StudioContextValue {
+  prefs: StudioPreferences;
+  updatePrefs: (patch: Partial<StudioPreferences>) => void;
+  dayLiturgicalColor: LiturgicalColor;
+  setDayLiturgicalColor: (color: LiturgicalColor) => void;
+  activeAccent: { primary: string; softBg: string; labelVi: string; labelEn: string };
+  isDarkTheme: boolean;
+  isStudioDrawerOpen: boolean;
+  setStudioDrawerOpen: (open: boolean) => void;
+  isBranchModalOpen: boolean;
+  setBranchModalOpen: (open: boolean) => void;
+  isNotificationModalOpen: boolean;
+  setNotificationModalOpen: (open: boolean) => void;
+  notificationSchedule: DailyNotificationSchedule;
+}
+
+const StudioContext = createContext<StudioContextValue | null>(null);
+
+export function StudioProvider({ children }: { children: React.ReactNode }) {
+  const { cms } = useAppData();
+  const [prefs, setPrefs] = useState<StudioPreferences>(() => {
+    try {
+      const saved = localStorage.getItem('vincentian_studio_prefs_v2');
+      if (saved) return { ...DEFAULT_PREFERENCES, ...JSON.parse(saved) };
+    } catch {
+      // ignore
+    }
+    return DEFAULT_PREFERENCES;
+  });
+  const [dayLiturgicalColor, setDayLiturgicalColor] = useState<LiturgicalColor>('GREEN');
+  const [isStudioDrawerOpen, setStudioDrawerOpen] = useState(false);
+  const [isBranchModalOpen, setBranchModalOpen] = useState(false);
+  const [isNotificationModalOpen, setNotificationModalOpen] = useState(false);
+  const [notificationSchedule, setNotificationSchedule] = useState<DailyNotificationSchedule>(() =>
+    dailyPushNotificationService.getSchedule()
+  );
+
+  useEffect(() => {
+    return dailyPushNotificationService.subscribeSchedule((next) => {
+      setNotificationSchedule(next);
+    });
+  }, []);
+
+  const updatePrefs = (patch: Partial<StudioPreferences>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem('vincentian_studio_prefs_v2', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const palette = THEME_PALETTES[prefs.themePresetSlug] ?? THEME_PALETTES['warm-sepia'];
+  const effectiveColor = prefs.syncLiturgicalAccent ? dayLiturgicalColor : prefs.manualAccentColor;
+  const accentTable = palette.isDark ? LITURGICAL_ACCENTS_DARK : LITURGICAL_ACCENTS_LIGHT;
+  const activeAccent = accentTable[effectiveColor] ?? accentTable.GREEN;
+
+  const fontRecord = cms.customFonts.find((f) => f.slug === prefs.fontSlug) ?? cms.customFonts[0];
+  const fontFamily = fontRecord?.fontFamily ?? '"EB Garamond", Georgia, serif';
+  const effectiveFontSize =
+    fontRecord?.category === 'ACCESSIBLE_LARGE'
+      ? Math.max(20, prefs.fontSizePx)
+      : prefs.fontSizePx;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang = prefs.primaryLanguage;
+    if (palette.isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    root.style.setProperty('--v-bg-primary', palette.bgPrimary);
+    root.style.setProperty('--v-bg-secondary', palette.bgSecondary);
+    root.style.setProperty('--v-bg-elevated', palette.bgElevated);
+    root.style.setProperty('--v-text-primary', palette.textPrimary);
+    root.style.setProperty('--v-text-muted', palette.textMuted);
+    root.style.setProperty('--v-rubric', palette.rubric);
+    root.style.setProperty('--v-border', palette.border);
+    root.style.setProperty('--v-accent', activeAccent.primary);
+    root.style.setProperty('--v-accent-soft', activeAccent.softBg);
+    root.style.setProperty('--v-accent-contrast', palette.isDark ? '#141312' : '#FFFFFF');
+    root.style.setProperty('--v-reader-font', fontFamily);
+    root.style.setProperty('--v-reader-size', `${effectiveFontSize}px`);
+    root.style.setProperty('--v-reader-lh', String(prefs.lineHeight));
+
+    // Update theme-color meta tag for PWA chrome
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', palette.bgPrimary);
+  }, [palette, activeAccent, fontFamily, effectiveFontSize, prefs.lineHeight, prefs.primaryLanguage]);
+
+  // Inject custom uploaded @font-face rules if Admin CMS added external font URLs
+  useEffect(() => {
+    const styleId = 'vincentian-custom-fonts-style';
+    let styleEl = document.getElementById(styleId) as HTMLStyleElement | null;
+    const customWithUrls = cms.customFonts.filter((f) => f.fontUrl);
+    if (customWithUrls.length === 0) {
+      if (styleEl) styleEl.remove();
+      return;
+    }
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+    styleEl.textContent = customWithUrls
+      .map(
+        (f) =>
+          `@font-face { font-family: "${f.displayName.replace(/"/g, '')}"; src: url("${f.fontUrl}"); font-display: swap; }`
+      )
+      .join('\n');
+  }, [cms.customFonts]);
+
+  const value = useMemo(
+    () => ({
+      prefs,
+      updatePrefs,
+      dayLiturgicalColor,
+      setDayLiturgicalColor,
+      activeAccent,
+      isDarkTheme: palette.isDark,
+      isStudioDrawerOpen,
+      setStudioDrawerOpen,
+      isBranchModalOpen,
+      setBranchModalOpen,
+      isNotificationModalOpen,
+      setNotificationModalOpen,
+      notificationSchedule,
+    }),
+    [
+      prefs,
+      dayLiturgicalColor,
+      activeAccent,
+      palette.isDark,
+      isStudioDrawerOpen,
+      isBranchModalOpen,
+      isNotificationModalOpen,
+      notificationSchedule,
+    ]
+  );
+
+  return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
+}
+
+export function useStudio() {
+  const ctx = useContext(StudioContext);
+  if (!ctx) throw new Error('useStudio must be used inside StudioProvider');
+  return ctx;
+}

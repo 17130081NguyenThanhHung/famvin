@@ -1,0 +1,1580 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bell,
+  BellRing,
+  Bookmark,
+  BookMarked,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Globe2,
+  RefreshCw,
+  ScrollText,
+  SlidersHorizontal,
+  UserRound,
+} from 'lucide-react';
+import type { ShareDeepLinkTarget } from '../../services/liturgical-share';
+import {
+  buildPassageBookmarkId,
+  extractPassageText,
+  loadLiturgicalBookmarks,
+  removeLiturgicalBookmark,
+  saveLiturgicalBookmarks,
+  toggleLiturgicalBookmark,
+  updateBookmarkNote,
+  type LiturgicalBookmark,
+  type LiturgicalBookmarkDraft,
+} from '../../services/liturgical-bookmarks';
+import { ShareContentButton } from '../common/ShareContentButton';
+import { PassageBookmarkButton } from './PassageBookmarkButton';
+import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
+import { useAppData } from '../../context/AppDataContext';
+import { useStudio } from '../../context/StudioContext';
+import { resolveLiturgicalDay } from '../../engine/precedence-engine';
+import {
+  buildInstantForLocalDateTime,
+  detectDeviceTimezone,
+} from '../../engine/timezone-clock';
+import type {
+  HourSectionItem,
+  InDayLiturgicalOption,
+  LiturgicalHourType,
+  MassReadingItem,
+} from '../../types/liturgy';
+import { StructuredLiturgyRenderer } from './StructuredLiturgyRenderer';
+import { InvitatoryPsalmSelector } from './InvitatoryPsalmSelector';
+import { ComplineHymnSelector } from './ComplineHymnSelector';
+import { ComplineMarianSelector } from './ComplineMarianSelector';
+import { InDayOptionTabs } from './InDayOptionTabs';
+import { KpvBookBrowserModal } from './KpvBookBrowserModal';
+import { VincentianMissalModal } from './VincentianMissalModal';
+import { PWAInstallButton } from '../common/PWAInstallControl';
+import {
+  applyInvitatoryPsalmSelectionToHourItems,
+  type InvitatoryPsalmId,
+} from '../../data/invitatory-psalms';
+import {
+  applyComplineHymnSelectionToHourItems,
+  applyComplineMarianAndResponsoryToHourItems,
+  applyMiddaySupplementsToHourItems,
+  getDefaultComplineMarianId,
+  type ComplineHymnId,
+  type ComplineMarianId,
+} from '../../data/hour-supplements';
+import {
+  getIntlLocale,
+  HOUR_LABELS,
+  LITURGICAL_COLOR_NAMES,
+  localizeCitation,
+  pickLocalized,
+  uiLabel,
+} from '../../lib/i18n';
+import {
+  parseLocalDateParts,
+  resolveVerbatimPdfHourSections,
+  type VerbatimHourResolution,
+} from '../../lib/kpv-book-loader';
+import {
+  findMissalFeastByDate,
+  getMissalFeastPrayers,
+  loadVincentianMissal,
+  missalFeastToMassReadings,
+  type VincentianMissalArchive,
+} from '../../lib/vincentian-missal-loader';
+
+export interface SimulatedContext {
+  enabled: boolean;
+  dateISO: string;
+  timeHHMM: string;
+  ianaTimezone: string;
+}
+
+interface LiturgyWorkspaceProps {
+  simulation: SimulatedContext;
+  onResetSimulation: () => void;
+  onOpenSaintProfile: (saintId: string) => void;
+  onOpenSimulator: () => void;
+  onJumpToDateISO?: (dateISO: string) => void;
+  deepLinkRequest?: { target: ShareDeepLinkTarget; nonce: number } | null;
+}
+
+const HOUR_TABS: {
+  id: LiturgicalHourType;
+  timeHint: string;
+}[] = [
+  { id: 'OFFICE_OF_READINGS', timeHint: '04:00' },
+  { id: 'MORNING_PRAYER', timeHint: '05:30' },
+  { id: 'MIDDAY_TERCE', timeHint: '09:00' },
+  { id: 'MIDDAY_SEXT', timeHint: '12:00' },
+  { id: 'MIDDAY_NONE', timeHint: '15:00' },
+  { id: 'EVENING_PRAYER_1', timeHint: '16:00' },
+  { id: 'EVENING_PRAYER_2', timeHint: '16:30' },
+  { id: 'NIGHT_PRAYER', timeHint: '20:00' },
+];
+
+const LENT_ACCLAMATION_BY_LANG: Record<string, string> = {
+  vi: 'Lạy Chúa Ki-tô, là Vua vinh hiển muôn đời, con xin ngợi khen Chúa!',
+  en: 'Praise to you, Lord Jesus Christ, King of endless glory!',
+  fr: 'Louange à toi, Seigneur Jésus-Christ, Roi d’éternelle gloire !',
+  es: '¡Honor y gloria a ti, Señor Jesús, Rey de eterna gloria!',
+  it: 'Lode e onore a te, Signore Gesù, Re di eterna gloria!',
+};
+
+export function LiturgyWorkspace({
+  simulation,
+  onResetSimulation,
+  onOpenSaintProfile,
+  onOpenSimulator,
+  onJumpToDateISO,
+  deepLinkRequest,
+}: LiturgyWorkspaceProps) {
+  const { cms, t, cachedDaysCount, refreshSevenDayCache } = useAppData();
+  const {
+    prefs,
+    setDayLiturgicalColor,
+    setBranchModalOpen,
+    setNotificationModalOpen,
+    notificationSchedule,
+  } = useStudio();
+
+  const [nowInstant, setNowInstant] = useState<Date>(() => new Date());
+  const [deviceTz, setDeviceTz] = useState<string>(() => detectDeviceTimezone());
+  const [activeSubModule, setActiveSubModule] = useState<'HOURS' | 'MASS' | 'BOOKMARKS'>('HOURS');
+  const [manualHourOverride, setManualHourOverride] = useState<LiturgicalHourType | null>(null);
+  const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
+  const [massReadingMode, setMassReadingMode] = useState<'PROPER' | 'SEASONAL'>('PROPER');
+  const [syncingOffline, setSyncingOffline] = useState(false);
+  const [kpvBookOpen, setKpvBookOpen] = useState(false);
+  const [missalBookOpen, setMissalBookOpen] = useState(false);
+  const [missalArchive, setMissalArchive] = useState<VincentianMissalArchive | null>(null);
+  const [verbatimPdfHour, setVerbatimPdfHour] = useState<VerbatimHourResolution | null>(null);
+  const [invitatoryPsalm, setInvitatoryPsalm] = useState<InvitatoryPsalmId>('94');
+  const [complineHymnOverride, setComplineHymnOverride] = useState<ComplineHymnId | null>(null);
+  const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
+  const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
+  const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
+  const [bookmarks, setBookmarks] = useState<LiturgicalBookmark[]>(() =>
+    loadLiturgicalBookmarks()
+  );
+  const prevDayBranchRef = useRef<string | null>(null);
+  const skipNextDayHourResetRef = useRef(false);
+
+  const bookmarkedIdSet = useMemo(
+    () => new Set(bookmarks.map((item) => item.id)),
+    [bookmarks]
+  );
+
+  const handleTogglePassageBookmark = (draft: LiturgicalBookmarkDraft) => {
+    setBookmarks((prev) => {
+      const { bookmarks: next } = toggleLiturgicalBookmark(prev, draft);
+      saveLiturgicalBookmarks(next);
+      return next;
+    });
+  };
+
+  const handleRemoveBookmark = (id: string) => {
+    setBookmarks((prev) => {
+      const next = removeLiturgicalBookmark(prev, id);
+      saveLiturgicalBookmarks(next);
+      return next;
+    });
+  };
+
+  const handleUpdateBookmarkNote = (id: string, note: string) => {
+    setBookmarks((prev) => {
+      const next = updateBookmarkNote(prev, id, note);
+      saveLiturgicalBookmarks(next);
+      return next;
+    });
+  };
+
+  const handleClearAllBookmarks = () => {
+    setBookmarks([]);
+    saveLiturgicalBookmarks([]);
+  };
+
+  useEffect(() => {
+    let active = true;
+    loadVincentianMissal().then((data) => {
+      if (active) setMissalArchive(data);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Real-time local clock & automatic IANA timezone re-detection on travel / focus
+  useEffect(() => {
+    const syncClock = () => {
+      setNowInstant(new Date());
+      setDeviceTz(detectDeviceTimezone());
+    };
+    const interval = window.setInterval(syncClock, 20000);
+    window.addEventListener('focus', syncClock);
+    document.addEventListener('visibilitychange', syncClock);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', syncClock);
+      document.removeEventListener('visibilitychange', syncClock);
+    };
+  }, []);
+
+  const effectiveTimezone = simulation.enabled ? simulation.ianaTimezone : deviceTz;
+  const effectiveInstant = useMemo(() => {
+    if (simulation.enabled) {
+      return buildInstantForLocalDateTime(
+        simulation.dateISO,
+        simulation.timeHHMM,
+        simulation.ianaTimezone
+      );
+    }
+    return nowInstant;
+  }, [simulation, nowInstant]);
+
+  const resolvedDay = useMemo(() => {
+    return resolveLiturgicalDay({
+      instant: effectiveInstant,
+      ianaTimezone: effectiveTimezone,
+      branchCode: prefs.branchCode,
+      celebrations: cms.celebrations,
+      branchOverrides: cms.overrides,
+      ranks: cms.ranks,
+      languageCode: prefs.primaryLanguage,
+    });
+  }, [
+    effectiveInstant,
+    effectiveTimezone,
+    prefs.branchCode,
+    prefs.primaryLanguage,
+    cms.celebrations,
+    cms.overrides,
+    cms.ranks,
+  ]);
+
+  // Reset selected option when day or branch changes (without wiping deep-linked or bookmarked hour)
+  useEffect(() => {
+    if (resolvedDay.availableOptions.length > 0) {
+      setSelectedOptionId(resolvedDay.availableOptions[0].optionId);
+    } else {
+      setSelectedOptionId(null);
+    }
+    const dayBranchKey = `${resolvedDay.localDateISO}|${prefs.branchCode}`;
+    if (prevDayBranchRef.current !== null && prevDayBranchRef.current !== dayBranchKey) {
+      if (skipNextDayHourResetRef.current) {
+        skipNextDayHourResetRef.current = false;
+      } else {
+        setManualHourOverride(null);
+      }
+    }
+    prevDayBranchRef.current = dayBranchKey;
+  }, [resolvedDay.localDateISO, prefs.branchCode, resolvedDay.availableOptions.length]);
+
+  // Honor shared deep-link & notification requests
+  useEffect(() => {
+    if (!deepLinkRequest) return;
+    const { target } = deepLinkRequest;
+    if (target.kind === 'MASS') {
+      setActiveSubModule('MASS');
+      if (target.mode) {
+        setMassReadingMode(target.mode);
+      }
+      setPendingScrollReadingId(target.readingId ?? null);
+    } else if (target.kind === 'HOUR') {
+      setActiveSubModule('HOURS');
+      setManualHourOverride(target.hour);
+      if (target.invitatoryPsalm) {
+        setInvitatoryPsalm(target.invitatoryPsalm);
+      }
+      if (target.complineHymn) {
+        setComplineHymnOverride(target.complineHymn);
+      }
+      setPendingScrollSectionId(target.sectionId ?? null);
+    }
+  }, [deepLinkRequest]);
+
+  const handleOpenBookmark = (bookmark: LiturgicalBookmark) => {
+    if (bookmark.dateISO && bookmark.dateISO !== resolvedDay.localDateISO && onJumpToDateISO) {
+      skipNextDayHourResetRef.current = true;
+      onJumpToDateISO(bookmark.dateISO);
+    }
+    if (bookmark.kind === 'MASS') {
+      setActiveSubModule('MASS');
+      if (bookmark.massMode) {
+        setMassReadingMode(bookmark.massMode);
+      }
+      setPendingScrollReadingId(bookmark.readingId ?? null);
+    } else {
+      setActiveSubModule('HOURS');
+      if (bookmark.hour) {
+        setManualHourOverride(bookmark.hour);
+      }
+      if (bookmark.invitatoryPsalm) {
+        setInvitatoryPsalm(bookmark.invitatoryPsalm);
+      }
+      if (bookmark.complineHymn) {
+        setComplineHymnOverride(bookmark.complineHymn);
+      }
+      setPendingScrollSectionId(bookmark.sectionId ?? null);
+    }
+  };
+
+  const activeOption: InDayLiturgicalOption | null = useMemo(() => {
+    if (!selectedOptionId) return null;
+    return resolvedDay.availableOptions.find((o) => o.optionId === selectedOptionId) ?? null;
+  }, [resolvedDay.availableOptions, selectedOptionId]);
+
+  const displayedCelebration = useMemo(() => {
+    if (activeOption) {
+      return {
+        slug: activeOption.celebrationSlug,
+        title: activeOption.title,
+        subtitle: activeOption.subtitle,
+        rankCode: activeOption.rankCode,
+        rankLabel: activeOption.rankLabel,
+        color: activeOption.liturgicalColor,
+        linkedSaintIds: activeOption.linkedSaintIds,
+      };
+    }
+    return {
+      slug: resolvedDay.primaryCelebration.slug,
+      title: resolvedDay.primaryCelebration.title,
+      subtitle: resolvedDay.primaryCelebration.subtitle,
+      rankCode: resolvedDay.primaryCelebration.rankCode,
+      rankLabel: resolvedDay.primaryCelebration.rankLabel,
+      color: resolvedDay.primaryCelebration.color,
+      linkedSaintIds: resolvedDay.primaryCelebration.linkedSaintIds,
+    };
+  }, [activeOption, resolvedDay.primaryCelebration]);
+
+  // Sync dynamic liturgical accent color with active celebration
+  useEffect(() => {
+    setDayLiturgicalColor(displayedCelebration.color);
+  }, [displayedCelebration.color, setDayLiturgicalColor]);
+
+  // Background refresh 7-day offline pack when branch or primary language changes
+  useEffect(() => {
+    void refreshSevenDayCache(prefs.branchCode, prefs.primaryLanguage);
+  }, [prefs.branchCode, prefs.primaryLanguage, refreshSevenDayCache]);
+
+  const currentBranch = useMemo(
+    () => cms.branches.find((b) => b.code === prefs.branchCode) ?? cms.branches[0],
+    [cms.branches, prefs.branchCode]
+  );
+
+  const lang = prefs.primaryLanguage;
+
+  const branchName =
+    pickLocalized(currentBranch?.translations, lang)?.shortName ?? prefs.branchCode;
+
+  const visibleHourTabs = useMemo(() => {
+    return HOUR_TABS.filter((tab) => {
+      if (tab.id === 'EVENING_PRAYER_1') return resolvedDay.isFirstVespersActive;
+      return true;
+    });
+  }, [resolvedDay.isFirstVespersActive]);
+
+  const currentHour: LiturgicalHourType = manualHourOverride ?? resolvedDay.activeHour;
+
+  // Load verbatim Vietnamese Liturgy of the Hours from the attached PDF book
+  useEffect(() => {
+    let active = true;
+    const isSeasonalOption =
+      activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
+      displayedCelebration.slug === 'seasonal-default';
+
+    resolveVerbatimPdfHourSections({
+      resolvedDay,
+      activeHour: currentHour,
+      displayedSlug: displayedCelebration.slug,
+      displayedRankCode: displayedCelebration.rankCode,
+      isSeasonalOption,
+    }).then((result) => {
+      if (active) {
+        setVerbatimPdfHour(result);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    resolvedDay,
+    currentHour,
+    displayedCelebration.slug,
+    displayedCelebration.rankCode,
+    activeOption?.optionType,
+  ]);
+
+  // Resolve sections for the selected liturgical hour (Verbatim PDF for Vietnamese; CMS for other languages & bilingual pairing)
+  const cmsHourSections: HourSectionItem[] = useMemo(() => {
+    const properBundle = cms.hoursContent[displayedCelebration.slug];
+    const defaultBundle = cms.hoursContent['DEFAULT_PSALTER'];
+    const lookupHour: LiturgicalHourType =
+      currentHour === 'EVENING_PRAYER_1' && !properBundle?.[currentHour] && !defaultBundle?.[currentHour]
+        ? 'EVENING_PRAYER_2'
+        : currentHour;
+
+    return (
+      properBundle?.[lookupHour] ??
+      defaultBundle?.[lookupHour] ??
+      defaultBundle?.MORNING_PRAYER ??
+      []
+    );
+  }, [cms.hoursContent, displayedCelebration.slug, currentHour]);
+
+  const hourSections: HourSectionItem[] = useMemo(() => {
+    if (lang === 'vi' && verbatimPdfHour && verbatimPdfHour.sections.length > 0) {
+      if (!prefs.bilingualEnabled) {
+        return verbatimPdfHour.sections;
+      }
+      return verbatimPdfHour.sections.map((sec, idx) => {
+        const pairedCms = cmsHourSections[idx];
+        return pairedCms
+          ? {
+              ...sec,
+              titleByLang: { ...pairedCms.titleByLang, ...sec.titleByLang },
+              blocksByLang: { ...pairedCms.blocksByLang, ...sec.blocksByLang },
+            }
+          : sec;
+      });
+    }
+
+    if (
+      prefs.bilingualEnabled &&
+      prefs.secondaryLanguage === 'vi' &&
+      verbatimPdfHour &&
+      verbatimPdfHour.sections.length > 0
+    ) {
+      return cmsHourSections.map((sec, idx) => {
+        const pdfSec = verbatimPdfHour.sections[idx];
+        return pdfSec
+          ? {
+              ...sec,
+              titleByLang: { ...sec.titleByLang, vi: pdfSec.titleByLang.vi },
+              blocksByLang: { ...sec.blocksByLang, vi: pdfSec.blocksByLang.vi },
+            }
+          : sec;
+      });
+    }
+
+    return cmsHourSections;
+  }, [lang, prefs.bilingualEnabled, prefs.secondaryLanguage, verbatimPdfHour, cmsHourSections]);
+
+  const effectiveComplineHymn: ComplineHymnId =
+    complineHymnOverride ?? (resolvedDay.season === 'EASTER' ? 'easter' : '1');
+  const effectiveComplineMarian: ComplineMarianId =
+    complineMarianOverride ?? getDefaultComplineMarianId(resolvedDay.season);
+
+  const {
+    sections: displayedHourSections,
+    invitatoryPsalmSectionId,
+    complineHymnSectionId,
+    complineMarianSectionId,
+  } = useMemo(() => {
+    const hasVietnameseHour =
+      lang === 'vi' || (prefs.bilingualEnabled && prefs.secondaryLanguage === 'vi');
+    const isMorningOrReadings =
+      hasVietnameseHour &&
+      (currentHour === 'MORNING_PRAYER' || currentHour === 'OFFICE_OF_READINGS');
+    const isNightWithVi = hasVietnameseHour && currentHour === 'NIGHT_PRAYER';
+
+    const withMidday = applyMiddaySupplementsToHourItems(hourSections, currentHour);
+    const withInvitatory = applyInvitatoryPsalmSelectionToHourItems(
+      withMidday,
+      invitatoryPsalm,
+      isMorningOrReadings
+    );
+    const withCompline = applyComplineHymnSelectionToHourItems(
+      withInvitatory.sections,
+      effectiveComplineHymn,
+      isNightWithVi
+    );
+    const withMarianAndResponsory = applyComplineMarianAndResponsoryToHourItems(
+      withCompline.sections,
+      effectiveComplineMarian,
+      isNightWithVi,
+      resolvedDay.season === 'EASTER'
+    );
+    return {
+      sections: withMarianAndResponsory.sections,
+      invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
+      complineHymnSectionId: withCompline.complineHymnSectionId,
+      complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
+    };
+  }, [
+    hourSections,
+    invitatoryPsalm,
+    effectiveComplineHymn,
+    effectiveComplineMarian,
+    resolvedDay.season,
+    lang,
+    prefs.bilingualEnabled,
+    prefs.secondaryLanguage,
+    currentHour,
+  ]);
+
+  const activeDateParts = useMemo(
+    () => parseLocalDateParts(resolvedDay.localDateISO),
+    [resolvedDay.localDateISO]
+  );
+
+  // Match current date against the 32 verbatim feasts in Sách Lễ Gia Đình Vinh Sơn (PDF)
+  const activeMissalFeast = useMemo(() => {
+    const isSeasonalOption =
+      activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
+      displayedCelebration.slug === 'seasonal-default';
+    if (isSeasonalOption) return null;
+    return findMissalFeastByDate(missalArchive, resolvedDay.localDateISO);
+  }, [missalArchive, resolvedDay.localDateISO, activeOption?.optionType, displayedCelebration.slug]);
+
+  // Resolve Mass readings (Proper vs Seasonal Weekday toggle, plus Second Reading & Lent Alleluia rules)
+  const hasProperMassReadings =
+    (displayedCelebration.slug !== 'seasonal-default' &&
+      Boolean(cms.massContent[displayedCelebration.slug] ?? cms.massContent['PROPER_SAINT_DEFAULT'])) ||
+    Boolean(activeMissalFeast);
+
+  const useVerbatimMissalMass =
+    lang === 'vi' && massReadingMode === 'PROPER' && Boolean(activeMissalFeast);
+
+  const massReadings: MassReadingItem[] = useMemo(() => {
+    const useProper = massReadingMode === 'PROPER' && hasProperMassReadings;
+    const cmsRaw = useProper
+      ? cms.massContent[displayedCelebration.slug] ??
+        cms.massContent['PROPER_SAINT_DEFAULT'] ??
+        []
+      : cms.massContent['SEASONAL_DEFAULT'] ?? [];
+
+    if (useVerbatimMissalMass && activeMissalFeast) {
+      const pdfReadings = missalFeastToMassReadings(activeMissalFeast);
+      if (!prefs.bilingualEnabled) {
+        return pdfReadings;
+      }
+      return pdfReadings.map((pdfItem) => {
+        const pairedCms = cmsRaw.find((c) => c.partType === pdfItem.partType);
+        return pairedCms
+          ? {
+              ...pdfItem,
+              labelByLang: { ...pairedCms.labelByLang, ...pdfItem.labelByLang },
+              citationByLang: { ...pairedCms.citationByLang, ...pdfItem.citationByLang },
+              rubricIntroByLang: {
+                ...(pairedCms.rubricIntroByLang ?? {}),
+                ...(pdfItem.rubricIntroByLang ?? {}),
+              },
+              psalmResponseByLang: {
+                ...(pairedCms.psalmResponseByLang ?? {}),
+                ...(pdfItem.psalmResponseByLang ?? {}),
+              },
+              acclamationVerseByLang: {
+                ...(pairedCms.acclamationVerseByLang ?? {}),
+                ...(pdfItem.acclamationVerseByLang ?? {}),
+              },
+              blocksByLang: { ...pairedCms.blocksByLang, ...pdfItem.blocksByLang },
+            }
+          : pdfItem;
+      });
+    }
+
+    return cmsRaw.filter((item) => {
+      if (item.partType === 'SECOND_READING') {
+        return resolvedDay.hasSecondReading || displayedCelebration.rankCode.includes('SOLEMNITY');
+      }
+      return true;
+    });
+  }, [
+    cms.massContent,
+    displayedCelebration.slug,
+    displayedCelebration.rankCode,
+    hasProperMassReadings,
+    massReadingMode,
+    resolvedDay.hasSecondReading,
+    useVerbatimMissalMass,
+    activeMissalFeast,
+    prefs.bilingualEnabled,
+  ]);
+
+  const activeMissalPrayers = useMemo(() => {
+    if (!useVerbatimMissalMass || !activeMissalFeast) return [];
+    return getMissalFeastPrayers(activeMissalFeast);
+  }, [useVerbatimMissalMass, activeMissalFeast]);
+
+  // Scroll smoothly to a deep-linked or bookmarked Mass reading once rendered
+  useEffect(() => {
+    if (activeSubModule !== 'MASS' || !pendingScrollReadingId) return;
+    const targetEl = document.getElementById(`reading-${pendingScrollReadingId}`);
+    if (!targetEl) return;
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setPendingScrollReadingId(null);
+  }, [activeSubModule, pendingScrollReadingId, massReadings]);
+
+  // Scroll smoothly to a deep-linked or bookmarked Hour passage once rendered
+  useEffect(() => {
+    if (activeSubModule !== 'HOURS' || !pendingScrollSectionId) return;
+    const targetEl = document.getElementById(`hour-section-${pendingScrollSectionId}`);
+    if (!targetEl) return;
+    targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setPendingScrollSectionId(null);
+  }, [activeSubModule, pendingScrollSectionId, displayedHourSections]);
+
+  const linkedSaints = useMemo(() => {
+    return displayedCelebration.linkedSaintIds
+      .map((id) => cms.saints.find((s) => s.id === id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  }, [displayedCelebration.linkedSaintIds, cms.saints]);
+
+  const primaryLangLabel =
+    cms.languages.find((l) => l.code === prefs.primaryLanguage)?.nativeName ?? prefs.primaryLanguage;
+  const secondaryLangLabel =
+    cms.languages.find((l) => l.code === prefs.secondaryLanguage)?.nativeName ??
+    prefs.secondaryLanguage;
+
+  const formattedDate = useMemo(() => {
+    try {
+      const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+      return new Intl.DateTimeFormat(getIntlLocale(lang), {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'UTC',
+      }).format(dt);
+    } catch {
+      return resolvedDay.localDateISO;
+    }
+  }, [resolvedDay.localDateISO, lang]);
+
+  const handleManualOfflineSync = async () => {
+    setSyncingOffline(true);
+    await refreshSevenDayCache(prefs.branchCode, prefs.primaryLanguage);
+    setSyncingOffline(false);
+  };
+
+  const readerContainerWidth =
+    prefs.bilingualEnabled && prefs.bilingualLayout === 'SPLIT'
+      ? 'max-w-6xl'
+      : prefs.readingLayout === 'FOCUS'
+        ? 'max-w-2xl'
+        : 'max-w-4xl';
+
+  return (
+    <div className="space-y-6 pb-10">
+      {/* Simulation Banner when Time/Timezone Simulator is active */}
+      {simulation.enabled && (
+        <div
+          className="rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+          style={{
+            backgroundColor: 'var(--v-accent-soft)',
+            borderColor: 'var(--v-accent)',
+          }}
+        >
+          <div className="flex items-center gap-2 text-sm font-medium">
+            <SlidersHorizontal className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} />
+            <span>
+              {uiLabel(lang, 'simulationActive')} <strong>{simulation.dateISO}</strong> ·{' '}
+              <strong className="tabular-nums">{simulation.timeHHMM}</strong> ({simulation.ianaTimezone})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onResetSimulation}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-opacity hover:opacity-85 min-h-[36px]"
+            style={{
+              backgroundColor: 'var(--v-bg-elevated)',
+              borderColor: 'var(--v-border)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            {uiLabel(lang, 'backToRealTime')}
+          </button>
+        </div>
+      )}
+
+      {/* Editorial Sanctuary Hero Banner */}
+      <section
+        className="relative overflow-hidden rounded-2xl border"
+        style={{
+          borderColor: 'var(--v-border)',
+          backgroundColor: 'var(--v-bg-elevated)',
+        }}
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12">
+          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="space-y-3">
+              {/* Unboxed clean liturgical metadata line (Zero-Pill discipline) */}
+              <div
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium uppercase tracking-wider"
+                style={{ color: 'var(--v-text-muted)' }}
+              >
+                <span style={{ color: 'var(--v-accent)' }}>{displayedCelebration.rankLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {pickLocalized(LITURGICAL_COLOR_NAMES[displayedCelebration.color], lang) ??
+                    displayedCelebration.color}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {t('psalterWeek', lang)} {resolvedDay.psalterWeek}
+                </span>
+              </div>
+
+              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight leading-tight">
+                {displayedCelebration.title}
+              </h1>
+
+              {displayedCelebration.subtitle && (
+                <p className="text-base leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
+                  {displayedCelebration.subtitle}
+                </p>
+              )}
+
+              {/* Quick biography trigger button for Vincentian Saints/Blesseds */}
+              {linkedSaints.length > 0 && (
+                <div className="pt-1 flex flex-wrap gap-2">
+                  {linkedSaints.map((saint) => (
+                    <button
+                      key={saint.id}
+                      type="button"
+                      onClick={() => onOpenSaintProfile(saint.id)}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-sm font-medium transition-colors hover:opacity-85 min-h-[40px]"
+                      style={{
+                        borderColor: 'var(--v-accent)',
+                        backgroundColor: 'var(--v-accent-soft)',
+                        color: 'var(--v-accent)',
+                      }}
+                    >
+                      <UserRound className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {t('viewSaintBio', lang)}:{' '}
+                        {pickLocalized(saint.translations, lang)?.fullName ?? saint.id}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {resolvedDay.isFirstVespersActive && (
+                <p
+                  className="text-sm italic pt-1"
+                  style={{ color: 'var(--v-rubric)' }}
+                >
+                  {t('firstVespersNote', prefs.primaryLanguage)}
+                </p>
+              )}
+            </div>
+
+            {/* Operational Utility Ribbon inside Hero */}
+            <div
+              className="pt-4 border-t flex flex-wrap items-center justify-between gap-3"
+              style={{ borderColor: 'var(--v-border)' }}
+            >
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm">
+                <span className="inline-flex items-center gap-1.5 font-medium capitalize">
+                  <Calendar className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  <span>{formattedDate}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                  <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{resolvedDay.localTimeDisplay}</span>
+                  <span>·</span>
+                  <Globe2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{resolvedDay.ianaTimezone}</span>
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBranchModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px]"
+                  style={{
+                    borderColor: 'var(--v-accent)',
+                    color: 'var(--v-accent)',
+                    backgroundColor: 'var(--v-bg-elevated)',
+                  }}
+                >
+                  <span>
+                    {uiLabel(lang, 'branchPrefix')} {branchName}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setNotificationModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px] tabular-nums"
+                  style={{
+                    borderColor: notificationSchedule.enabled
+                      ? 'var(--v-accent)'
+                      : 'var(--v-border)',
+                    backgroundColor: notificationSchedule.enabled
+                      ? 'var(--v-accent-soft)'
+                      : 'var(--v-bg-secondary)',
+                    color: notificationSchedule.enabled
+                      ? 'var(--v-accent)'
+                      : 'var(--v-text-primary)',
+                  }}
+                >
+                  {notificationSchedule.enabled ? (
+                    <BellRing className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <Bell className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {uiLabel(lang, 'notifButtonLabel')}
+                    {notificationSchedule.enabled && (
+                      <>
+                        {' · '}
+                        {notificationSchedule.mode === 'MASS_READINGS'
+                          ? notificationSchedule.massReadingsTime
+                          : notificationSchedule.mode === 'BOTH'
+                            ? `${notificationSchedule.morningPrayerTime} / ${notificationSchedule.massReadingsTime}`
+                            : notificationSchedule.morningPrayerTime}
+                      </>
+                    )}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onOpenSimulator}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:opacity-85 min-h-[36px]"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{uiLabel(lang, 'simulateDateTime')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleManualOfflineSync}
+                  disabled={syncingOffline}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:opacity-85 min-h-[36px]"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-elevated)',
+                    color: 'var(--v-text-muted)',
+                  }}
+                  title={uiLabel(lang, 'offlineDays', { n: cachedDaysCount })}
+                >
+                  {syncingOffline ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  )}
+                  <span>{uiLabel(lang, 'offlineDays', { n: cachedDaysCount })}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setKpvBookOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px]"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  <span>{uiLabel(lang, 'openKpvBook')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMissalBookOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px]"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  <BookOpen className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  <span>{uiLabel(lang, 'openVincentianMissal')}</span>
+                </button>
+
+                <PWAInstallButton label={t('installPwa', lang)} />
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-full bg-stone-900">
+            <img
+              src="/src/assets/images/vincentian_liturgy_hero_1795740437486.jpg"
+              alt="Sách Các Giờ Kinh Phụng Vụ mở trên bàn gỗ trong ánh nắng sớm nguyện đường"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent flex items-end p-5">
+              <div className="text-white space-y-0.5">
+                <p className="text-xs uppercase tracking-widest opacity-85">
+                  {t('sundayCycle', prefs.primaryLanguage)} {resolvedDay.sundayCycle} ·{' '}
+                  {t('weekdayCycle', prefs.primaryLanguage)}{' '}
+                  {resolvedDay.weekdayCycle === 'ODD'
+                    ? t('cycleOdd', prefs.primaryLanguage)
+                    : t('cycleEven', prefs.primaryLanguage)}
+                </p>
+                <p className="font-editorial text-lg italic opacity-95">
+                  “Evangelizare pauperibus misit me”
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* In-day Option Tabs (appears automatically on Memorials / multi-feast days) */}
+      <InDayOptionTabs
+        title={t('optionTabsTitle', prefs.primaryLanguage)}
+        options={resolvedDay.availableOptions}
+        selectedOptionId={selectedOptionId}
+        onSelect={(opt) => setSelectedOptionId(opt.optionId)}
+      />
+
+      {/* Core Liturgical Switch: Liturgy of the Hours vs Daily Mass Readings */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-4 border-b pb-3"
+        style={{ borderColor: 'var(--v-border)' }}
+      >
+        <div className="flex items-center gap-2" role="tablist" aria-label="Phân hệ Phụng vụ">
+          {cms.moduleVisibility.liturgyHours && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubModule === 'HOURS'}
+              onClick={() => setActiveSubModule('HOURS')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors min-h-[44px]"
+              style={{
+                backgroundColor:
+                  activeSubModule === 'HOURS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                color:
+                  activeSubModule === 'HOURS'
+                    ? 'var(--v-accent-contrast)'
+                    : 'var(--v-text-primary)',
+              }}
+            >
+              <ScrollText className="w-4 h-4" aria-hidden="true" />
+              <span>{t('tabHours', prefs.primaryLanguage)}</span>
+            </button>
+          )}
+
+          {cms.moduleVisibility.massReadings && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubModule === 'MASS'}
+              onClick={() => setActiveSubModule('MASS')}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors min-h-[44px]"
+              style={{
+                backgroundColor:
+                  activeSubModule === 'MASS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                color:
+                  activeSubModule === 'MASS'
+                    ? 'var(--v-accent-contrast)'
+                    : 'var(--v-text-primary)',
+              }}
+            >
+              <BookOpen className="w-4 h-4" aria-hidden="true" />
+              <span>{t('tabMass', prefs.primaryLanguage)}</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubModule === 'BOOKMARKS'}
+            onClick={() => setActiveSubModule('BOOKMARKS')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors min-h-[44px]"
+            style={{
+              backgroundColor:
+                activeSubModule === 'BOOKMARKS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+              color:
+                activeSubModule === 'BOOKMARKS'
+                  ? 'var(--v-accent-contrast)'
+                  : 'var(--v-text-primary)',
+            }}
+          >
+            <Bookmark
+              className="w-4 h-4"
+              fill={activeSubModule === 'BOOKMARKS' && bookmarks.length > 0 ? 'currentColor' : 'none'}
+              aria-hidden="true"
+            />
+            <span>
+              {uiLabel(lang, 'tabBookmarks')}
+              {bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
+            </span>
+          </button>
+        </div>
+
+        {/* Hour Selector Bar or Mass Reading Mode Switch */}
+        {activeSubModule === 'HOURS' ? (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+            {visibleHourTabs.map((tab) => {
+              const isSelected = currentHour === tab.id;
+              const isAutoCurrent = resolvedDay.activeHour === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setManualHourOverride(tab.id)}
+                  className="px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors min-h-[40px]"
+                  style={{
+                    borderColor: isSelected ? 'var(--v-accent)' : 'var(--v-border)',
+                    backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'var(--v-bg-elevated)',
+                    color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                  }}
+                >
+                  <span>{pickLocalized(HOUR_LABELS[tab.id], lang) ?? tab.id}</span>
+                  {isAutoCurrent && (
+                    <span className="ml-1.5 text-[10px] opacity-80">({tab.timeHint})</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : activeSubModule === 'MASS' ? (
+          <div className="flex items-center gap-2">
+            {hasProperMassReadings && (
+              <div
+                className="inline-flex rounded-lg border p-1"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setMassReadingMode('PROPER')}
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[36px]"
+                  style={{
+                    backgroundColor:
+                      massReadingMode === 'PROPER' ? 'var(--v-bg-elevated)' : 'transparent',
+                    color:
+                      massReadingMode === 'PROPER'
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-muted)',
+                  }}
+                >
+                  {t('readingModeProper', prefs.primaryLanguage)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMassReadingMode('SEASONAL')}
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[36px]"
+                  style={{
+                    backgroundColor:
+                      massReadingMode === 'SEASONAL' ? 'var(--v-bg-elevated)' : 'transparent',
+                    color:
+                      massReadingMode === 'SEASONAL'
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-muted)',
+                  }}
+                >
+                  {t('readingModeSeasonal', prefs.primaryLanguage)}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      {/* Main Sacred Reading Canvas */}
+      <article
+        className={`mx-auto ${readerContainerWidth} rounded-2xl border p-6 sm:p-10 space-y-8 transition-all`}
+        style={{
+          backgroundColor: 'var(--v-bg-elevated)',
+          borderColor: 'var(--v-border)',
+        }}
+      >
+        {activeSubModule === 'BOOKMARKS' ? (
+          <LiturgyBookmarksPanel
+            bookmarks={bookmarks}
+            onOpenBookmark={handleOpenBookmark}
+            onRemoveBookmark={handleRemoveBookmark}
+            onUpdateNote={handleUpdateBookmarkNote}
+            onClearAll={handleClearAllBookmarks}
+            onNavigateTab={(tab) => setActiveSubModule(tab)}
+          />
+        ) : activeSubModule === 'HOURS' ? (
+          <>
+            <header
+              className="pb-5 border-b space-y-2.5"
+              style={{ borderColor: 'var(--v-border)' }}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p
+                    className="text-xs font-semibold uppercase tracking-widest"
+                    style={{ color: 'var(--v-rubric)' }}
+                  >
+                    {pickLocalized(HOUR_LABELS[currentHour], lang) ?? currentHour}
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-semibold mt-1">
+                    {displayedCelebration.title}
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  <p className="text-xs shrink-0" style={{ color: 'var(--v-text-muted)' }}>
+                    {t('psalterWeek', lang)} {resolvedDay.psalterWeek} ·{' '}
+                    {prefs.readingLayout === 'CHOIR'
+                      ? uiLabel(lang, 'layoutChoir')
+                      : prefs.readingLayout === 'FOCUS'
+                        ? uiLabel(lang, 'layoutFocus')
+                        : uiLabel(lang, 'layoutStudy')}
+                  </p>
+                  <ShareContentButton
+                    target={{
+                      kind: 'HOUR',
+                      dateISO: resolvedDay.localDateISO,
+                      hour: currentHour,
+                      branchCode: prefs.branchCode,
+                      lang,
+                      invitatoryPsalm: invitatoryPsalmSectionId ? invitatoryPsalm : undefined,
+                      complineHymn:
+                        currentHour === 'NIGHT_PRAYER' ? effectiveComplineHymn : undefined,
+                    }}
+                    title={`${pickLocalized(HOUR_LABELS[currentHour], lang) ?? currentHour} — ${displayedCelebration.title}`}
+                    subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
+                  />
+                </div>
+              </div>
+              {lang === 'vi' && verbatimPdfHour && (
+                <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                  {uiLabel(lang, 'kpvSourcePrefix')}{' '}
+                  <button
+                    type="button"
+                    onClick={() => setKpvBookOpen(true)}
+                    className="underline underline-offset-2 hover:opacity-80 font-medium"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {verbatimPdfHour.sourceLabel}
+                  </button>
+                </p>
+              )}
+            </header>
+
+            <div className="space-y-9">
+              {displayedHourSections.map((section) => {
+                const sectionTitle =
+                  pickLocalized(section.titleByLang, lang) ?? section.id;
+                const pBlocks =
+                  pickLocalized(section.blocksByLang, lang) ?? [];
+                const sBlocks =
+                  pickLocalized(section.blocksByLang, prefs.secondaryLanguage) ?? [];
+                const isInvitatoryPsalmSection =
+                  Boolean(invitatoryPsalmSectionId) &&
+                  section.id === invitatoryPsalmSectionId;
+                const isComplineHymnSection =
+                  Boolean(complineHymnSectionId) &&
+                  section.id === complineHymnSectionId;
+                const isComplineMarianSection =
+                  Boolean(complineMarianSectionId) &&
+                  section.id === complineMarianSectionId;
+                const bookmarkId = buildPassageBookmarkId({
+                  kind: 'HOUR',
+                  dateISO: resolvedDay.localDateISO,
+                  hour: currentHour,
+                  sectionId: section.id,
+                  invitatoryPsalm: isInvitatoryPsalmSection ? invitatoryPsalm : undefined,
+                  complineHymn: isComplineHymnSection ? effectiveComplineHymn : undefined,
+                });
+                const isBookmarked = bookmarkedIdSet.has(bookmarkId);
+                const hourContextLabel =
+                  pickLocalized(HOUR_LABELS[currentHour], lang) ?? currentHour;
+
+                return (
+                  <section
+                    key={section.id}
+                    id={`hour-section-${section.id}`}
+                    className="space-y-3 scroll-mt-24"
+                  >
+                    {isInvitatoryPsalmSection && (
+                      <InvitatoryPsalmSelector
+                        selectedId={invitatoryPsalm}
+                        onSelect={setInvitatoryPsalm}
+                        lang={lang}
+                      />
+                    )}
+                    {isComplineHymnSection && (
+                      <ComplineHymnSelector
+                        selectedId={effectiveComplineHymn}
+                        onSelect={setComplineHymnOverride}
+                        lang={lang}
+                      />
+                    )}
+                    {isComplineMarianSection && (
+                      <ComplineMarianSelector
+                        selectedId={effectiveComplineMarian}
+                        onSelect={setComplineMarianOverride}
+                        lang={lang}
+                      />
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3
+                        className="text-lg sm:text-xl font-semibold font-editorial"
+                        style={{ color: 'var(--v-rubric)' }}
+                      >
+                        {sectionTitle}
+                      </h3>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {section.citation && (
+                          <span className="text-xs font-medium" style={{ color: 'var(--v-text-muted)' }}>
+                            {localizeCitation(section.citation, lang)}
+                          </span>
+                        )}
+                        <PassageBookmarkButton
+                          isBookmarked={isBookmarked}
+                          passageTitle={sectionTitle}
+                          onToggle={() => {
+                            const { excerpt, fullText } = extractPassageText(pBlocks);
+                            handleTogglePassageBookmark({
+                              id: bookmarkId,
+                              kind: 'HOUR',
+                              dateISO: resolvedDay.localDateISO,
+                              formattedDate,
+                              celebrationTitle: displayedCelebration.title,
+                              contextLabel: hourContextLabel,
+                              title: sectionTitle,
+                              citation: section.citation,
+                              excerpt,
+                              fullText,
+                              branchCode: prefs.branchCode,
+                              lang,
+                              hour: currentHour,
+                              sectionId: section.id,
+                              invitatoryPsalm: isInvitatoryPsalmSection
+                                ? invitatoryPsalm
+                                : undefined,
+                              complineHymn: isComplineHymnSection
+                                ? effectiveComplineHymn
+                                : undefined,
+                            });
+                          }}
+                        />
+                      </div>
+                    </div>
+                    <StructuredLiturgyRenderer
+                      primaryBlocks={pBlocks}
+                      secondaryBlocks={sBlocks}
+                      primaryLangLabel={primaryLangLabel}
+                      secondaryLangLabel={secondaryLangLabel}
+                      sectionTitle={sectionTitle}
+                    />
+                  </section>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <>
+            <header
+              className="pb-5 border-b space-y-2.5"
+              style={{ borderColor: 'var(--v-border)' }}
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p
+                    className="text-xs font-semibold uppercase tracking-widest"
+                    style={{ color: 'var(--v-rubric)' }}
+                  >
+                    {t('tabMass', prefs.primaryLanguage)} · {t('sundayCycle', prefs.primaryLanguage)}{' '}
+                    {resolvedDay.sundayCycle} ·{' '}
+                    {resolvedDay.weekdayCycle === 'ODD'
+                      ? t('cycleOdd', prefs.primaryLanguage)
+                      : t('cycleEven', prefs.primaryLanguage)}
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-semibold mt-1">
+                    {displayedCelebration.title}
+                  </h2>
+                </div>
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                  {!resolvedDay.alleluiaEnabled && (
+                    <p className="text-xs italic" style={{ color: 'var(--v-rubric)' }}>
+                      {uiLabel(lang, 'lentAlleluiaNote')}
+                    </p>
+                  )}
+                  <ShareContentButton
+                    target={{
+                      kind: 'MASS',
+                      dateISO: resolvedDay.localDateISO,
+                      mode: massReadingMode,
+                      branchCode: prefs.branchCode,
+                      lang,
+                    }}
+                    title={`${t('tabMass', lang)} — ${displayedCelebration.title}`}
+                    subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
+                  />
+                </div>
+              </div>
+              {useVerbatimMissalMass && activeMissalFeast && (
+                <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                  {uiLabel(lang, 'missalSourcePrefix')}{' '}
+                  <button
+                    type="button"
+                    onClick={() => setMissalBookOpen(true)}
+                    className="underline underline-offset-2 hover:opacity-80 font-medium"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {uiLabel(lang, 'missalSourceBookName')} (tr. {activeMissalFeast.startPage}–
+                    {activeMissalFeast.endPage})
+                  </button>
+                </p>
+              )}
+            </header>
+
+            <div className="space-y-10">
+              {massReadings.map((reading) => {
+                const label =
+                  pickLocalized(reading.labelByLang, lang) ?? reading.partType;
+                const citation =
+                  pickLocalized(reading.citationByLang, lang) ?? '';
+                const rubricIntro = pickLocalized(reading.rubricIntroByLang, lang);
+                const psalmResponse = pickLocalized(reading.psalmResponseByLang, lang);
+
+                // Automatically replace Alleluia in Lent for Gospel Acclamation
+                const acclamationRaw = pickLocalized(reading.acclamationVerseByLang, lang);
+                const effectiveAcclamation =
+                  reading.partType === 'GOSPEL_ACCLAMATION' && !resolvedDay.alleluiaEnabled
+                    ? pickLocalized(LENT_ACCLAMATION_BY_LANG, lang)
+                    : acclamationRaw;
+
+                const pBlocks = pickLocalized(reading.blocksByLang, lang) ?? [];
+                const sBlocks =
+                  pickLocalized(reading.blocksByLang, prefs.secondaryLanguage) ?? [];
+                const readingBookmarkId = buildPassageBookmarkId({
+                  kind: 'MASS',
+                  dateISO: resolvedDay.localDateISO,
+                  massMode: massReadingMode,
+                  readingId: reading.id,
+                });
+                const isReadingBookmarked = bookmarkedIdSet.has(readingBookmarkId);
+
+                return (
+                  <section
+                    key={reading.id}
+                    id={`reading-${reading.id}`}
+                    className="space-y-3 pb-8 border-b last:border-b-0 last:pb-0 scroll-mt-24"
+                    style={{ borderColor: 'var(--v-border)' }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3
+                        className="text-lg sm:text-xl font-semibold font-editorial"
+                        style={{ color: 'var(--v-rubric)' }}
+                      >
+                        {label}
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {citation && (
+                          <span
+                            className="text-xs font-semibold tracking-wide"
+                            style={{ color: 'var(--v-text-muted)' }}
+                          >
+                            {localizeCitation(citation, lang)}
+                          </span>
+                        )}
+                        <PassageBookmarkButton
+                          isBookmarked={isReadingBookmarked}
+                          passageTitle={label}
+                          onToggle={() => {
+                            const extraLead = [
+                              psalmResponse
+                                ? `${uiLabel(lang, 'psalmResponseLabel')} ${psalmResponse}`
+                                : '',
+                              effectiveAcclamation ?? '',
+                            ]
+                              .filter(Boolean)
+                              .join('\n');
+                            const { excerpt, fullText } = extractPassageText(
+                              pBlocks,
+                              extraLead
+                            );
+                            handleTogglePassageBookmark({
+                              id: readingBookmarkId,
+                              kind: 'MASS',
+                              dateISO: resolvedDay.localDateISO,
+                              formattedDate,
+                              celebrationTitle: displayedCelebration.title,
+                              contextLabel: t('tabMass', lang),
+                              title: label,
+                              citation: citation || undefined,
+                              excerpt,
+                              fullText,
+                              branchCode: prefs.branchCode,
+                              lang,
+                              massMode: massReadingMode,
+                              readingId: reading.id,
+                            });
+                          }}
+                        />
+                        <ShareContentButton
+                          compact
+                          target={{
+                            kind: 'MASS',
+                            dateISO: resolvedDay.localDateISO,
+                            mode: massReadingMode,
+                            branchCode: prefs.branchCode,
+                            lang,
+                            readingId: reading.id,
+                          }}
+                          title={
+                            citation
+                              ? `${label} (${localizeCitation(citation, lang)}) — ${displayedCelebration.title}`
+                              : `${label} — ${displayedCelebration.title}`
+                          }
+                          subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
+                          excerpt={pBlocks.find((b) => b.text)?.text}
+                          ariaLabel={`${uiLabel(lang, 'shareButton')}: ${label}`}
+                        />
+                      </div>
+                    </div>
+
+                    {prefs.showRubrics && rubricIntro && (
+                      <p className="text-sm italic" style={{ color: 'var(--v-rubric)' }}>
+                        {rubricIntro}
+                      </p>
+                    )}
+
+                    {psalmResponse && (
+                      <div
+                        className="px-4 py-3 rounded-lg border font-reader font-medium"
+                        style={{
+                          backgroundColor: 'var(--v-bg-secondary)',
+                          borderColor: 'var(--v-border)',
+                        }}
+                      >
+                        <span
+                          className="text-xs font-semibold uppercase tracking-wider mr-2"
+                          style={{ color: 'var(--v-rubric)' }}
+                        >
+                          {uiLabel(lang, 'psalmResponseLabel')}
+                        </span>
+                        {psalmResponse}
+                      </div>
+                    )}
+
+                    {effectiveAcclamation && (
+                      <div
+                        className="px-4 py-3 rounded-lg border font-reader font-medium"
+                        style={{
+                          backgroundColor: 'var(--v-accent-soft)',
+                          borderColor: 'var(--v-border)',
+                          color: 'var(--v-text-primary)',
+                        }}
+                      >
+                        {effectiveAcclamation}
+                      </div>
+                    )}
+
+                    <StructuredLiturgyRenderer
+                      primaryBlocks={pBlocks}
+                      secondaryBlocks={sBlocks}
+                      primaryLangLabel={primaryLangLabel}
+                      secondaryLangLabel={secondaryLangLabel}
+                    />
+                  </section>
+                );
+              })}
+
+              {/* Verbatim Mass Prayers, Preface & Solemn Blessing from Sách Lễ Gia Đình Vinh Sơn */}
+              {activeMissalPrayers.length > 0 && (
+                <section
+                  className="pt-8 border-t space-y-6"
+                  style={{ borderColor: 'var(--v-border)' }}
+                >
+                  <h3
+                    className="text-xs font-semibold uppercase tracking-widest"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {uiLabel(lang, 'missalMassPrayersHeading')}
+                  </h3>
+                  <div className="space-y-6">
+                    {activeMissalPrayers.map((part, idx) => {
+                      const isRubricOnly =
+                        part.partType === 'GLORIA_RUBRIC' || part.partType === 'CREDO_RUBRIC';
+                      if (isRubricOnly) {
+                        return (
+                          <p
+                            key={`mp-${idx}`}
+                            className="text-sm italic font-medium"
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            {part.label}
+                          </p>
+                        );
+                      }
+                      return (
+                        <div
+                          key={`mp-${idx}`}
+                          className="space-y-2.5 pb-6 border-b last:border-b-0 last:pb-0"
+                          style={{ borderColor: 'var(--v-border)' }}
+                        >
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <h4
+                              className="text-base sm:text-lg font-semibold font-editorial"
+                              style={{ color: 'var(--v-rubric)' }}
+                            >
+                              {part.label}
+                            </h4>
+                            {part.citation && (
+                              <span
+                                className="text-xs font-semibold tracking-wide"
+                                style={{ color: 'var(--v-text-muted)' }}
+                              >
+                                {part.citation}
+                              </span>
+                            )}
+                          </div>
+                          {part.subtitle && (
+                            <p className="text-sm italic" style={{ color: 'var(--v-rubric)' }}>
+                              {part.subtitle}
+                            </p>
+                          )}
+                          {part.lines && part.lines.length > 0 && (
+                            <div
+                              className="font-reader leading-relaxed space-y-1 pl-4 border-l-2"
+                              style={{ borderColor: 'var(--v-accent)' }}
+                            >
+                              {part.lines.map((ln, lIdx) => (
+                                <p key={lIdx}>{ln}</p>
+                              ))}
+                            </div>
+                          )}
+                          {part.paragraphs && part.paragraphs.length > 0 && (
+                            <div className="space-y-2.5 font-reader leading-relaxed">
+                              {part.paragraphs.map((p, pIdx) => (
+                                <p key={pIdx}>{p}</p>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+            </div>
+          </>
+        )}
+      </article>
+
+      <KpvBookBrowserModal
+        open={kpvBookOpen}
+        onClose={() => setKpvBookOpen(false)}
+        lang={lang}
+        initialPsalterWeek={resolvedDay.psalterWeek}
+        initialDayOfWeek={activeDateParts.dayOfWeek}
+        initialHour={currentHour}
+      />
+
+      <VincentianMissalModal
+        open={missalBookOpen}
+        onClose={() => setMissalBookOpen(false)}
+        lang={lang}
+        initialMmdd={activeMissalFeast?.mmdd ?? null}
+      />
+    </div>
+  );
+}

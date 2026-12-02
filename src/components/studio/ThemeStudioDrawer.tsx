@@ -1,0 +1,426 @@
+import React from 'react';
+import { BellRing, BookOpen, Columns2, Languages, Moon, Smartphone, Sun, Type, X } from 'lucide-react';
+import { useStudio } from '../../context/StudioContext';
+import { useAppData } from '../../context/AppDataContext';
+import { LITURGICAL_COLOR_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
+import type { LiturgicalColor, StudioPreferences } from '../../types/liturgy';
+
+const THEME_MODES: {
+  slug: StudioPreferences['themePresetSlug'];
+  labelKey: string;
+  icon: React.ReactNode;
+}[] = [
+  { slug: 'pure-light', labelKey: 'themePureLight', icon: <Sun className="w-4 h-4" /> },
+  { slug: 'warm-sepia', labelKey: 'themeWarmSepia', icon: <BookOpen className="w-4 h-4" /> },
+  { slug: 'soft-dark', labelKey: 'themeSoftDark', icon: <Moon className="w-4 h-4" /> },
+  { slug: 'oled-black', labelKey: 'themeOledBlack', icon: <Smartphone className="w-4 h-4" /> },
+];
+
+const ACCENT_CHOICES: { color: LiturgicalColor; swatch: string }[] = [
+  { color: 'GREEN', swatch: '#166534' },
+  { color: 'WHITE', swatch: '#92600A' },
+  { color: 'RED', swatch: '#991B1B' },
+  { color: 'VIOLET', swatch: '#5B21B6' },
+  { color: 'ROSE', swatch: '#9D174D' },
+];
+
+export function ThemeStudioDrawer() {
+  const {
+    prefs,
+    updatePrefs,
+    isStudioDrawerOpen,
+    setStudioDrawerOpen,
+    setNotificationModalOpen,
+    notificationSchedule,
+    dayLiturgicalColor,
+  } = useStudio();
+  const { cms, t } = useAppData();
+
+  if (!isStudioDrawerOpen) return null;
+
+  const lang = prefs.primaryLanguage;
+  const activeLanguages = cms.languages.filter((l) => l.isActive);
+  const currentDayColorLabel =
+    pickLocalized(LITURGICAL_COLOR_NAMES[dayLiturgicalColor], lang) ?? dayLiturgicalColor;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('studioTitle', lang)}
+    >
+      <div
+        className="flex-1"
+        onClick={() => setStudioDrawerOpen(false)}
+        aria-hidden="true"
+      />
+      <aside
+        className="w-full max-w-md h-full overflow-y-auto p-6 border-l shadow-2xl"
+        style={{ backgroundColor: 'var(--v-bg-primary)', borderColor: 'var(--v-border)' }}
+      >
+        <div
+          className="flex items-center justify-between pb-4 border-b"
+          style={{ borderColor: 'var(--v-border)' }}
+        >
+          <h2 className="text-xl font-semibold flex items-center gap-2">
+            <Type className="w-5 h-5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+            <span>{t('studioTitle', lang)}</span>
+          </h2>
+          <button
+            type="button"
+            onClick={() => setStudioDrawerOpen(false)}
+            aria-label={uiLabel(lang, 'close')}
+            className="p-2 rounded-lg hover:opacity-75 min-h-[40px] min-w-[40px] flex items-center justify-center"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="space-y-7 py-6 text-sm">
+          {/* 1. Background Modes */}
+          <section className="space-y-3">
+            <h3 className="font-semibold">{uiLabel(lang, 'studioBgMode')}</h3>
+            <div className="grid grid-cols-2 gap-2.5">
+              {THEME_MODES.map((m) => {
+                const active = prefs.themePresetSlug === m.slug;
+                return (
+                  <button
+                    key={m.slug}
+                    type="button"
+                    onClick={() => updatePrefs({ themePresetSlug: m.slug })}
+                    className="flex items-center gap-2 px-3 py-2.5 rounded-lg border text-left transition-colors min-h-[44px]"
+                    style={{
+                      borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                      backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <span style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}>
+                      {m.icon}
+                    </span>
+                    <span className="font-medium whitespace-nowrap truncate">
+                      {uiLabel(lang, m.labelKey)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 2. Liturgical Accent Color Sync */}
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold">{uiLabel(lang, 'studioAccentTitle')}</h3>
+              <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={prefs.syncLiturgicalAccent}
+                  onChange={(e) => updatePrefs({ syncLiturgicalAccent: e.target.checked })}
+                />
+                <span>
+                  {uiLabel(lang, 'studioAccentAuto')} ({currentDayColorLabel})
+                </span>
+              </label>
+            </div>
+            {!prefs.syncLiturgicalAccent && (
+              <div className="grid grid-cols-2 gap-2">
+                {ACCENT_CHOICES.map((c) => {
+                  const active = prefs.manualAccentColor === c.color;
+                  return (
+                    <button
+                      key={c.color}
+                      type="button"
+                      onClick={() => updatePrefs({ manualAccentColor: c.color })}
+                      className="flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium text-left"
+                      style={{
+                        borderColor: active ? c.swatch : 'var(--v-border)',
+                        backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
+                      }}
+                    >
+                      <span
+                        className="w-3 h-3 rounded-sm shrink-0"
+                        style={{ backgroundColor: c.swatch }}
+                        aria-hidden="true"
+                      />
+                      <span className="whitespace-nowrap">
+                        {pickLocalized(LITURGICAL_COLOR_NAMES[c.color], lang) ?? c.color}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 3. Reading Layout */}
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <h3 className="font-semibold flex items-center gap-2">
+              <Columns2 className="w-4 h-4" aria-hidden="true" />
+              <span>{uiLabel(lang, 'studioLayoutTitle')}</span>
+            </h3>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { id: 'FOCUS', label: uiLabel(lang, 'layoutFocus') },
+                { id: 'CHOIR', label: uiLabel(lang, 'layoutChoir') },
+                { id: 'STUDY', label: uiLabel(lang, 'layoutStudy') },
+              ].map((l) => {
+                const active = prefs.readingLayout === l.id;
+                return (
+                  <button
+                    key={l.id}
+                    type="button"
+                    onClick={() =>
+                      updatePrefs({ readingLayout: l.id as StudioPreferences['readingLayout'] })
+                    }
+                    className="py-2.5 px-2 rounded-lg border text-xs font-medium text-center transition-colors min-h-[40px]"
+                    style={{
+                      borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                      backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
+                      color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                    }}
+                  >
+                    {l.label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 4. Typography & Rubrics */}
+          <section className="space-y-4 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <h3 className="font-semibold">{uiLabel(lang, 'studioFontSection')}</h3>
+            <div>
+              <label
+                htmlFor="studio-font-select"
+                className="block text-xs mb-1.5"
+                style={{ color: 'var(--v-text-muted)' }}
+              >
+                {uiLabel(lang, 'studioFontSelect')}
+              </label>
+              <select
+                id="studio-font-select"
+                value={prefs.fontSlug}
+                onChange={(e) => updatePrefs({ fontSlug: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-lg border text-sm"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  color: 'var(--v-text-primary)',
+                }}
+              >
+                {cms.customFonts.map((f) => (
+                  <option key={f.slug} value={f.slug}>
+                    {f.displayName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1 tabular-nums">
+                <label htmlFor="studio-font-size">
+                  {uiLabel(lang, 'studioFontSize')}: {prefs.fontSizePx}px
+                </label>
+                <span style={{ color: 'var(--v-text-muted)' }}>14px – 28px</span>
+              </div>
+              <input
+                id="studio-font-size"
+                type="range"
+                min={14}
+                max={28}
+                step={1}
+                value={prefs.fontSizePx}
+                onChange={(e) => updatePrefs({ fontSizePx: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1 tabular-nums">
+                <label htmlFor="studio-line-height">
+                  {uiLabel(lang, 'studioLineHeight')}: {prefs.lineHeight.toFixed(2)}
+                </label>
+                <span style={{ color: 'var(--v-text-muted)' }}>1.40 – 2.20</span>
+              </div>
+              <input
+                id="studio-line-height"
+                type="range"
+                min={1.4}
+                max={2.2}
+                step={0.05}
+                value={prefs.lineHeight}
+                onChange={(e) => updatePrefs({ lineHeight: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+
+            <label className="flex items-center justify-between gap-3 cursor-pointer py-1">
+              <span>{uiLabel(lang, 'studioShowRubrics')}</span>
+              <input
+                type="checkbox"
+                checked={prefs.showRubrics}
+                onChange={(e) => updatePrefs({ showRubrics: e.target.checked })}
+              />
+            </label>
+          </section>
+
+          {/* 5. Global i18n & Bilingual Mode */}
+          <section className="space-y-4 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <h3 className="font-semibold flex items-center gap-2">
+              <Languages className="w-4 h-4" aria-hidden="true" />
+              <span>{uiLabel(lang, 'studioI18nSection')}</span>
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="studio-primary-lang"
+                  className="block text-xs mb-1"
+                  style={{ color: 'var(--v-text-muted)' }}
+                >
+                  {uiLabel(lang, 'studioPrimaryLang')}
+                </label>
+                <select
+                  id="studio-primary-lang"
+                  value={prefs.primaryLanguage}
+                  onChange={(e) => updatePrefs({ primaryLanguage: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border text-sm"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  {activeLanguages.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="studio-secondary-lang"
+                  className="block text-xs mb-1"
+                  style={{ color: 'var(--v-text-muted)' }}
+                >
+                  {uiLabel(lang, 'studioSecondaryLang')}
+                </label>
+                <select
+                  id="studio-secondary-lang"
+                  value={prefs.secondaryLanguage}
+                  disabled={!prefs.bilingualEnabled}
+                  onChange={(e) => updatePrefs({ secondaryLanguage: e.target.value })}
+                  className="w-full px-3 py-2 rounded-lg border text-sm disabled:opacity-45"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  {activeLanguages.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <label className="flex items-center justify-between gap-3 cursor-pointer">
+              <span>{uiLabel(lang, 'studioEnableBilingual')}</span>
+              <input
+                type="checkbox"
+                checked={prefs.bilingualEnabled}
+                onChange={(e) => updatePrefs({ bilingualEnabled: e.target.checked })}
+              />
+            </label>
+
+            {prefs.bilingualEnabled && (
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: 'SPLIT', label: uiLabel(lang, 'studioBilingualSplit') },
+                  { id: 'INTERLEAVED', label: uiLabel(lang, 'studioBilingualInterleaved') },
+                ].map((opt) => {
+                  const active = prefs.bilingualLayout === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        updatePrefs({ bilingualLayout: opt.id as 'SPLIT' | 'INTERLEAVED' })
+                      }
+                      className="py-2 px-3 rounded-lg border text-xs font-medium"
+                      style={{
+                        borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                        backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
+                        color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 6. Daily Push Notifications */}
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <h3 className="font-semibold flex items-center gap-2">
+              <BellRing className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+              <span>{uiLabel(lang, 'notifStudioSection')}</span>
+            </h3>
+            <div
+              className="rounded-xl border p-3.5 flex items-center justify-between gap-3"
+              style={{
+                borderColor: notificationSchedule.enabled ? 'var(--v-accent)' : 'var(--v-border)',
+                backgroundColor: notificationSchedule.enabled
+                  ? 'var(--v-accent-soft)'
+                  : 'var(--v-bg-secondary)',
+              }}
+            >
+              <div className="text-xs leading-relaxed">
+                {notificationSchedule.enabled ? (
+                  <div className="space-y-0.5 tabular-nums">
+                    {(notificationSchedule.mode === 'MORNING_PRAYER' ||
+                      notificationSchedule.mode === 'BOTH') && (
+                      <div className="font-semibold">
+                        {uiLabel(lang, 'notifTargetMorning')} · {notificationSchedule.morningPrayerTime}
+                      </div>
+                    )}
+                    {(notificationSchedule.mode === 'MASS_READINGS' ||
+                      notificationSchedule.mode === 'BOTH') && (
+                      <div className="font-semibold">
+                        {uiLabel(lang, 'notifTargetMass')} · {notificationSchedule.massReadingsTime}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <span style={{ color: 'var(--v-text-muted)' }}>
+                    {uiLabel(lang, 'notifStudioOff')}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setStudioDrawerOpen(false);
+                  setNotificationModalOpen(true);
+                }}
+                className="px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 min-h-[36px]"
+                style={{
+                  borderColor: 'var(--v-accent)',
+                  backgroundColor: 'var(--v-bg-elevated)',
+                  color: 'var(--v-accent)',
+                }}
+              >
+                {uiLabel(lang, 'notifStudioConfigure')}
+              </button>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  );
+}

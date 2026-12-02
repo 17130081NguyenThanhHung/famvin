@@ -1,0 +1,441 @@
+import React, { useMemo } from 'react';
+import type { StructuredLiturgyBlock } from '../../types/liturgy';
+import { useStudio } from '../../context/StudioContext';
+import {
+  formatAntiphonLabel,
+  isLiturgicalRedHeading,
+  normalizeDisplayBlocks,
+} from '../../lib/liturgy-block-format';
+
+interface StructuredLiturgyRendererProps {
+  primaryBlocks: StructuredLiturgyBlock[];
+  secondaryBlocks?: StructuredLiturgyBlock[];
+  primaryLangLabel?: string;
+  secondaryLangLabel?: string;
+  sectionTitle?: string;
+}
+
+function SingleBlockView({
+  block,
+  lang,
+  showRubrics,
+  readingLayout,
+}: {
+  block: StructuredLiturgyBlock;
+  lang: string;
+  showRubrics: boolean;
+  readingLayout: 'FOCUS' | 'CHOIR' | 'STUDY';
+}) {
+  if (block.type === 'rubric') {
+    if (block.label === 'EPIGRAPH') {
+      const epigraphLines =
+        block.lines && block.lines.length > 0
+          ? block.lines
+          : block.text
+            ? [block.text]
+            : [];
+      if (epigraphLines.length === 0) return null;
+      return (
+        <div
+          className="my-2 pl-3 border-l-2 space-y-0.5 font-reader font-light italic text-[0.92em] leading-relaxed"
+          style={{
+            color: 'var(--v-text-muted)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
+          {epigraphLines.map((line, idx) => (
+            <p key={idx} className="m-0">
+              {line}
+            </p>
+          ))}
+        </div>
+      );
+    }
+
+    if (block.label === 'NOTE') {
+      if (!block.text) return null;
+      return (
+        <p
+          className="font-reader font-light italic text-[0.9em] leading-relaxed my-2"
+          style={{ color: 'var(--v-text-muted)' }}
+        >
+          {block.text}
+        </p>
+      );
+    }
+
+    if (block.label === 'INTERCESSION_RESPONSE') {
+      const respTag = lang === 'vi' ? 'Đ:' : 'R./';
+      return (
+        <div
+          className="my-2.5 px-3.5 py-2 rounded-lg border font-reader italic"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
+          <p className="m-0 leading-relaxed">
+            <span
+              className="font-semibold not-italic mr-2"
+              style={{ color: 'var(--v-rubric)' }}
+            >
+              {respTag}
+            </span>
+            <span>{block.text}</span>
+          </p>
+        </div>
+      );
+    }
+
+    if (
+      block.label === 'RESPONSORY_XD' ||
+      block.label === 'RESPONSORY_X' ||
+      block.label === 'RESPONSORY_D'
+    ) {
+      if (!block.text) return null;
+      const isReply = block.label === 'RESPONSORY_D';
+      const tag =
+        block.label === 'RESPONSORY_XD'
+          ? lang === 'vi'
+            ? 'XĐ:'
+            : 'V./R./'
+          : isReply
+            ? lang === 'vi'
+              ? 'Đ:'
+              : 'R./'
+            : lang === 'vi'
+              ? 'X:'
+              : 'V./';
+      return (
+        <p
+          className={`font-reader m-0 leading-relaxed my-1.5 ${isReply ? 'pl-4 font-medium' : ''}`}
+        >
+          <span
+            className="text-xs font-semibold uppercase tracking-wider mr-2"
+            style={{ color: isReply ? 'var(--v-accent)' : 'var(--v-rubric)' }}
+          >
+            {tag}
+          </span>
+          <span>{block.text}</span>
+        </p>
+      );
+    }
+
+    const isHeading =
+      block.label === 'HEADING' || isLiturgicalRedHeading(block.text);
+    if (isHeading) {
+      return (
+        <h4
+          className="text-base sm:text-lg font-semibold font-editorial tracking-tight mt-5 mb-2"
+          style={{ color: 'var(--v-rubric)' }}
+        >
+          {block.text}
+        </h4>
+      );
+    }
+    if (!showRubrics) return null;
+    return (
+      <p
+        className="text-sm italic leading-relaxed my-2"
+        style={{ color: 'var(--v-rubric)' }}
+      >
+        {block.text}
+      </p>
+    );
+  }
+
+  if (block.type === 'antiphon') {
+    const antLabel = formatAntiphonLabel(block.label);
+    return (
+      <div
+        className="my-3 px-4 py-3 rounded-lg border"
+        style={{
+          backgroundColor: 'var(--v-bg-secondary)',
+          borderColor: 'var(--v-border)',
+        }}
+      >
+        <p className="font-reader m-0 leading-relaxed">
+          <span
+            className="font-semibold tracking-wide mr-2 not-italic"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            {antLabel}
+          </span>
+          <span>{block.text}</span>
+        </p>
+      </div>
+    );
+  }
+
+  if (block.type === 'response') {
+    const isResponsory = block.label === 'RESPONSORY';
+    const presiderTag = isResponsory
+      ? lang === 'vi'
+        ? 'X:'
+        : 'V./'
+      : lang === 'vi'
+        ? 'Chủ sự:'
+        : 'V./';
+    const peopleTag = isResponsory
+      ? lang === 'vi'
+        ? 'Đ:'
+        : 'R./'
+      : lang === 'vi'
+        ? 'Cộng đoàn:'
+        : 'R./';
+    return (
+      <div className="my-3 space-y-2 font-reader">
+        {block.leader && (
+          <p className="m-0 leading-relaxed">
+            <span
+              className="text-xs font-semibold uppercase tracking-wider mr-2"
+              style={{ color: 'var(--v-rubric)' }}
+            >
+              {presiderTag}
+            </span>
+            <span>{block.leader}</span>
+          </p>
+        )}
+        {block.people && (() => {
+          const peopleLines = block.people
+            .split(/\r?\n/)
+            .map((ln) => ln.trim())
+            .filter(Boolean);
+          return (
+            <div className="pl-4 font-medium space-y-1.5">
+              {peopleLines.map((line, idx) => (
+                <p key={idx} className="m-0 leading-relaxed">
+                  {idx === 0 && (
+                    <span
+                      className="text-xs font-semibold uppercase tracking-wider mr-2"
+                      style={{ color: 'var(--v-accent)' }}
+                    >
+                      {peopleTag}
+                    </span>
+                  )}
+                  <span>{line}</span>
+                </p>
+              ))}
+            </div>
+          );
+        })()}
+      </div>
+    );
+  }
+
+  if (block.type === 'verse') {
+    if (block.label === 'PETITION') {
+      const pLines =
+        block.lines && block.lines.length > 0
+          ? block.lines
+          : block.text
+            ? [block.text]
+            : [];
+      return (
+        <div
+          className="my-3 pl-3.5 border-l-2 font-reader space-y-1"
+          style={{ borderColor: 'var(--v-border)' }}
+        >
+          {pLines.map((line, idx) => (
+            <p
+              key={idx}
+              className={`m-0 leading-relaxed ${idx > 0 ? 'pl-3 font-medium' : ''}`}
+            >
+              {line}
+            </p>
+          ))}
+        </div>
+      );
+    }
+
+    const isChoir2 = block.role === 'CHOIR_2';
+    const isChoirMode = readingLayout === 'CHOIR';
+
+    return (
+      <div
+        className={`my-3 rounded-lg transition-colors ${
+          isChoirMode
+            ? isChoir2
+              ? 'pl-5 sm:pl-8 pr-3 py-2.5'
+              : 'px-3 py-2.5'
+            : 'py-1'
+        }`}
+        style={
+          isChoirMode && isChoir2
+            ? { backgroundColor: 'var(--v-bg-secondary)' }
+            : undefined
+        }
+      >
+        <div className="font-reader space-y-1">
+          {block.lines && block.lines.length > 0 ? (
+            block.lines.map((line, idx) => (
+              <p key={idx} className="m-0 leading-relaxed">
+                {line}
+              </p>
+            ))
+          ) : (
+            <p className="m-0 leading-relaxed">{block.text}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (block.type === 'doxology') {
+    return (
+      <div
+        className="my-3 pt-2 border-t font-reader italic"
+        style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}
+      >
+        {block.text}
+      </div>
+    );
+  }
+
+  // Default: paragraph
+  return (
+    <p className="font-reader my-3 leading-relaxed">
+      {block.label && (
+        <span
+          className="text-xs font-semibold uppercase tracking-wider mr-2"
+          style={{ color: 'var(--v-rubric)' }}
+        >
+          {block.label}
+        </span>
+      )}
+      {block.text}
+    </p>
+  );
+}
+
+export function StructuredLiturgyRenderer({
+  primaryBlocks,
+  secondaryBlocks,
+  primaryLangLabel,
+  secondaryLangLabel,
+  sectionTitle,
+}: StructuredLiturgyRendererProps) {
+  const { prefs } = useStudio();
+  const normalizedPrimary = useMemo(
+    () => normalizeDisplayBlocks(primaryBlocks, sectionTitle),
+    [primaryBlocks, sectionTitle]
+  );
+  const normalizedSecondary = useMemo(
+    () =>
+      secondaryBlocks
+        ? normalizeDisplayBlocks(secondaryBlocks, sectionTitle)
+        : undefined,
+    [secondaryBlocks, sectionTitle]
+  );
+
+  const isBilingual =
+    prefs.bilingualEnabled &&
+    Boolean(normalizedSecondary && normalizedSecondary.length > 0) &&
+    prefs.secondaryLanguage !== prefs.primaryLanguage;
+
+  if (!isBilingual) {
+    return (
+      <div className="space-y-1">
+        {normalizedPrimary.map((block, idx) => (
+          <SingleBlockView
+            key={idx}
+            block={block}
+            lang={prefs.primaryLanguage}
+            showRubrics={prefs.showRubrics}
+            readingLayout={prefs.readingLayout}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (prefs.bilingualLayout === 'SPLIT') {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8">
+        <div>
+          {primaryLangLabel && (
+            <div
+              className="text-xs font-semibold uppercase tracking-wider pb-2 mb-3 border-b"
+              style={{ color: 'var(--v-text-muted)', borderColor: 'var(--v-border)' }}
+            >
+              {primaryLangLabel}
+            </div>
+          )}
+          <div className="space-y-1">
+            {normalizedPrimary.map((block, idx) => (
+              <SingleBlockView
+                key={idx}
+                block={block}
+                lang={prefs.primaryLanguage}
+                showRubrics={prefs.showRubrics}
+                readingLayout={prefs.readingLayout}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div
+          className="md:pl-6 md:border-l"
+          style={{ borderColor: 'var(--v-border)' }}
+        >
+          {secondaryLangLabel && (
+            <div
+              className="text-xs font-semibold uppercase tracking-wider pb-2 mb-3 border-b"
+              style={{ color: 'var(--v-text-muted)', borderColor: 'var(--v-border)' }}
+            >
+              {secondaryLangLabel}
+            </div>
+          )}
+          <div className="space-y-1">
+            {(normalizedSecondary ?? []).map((block, idx) => (
+              <SingleBlockView
+                key={idx}
+                block={block}
+                lang={prefs.secondaryLanguage}
+                showRubrics={prefs.showRubrics}
+                readingLayout={prefs.readingLayout}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // INTERLEAVED bilingual mode: pair block-by-block
+  const maxLen = Math.max(normalizedPrimary.length, normalizedSecondary?.length ?? 0);
+  return (
+    <div className="space-y-4">
+      {Array.from({ length: maxLen }).map((_, idx) => {
+        const pBlock = normalizedPrimary[idx];
+        const sBlock = normalizedSecondary?.[idx];
+        return (
+          <div
+            key={idx}
+            className="pb-3 border-b last:border-b-0"
+            style={{ borderColor: 'var(--v-border)' }}
+          >
+            {pBlock && (
+              <SingleBlockView
+                block={pBlock}
+                lang={prefs.primaryLanguage}
+                showRubrics={prefs.showRubrics}
+                readingLayout={prefs.readingLayout}
+              />
+            )}
+            {sBlock && (
+              <div className="mt-1.5 opacity-80">
+                <SingleBlockView
+                  block={sBlock}
+                  lang={prefs.secondaryLanguage}
+                  showRubrics={prefs.showRubrics}
+                  readingLayout={prefs.readingLayout}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

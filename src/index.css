@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --v-bg-primary: #FBF9F5;
+  --v-bg-secondary: #F2ECE1;
+  --v-bg-elevated: #FFFFFF;
+  --v-text-primary: #1C1917;
+  --v-text-muted: #57534E;
+  --v-rubric: #9F1239;
+  --v-border: #E5DDD0;
+  --v-accent: #15803D;
+  --v-accent-soft: rgba(21, 128, 61, 0.1);
+  --v-accent-contrast: #FFFFFF;
+  --v-reader-font: "EB Garamond", Georgia, serif;
+  --v-display-font: "Cormorant Garamond", "EB Garamond", Georgia, serif;
+  --v-ui-font: "Be Vietnam Pro", "Plus Jakarta Sans", system-ui, sans-serif;
+  --v-reader-size: 18px;
+  --v-reader-lh: 1.78;
+}
+
+@layer base {
+  html {
+    font-family: var(--v-ui-font);
+    background-color: var(--v-bg-primary);
+    color: var(--v-text-primary);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: var(--v-bg-primary);
+    color: var(--v-text-primary);
+    margin: 0;
+    overflow-x: hidden;
+  }
+
+  h1, h2, .font-editorial {
+    font-family: var(--v-display-font);
+    text-wrap: balance;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: var(--v-accent);
+  }
+}
+
+.font-reader {
+  font-family: var(--v-reader-font);
+  font-size: var(--v-reader-size);
+  line-height: var(--v-reader-lh);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark mode optical legibility compensation */
+.dark body,
+.dark .font-reader {
+  letter-spacing: 0.01em;
+}
+
+/* Reduced motion compliance */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

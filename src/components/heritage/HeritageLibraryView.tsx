@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { BOOK_CATEGORY_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
+import { getBookCategoryLabel, pickLocalized, uiLabel } from '../../lib/i18n';
 import type { BookCategory, LibraryBook } from '../../types/heritage';
 
 const CATEGORY_KEYS: BookCategory[] = [
@@ -189,8 +189,7 @@ export function HeritageLibraryView() {
           </button>
 
           <div className="text-xs font-medium" style={{ color: 'var(--v-text-muted)' }}>
-            {bookLoc.authorDisplay} ·{' '}
-            {pickLocalized(BOOK_CATEGORY_NAMES[activeBook.category], lang) ?? activeBook.category}
+            {bookLoc.authorDisplay} · {getBookCategoryLabel(activeBook.category, lang)}
           </div>
         </div>
 
@@ -434,7 +433,7 @@ export function HeritageLibraryView() {
               >
                 {cat === 'ALL'
                   ? uiLabel(lang, 'all')
-                  : pickLocalized(BOOK_CATEGORY_NAMES[cat], lang) ?? cat}
+                  : getBookCategoryLabel(cat, lang)}
               </button>
             );
           })}
@@ -505,7 +504,7 @@ export function HeritageLibraryView() {
                   className="text-xs font-semibold uppercase tracking-wider"
                   style={{ color: 'var(--v-accent)' }}
                 >
-                  {pickLocalized(BOOK_CATEGORY_NAMES[book.category], lang) ?? book.category} ·{' '}
+                  {getBookCategoryLabel(book.category, lang)} ·{' '}
                   {uiLabel(lang, 'libChaptersCount', { n: book.chapters.length })}
                   {book.publicationYear ? ` · ${book.publicationYear}` : ''}
                 </div>

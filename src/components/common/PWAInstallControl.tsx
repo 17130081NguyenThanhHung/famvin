@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Download, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../../hooks/usePWAInstall';
+import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { uiLabel } from '../../lib/i18n';
 
 export function PWAInstallButton({ label }: { label: string }) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { cms } = useAppData();
   const { prefs } = useStudio();
+  void cms.uiTranslations;
   const [showGuide, setShowGuide] = useState(false);
 
   if (isInstalled) return null;
@@ -100,7 +103,9 @@ export function PWAInstallButton({ label }: { label: string }) {
 
 export function OfflineBanner() {
   const isOnline = useOnlineStatus();
+  const { cms } = useAppData();
   const { prefs } = useStudio();
+  void cms.uiTranslations;
   if (isOnline) return null;
 
   return (

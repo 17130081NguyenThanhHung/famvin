@@ -72,19 +72,36 @@ export interface LibraryBook {
   chapters: LibraryChapter[];
 }
 
+export interface SuperiorGeneralAssemblyItem {
+  number: number;
+  year: number;
+  location: string;
+  sessionNoteByLang?: Record<string, string>;
+  themeByLang?: Record<string, string>;
+  summaryByLang?: Record<string, string>;
+}
+
 export interface SuperiorGeneralProfile {
   id: string;
   orderNumber: number;
   termStartYear: number;
   termEndYear: number | null;
+  isCurrent?: boolean;
+  portraitUrl?: string;
   birthYear?: number;
   deathYear?: number;
+  birthDate?: string;
+  deathDate?: string;
+  perpetualVowsDate?: string;
+  ordinationDate?: string;
   nationalityCode: string;
-  generalAssemblies: { number: number; year: number; location: string }[];
+  generalAssemblies: SuperiorGeneralAssemblyItem[];
   translations: Record<
     string,
     {
       fullName: string;
+      birthPlace?: string;
+      education?: string;
       summaryBio: string;
       pastoralLetters: { title: string; year: number; excerpt: string }[];
     }

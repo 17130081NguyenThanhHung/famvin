@@ -5,8 +5,6 @@ import {
   CloudUpload,
   Database,
   Download,
-  FileSpreadsheet,
-  Globe,
   HeartHandshake,
   Languages,
   LogOut,
@@ -46,6 +44,7 @@ import {
   pickLocalized,
   uiLabel,
 } from '../../lib/i18n';
+import { AdminSuperiorsEditor } from './AdminSuperiorsEditor';
 import {
   ADMIN_ROLE_LABELS,
   canAccessAdminTab,
@@ -53,8 +52,13 @@ import {
   type AdminTabId,
 } from '../../services/admin-auth';
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
+import { AdminGlobalContentPanel } from './AdminGlobalContentPanel';
 import { AdminTeamPanel } from './AdminTeamPanel';
 import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
+import {
+  restoreGlobalContentKeyToDefault,
+  setGlobalContentValue,
+} from '../../services/global-content-cms';
 
 type AdminTab = AdminTabId;
 
@@ -225,10 +229,7 @@ export function AdminCmsWorkspace({
   const [newProvConf, setNewProvConf] = useState<ConferenceCode>('ASPAC');
   const [newProvCity, setNewProvCity] = useState('');
 
-  // 5. Translator state
-  const [targetLang, setTargetLang] = useState('en');
-  const [newLangCode, setNewLangCode] = useState('');
-  const [newLangNative, setNewLangNative] = useState('');
+  // 5. Global Content & Multilingual state is managed inside AdminGlobalContentPanel
 
   // 6. Custom Font & Backup state
   const [fontName, setFontName] = useState('');
@@ -578,17 +579,37 @@ export function AdminCmsWorkspace({
     showToast('Đã thêm đơn vị hiện diện mới vào Bản đồ Toàn cầu.');
   };
 
-  const handleAddLanguage = (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = newLangCode.trim().toLowerCase();
-    if (!code || !newLangNative.trim()) return;
+  const handleChangeGlobalContent = (langCode: string, key: string, value: string) => {
+    updateCms((prev) => ({
+      ...prev,
+      uiTranslations: setGlobalContentValue(prev.uiTranslations, langCode, key, value),
+    }));
+  };
+
+  const handleRestoreGlobalContentKey = (key: string, langs: string[]) => {
+    updateCms((prev) => ({
+      ...prev,
+      uiTranslations: restoreGlobalContentKeyToDefault(prev.uiTranslations, key, langs),
+    }));
+    showToast(
+      bi(
+        `Đã khôi phục văn bản gốc cho khóa "${key}".`,
+        `Restored built-in default copy for "${key}".`
+      )
+    );
+  };
+
+  const handleAddGlobalLanguage = (rawCode: string, rawNative: string) => {
+    const code = rawCode.trim().toLowerCase();
+    const native = rawNative.trim();
+    if (!code || !native) return;
     updateCms((prev) => {
       if (prev.languages.some((l) => l.code === code)) return prev;
       return {
         ...prev,
         languages: [
           ...prev.languages,
-          { code, name: newLangNative.trim(), nativeName: newLangNative.trim(), isActive: true },
+          { code, name: native, nativeName: native, isActive: true },
         ],
         uiTranslations: {
           ...prev.uiTranslations,
@@ -596,29 +617,9 @@ export function AdminCmsWorkspace({
         },
       };
     });
-    setTargetLang(code);
-    setNewLangCode('');
-    setNewLangNative('');
-    showToast(`Đã kích hoạt ngôn ngữ mới (${code}).`);
-  };
-
-  const handleExportTranslationsCsv = () => {
-    const keys = Object.keys(cms.uiTranslations.vi ?? {});
-    const rows = [
-      ['key', 'vi', targetLang].join(','),
-      ...keys.map((k) => {
-        const viVal = (cms.uiTranslations.vi?.[k] ?? '').replace(/"/g, '""');
-        const tVal = (cms.uiTranslations[targetLang]?.[k] ?? '').replace(/"/g, '""');
-        return `"${k}","${viVal}","${tVal}"`;
-      }),
-    ];
-    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `vincentian-translations-vi-${targetLang}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    showToast(
+      bi(`Đã kích hoạt ngôn ngữ mới (${code}).`, `Enabled new language (${code}).`)
+    );
   };
 
   const handleDownloadJsonBackup = () => {
@@ -1503,7 +1504,10 @@ export function AdminCmsWorkspace({
 
       {/* TAB 4: HERITAGE CRUD */}
       {adminAccess.canEditCms && safeActiveTab === 'HERITAGE_CRUD' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="space-y-6">
+          <AdminSuperiorsEditor lang={lang} onNotify={showToast} />
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Add Saint */}
           <form
             onSubmit={handleAddSaint}
@@ -1677,123 +1681,21 @@ export function AdminCmsWorkspace({
               {bi('Thêm lên Bản đồ Toàn cầu', 'Add to Global Map')}
             </button>
           </form>
+          </div>
         </div>
       )}
 
-      {/* TAB 5: SIDE-BY-SIDE TRANSLATOR & CSV EXPORT */}
+      {/* TAB 5: GLOBAL CONTENT CMS & MULTILINGUAL TRANSLATOR */}
       {adminAccess.canEditCms && safeActiveTab === 'TRANSLATOR' && (
-        <section
-          className="rounded-2xl border p-6 space-y-5"
-          style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
-        >
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="space-y-1">
-              <h2 className="text-xl font-semibold">
-                {bi('Biên dịch Song song (Side-by-Side Translator)', 'Side-by-Side Multilingual Translator')}
-              </h2>
-              <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
-                {bi(
-                  'Thêm ngôn ngữ mới không giới hạn và dịch trực tiếp từng khóa giao diện giữa Tiếng Việt (gốc) và ngôn ngữ đích.',
-                  'Add unlimited languages and translate every UI key side-by-side.'
-                )}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label={bi('Chọn ngôn ngữ đích', 'Select target language')}
-                value={targetLang}
-                onChange={(e) => setTargetLang(e.target.value)}
-                className="rounded-lg border px-3 py-2 text-sm min-h-[40px]"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              >
-                {cms.languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {bi('Đích:', 'Target:')} {l.nativeName} ({l.code})
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                onClick={handleExportTranslationsCsv}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
-                style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}
-              >
-                <FileSpreadsheet className="w-4 h-4" />
-                <span>{bi('Xuất CSV', 'Export CSV')}</span>
-              </button>
-            </div>
-          </div>
-
-          <form onSubmit={handleAddLanguage} className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
-            <Globe className="hidden sm:block w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} />
-            <input
-              type="text"
-              value={newLangCode}
-              onChange={(e) => setNewLangCode(e.target.value)}
-              placeholder={bi('Mã mới (vd: pt, pl, ko)', 'New code (e.g. pt, pl, ko)')}
-              className="rounded-lg border px-3 py-2 text-xs w-full sm:w-40 min-h-[44px]"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <input
-              type="text"
-              value={newLangNative}
-              onChange={(e) => setNewLangNative(e.target.value)}
-              placeholder={bi('Tên bản ngữ (vd: Português)', 'Native name (e.g. Português)')}
-              className="rounded-lg border px-3 py-2 text-xs w-full sm:w-48 min-h-[44px]"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-lg text-xs font-semibold min-h-[44px]"
-              style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-contrast)' }}
-            >
-              {bi('Thêm ngôn ngữ', 'Add Language')}
-            </button>
-          </form>
-
-          <div className="max-h-96 overflow-auto border rounded-xl" style={{ borderColor: 'var(--v-border)' }}>
-            <table className="w-full min-w-[540px] text-left text-xs border-collapse">
-              <thead className="sticky top-0" style={{ backgroundColor: 'var(--v-bg-secondary)' }}>
-                <tr className="border-b" style={{ borderColor: 'var(--v-border)' }}>
-                  <th className="p-3 font-semibold w-40">{bi('Khóa (Key)', 'Key')}</th>
-                  <th className="p-3 font-semibold">{bi('Tiếng Việt (Nguồn)', 'Vietnamese (Source)')}</th>
-                  <th className="p-3 font-semibold">{bi('Ngôn ngữ đích', 'Target Language')} ({targetLang})</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--v-border)' }}>
-                {Object.entries(cms.uiTranslations.vi ?? {}).map(([key, viText]) => (
-                  <tr key={key}>
-                    <td className="p-3 font-mono text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
-                      {key}
-                    </td>
-                    <td className="p-3">{viText}</td>
-                    <td className="p-2">
-                      <input
-                        type="text"
-                        value={cms.uiTranslations[targetLang]?.[key] ?? ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          updateCms((prev) => ({
-                            ...prev,
-                            uiTranslations: {
-                              ...prev.uiTranslations,
-                              [targetLang]: {
-                                ...(prev.uiTranslations[targetLang] ?? {}),
-                                [key]: val,
-                              },
-                            },
-                          }));
-                        }}
-                        className="w-full rounded border px-2.5 py-1.5 text-xs"
-                        style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-                      />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <AdminGlobalContentPanel
+          languages={cms.languages}
+          uiTranslations={cms.uiTranslations}
+          activeUiLang={lang}
+          onChangeTranslation={handleChangeGlobalContent}
+          onRestoreKey={handleRestoreGlobalContentKey}
+          onAddLanguage={handleAddGlobalLanguage}
+          onNavigateAdminTab={(tab) => setActiveTab(tab)}
+        />
       )}
 
       {/* TAB 6: CUSTOM FONTS, MODULE VISIBILITY & JSON BACKUP */}

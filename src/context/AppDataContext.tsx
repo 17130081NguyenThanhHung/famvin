@@ -86,6 +86,9 @@ import {
   type UserDataSyncResult,
   type UserDataSyncStatus,
 } from '../services/user-data-sync';
+import { setRuntimeUiOverrides } from '../lib/i18n';
+import { resolveGlobalContentText } from '../services/global-content-cms';
+import { mergeSuperiorsWithEnrichedDefaults } from '../services/superiors-profile';
 
 export interface CmsDataState {
   version: number;
@@ -196,6 +199,7 @@ function mergeCmsSnapshot(prev: CmsDataState, snap: Partial<CmsDataState>): CmsD
     ),
     celebrations: mergeById(DEFAULT_CMS_STATE.celebrations, snap.celebrations),
     saints: mergeById(DEFAULT_CMS_STATE.saints, snap.saints),
+    superiors: mergeSuperiorsWithEnrichedDefaults(DEFAULT_CMS_STATE.superiors, snap.superiors),
     prayers: sanitizePrayersForWebReader(
       mergeByIdPreservingOrder(DEFAULT_CMS_STATE.prayers, snap.prayers)
     ),
@@ -233,6 +237,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const cmsRef = useRef<CmsDataState>(cms);
   cmsRef.current = cms;
+  // Keep global i18n runtime overrides synchronously in step with live CMS state
+  setRuntimeUiOverrides(cms.uiTranslations);
   const lastCloudUpdatedAtRef = useRef<string | null>(initialSyncMeta.lastCloudUpdatedAtIso);
   const lastBackgroundCheckMsRef = useRef<number>(0);
 
@@ -683,11 +689,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const t = useCallback(
     (key: string, lang: string) => {
-      if (cms.uiTranslations[lang]?.[key]) return cms.uiTranslations[lang][key];
-      if (lang === 'vi') {
-        return cms.uiTranslations['vi']?.[key] ?? cms.uiTranslations['en']?.[key] ?? key;
-      }
-      return cms.uiTranslations['en']?.[key] ?? cms.uiTranslations['vi']?.[key] ?? key;
+      return resolveGlobalContentText(key, lang, cms.uiTranslations);
     },
     [cms.uiTranslations]
   );

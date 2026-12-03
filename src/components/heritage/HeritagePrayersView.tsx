@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Search, X } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { pickLocalized, PRAYER_CATEGORY_NAMES, uiLabel } from '../../lib/i18n';
+import { getPrayerCategoryLabel, pickLocalized, uiLabel } from '../../lib/i18n';
 import type { PrayerCategory } from '../../types/heritage';
 import {
   computePrayerSelectionTransition,
@@ -299,7 +299,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
                   color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
                 }}
               >
-                {pickLocalized(PRAYER_CATEGORY_NAMES[cat], lang) ?? cat} ({count})
+                {getPrayerCategoryLabel(cat, lang)} ({count})
               </button>
             );
           })}
@@ -371,7 +371,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
                       className="text-[11px] font-semibold uppercase tracking-wider"
                       style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
                     >
-                      {pickLocalized(PRAYER_CATEGORY_NAMES[prayer.category], lang) ?? prayer.category}
+                      {getPrayerCategoryLabel(prayer.category, lang)}
                     </div>
                     <div className="text-base font-semibold font-editorial mt-0.5 leading-snug">
                       {loc.title}
@@ -404,13 +404,12 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p
-                      className="text-xs font-semibold uppercase tracking-widest"
+                      className="font-reader-tag font-semibold uppercase tracking-widest"
                       style={{ color: 'var(--v-rubric)' }}
                     >
-                      {pickLocalized(PRAYER_CATEGORY_NAMES[activePrayer.category], lang) ??
-                        activePrayer.category}
+                      {getPrayerCategoryLabel(activePrayer.category, lang)}
                     </p>
-                    <h2 className="text-2xl sm:text-3xl font-semibold mt-1 leading-snug">
+                    <h2 className="font-reader-title font-semibold mt-1">
                       {primaryLoc.title}
                     </h2>
                   </div>
@@ -426,7 +425,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
                   />
                 </div>
                 {prefs.showRubrics && primaryLoc.rubricInstruction && (
-                  <p className="text-sm italic pt-1" style={{ color: 'var(--v-rubric)' }}>
+                  <p className="font-reader-rubric italic pt-1" style={{ color: 'var(--v-rubric)' }}>
                     {primaryLoc.rubricInstruction}
                   </p>
                 )}

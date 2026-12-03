@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   BellRing,
   BookOpen,
@@ -7,6 +7,7 @@ import {
   Languages,
   Moon,
   RefreshCw,
+  RotateCcw,
   Smartphone,
   Sun,
   Type,
@@ -15,7 +16,13 @@ import {
 } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { useAppData } from '../../context/AppDataContext';
-import { LITURGICAL_COLOR_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
+import { getLiturgicalColorLabel, uiLabel } from '../../lib/i18n';
+import {
+  MAX_PRAYER_FONT_SIZE_PX,
+  MIN_PRAYER_FONT_SIZE_PX,
+  PRAYER_FONT_SIZE_STEP_PX,
+  formatPrayerFontSizePx,
+} from '../../services/typography-preferences';
 import {
   formatLastSyncedTime,
   formatUserSyncMessage,
@@ -45,6 +52,7 @@ export function ThemeStudioDrawer() {
   const {
     prefs,
     updatePrefs,
+    resetTypographyDefaults,
     isStudioDrawerOpen,
     setStudioDrawerOpen,
     setNotificationModalOpen,
@@ -62,13 +70,19 @@ export function ThemeStudioDrawer() {
     syncLatestData,
     applyPwaUpdate,
   } = useAppData();
+  const [typographyResetFeedback, setTypographyResetFeedback] = useState(false);
 
   if (!isStudioDrawerOpen) return null;
 
   const lang = prefs.primaryLanguage;
   const activeLanguages = cms.languages.filter((l) => l.isActive);
-  const currentDayColorLabel =
-    pickLocalized(LITURGICAL_COLOR_NAMES[dayLiturgicalColor], lang) ?? dayLiturgicalColor;
+  const currentDayColorLabel = getLiturgicalColorLabel(dayLiturgicalColor, lang);
+
+  const handleResetTypography = () => {
+    resetTypographyDefaults();
+    setTypographyResetFeedback(true);
+    window.setTimeout(() => setTypographyResetFeedback(false), 2400);
+  };
 
   return (
     <div
@@ -181,7 +195,7 @@ export function ThemeStudioDrawer() {
                         aria-hidden="true"
                       />
                       <span className="whitespace-nowrap">
-                        {pickLocalized(LITURGICAL_COLOR_NAMES[c.color], lang) ?? c.color}
+                        {getLiturgicalColorLabel(c.color, lang)}
                       </span>
                     </button>
                   );
@@ -257,16 +271,18 @@ export function ThemeStudioDrawer() {
             <div>
               <div className="flex justify-between text-xs mb-1 tabular-nums">
                 <label htmlFor="studio-font-size">
-                  {uiLabel(lang, 'studioFontSize')}: {prefs.fontSizePx}px
+                  {uiLabel(lang, 'studioFontSize')}: {formatPrayerFontSizePx(prefs.fontSizePx)}
                 </label>
-                <span style={{ color: 'var(--v-text-muted)' }}>14px – 28px</span>
+                <span style={{ color: 'var(--v-text-muted)' }}>
+                  {MIN_PRAYER_FONT_SIZE_PX}px – {MAX_PRAYER_FONT_SIZE_PX}px
+                </span>
               </div>
               <input
                 id="studio-font-size"
                 type="range"
-                min={14}
-                max={28}
-                step={1}
+                min={MIN_PRAYER_FONT_SIZE_PX}
+                max={MAX_PRAYER_FONT_SIZE_PX}
+                step={PRAYER_FONT_SIZE_STEP_PX}
                 value={prefs.fontSizePx}
                 onChange={(e) => updatePrefs({ fontSizePx: Number(e.target.value) })}
                 className="w-full"
@@ -300,6 +316,33 @@ export function ThemeStudioDrawer() {
                 onChange={(e) => updatePrefs({ showRubrics: e.target.checked })}
               />
             </label>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                data-testid="studio-reset-typography-btn"
+                onClick={handleResetTypography}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[44px]"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  color: 'var(--v-text-primary)',
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                <span>{uiLabel(lang, 'studioResetDefaults')}</span>
+              </button>
+              {typographyResetFeedback && (
+                <span
+                  role="status"
+                  className="text-xs font-medium inline-flex items-center gap-1"
+                  style={{ color: 'var(--v-accent)' }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{uiLabel(lang, 'studioTypographyResetDone')}</span>
+                </span>
+              )}
+            </div>
           </section>
 
           {/* 5. Global i18n & Bilingual Mode */}

@@ -87,7 +87,7 @@ function SingleBlockView({
       if (epigraphLines.length === 0) return null;
       return (
         <div
-          className="my-2 pl-3 border-l-2 space-y-0.5 font-reader font-light italic text-[0.92em] leading-relaxed"
+          className="my-2 pl-3 border-l-2 space-y-0.5 font-reader-rubric font-light italic"
           style={{
             color: 'var(--v-text-muted)',
             borderColor: 'var(--v-border)',
@@ -106,7 +106,7 @@ function SingleBlockView({
       if (!block.text) return null;
       return (
         <p
-          className="font-reader font-light italic text-[0.9em] leading-relaxed my-2"
+          className="font-reader-rubric font-light italic my-2"
           style={{ color: 'var(--v-text-muted)' }}
         >
           {block.text}
@@ -158,10 +158,10 @@ function SingleBlockView({
               : 'V./';
       return (
         <p
-          className={`font-reader m-0 leading-relaxed my-1.5 ${isReply ? 'pl-4 font-medium' : ''}`}
+          className={`font-reader m-0 my-1.5 ${isReply ? 'pl-4 font-medium' : ''}`}
         >
           <span
-            className="text-xs font-semibold uppercase tracking-wider mr-2"
+            className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
             style={{ color: isReply ? 'var(--v-accent)' : 'var(--v-rubric)' }}
           >
             {tag}
@@ -176,7 +176,7 @@ function SingleBlockView({
     if (isHeading) {
       return (
         <h4
-          className="text-base sm:text-lg font-semibold font-editorial tracking-tight mt-5 mb-2"
+          className="font-reader-subheading font-semibold tracking-tight mt-5 mb-2"
           style={{ color: 'var(--v-rubric)' }}
         >
           {block.text}
@@ -186,7 +186,7 @@ function SingleBlockView({
     if (!showRubrics) return null;
     return (
       <p
-        className="text-sm italic leading-relaxed my-2"
+        className="font-reader-rubric italic my-2"
         style={{ color: 'var(--v-rubric)' }}
       >
         {block.text}
@@ -238,9 +238,9 @@ function SingleBlockView({
     return (
       <div className="my-3 space-y-2 font-reader">
         {block.leader && (
-          <p className="m-0 leading-relaxed">
+          <p className="m-0">
             <span
-              className="text-xs font-semibold uppercase tracking-wider mr-2"
+              className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
               style={{ color: 'var(--v-rubric)' }}
             >
               {presiderTag}
@@ -258,10 +258,10 @@ function SingleBlockView({
           return (
             <div className="pl-4 font-medium space-y-1.5">
               {peopleLines.map((line, idx) => (
-                <p key={idx} className="m-0 leading-relaxed">
+                <p key={idx} className="m-0">
                   {idx === 0 && (
                     <span
-                      className="text-xs font-semibold uppercase tracking-wider mr-2"
+                      className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
                       style={{ color: 'var(--v-accent)' }}
                     >
                       {peopleTag}
@@ -352,10 +352,10 @@ function SingleBlockView({
 
   // Default: paragraph
   return (
-    <p className="font-reader my-3 leading-relaxed">
+    <p className="font-reader my-3">
       {block.label && (
         <span
-          className="text-xs font-semibold uppercase tracking-wider mr-2"
+          className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
           style={{ color: 'var(--v-rubric)' }}
         >
           {block.label}

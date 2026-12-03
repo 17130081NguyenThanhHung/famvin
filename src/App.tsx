@@ -608,12 +608,12 @@ function VincentianShell() {
                     {localizedBrandTitle}
                   </p>
                   <p className="text-xs italic" style={{ color: 'var(--v-text-muted)' }}>
-                    Evangelizare Pauperibus Misit Me
+                    {t('brandMotto', prefs.primaryLanguage)}
                   </p>
                 </div>
               </div>
               <p className="text-xs text-center sm:text-right" style={{ color: 'var(--v-text-muted)' }}>
-                Congregatio Missionis · Familia Vincentiana
+                {t('footerSubtitle', prefs.primaryLanguage)}
               </p>
             </div>
           </footer>

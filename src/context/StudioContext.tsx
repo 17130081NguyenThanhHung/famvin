@@ -3,6 +3,14 @@ import type { LiturgicalColor, StudioPreferences } from '../types/liturgy';
 import { useAppData } from './AppDataContext';
 import type { DailyNotificationSchedule } from '../services/daily-notification-scheduler';
 import { dailyPushNotificationService } from '../services/push-notification-service';
+import {
+  DEFAULT_PRAYER_FONT_SIZE_PX,
+  DEFAULT_PRAYER_FONT_SLUG,
+  DEFAULT_PRAYER_LINE_HEIGHT,
+  clampPrayerFontSizePx,
+  clampPrayerLineHeight,
+  getDefaultTypographyPatch,
+} from '../services/typography-preferences';
 
 const DEFAULT_PREFERENCES: StudioPreferences = {
   branchCode: 'CM',
@@ -14,9 +22,9 @@ const DEFAULT_PREFERENCES: StudioPreferences = {
   syncLiturgicalAccent: true,
   manualAccentColor: 'GREEN',
   readingLayout: 'CHOIR',
-  fontSlug: 'eb-garamond',
-  fontSizePx: 18,
-  lineHeight: 1.78,
+  fontSlug: DEFAULT_PRAYER_FONT_SLUG,
+  fontSizePx: DEFAULT_PRAYER_FONT_SIZE_PX,
+  lineHeight: DEFAULT_PRAYER_LINE_HEIGHT,
   showRubrics: true,
 };
 
@@ -95,6 +103,7 @@ const LITURGICAL_ACCENTS_DARK: Record<LiturgicalColor, { primary: string; softBg
 interface StudioContextValue {
   prefs: StudioPreferences;
   updatePrefs: (patch: Partial<StudioPreferences>) => void;
+  resetTypographyDefaults: () => void;
   dayLiturgicalColor: LiturgicalColor;
   setDayLiturgicalColor: (color: LiturgicalColor) => void;
   activeAccent: { primary: string; softBg: string; labelVi: string; labelEn: string };
@@ -115,7 +124,15 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefs] = useState<StudioPreferences>(() => {
     try {
       const saved = localStorage.getItem('vincentian_studio_prefs_v2');
-      if (saved) return { ...DEFAULT_PREFERENCES, ...JSON.parse(saved) };
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<StudioPreferences>;
+        return {
+          ...DEFAULT_PREFERENCES,
+          ...parsed,
+          fontSizePx: clampPrayerFontSizePx(parsed.fontSizePx ?? DEFAULT_PREFERENCES.fontSizePx),
+          lineHeight: clampPrayerLineHeight(parsed.lineHeight ?? DEFAULT_PREFERENCES.lineHeight),
+        };
+      }
     } catch {
       // ignore
     }
@@ -137,7 +154,12 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
 
   const updatePrefs = (patch: Partial<StudioPreferences>) => {
     setPrefs((prev) => {
-      const next = { ...prev, ...patch };
+      const merged = { ...prev, ...patch };
+      const next: StudioPreferences = {
+        ...merged,
+        fontSizePx: clampPrayerFontSizePx(merged.fontSizePx),
+        lineHeight: clampPrayerLineHeight(merged.lineHeight),
+      };
       try {
         localStorage.setItem('vincentian_studio_prefs_v2', JSON.stringify(next));
       } catch {
@@ -147,6 +169,10 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const resetTypographyDefaults = () => {
+    updatePrefs(getDefaultTypographyPatch());
+  };
+
   const palette = THEME_PALETTES[prefs.themePresetSlug] ?? THEME_PALETTES['warm-sepia'];
   const effectiveColor = prefs.syncLiturgicalAccent ? dayLiturgicalColor : prefs.manualAccentColor;
   const accentTable = palette.isDark ? LITURGICAL_ACCENTS_DARK : LITURGICAL_ACCENTS_LIGHT;
@@ -154,10 +180,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
 
   const fontRecord = cms.customFonts.find((f) => f.slug === prefs.fontSlug) ?? cms.customFonts[0];
   const fontFamily = fontRecord?.fontFamily ?? '"EB Garamond", Georgia, serif';
-  const effectiveFontSize =
-    fontRecord?.category === 'ACCESSIBLE_LARGE'
-      ? Math.max(20, prefs.fontSizePx)
-      : prefs.fontSizePx;
+  const effectiveFontSize = clampPrayerFontSizePx(prefs.fontSizePx);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -178,6 +201,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     root.style.setProperty('--v-accent-soft', activeAccent.softBg);
     root.style.setProperty('--v-accent-contrast', palette.isDark ? '#141312' : '#FFFFFF');
     root.style.setProperty('--v-reader-font', fontFamily);
+    root.style.setProperty('--prayer-font-size', `${effectiveFontSize}px`);
     root.style.setProperty('--v-reader-size', `${effectiveFontSize}px`);
     root.style.setProperty('--v-reader-lh', String(prefs.lineHeight));
 
@@ -212,6 +236,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     () => ({
       prefs,
       updatePrefs,
+      resetTypographyDefaults,
       dayLiturgicalColor,
       setDayLiturgicalColor,
       activeAccent,

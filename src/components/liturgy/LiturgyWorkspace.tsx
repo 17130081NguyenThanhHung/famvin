@@ -77,13 +77,17 @@ import {
   type ComplineMarianId,
 } from '../../data/hour-supplements';
 import {
+  getHourLabel,
   getIntlLocale,
-  HOUR_LABELS,
-  LITURGICAL_COLOR_NAMES,
+  getLiturgicalColorLabel,
   localizeCitation,
   pickLocalized,
   uiLabel,
 } from '../../lib/i18n';
+import {
+  MAX_PRAYER_FONT_SIZE_PX,
+  MIN_PRAYER_FONT_SIZE_PX,
+} from '../../services/typography-preferences';
 import {
   parseLocalDateParts,
   resolveVerbatimPdfHourSections,
@@ -859,8 +863,7 @@ export function LiturgyWorkspace({
                 <span style={{ color: 'var(--v-accent)' }}>{displayedCelebration.rankLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {pickLocalized(LITURGICAL_COLOR_NAMES[displayedCelebration.color], lang) ??
-                    displayedCelebration.color}
+                  {getLiturgicalColorLabel(displayedCelebration.color, lang)}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -1335,7 +1338,7 @@ export function LiturgyWorkspace({
                       color: isSelected ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
                     }}
                   >
-                    <span>{pickLocalized(HOUR_LABELS[tab.id], lang) ?? tab.id}</span>
+                    <span>{getHourLabel(tab.id, lang)}</span>
                     {isAutoCurrent && (
                       <span className="ml-1.5 text-[10px] opacity-85 tabular-nums">({tab.timeHint})</span>
                     )}
@@ -1383,17 +1386,17 @@ export function LiturgyWorkspace({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p
-                    className="text-xs font-semibold uppercase tracking-widest"
+                    className="font-reader-tag font-semibold uppercase tracking-widest"
                     style={{ color: 'var(--v-rubric)' }}
                   >
-                    {pickLocalized(HOUR_LABELS[currentHour], lang) ?? currentHour}
+                    {getHourLabel(currentHour, lang)}
                   </p>
-                  <h2 className="text-2xl sm:text-3xl font-semibold mt-1">
+                  <h2 className="font-reader-title font-semibold mt-1">
                     {displayedCelebration.title}
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 max-w-full">
-                  <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                  <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
                     {t('psalterWeek', lang)} {resolvedDay.psalterWeek} ·{' '}
                     {prefs.readingLayout === 'CHOIR'
                       ? uiLabel(lang, 'layoutChoir')
@@ -1412,7 +1415,7 @@ export function LiturgyWorkspace({
                       complineHymn:
                         currentHour === 'NIGHT_PRAYER' ? effectiveComplineHymn : undefined,
                     }}
-                    title={`${pickLocalized(HOUR_LABELS[currentHour], lang) ?? currentHour} — ${displayedCelebration.title}`}
+                    title={`${getHourLabel(currentHour, lang)} — ${displayedCelebration.title}`}
                     subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
                   />
                   {onToggleDistractionFree && !distractionFree && (
@@ -1434,7 +1437,7 @@ export function LiturgyWorkspace({
                 </div>
               </div>
               {lang === 'vi' && verbatimPdfHour && (
-                <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
                   {uiLabel(lang, 'kpvSourcePrefix')}{' '}
                   <button
                     type="button"
@@ -1474,8 +1477,7 @@ export function LiturgyWorkspace({
                   complineHymn: isComplineHymnSection ? effectiveComplineHymn : undefined,
                 });
                 const isBookmarked = bookmarkedIdSet.has(bookmarkId);
-                const hourContextLabel =
-                  pickLocalized(HOUR_LABELS[currentHour], lang) ?? currentHour;
+                const hourContextLabel = getHourLabel(currentHour, lang);
 
                 return (
                   <section
@@ -1506,14 +1508,14 @@ export function LiturgyWorkspace({
                     )}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3
-                        className="text-lg sm:text-xl font-semibold font-editorial"
+                        className="font-reader-subheading font-semibold"
                         style={{ color: 'var(--v-rubric)' }}
                       >
                         {sectionTitle}
                       </h3>
                       <div className="flex items-center gap-2 shrink-0">
                         {section.citation && (
-                          <span className="text-xs font-medium" style={{ color: 'var(--v-text-muted)' }}>
+                          <span className="font-reader-note font-medium" style={{ color: 'var(--v-text-muted)' }}>
                             {localizeCitation(section.citation, lang)}
                           </span>
                         )}
@@ -1569,7 +1571,7 @@ export function LiturgyWorkspace({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p
-                    className="text-xs font-semibold uppercase tracking-widest"
+                    className="font-reader-tag font-semibold uppercase tracking-widest"
                     style={{ color: 'var(--v-rubric)' }}
                   >
                     {t('tabMass', prefs.primaryLanguage)} · {t('sundayCycle', prefs.primaryLanguage)}{' '}
@@ -1578,13 +1580,13 @@ export function LiturgyWorkspace({
                       ? t('cycleOdd', prefs.primaryLanguage)
                       : t('cycleEven', prefs.primaryLanguage)}
                   </p>
-                  <h2 className="text-2xl sm:text-3xl font-semibold mt-1">
+                  <h2 className="font-reader-title font-semibold mt-1">
                     {displayedCelebration.title}
                   </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 max-w-full">
                   {!resolvedDay.alleluiaEnabled && (
-                    <p className="text-xs italic" style={{ color: 'var(--v-rubric)' }}>
+                    <p className="font-reader-rubric italic" style={{ color: 'var(--v-rubric)' }}>
                       {uiLabel(lang, 'lentAlleluiaNote')}
                     </p>
                   )}
@@ -1618,7 +1620,7 @@ export function LiturgyWorkspace({
                 </div>
               </div>
               {useVerbatimMissalMass && activeMissalFeast && (
-                <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
                   {uiLabel(lang, 'missalSourcePrefix')}{' '}
                   <button
                     type="button"
@@ -1668,7 +1670,7 @@ export function LiturgyWorkspace({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3
-                        className="text-lg sm:text-xl font-semibold font-editorial"
+                        className="font-reader-subheading font-semibold"
                         style={{ color: 'var(--v-rubric)' }}
                       >
                         {label}
@@ -1676,7 +1678,7 @@ export function LiturgyWorkspace({
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {citation && (
                           <span
-                            className="text-xs font-semibold tracking-wide"
+                            className="font-reader-note font-semibold tracking-wide"
                             style={{ color: 'var(--v-text-muted)' }}
                           >
                             {localizeCitation(citation, lang)}
@@ -1739,7 +1741,7 @@ export function LiturgyWorkspace({
                     </div>
 
                     {prefs.showRubrics && rubricIntro && (
-                      <p className="text-sm italic" style={{ color: 'var(--v-rubric)' }}>
+                      <p className="font-reader-rubric italic" style={{ color: 'var(--v-rubric)' }}>
                         {rubricIntro}
                       </p>
                     )}
@@ -1753,7 +1755,7 @@ export function LiturgyWorkspace({
                         }}
                       >
                         <span
-                          className="text-xs font-semibold uppercase tracking-wider mr-2"
+                          className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
                           style={{ color: 'var(--v-rubric)' }}
                         >
                           {uiLabel(lang, 'psalmResponseLabel')}
@@ -1792,7 +1794,7 @@ export function LiturgyWorkspace({
                   style={{ borderColor: 'var(--v-border)' }}
                 >
                   <h3
-                    className="text-xs font-semibold uppercase tracking-widest"
+                    className="font-reader-tag font-semibold uppercase tracking-widest"
                     style={{ color: 'var(--v-accent)' }}
                   >
                     {uiLabel(lang, 'missalMassPrayersHeading')}
@@ -1805,7 +1807,7 @@ export function LiturgyWorkspace({
                         return (
                           <p
                             key={`mp-${idx}`}
-                            className="text-sm italic font-medium"
+                            className="font-reader-rubric italic font-medium"
                             style={{ color: 'var(--v-rubric)' }}
                           >
                             {part.label}
@@ -1820,14 +1822,14 @@ export function LiturgyWorkspace({
                         >
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <h4
-                              className="text-base sm:text-lg font-semibold font-editorial"
+                              className="font-reader-subheading font-semibold"
                               style={{ color: 'var(--v-rubric)' }}
                             >
                               {part.label}
                             </h4>
                             {part.citation && (
                               <span
-                                className="text-xs font-semibold tracking-wide"
+                                className="font-reader-note font-semibold tracking-wide"
                                 style={{ color: 'var(--v-text-muted)' }}
                               >
                                 {part.citation}
@@ -1835,7 +1837,7 @@ export function LiturgyWorkspace({
                             )}
                           </div>
                           {part.subtitle && (
-                            <p className="text-sm italic" style={{ color: 'var(--v-rubric)' }}>
+                            <p className="font-reader-rubric italic" style={{ color: 'var(--v-rubric)' }}>
                               {part.subtitle}
                             </p>
                           )}
@@ -1872,7 +1874,7 @@ export function LiturgyWorkspace({
         <div
           data-testid="mobile-floating-reading-bar"
           role="toolbar"
-          aria-label={lang === 'vi' ? 'Công cụ đọc kinh nhanh' : 'Quick reading controls'}
+          aria-label={uiLabel(lang, 'fabQuickControls')}
           className={`lg:hidden fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1.5 rounded-2xl border shadow-lg backdrop-blur-md transition-all ${
             distractionFree ? 'bottom-4' : 'bottom-[68px]'
           }`}
@@ -1884,11 +1886,11 @@ export function LiturgyWorkspace({
           <button
             type="button"
             data-testid="fab-font-dec"
-            disabled={prefs.fontSizePx <= 14}
+            disabled={prefs.fontSizePx <= MIN_PRAYER_FONT_SIZE_PX}
             onClick={() =>
-              updatePrefs({ fontSizePx: Math.max(14, prefs.fontSizePx - 1) })
+              updatePrefs({ fontSizePx: Math.max(MIN_PRAYER_FONT_SIZE_PX, prefs.fontSizePx - 1) })
             }
-            aria-label={lang === 'vi' ? 'Giảm cỡ chữ' : 'Decrease font size'}
+            aria-label={uiLabel(lang, 'fabDecreaseFont')}
             className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80"
             style={{
               backgroundColor: 'var(--v-bg-secondary)',
@@ -1901,11 +1903,11 @@ export function LiturgyWorkspace({
           <button
             type="button"
             data-testid="fab-font-inc"
-            disabled={prefs.fontSizePx >= 28}
+            disabled={prefs.fontSizePx >= MAX_PRAYER_FONT_SIZE_PX}
             onClick={() =>
-              updatePrefs({ fontSizePx: Math.min(28, prefs.fontSizePx + 1) })
+              updatePrefs({ fontSizePx: Math.min(MAX_PRAYER_FONT_SIZE_PX, prefs.fontSizePx + 1) })
             }
-            aria-label={lang === 'vi' ? 'Tăng cỡ chữ' : 'Increase font size'}
+            aria-label={uiLabel(lang, 'fabIncreaseFont')}
             className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80"
             style={{
               backgroundColor: 'var(--v-bg-secondary)',
@@ -1943,12 +1945,8 @@ export function LiturgyWorkspace({
               )}
               <span>
                 {distractionFree
-                  ? lang === 'vi'
-                    ? 'Thoát'
-                    : 'Exit'
-                  : lang === 'vi'
-                    ? 'Tập trung'
-                    : 'Focus'}
+                  ? uiLabel(lang, 'fabExitShort')
+                  : uiLabel(lang, 'fabFocusShort')}
               </span>
             </button>
           )}
@@ -1957,7 +1955,7 @@ export function LiturgyWorkspace({
             type="button"
             data-testid="fab-scroll-top"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            aria-label={lang === 'vi' ? 'Quay lại đầu trang' : 'Back to top'}
+            aria-label={uiLabel(lang, 'fabScrollTop')}
             className="min-h-[44px] min-w-[44px] rounded-xl inline-flex items-center justify-center transition-colors hover:opacity-80"
             style={{
               backgroundColor: 'var(--v-bg-secondary)',

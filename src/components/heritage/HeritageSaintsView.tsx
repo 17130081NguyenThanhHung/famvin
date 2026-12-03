@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen, Calendar, MapPin, Search, Sparkles } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { CANONIZATION_RANK_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
+import { getCanonizationRankLabel, pickLocalized, uiLabel } from '../../lib/i18n';
 import {
   findMissalFeastBySaint,
   loadVincentianMissal,
@@ -87,8 +87,7 @@ export function HeritageSaintsView({
 
   const activeSaintLoc = activeSaint ? pickLocalized(activeSaint.translations, lang) : null;
   const activeRankLabel = activeSaint
-    ? pickLocalized(CANONIZATION_RANK_NAMES[activeSaint.canonizationRank], lang) ??
-      activeSaint.canonizationRank
+    ? getCanonizationRankLabel(activeSaint.canonizationRank, lang)
     : '';
   const showVerbatimViBio =
     lang === 'vi' &&
@@ -187,7 +186,7 @@ export function HeritageSaintsView({
           <option value="ALL">{uiLabel(lang, 'saintsAllRanks')}</option>
           {RANK_ORDER.map((r) => (
             <option key={r} value={r}>
-              {pickLocalized(CANONIZATION_RANK_NAMES[r], lang) ?? r}
+              {getCanonizationRankLabel(r, lang)}
             </option>
           ))}
         </select>
@@ -298,9 +297,7 @@ export function HeritageSaintsView({
                   className="text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: 'var(--v-accent)' }}
                 >
-                  {pickLocalized(CANONIZATION_RANK_NAMES[saint.canonizationRank], lang) ??
-                    saint.canonizationRank}{' '}
-                  · {saint.branchCode}
+                  {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
                 </div>
                 <h3 className="text-lg font-semibold leading-snug font-editorial">
                   {loc.fullName}
@@ -361,9 +358,7 @@ export function HeritageSaintsView({
               >
                 <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider">
                   <span style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}>
-                    {pickLocalized(CANONIZATION_RANK_NAMES[saint.canonizationRank], lang) ??
-                      saint.canonizationRank}{' '}
-                    · {saint.branchCode}
+                    {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
                   </span>
                   <span className="tabular-nums shrink-0" style={{ color: 'var(--v-text-muted)' }}>
                     {String(saint.feastDay).padStart(2, '0')}/{String(saint.feastMonth).padStart(2, '0')}

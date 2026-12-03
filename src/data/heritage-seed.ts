@@ -2,7 +2,6 @@ import type {
   ConferenceCode,
   GlobalProvinceItem,
   LibraryBook,
-  SuperiorGeneralProfile,
   VincentianPrayerItem,
 } from '../types/heritage';
 import { VINCENTIAN_BOOKLET_PRAYERS } from './vincentian-daily-prayers';
@@ -229,73 +228,7 @@ export const INITIAL_BOOKS: LibraryBook[] = [
   },
 ];
 
-// Complete 25 Superiors General of the Congregation of the Mission (1625 – Present)
-const RAW_25_SUPERIORS: {
-  order: number;
-  start: number;
-  end: number | null;
-  nat: string;
-  name: string;
-  viBio: string;
-  enBio: string;
-  assemblies: { number: number; year: number; location: string }[];
-  letter?: { viTitle: string; enTitle: string; year: number; viEx: string; enEx: string };
-}[] = [
-  { order: 1, start: 1625, end: 1660, nat: 'FR', name: 'Thánh Vinh Sơn Phaolô (St. Vincent de Paul)', viBio: 'Đấng Sáng Lập và Bề Trên Tổng Quyền tiên khởi, đặt nền móng toàn bộ Gia đình Vinh Sơn.', enBio: 'Founder and First Superior General who shaped the charism of the entire Vincentian Family.', assemblies: [{ number: 1, year: 1651, location: 'Paris' }], letter: { viTitle: 'Quy Luật Chung Tu Hội Truyền Giáo', enTitle: 'Common Rules of the Congregation', year: 1658, viEx: 'Kim chỉ nam sống đơn sơ, khiêm nhường và truyền giáo cho người nghèo nông thôn.', enEx: 'Enduring spiritual roadmap of simplicity, humility, and rural missions.' } },
-  { order: 2, start: 1661, end: 1672, nat: 'FR', name: 'Cha René Alméras, CM', viBio: 'Người kế vị trực tiếp Thánh Vinh Sơn, củng cố cơ cấu quản trị và mở rộng các nhà tại châu Âu.', enBio: 'Immediate successor of St. Vincent who consolidated governance and European foundations.', assemblies: [{ number: 2, year: 1661, location: 'Paris' }, { number: 3, year: 1668, location: 'Paris' }] },
-  { order: 3, start: 1673, end: 1697, nat: 'FR', name: 'Cha Edme Jolly, CM', viBio: 'Hoàn thiện các quy chế chủng viện và phát triển mạnh sứ vụ truyền giáo tại Ý, Ba Lan.', enBio: 'Strengthened seminary formation and expanded missions in Italy and Poland.', assemblies: [{ number: 4, year: 1673, location: 'Paris' }, { number: 5, year: 1685, location: 'Paris' }] },
-  { order: 4, start: 1697, end: 1703, nat: 'FR', name: 'Cha Nicolas Pierron, CM', viBio: 'Khởi đầu sứ vụ truyền giáo Tu Hội tại Trung Hoa (1699) và tiếp tục án phong thánh cho Đấng Sáng Lập.', enBio: 'Initiated the Congregation’s first mission to China (1699) and advanced St. Vincent’s canonization cause.', assemblies: [{ number: 6, year: 1697, location: 'Paris' }] },
-  { order: 5, start: 1703, end: 1710, nat: 'FR', name: 'Cha François Watel, CM', viBio: 'Chăm lo đời sống thiêng liêng cộng đoàn trong thời kỳ chiến tranh và đói kém tại Pháp.', enBio: 'Shepherded communities through war and famine in early 18th-century France.', assemblies: [{ number: 7, year: 1703, location: 'Paris' }] },
-  { order: 6, start: 1711, end: 1747, nat: 'FR', name: 'Cha Jean Bonnet, CM', viBio: 'Chứng kiến biến cố trọng đại phong Chân phước (1729) và Hiển Thánh (1737) cho Cha Thánh Vinh Sơn.', enBio: 'Witnessed the beatification (1729) and canonization (1737) of St. Vincent de Paul.', assemblies: [{ number: 8, year: 1711, location: 'Paris' }, { number: 9, year: 1724, location: 'Paris' }] },
-  { order: 7, start: 1747, end: 1761, nat: 'FR', name: 'Cha Jean-Baptiste Couty, CM', viBio: 'Mở rộng hiện diện Tu Hội tại Bồ Đào Nha, Tây Ban Nha và các vùng truyền giáo Địa Trung Hải.', enBio: 'Expanded missions across Iberia and the Mediterranean.', assemblies: [{ number: 10, year: 1747, location: 'Paris' }] },
-  { order: 8, start: 1762, end: 1787, nat: 'FR', name: 'Cha Antoine Jacquier, CM', viBio: 'Đón nhận sứ vụ kế thừa các trường học và truyền giáo tại Trung Hoa và Cận Đông.', enBio: 'Assumed major educational and missionary commitments in China and the Levant.', assemblies: [{ number: 11, year: 1762, location: 'Paris' }, { number: 12, year: 1774, location: 'Paris' }] },
-  { order: 9, start: 1788, end: 1800, nat: 'FR', name: 'Cha Félix Cayla de la Garde, CM', viBio: 'Chèo lái Tu Hội qua bão tố Cách mạng Pháp 1789 khi Nhà Mẹ Saint-Lazare bị giải thể.', enBio: 'Guided the Congregation through the upheaval of the French Revolution and dispersion from Saint-Lazare.', assemblies: [{ number: 13, year: 1788, location: 'Paris' }] },
-  { order: 10, start: 1827, end: 1828, nat: 'FR', name: 'Cha Pierre-Joseph de Wailly, CM', viBio: 'Bề Trên Tổng Quyền đầu tiên sau giai đoạn tái lập chính thức Tu Hội hậu Cách mạng.', enBio: 'First Superior General elected after the restoration of the Congregation.', assemblies: [{ number: 14, year: 1827, location: 'Paris' }] },
-  { order: 11, start: 1829, end: 1834, nat: 'FR', name: 'Cha Dominique Salhorgne, CM', viBio: 'Tại vị trong thời điểm Đức Mẹ hiện ra ban Ảnh Phép Lạ (1830) và Hội SSVP ra đời (1833).', enBio: 'Served during the 1830 Miraculous Medal apparitions and the 1833 founding of SSVP.', assemblies: [{ number: 15, year: 1829, location: 'Paris' }] },
-  { order: 12, start: 1835, end: 1842, nat: 'FR', name: 'Cha Jean-Baptiste Nozo, CM', viBio: 'Thúc đẩy sứ vụ tại Hoa Kỳ, Ethiopia (Thánh Justin de Jacobis) và Trung Hoa (Thánh Perboyre).', enBio: 'Supported key missions in the US, Ethiopia (St. Justin de Jacobis), and China.', assemblies: [{ number: 16, year: 1835, location: 'Paris' }] },
-  { order: 13, start: 1843, end: 1874, nat: 'FR', name: 'Cha Jean-Baptiste Étienne, CM', viBio: 'Nhà canh tân vĩ đại thế kỷ XIX, phục hưng tinh thần Vinh Sơn toàn cầu và phát triển vượt bậc nhân sự.', enBio: 'Great 19th-century restorer who revitalized both CM and Daughters of Charity worldwide.', assemblies: [{ number: 17, year: 1843, location: 'Paris' }, { number: 18, year: 1849, location: 'Paris' }] },
-  { order: 14, start: 1874, end: 1878, nat: 'FR', name: 'Cha Eugène Boré, CM', viBio: 'Học giả Đông phương học lừng danh, mở rộng đối thoại văn hóa và sứ vụ giáo dục tại Trung Đông.', enBio: 'Distinguished orientalist who strengthened educational missions in the Middle East.', assemblies: [{ number: 19, year: 1874, location: 'Paris' }] },
-  { order: 15, start: 1878, end: 1914, nat: 'FR', name: 'Cha Antoine Fiat, CM', viBio: 'Nhiệm kỳ 36 năm phát triển mạnh các tỉnh dòng Châu Mỹ Latinh, Á Châu và Châu Phi.', enBio: '36-year tenure expanding provinces across Latin America, Asia, and Africa.', assemblies: [{ number: 20, year: 1878, location: 'Paris' }, { number: 21, year: 1902, location: 'Paris' }] },
-  { order: 16, start: 1914, end: 1916, nat: 'FR', name: 'Cha Émile Villette, CM', viBio: 'Dẫn dắt cộng đoàn giữ vững bác ái trong những năm khốc liệt đầu Thế chiến Thứ nhất.', enBio: 'Guided the Congregation through the opening years of World War I.', assemblies: [{ number: 22, year: 1914, location: 'Paris' }] },
-  { order: 17, start: 1919, end: 1933, nat: 'FR', name: 'Cha François Verdier, CM', viBio: 'Tổ chức mừng kỷ niệm 300 năm thành lập Tu Hội (1925) và ủng hộ bộ ấn bản kinh điển Pierre Coste.', enBio: 'Led the 300th Anniversary (1925) and supported Pierre Coste’s critical edition of St. Vincent.', assemblies: [{ number: 23, year: 1919, location: 'Paris' }, { number: 24, year: 1931, location: 'Paris' }] },
-  { order: 18, start: 1933, end: 1947, nat: 'FR', name: 'Cha Charles Souvay, CM', viBio: 'Chứng kiến lễ phong hiển thánh cho Thánh nữ Louise de Marillac (1934) và dẫn dắt Tu Hội qua Thế chiến II.', enBio: 'Witnessed St. Louise de Marillac’s canonization (1934) and led through World War II.', assemblies: [{ number: 25, year: 1933, location: 'Paris' }] },
-  { order: 19, start: 1947, end: 1968, nat: 'US', name: 'Cha William Slattery, CM', viBio: 'Bề Trên Tổng Quyền người Hoa Kỳ đầu tiên; dời Tổng Công Quyền về Rôma (1963) và tham dự Công đồng Vaticanô II.', enBio: 'First American Superior General; relocated the General Curia to Rome (1963) and attended Vatican II.', assemblies: [{ number: 30, year: 1947, location: 'Paris' }, { number: 33, year: 1963, location: 'Rome' }] },
-  { order: 20, start: 1968, end: 1980, nat: 'US', name: 'Cha James Richardson, CM', viBio: 'Lãnh đạo tiến trình canh tân Hiến Pháp hậu Vaticanô II với trọng tâm “Theo Đức Kitô rao giảng Tin Mừng cho người nghèo”.', enBio: 'Guided the post-Vatican II renewal of the Constitutions centered on evangelizing the poor.', assemblies: [{ number: 34, year: 1968, location: 'Rome' }, { number: 35, year: 1974, location: 'Rome' }] },
-  { order: 21, start: 1980, end: 1992, nat: 'US', name: 'Cha Richard McCullen, CM', viBio: 'Ban hành bản Hiến Pháp & Quy Chế chính thức năm 1984 và thúc đẩy hợp tác Gia đình Vinh Sơn.', enBio: 'Promulgated the 1984 Constitutions and Statutes and fostered global Vincentian collaboration.', assemblies: [{ number: 36, year: 1980, location: 'Rome' }, { number: 37, year: 1986, location: 'Rome' }] },
-  { order: 22, start: 1992, end: 2004, nat: 'US', name: 'Cha Robert P. Maloney, CM', viBio: 'Tác giả nhiều công trình linh đạo Vinh Sơn hiện đại, kiến tạo liên kết chặt chẽ toàn cầu giữa các nhánh Gia đình Vinh Sơn.', enBio: 'Prolific spiritual writer who forged global collaboration across the entire Vincentian Family.', assemblies: [{ number: 38, year: 1992, location: 'Rome' }, { number: 39, year: 1998, location: 'Rome' }], letter: { viTitle: 'Con Đường Thánh Vinh Sơn Hôm Nay', enTitle: 'The Way of Vincent de Paul', year: 1998, viEx: 'Mười hai đặc nét linh đạo Vinh Sơn cho thiên niên kỷ mới.', enEx: 'Renewal of Vincentian spirituality for the third millennium.' } },
-  { order: 23, start: 2004, end: 2016, nat: 'US', name: 'Cha G. Gregory Gay, CM', viBio: 'Đẩy mạnh thay đổi có hệ thống (Systemic Change) giúp người nghèo thoát nghèo bền vững và mở rộng truyền giáo Á – Phi.', enBio: 'Championed Systemic Change for sustainable poverty eradication and new missions in Asia and Africa.', assemblies: [{ number: 40, year: 2004, location: 'Rome' }, { number: 41, year: 2010, location: 'Paris' }] },
-  { order: 24, start: 2016, end: 2022, nat: 'AR', name: 'Cha Tomaž Mavrič, CM (Nhiệm kỳ I)', viBio: 'Đắc cử tại Đại hội đồng 42 (Chicago 2016), khởi xướng chiến dịch toàn cầu Liên minh Gia đình Vinh Sơn cho người vô gia cư (FHA).', enBio: 'Elected at the 42nd General Assembly (Chicago 2016); launched the FamVin Homeless Alliance (FHA).', assemblies: [{ number: 42, year: 2016, location: 'Chicago' }], letter: { viTitle: 'Mặc Lấy Tinh Thần Thánh Vinh Sơn Trong Thế Giới Toàn Cầu', enTitle: 'Globalization of Charity', year: 2017, viEx: 'Kỷ niệm 400 năm Đoàn sủng Vinh Sơn (1617–2017).', enEx: '400th Anniversary of the Vincentian Charism (1617–2017).' } },
-  { order: 25, start: 2022, end: null, nat: 'AR', name: 'Cha Tomaž Mavrič, CM (Đương kim Bề Trên Tổng Quyền)', viBio: 'Tái đắc cử tại Đại hội đồng 43 (Rôma 2022), lãnh đạo toàn Tu Hội mừng Năm Thánh 400 năm thành lập Tu Hội Truyền Giáo (1625–2025) và định hướng sứ vụ thời đại mới.', enBio: 'Re-elected at the 43rd General Assembly (Rome 2022), leading the 400th Anniversary of the Congregation of the Mission (1625–2025) and ongoing renewal.', assemblies: [{ number: 43, year: 2022, location: 'Rome' }], letter: { viTitle: '400 Năm Thành Lập Tu Hội Truyền Giáo (1625–2025)', enTitle: '400th Anniversary of the Congregation of the Mission', year: 2025, viEx: 'Canh tân ngọn lửa truyền giáo, đồng hành với người nghèo và sống hiệp hành trong Gia đình Vinh Sơn.', enEx: 'Renewing the missionary fire and walking synodally with the poor.' } },
-];
-
-export const INITIAL_SUPERIORS: SuperiorGeneralProfile[] = RAW_25_SUPERIORS.map((s) => ({
-  id: `sg-${String(s.order).padStart(2, '0')}`,
-  orderNumber: s.order,
-  termStartYear: s.start,
-  termEndYear: s.end,
-  nationalityCode: s.nat,
-  generalAssemblies: s.assemblies,
-  translations: {
-    vi: {
-      fullName: s.name,
-      summaryBio: s.viBio,
-      pastoralLetters: s.letter
-        ? [{ title: s.letter.viTitle, year: s.letter.year, excerpt: s.letter.viEx }]
-        : [],
-    },
-    en: {
-      fullName: s.name
-        .replace(/^Thánh Vinh Sơn Phaolô \(St\. Vincent de Paul\)$/i, 'St. Vincent de Paul')
-        .replace(/^Cha\s+/i, 'Fr. ')
-        .replace(/\(Nhiệm kỳ I\)/gi, '(First Term)')
-        .replace(/\(Đương kim Bề Trên Tổng Quyền\)/gi, '(Current Superior General)'),
-      summaryBio: s.enBio,
-      pastoralLetters: s.letter
-        ? [{ title: s.letter.enTitle, year: s.letter.year, excerpt: s.letter.enEx }]
-        : [],
-    },
-  },
-}));
+export { INITIAL_SUPERIORS, SUPERIORS_HISTORICAL_OVERVIEW } from './superiors-seed';
 
 export const CONTINENTAL_CONFERENCES: {
   code: ConferenceCode;

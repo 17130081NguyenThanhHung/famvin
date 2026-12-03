@@ -9,6 +9,26 @@ import type {
 
 export type SupportedLang = 'vi' | 'en' | 'fr' | 'es' | 'it';
 
+let runtimeUiOverrides: Record<string, Record<string, string>> = {};
+
+/**
+ * Registers the live CMS uiTranslations map so every uiLabel() and structured label getter
+ * reflects Admin Global Content CMS edits immediately while safely falling back to built-in defaults.
+ */
+export function setRuntimeUiOverrides(
+  overrides: Record<string, Record<string, string>> | null | undefined
+): void {
+  runtimeUiOverrides = overrides && typeof overrides === 'object' ? overrides : {};
+}
+
+export function getRuntimeUiOverride(lang: string, key: string): string | undefined {
+  const raw = runtimeUiOverrides[lang]?.[key];
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    return raw;
+  }
+  return undefined;
+}
+
 /**
  * Picks the localized entry from a language map.
  * When a non-Vietnamese language (en/fr/es/it/custom) is active and lacks a direct translation,
@@ -254,16 +274,32 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     // Superiors
     supEyebrow: 'Biên Niên Sử Tu Hội Truyền Giáo (1625 – Hiện nay)',
     supHeading: '{n} Đời Cha Bề Trên Tổng Quyền',
-    supSearchPlaceholder: 'Tìm tên, năm nhiệm kỳ...',
+    supSearchPlaceholder: 'Tìm tên, nơi sinh, học vấn, Tổng Đại Hội...',
     supPresent: 'Hiện nay',
     supOrderTitle: 'Bề Trên Tổng Quyền Đời thứ {n} · Nhiệm kỳ',
     supNationality: 'Quốc tịch:',
     supBorn: 'Sinh năm',
     supDied: 'Mất năm',
+    supBirthDateLabel: 'Ngày / Năm sinh',
+    supDeathDateLabel: 'Ngày / Năm mất',
+    supBirthPlaceLabel: 'Nơi sinh',
+    supPerpetualVowsLabel: 'Ngày khấn trọn / Nhập Tu Hội',
+    supOrdinationDateLabel: 'Ngày chịu chức Linh mục',
+    supEducationLabel: 'Trình độ học vấn',
+    supIncumbentBadge: 'Đương kim Bề Trên Tổng Quyền',
+    supIncumbentShort: 'Đương nhiệm',
+    supJumpIncumbent: 'Xem vị đương nhiệm',
+    supLivingNote: 'Còn sống',
+    supHistoryToggle: 'Vai trò & Ghi chú lịch sử Tu Hội',
+    supQuickSelectLabel: 'Chọn nhanh Bề Trên Tổng Quyền',
     supBioHeading: 'Tiểu sử & Dấu ấn Sứ vụ',
-    supAssembliesHeading: 'Các kỳ Tổng Công Hội chủ tọa',
-    supAssemblyItem: 'Tổng Công Hội lần thứ {n}',
+    supAssembliesHeading: 'Các kỳ Tổng Đại Hội gắn liền với nhiệm kỳ',
+    supAssemblyItem: 'Tổng Đại Hội lần thứ {n}',
+    supAssemblyThemeLabel: 'Chủ đề:',
+    supNoAssembliesNote: 'Trực tiếp sáng lập và hướng dẫn Tu Hội cho tới năm 1660 (chưa họp Tổng Đại Hội).',
     supLettersHeading: 'Thư Mục Vụ & Văn Kiện Tiêu Biểu',
+    supPrevButton: 'Vị tiền nhiệm',
+    supNextButton: 'Vị kế nhiệm',
     // Provinces
     provEyebrow: '5 Hội Nghị Liên Tỉnh Dòng · Hiện Diện Toàn Cầu',
     provHeading: 'Bản đồ & Danh bạ Các Tỉnh Dòng, Phó Tỉnh & Miền Truyền Giáo',
@@ -295,7 +331,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminTabBranches: 'Nhánh & Bậc lễ',
     adminTabLiturgy: 'Biên tập Giờ Kinh',
     adminTabHeritage: 'Quản trị Di sản',
-    adminTabTranslator: 'Đa ngôn ngữ',
+    adminTabTranslator: 'Nội dung & Đa ngôn ngữ',
     adminTabSystem: 'Phông chữ & Cloud',
     adminTabAnalytics: 'Thống kê & Xu hướng',
     adminSimTitle: 'Bộ giả lập Ngày, Giờ & Múi giờ Quốc tế',
@@ -434,6 +470,16 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminUidCopied: 'Đã sao chép UID',
     adminVerifiedBadge: 'Đã xác thực Quản trị viên',
     adminUnsavedDrafts: 'Bạn có {n} thay đổi cục bộ chưa xuất bản lên Cloud.',
+    brandMotto: 'Evangelizare Pauperibus Misit Me',
+    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    studioResetDefaults: 'Đặt lại mặc định',
+    studioTypographyResetDone: 'Đã đặt lại cỡ chữ (18px) và giãn dòng mặc định',
+    fabQuickControls: 'Công cụ đọc kinh nhanh',
+    fabDecreaseFont: 'Giảm cỡ chữ',
+    fabIncreaseFont: 'Tăng cỡ chữ',
+    fabScrollTop: 'Quay lại đầu trang',
+    fabFocusShort: 'Tập trung',
+    fabExitShort: 'Thoát',
   },
   en: {
     branchPrefix: 'Branch:',
@@ -501,16 +547,32 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     libSavedBookmarksTitle: 'Saved Bookmarks ({n})',
     supEyebrow: 'Chronicle of the Congregation of the Mission (1625 – Present)',
     supHeading: '{n} Superiors General',
-    supSearchPlaceholder: 'Search name or term year...',
+    supSearchPlaceholder: 'Search name, birthplace, education, assembly...',
     supPresent: 'Present',
     supOrderTitle: 'Superior General #{n} · Term',
     supNationality: 'Nationality:',
     supBorn: 'Born',
     supDied: 'Died',
+    supBirthDateLabel: 'Date / Year of Birth',
+    supDeathDateLabel: 'Date / Year of Death',
+    supBirthPlaceLabel: 'Birthplace',
+    supPerpetualVowsLabel: 'Perpetual Vows / Entry',
+    supOrdinationDateLabel: 'Priestly Ordination',
+    supEducationLabel: 'Education & Formation',
+    supIncumbentBadge: 'Incumbent Superior General',
+    supIncumbentShort: 'Incumbent',
+    supJumpIncumbent: 'View Incumbent',
+    supLivingNote: 'Living',
+    supHistoryToggle: 'Role & Historical Overview',
+    supQuickSelectLabel: 'Quick-select Superior General',
     supBioHeading: 'Biography & Missionary Legacy',
-    supAssembliesHeading: 'General Assemblies Presided',
-    supAssemblyItem: 'General Assembly #{n}',
+    supAssembliesHeading: 'General Assemblies During Tenure',
+    supAssemblyItem: 'General Assembly {n}',
+    supAssemblyThemeLabel: 'Theme:',
+    supNoAssembliesNote: 'Guided the Congregation directly as Founder until 1660 (prior to the first General Assembly).',
     supLettersHeading: 'Pastoral Letters & Key Documents',
+    supPrevButton: 'Predecessor',
+    supNextButton: 'Successor',
     provEyebrow: '5 Continental Conferences · Global Presence',
     provHeading: 'Global Map & Directory of Provinces, Vice-Provinces & Missions',
     provSearchPlaceholder: 'Search province, city, country...',
@@ -539,7 +601,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminTabBranches: 'Branches & Ranks',
     adminTabLiturgy: 'Liturgy Editor',
     adminTabHeritage: 'Heritage Manager',
-    adminTabTranslator: 'Multilingual',
+    adminTabTranslator: 'Global Content & i18n',
     adminTabSystem: 'Fonts & Cloud',
     adminTabAnalytics: 'Activity & Trends',
     adminSimTitle: 'International Date, Time & Timezone Simulator',
@@ -678,6 +740,16 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminUidCopied: 'UID copied',
     adminVerifiedBadge: 'Verified Administrator',
     adminUnsavedDrafts: 'You have {n} unpublished local change(s) ready to publish to Cloud.',
+    brandMotto: 'Evangelizare Pauperibus Misit Me',
+    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    studioResetDefaults: 'Reset to Defaults',
+    studioTypographyResetDone: 'Typography restored to default (18px)',
+    fabQuickControls: 'Quick reading controls',
+    fabDecreaseFont: 'Decrease font size',
+    fabIncreaseFont: 'Increase font size',
+    fabScrollTop: 'Back to top',
+    fabFocusShort: 'Focus',
+    fabExitShort: 'Exit',
   },
   fr: {
     branchPrefix: 'Branche :',
@@ -745,16 +817,32 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     libSavedBookmarksTitle: 'Signets enregistrés ({n})',
     supEyebrow: 'Chronique de la Congrégation de la Mission (1625 – Présent)',
     supHeading: '{n} Supérieurs Généraux',
-    supSearchPlaceholder: 'Rechercher un nom, une année...',
+    supSearchPlaceholder: 'Rechercher un nom, lieu, assemblée...',
     supPresent: 'Présent',
     supOrderTitle: 'Supérieur Général n°{n} · Mandat',
     supNationality: 'Nationalité :',
     supBorn: 'Né en',
     supDied: 'Décédé en',
+    supBirthDateLabel: 'Date de naissance',
+    supDeathDateLabel: 'Date de décès',
+    supBirthPlaceLabel: 'Lieu de naissance',
+    supPerpetualVowsLabel: 'Vœux perpétuels / Entrée',
+    supOrdinationDateLabel: 'Ordination sacerdotale',
+    supEducationLabel: 'Formation académique',
+    supIncumbentBadge: 'Supérieur Général en exercice',
+    supIncumbentShort: 'En exercice',
+    supJumpIncumbent: 'Voir le titulaire actuel',
+    supLivingNote: 'Vivant',
+    supHistoryToggle: 'Rôle & Notes historiques',
+    supQuickSelectLabel: 'Sélection rapide',
     supBioHeading: 'Biographie & Mission',
-    supAssembliesHeading: 'Assemblées Générales présidées',
-    supAssemblyItem: 'Assemblée Générale n°{n}',
+    supAssembliesHeading: 'Assemblées Générales du mandat',
+    supAssemblyItem: 'Assemblée Générale {n}',
+    supAssemblyThemeLabel: 'Thème :',
+    supNoAssembliesNote: 'A guidé la Congrégation directement jusqu’en 1660.',
     supLettersHeading: 'Lettres Pastorales',
+    supPrevButton: 'Prédécesseur',
+    supNextButton: 'Successeur',
     provEyebrow: '5 Conférences Continentales · Présence Mondiale',
     provHeading: 'Carte & Annuaire des Provinces et Missions',
     provSearchPlaceholder: 'Rechercher une province, ville...',
@@ -783,7 +871,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminTabBranches: 'Branches & Degrés',
     adminTabLiturgy: 'Éditeur Liturgique',
     adminTabHeritage: 'Patrimoine',
-    adminTabTranslator: 'Traductions',
+    adminTabTranslator: 'Contenu & Langues',
     adminTabSystem: 'Polices & Cloud',
     adminTabAnalytics: 'Activité & Tendances',
     adminSimTitle: 'Simulateur Date, Heure & Fuseau Horaire',
@@ -922,6 +1010,16 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminUidCopied: 'UID copié',
     adminVerifiedBadge: 'Administrateur vérifié',
     adminUnsavedDrafts: '{n} modification(s) locale(s) prête(s) à être publiée(s) sur Cloud.',
+    brandMotto: 'Evangelizare Pauperibus Misit Me',
+    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    studioResetDefaults: 'Réinitialiser',
+    studioTypographyResetDone: 'Typographie restaurée par défaut (18px)',
+    fabQuickControls: 'Outils de lecture rapide',
+    fabDecreaseFont: 'Réduire la taille',
+    fabIncreaseFont: 'Agrandir la taille',
+    fabScrollTop: 'Haut de page',
+    fabFocusShort: 'Focus',
+    fabExitShort: 'Quitter',
   },
   es: {
     branchPrefix: 'Rama:',
@@ -989,16 +1087,32 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     libSavedBookmarksTitle: 'Marcadores guardados ({n})',
     supEyebrow: 'Crónica de la Congregación de la Misión (1625 – Presente)',
     supHeading: '{n} Superiores Generales',
-    supSearchPlaceholder: 'Buscar nombre o año...',
+    supSearchPlaceholder: 'Buscar nombre, lugar, asamblea...',
     supPresent: 'Presente',
     supOrderTitle: 'Superior General n.º {n} · Mandato',
     supNationality: 'Nacionalidad:',
     supBorn: 'Nacido',
     supDied: 'Fallecido',
+    supBirthDateLabel: 'Fecha de nacimiento',
+    supDeathDateLabel: 'Fecha de fallecimiento',
+    supBirthPlaceLabel: 'Lugar de nacimiento',
+    supPerpetualVowsLabel: 'Votos perpetuos / Ingreso',
+    supOrdinationDateLabel: 'Ordenación sacerdotal',
+    supEducationLabel: 'Formación académica',
+    supIncumbentBadge: 'Superior General en ejercicio',
+    supIncumbentShort: 'Actual',
+    supJumpIncumbent: 'Ver Superior actual',
+    supLivingNote: 'En vida',
+    supHistoryToggle: 'Rol y Nota histórica',
+    supQuickSelectLabel: 'Selección rápida',
     supBioHeading: 'Biografía y Misión',
-    supAssembliesHeading: 'Asambleas Generales presididas',
-    supAssemblyItem: 'Asamblea General n.º {n}',
+    supAssembliesHeading: 'Asambleas Generales del mandato',
+    supAssemblyItem: 'Asamblea General {n}',
+    supAssemblyThemeLabel: 'Tema:',
+    supNoAssembliesNote: 'Dirigió la Congregación como Fundador hasta 1660.',
     supLettersHeading: 'Cartas Pastorales',
+    supPrevButton: 'Predecesor',
+    supNextButton: 'Sucesor',
     provEyebrow: '5 Conferencias Continentales · Presencia Global',
     provHeading: 'Mapa y Directorio de Provincias y Misiones',
     provSearchPlaceholder: 'Buscar provincia, ciudad...',
@@ -1027,7 +1141,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminTabBranches: 'Ramas y Grados',
     adminTabLiturgy: 'Editor Litúrgico',
     adminTabHeritage: 'Patrimonio',
-    adminTabTranslator: 'Idiomas',
+    adminTabTranslator: 'Contenido e Idiomas',
     adminTabSystem: 'Fuentes y Cloud',
     adminTabAnalytics: 'Actividad y Tendencias',
     adminSimTitle: 'Simulador de Fecha, Hora y Zona Horaria',
@@ -1166,6 +1280,16 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminUidCopied: 'UID copiado',
     adminVerifiedBadge: 'Administrador verificado',
     adminUnsavedDrafts: 'Tienes {n} cambio(s) local(es) pendiente(s) de publicar en Cloud.',
+    brandMotto: 'Evangelizare Pauperibus Misit Me',
+    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    studioResetDefaults: 'Restablecer valores',
+    studioTypographyResetDone: 'Tipografía restablecida (18px)',
+    fabQuickControls: 'Controles rápidos de lectura',
+    fabDecreaseFont: 'Reducir tamaño',
+    fabIncreaseFont: 'Aumentar tamaño',
+    fabScrollTop: 'Volver arriba',
+    fabFocusShort: 'Enfoque',
+    fabExitShort: 'Salir',
   },
   it: {
     branchPrefix: 'Ramo:',
@@ -1233,16 +1357,32 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     libSavedBookmarksTitle: 'Segnalibri salvati ({n})',
     supEyebrow: 'Cronaca della Congregazione della Missione (1625 – Oggi)',
     supHeading: '{n} Superiori Generali',
-    supSearchPlaceholder: 'Cerca nome o anno...',
+    supSearchPlaceholder: 'Cerca nome, luogo, assemblea...',
     supPresent: 'Oggi',
     supOrderTitle: 'Superiore Generale n. {n} · Mandato',
     supNationality: 'Nazionalità:',
     supBorn: 'Nato',
     supDied: 'Morto',
+    supBirthDateLabel: 'Data di nascita',
+    supDeathDateLabel: 'Data di morte',
+    supBirthPlaceLabel: 'Luogo di nascita',
+    supPerpetualVowsLabel: 'Voti perpetui / Ingresso',
+    supOrdinationDateLabel: 'Ordinazione sacerdotale',
+    supEducationLabel: 'Formazione accademica',
+    supIncumbentBadge: 'Superiore Generale in carica',
+    supIncumbentShort: 'In carica',
+    supJumpIncumbent: 'Vedi Superiore in carica',
+    supLivingNote: 'Vivente',
+    supHistoryToggle: 'Ruolo e Nota storica',
+    supQuickSelectLabel: 'Selezione rapida',
     supBioHeading: 'Biografia e Missione',
-    supAssembliesHeading: 'Assemblee Generali presiedute',
-    supAssemblyItem: 'Assemblea Generale n. {n}',
+    supAssembliesHeading: 'Assemblee Generali del mandato',
+    supAssemblyItem: 'Assemblea Generale {n}',
+    supAssemblyThemeLabel: 'Tema:',
+    supNoAssembliesNote: 'Guidò la Congregazione come Fondatore fino al 1660.',
     supLettersHeading: 'Lettere Pastorali',
+    supPrevButton: 'Predecessore',
+    supNextButton: 'Successore',
     provEyebrow: '5 Conferenze Continentali · Presenza Globale',
     provHeading: 'Mappa ed Elenco di Province e Missioni',
     provSearchPlaceholder: 'Cerca provincia, città...',
@@ -1271,7 +1411,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminTabBranches: 'Rami e Gradi',
     adminTabLiturgy: 'Editor Liturgia',
     adminTabHeritage: 'Patrimonio',
-    adminTabTranslator: 'Lingue',
+    adminTabTranslator: 'Contenuti e Lingue',
     adminTabSystem: 'Font e Cloud',
     adminTabAnalytics: 'Attività e Tendenze',
     adminSimTitle: 'Simulatore Data, Ora e Fuso Orario',
@@ -1410,6 +1550,16 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminUidCopied: 'UID copiato',
     adminVerifiedBadge: 'Amministratore verificato',
     adminUnsavedDrafts: 'Hai {n} modifica/he locale/i pronta/e per la pubblicazione su Cloud.',
+    brandMotto: 'Evangelizare Pauperibus Misit Me',
+    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    studioResetDefaults: 'Ripristina predefiniti',
+    studioTypographyResetDone: 'Tipografia ripristinata (18px)',
+    fabQuickControls: 'Controlli rapidi di lettura',
+    fabDecreaseFont: 'Riduci testo',
+    fabIncreaseFont: 'Ingrandisci testo',
+    fabScrollTop: 'Torna in alto',
+    fabFocusShort: 'Focus',
+    fabExitShort: 'Esci',
   },
 };
 
@@ -1418,15 +1568,61 @@ export function uiLabel(
   key: string,
   vars?: Record<string, string | number>
 ): string {
+  const override = getRuntimeUiOverride(lang, key);
   const dict =
     UI_LABELS[lang as SupportedLang] ?? (lang === 'vi' ? UI_LABELS.vi : UI_LABELS.en);
-  let text = dict[key] ?? (lang === 'vi' ? UI_LABELS.vi[key] : UI_LABELS.en[key]) ?? key;
+  let text =
+    override ??
+    dict[key] ??
+    (lang === 'vi' ? UI_LABELS.vi[key] : UI_LABELS.en[key]) ??
+    UI_LABELS.vi[key] ??
+    key;
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replace(`{${k}}`, String(v));
     }
   }
   return text;
+}
+
+export function getHourLabel(hourId: LiturgicalHourType, lang: string): string {
+  return (
+    getRuntimeUiOverride(lang, `hour.${hourId}`) ??
+    pickLocalized(HOUR_LABELS[hourId], lang) ??
+    hourId
+  );
+}
+
+export function getPrayerCategoryLabel(category: PrayerCategory, lang: string): string {
+  return (
+    getRuntimeUiOverride(lang, `prayerCat.${category}`) ??
+    pickLocalized(PRAYER_CATEGORY_NAMES[category], lang) ??
+    category
+  );
+}
+
+export function getLiturgicalColorLabel(color: LiturgicalColor, lang: string): string {
+  return (
+    getRuntimeUiOverride(lang, `litColor.${color}`) ??
+    pickLocalized(LITURGICAL_COLOR_NAMES[color], lang) ??
+    color
+  );
+}
+
+export function getCanonizationRankLabel(rank: CanonizationRank, lang: string): string {
+  return (
+    getRuntimeUiOverride(lang, `saintRank.${rank}`) ??
+    pickLocalized(CANONIZATION_RANK_NAMES[rank], lang) ??
+    rank
+  );
+}
+
+export function getBookCategoryLabel(category: BookCategory, lang: string): string {
+  return (
+    getRuntimeUiOverride(lang, `bookCat.${category}`) ??
+    pickLocalized(BOOK_CATEGORY_NAMES[category], lang) ??
+    category
+  );
 }
 
 const CITATION_REPLACEMENTS: Record<Exclude<SupportedLang, 'vi'>, [RegExp, string][]> = {

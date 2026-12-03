@@ -91,8 +91,8 @@ export function AdminLoginModal({
               </h2>
               <p className="text-xs mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
                 {bi(
-                  'Gia Đình Vinh Sơn · Xác thực bảo mật Firebase',
-                  'Vincentian Family · Protected Firebase Auth'
+                  'Phụng Vụ Vinh Sơn · Xác thực bảo mật Firebase',
+                  'Vincentian Liturgy · Protected Firebase Auth'
                 )}
               </p>
             </div>

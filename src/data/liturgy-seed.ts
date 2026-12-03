@@ -57,7 +57,7 @@ export const INITIAL_MODULE_VISIBILITY: ModuleVisibilityConfig = {
 
 export const INITIAL_UI_TRANSLATIONS: Record<string, Record<string, string>> = {
   vi: {
-    brandTitle: 'Gia Đình Vinh Sơn',
+    brandTitle: 'Phụng Vụ Vinh Sơn',
     navLiturgy: 'Phụng Vụ',
     navHeritage: 'Di Sản',
     navPrayers: 'Kinh Nguyện',
@@ -89,7 +89,7 @@ export const INITIAL_UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     searchPlaceholder: 'Tìm kiếm toàn văn trong sách, tiểu sử, kinh nguyện...',
   },
   en: {
-    brandTitle: 'Vincentian Family',
+    brandTitle: 'Vincentian Liturgy',
     navLiturgy: 'Liturgy',
     navHeritage: 'Heritage',
     navPrayers: 'Prayers',
@@ -121,7 +121,7 @@ export const INITIAL_UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     searchPlaceholder: 'Full-text search across writings, saints, and prayers...',
   },
   fr: {
-    brandTitle: 'Famille Vincentienne',
+    brandTitle: 'Liturgie Vincentienne',
     navLiturgy: 'Liturgie',
     navHeritage: 'Patrimoine',
     navPrayers: 'Prières',
@@ -153,7 +153,7 @@ export const INITIAL_UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     searchPlaceholder: 'Rechercher dans les écrits, biographies et prières...',
   },
   es: {
-    brandTitle: 'Familia Vicenciana',
+    brandTitle: 'Liturgia Vicenciana',
     navLiturgy: 'Liturgia',
     navHeritage: 'Patrimonio',
     navPrayers: 'Oraciones',
@@ -185,7 +185,7 @@ export const INITIAL_UI_TRANSLATIONS: Record<string, Record<string, string>> = {
     searchPlaceholder: 'Buscar en textos, biografías y oraciones...',
   },
   it: {
-    brandTitle: 'Famiglia Vincenziana',
+    brandTitle: 'Liturgia Vincenziana',
     navLiturgy: 'Liturgia',
     navHeritage: 'Patrimonio',
     navPrayers: 'Preghiere',

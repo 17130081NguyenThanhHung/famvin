@@ -106,6 +106,14 @@ function VincentianShell() {
     [adminAccess.canEditCms, prefs.primaryLanguage]
   );
 
+  // Sync browser tab title & document language with the active UI language
+  const localizedBrandTitle = t('brandTitle', prefs.primaryLanguage);
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.title = localizedBrandTitle;
+    document.documentElement.lang = prefs.primaryLanguage || 'vi';
+  }, [localizedBrandTitle, prefs.primaryLanguage]);
+
   // Listen for browser back/forward navigation to re-evaluate /admin and /login route guards
   useEffect(() => {
     const onPopState = () => setPathnameTick((n) => n + 1);
@@ -440,12 +448,12 @@ function VincentianShell() {
             >
               <img
                 src="/assets/aistudio/Logo_CM_081c2e08.png"
-                alt="Logo Tu Hội Truyền Giáo — Gia Đình Vinh Sơn"
+                alt={localizedBrandTitle}
                 className="w-full h-full object-contain scale-[1.48] drop-shadow-xs transition-transform group-hover:scale-[1.54]"
               />
             </span>
             <span className="font-editorial text-xl sm:text-2xl font-semibold tracking-tight">
-              {t('brandTitle', prefs.primaryLanguage)}
+              {localizedBrandTitle}
             </span>
           </button>
 
@@ -576,13 +584,13 @@ function VincentianShell() {
                 <span className="w-9 h-10 overflow-hidden flex items-center justify-center shrink-0">
                   <img
                     src="/assets/aistudio/Logo_CM_081c2e08.png"
-                    alt="Logo Gia Đình Vinh Sơn"
+                    alt={localizedBrandTitle}
                     className="w-full h-full object-contain scale-[1.48]"
                   />
                 </span>
                 <div>
                   <p className="font-editorial text-base font-semibold leading-tight">
-                    {t('brandTitle', prefs.primaryLanguage)}
+                    {localizedBrandTitle}
                   </p>
                   <p className="text-xs italic" style={{ color: 'var(--v-text-muted)' }}>
                     Evangelizare Pauperibus Misit Me

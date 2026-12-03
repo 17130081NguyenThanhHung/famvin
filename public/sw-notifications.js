@@ -2,7 +2,7 @@
 
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'Gia Đình Vinh Sơn',
+    title: 'Phụng Vụ Vinh Sơn',
     body: 'Đã đến giờ cầu nguyện hôm nay.',
     icon: '/assets/aistudio/Logo_CM_081c2e08.png',
     badge: '/assets/aistudio/Logo_CM_081c2e08.png',
@@ -43,7 +43,7 @@ self.addEventListener('message', (event) => {
   if (msg.type === 'SHOW_LITURGICAL_NOTIFICATION' && msg.payload) {
     const p = msg.payload;
     event.waitUntil(
-      self.registration.showNotification(p.title || 'Gia Đình Vinh Sơn', {
+      self.registration.showNotification(p.title || 'Phụng Vụ Vinh Sơn', {
         body: p.body || '',
         icon: p.icon || '/assets/aistudio/Logo_CM_081c2e08.png',
         badge: p.badge || '/assets/aistudio/Logo_CM_081c2e08.png',

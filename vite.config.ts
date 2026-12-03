@@ -22,10 +22,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Gia Đình Vinh Sơn — Phụng Vụ & Di Sản',
-          short_name: 'Vinh Sơn',
+          name: 'Phụng Vụ Vinh Sơn',
+          short_name: 'Phụng Vụ VS',
           description:
-            'Giờ Kinh Phụng Vụ, Các Bài Đọc Thánh Lễ và Kho Di sản Gia đình Vinh Sơn hỗ trợ đa ngôn ngữ và đọc ngoại tuyến.',
+            'Phụng Vụ Vinh Sơn — Giờ Kinh Phụng Vụ, Các Bài Đọc Thánh Lễ và Kho Di sản hỗ trợ đa ngôn ngữ và đọc ngoại tuyến.',
           theme_color: '#FBF9F5',
           background_color: '#FBF9F5',
           display: 'standalone',

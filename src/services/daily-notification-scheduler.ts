@@ -228,32 +228,32 @@ export function buildNotificationPayload(params: {
 
   const copyByLang: Record<string, { morningTitle: string; massTitle: string; morningBody: string; massBody: string }> = {
     vi: {
-      morningTitle: 'Kinh Sáng — Gia Đình Vinh Sơn',
-      massTitle: 'Bài Đọc Thánh Lễ — Gia Đình Vinh Sơn',
+      morningTitle: 'Kinh Sáng — Phụng Vụ Vinh Sơn',
+      massTitle: 'Bài Đọc Thánh Lễ — Phụng Vụ Vinh Sơn',
       morningBody: `Hôm nay: ${celebrationTitle}${suffix}. Mời bạn bước vào Giờ Kinh Sáng.`,
       massBody: `Hôm nay: ${celebrationTitle}${suffix}. Mời bạn suy niệm Các Bài Đọc Thánh Lễ.`,
     },
     en: {
-      morningTitle: 'Morning Prayer — Vincentian Family',
-      massTitle: 'Daily Mass Readings — Vincentian Family',
+      morningTitle: 'Morning Prayer — Vincentian Liturgy',
+      massTitle: 'Daily Mass Readings — Vincentian Liturgy',
       morningBody: `Today: ${celebrationTitle}${suffix}. Tap to open Morning Prayer.`,
       massBody: `Today: ${celebrationTitle}${suffix}. Tap to read today’s Mass Readings.`,
     },
     fr: {
-      morningTitle: 'Laudes — Famille Vincentienne',
-      massTitle: 'Lectures de la Messe — Famille Vincentienne',
+      morningTitle: 'Laudes — Liturgie Vincentienne',
+      massTitle: 'Lectures de la Messe — Liturgie Vincentienne',
       morningBody: `Aujourd’hui : ${celebrationTitle}${suffix}. Ouvrir les Laudes.`,
       massBody: `Aujourd’hui : ${celebrationTitle}${suffix}. Ouvrir les Lectures de la Messe.`,
     },
     es: {
-      morningTitle: 'Laudes — Familia Vicenciana',
-      massTitle: 'Lecturas de la Misa — Familia Vicenciana',
+      morningTitle: 'Laudes — Liturgia Vicenciana',
+      massTitle: 'Lecturas de la Misa — Liturgia Vicenciana',
       morningBody: `Hoy: ${celebrationTitle}${suffix}. Pulsa para abrir Laudes.`,
       massBody: `Hoy: ${celebrationTitle}${suffix}. Pulsa para leer las Lecturas de la Misa.`,
     },
     it: {
-      morningTitle: 'Lodi Mattutine — Famiglia Vincenziana',
-      massTitle: 'Letture della Messa — Famiglia Vincenziana',
+      morningTitle: 'Lodi Mattutine — Liturgia Vincenziana',
+      massTitle: 'Letture della Messa — Liturgia Vincenziana',
       morningBody: `Oggi: ${celebrationTitle}${suffix}. Tocca per aprire le Lodi.`,
       massBody: `Oggi: ${celebrationTitle}${suffix}. Tocca per leggere le Letture della Messa.`,
     },

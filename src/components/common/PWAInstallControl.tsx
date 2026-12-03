@@ -76,8 +76,8 @@ export function PWAInstallButton({ label }: { label: string }) {
             ) : (
               <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
                 {lang === 'vi'
-                  ? 'Trên Chrome / Edge / Android, chạm biểu tượng Cài đặt ứng dụng trên thanh địa chỉ hoặc trình đơn trình duyệt để lưu Gia Đình Vinh Sơn vào màn hình chính và đọc Giờ Kinh ngoại tuyến 7 ngày liên tiếp.'
-                  : 'In Chrome, Edge, or Android, tap the Install App icon in the address bar or browser menu to add Vincentian Family to your Home Screen with 7-day offline liturgy caching.'}
+                  ? 'Trên Chrome / Edge / Android, chạm biểu tượng Cài đặt ứng dụng trên thanh địa chỉ hoặc trình đơn trình duyệt để lưu Phụng Vụ Vinh Sơn vào màn hình chính và đọc Giờ Kinh ngoại tuyến 7 ngày liên tiếp.'
+                  : 'In Chrome, Edge, or Android, tap the Install App icon in the address bar or browser menu to add Vincentian Liturgy to your Home Screen with 7-day offline liturgy caching.'}
               </p>
             )}
             <button

@@ -101,6 +101,7 @@ function VincentianShell() {
         } else if (nextRoute !== 'ADMIN' && currentIntent !== 'PUBLIC') {
           window.history.replaceState(null, '', '/');
         }
+        window.scrollTo({ top: 0, behavior: 'auto' });
       }
     },
     [adminAccess.canEditCms, prefs.primaryLanguage]

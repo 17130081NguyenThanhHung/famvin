@@ -9,6 +9,9 @@ import {
   getDocs,
   getFirestore,
   initializeFirestore,
+  limit,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -22,6 +25,12 @@ import {
   type AdminRoleCode,
   type AdminRoleRecord,
 } from '../services/admin-auth';
+import {
+  clampMetricCount,
+  isValidAnalyticsDateKey,
+  sanitizeDailyAnalyticsRecord,
+  type DailyAnalyticsRecord,
+} from '../services/admin-analytics';
 
 const app = initializeApp(firebaseConfig);
 
@@ -350,4 +359,103 @@ export async function deleteAdminRole(rawUid: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
+
+export async function fetchRecentDailyAnalytics(
+  maxDays: number = 30
+): Promise<DailyAnalyticsRecord[]> {
+  if (!auth.currentUser) return [];
+  const safeLimit = Math.max(1, Math.min(90, Math.floor(maxDays || 30)));
+  const path = 'analytics_daily';
+  try {
+    const q = query(
+      collection(db, 'analytics_daily'),
+      orderBy('dateKey', 'desc'),
+      limit(safeLimit)
+    );
+    const snap = await getDocs(q);
+    const rows: DailyAnalyticsRecord[] = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      const updatedAt =
+        typeof data?.updatedAt?.toDate === 'function'
+          ? (data.updatedAt.toDate() as Date).toISOString()
+          : null;
+      const clean = sanitizeDailyAnalyticsRecord(
+        {
+          dateKey: typeof data?.dateKey === 'string' ? data.dateKey : docSnap.id,
+          activeUsers: data?.activeUsers,
+          readerSessions: data?.readerSessions,
+          dataEntries: data?.dataEntries,
+          publications: data?.publications,
+          updatedAt,
+        },
+        docSnap.id
+      );
+      if (clean) {
+        rows.push(clean);
+      }
+    });
+    return rows.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  } catch (error) {
+    if (
+      isOfflineOrUnavailableError(error) ||
+      (error instanceof Error && /permission|denied/i.test(error.message))
+    ) {
+      return [];
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertDailyAnalyticsRecord(
+  record: DailyAnalyticsRecord
+): Promise<boolean> {
+  if (!auth.currentUser || !isValidAnalyticsDateKey(record.dateKey)) {
+    return false;
+  }
+  const path = `analytics_daily/${record.dateKey}`;
+  try {
+    const ref = doc(db, 'analytics_daily', record.dateKey);
+    const existingSnap = await getDoc(ref);
+    const existingData = existingSnap.exists() ? existingSnap.data() : null;
+
+    const mergedActiveUsers = Math.max(
+      clampMetricCount(existingData?.activeUsers),
+      clampMetricCount(record.activeUsers)
+    );
+    const mergedSessions = Math.max(
+      clampMetricCount(existingData?.readerSessions),
+      clampMetricCount(record.readerSessions),
+      mergedActiveUsers
+    );
+    const mergedEntries = Math.max(
+      clampMetricCount(existingData?.dataEntries),
+      clampMetricCount(record.dataEntries)
+    );
+    const mergedPublications = Math.max(
+      clampMetricCount(existingData?.publications),
+      clampMetricCount(record.publications)
+    );
+
+    await setDoc(ref, {
+      dateKey: record.dateKey,
+      activeUsers: mergedActiveUsers,
+      readerSessions: mergedSessions,
+      dataEntries: mergedEntries,
+      publications: mergedPublications,
+      updatedBy: auth.currentUser.uid,
+      updatedAt: serverTimestamp(),
+    });
+    return true;
+  } catch (error) {
+    if (
+      isOfflineOrUnavailableError(error) ||
+      (error instanceof Error && /permission|denied/i.test(error.message))
+    ) {
+      return false;
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 

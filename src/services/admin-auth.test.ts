@@ -41,6 +41,7 @@ test('resolveAdminAccessState blocks guests, unverified users, and non-admin acc
   );
   assert.equal(regularUser.status, 'unauthorized');
   assert.equal(regularUser.canEditCms, false);
+  assert.equal(canAccessAdminTab(regularUser, 'ANALYTICS'), false);
   assert.equal(canAccessAdminTab(regularUser, 'LITURGY_EDITOR'), false);
   assert.equal(canAccessAdminTab(regularUser, 'PRAYER_EDITOR'), false);
   assert.equal(canAccessAdminTab(regularUser, 'SIMULATOR'), false);
@@ -58,6 +59,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
   assert.equal(superAdmin.role, 'SUPER_ADMIN');
   assert.equal(superAdmin.canEditCms, true);
   assert.equal(superAdmin.canManageAdmins, true);
+  assert.ok(getVisibleAdminTabs(superAdmin).includes('ANALYTICS'));
   assert.ok(getVisibleAdminTabs(superAdmin).includes('ADMIN_TEAM'));
   assert.ok(getVisibleAdminTabs(superAdmin).includes('PRAYER_EDITOR'));
   assert.ok(getVisibleAdminTabs(superAdmin).includes('HERITAGE_CRUD'));
@@ -72,6 +74,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
   assert.equal(editor.isSuperAdmin, false);
   assert.equal(editor.canEditCms, true);
   assert.equal(editor.canManageAdmins, false);
+  assert.equal(canAccessAdminTab(editor, 'ANALYTICS'), true);
   assert.equal(canAccessAdminTab(editor, 'LITURGY_EDITOR'), true);
   assert.equal(canAccessAdminTab(editor, 'PRAYER_EDITOR'), true);
   assert.equal(canAccessAdminTab(editor, 'BRANCHES_RULES'), true);
@@ -84,6 +87,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
     true
   );
   assert.deepEqual(getVisibleAdminTabs(heritageEditor), [
+    'ANALYTICS',
     'PRAYER_EDITOR',
     'HERITAGE_CRUD',
     'SIMULATOR',
@@ -94,7 +98,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
     { uid: 'ed-t', role: 'TRANSLATOR', active: true },
     true
   );
-  assert.deepEqual(getVisibleAdminTabs(translator), ['TRANSLATOR', 'SIMULATOR']);
+  assert.deepEqual(getVisibleAdminTabs(translator), ['ANALYTICS', 'TRANSLATOR', 'SIMULATOR']);
 
   const deactivated = resolveAdminAccessState(
     { uid: 'ed-2', email: 'former@example.com', emailVerified: true },

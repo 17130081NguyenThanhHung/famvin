@@ -42,10 +42,12 @@ import {
   auth,
   fetchAdminRoleDoc,
   fetchCmsBundleFromServer,
+  fetchRecentDailyAnalytics,
   saveCmsBundle,
   signInWithGoogle,
   signOutAccount,
   testFirestoreConnection,
+  upsertDailyAnalyticsRecord,
 } from '../lib/firebase';
 import {
   isBootstrappedSuperAdminUser,
@@ -53,6 +55,11 @@ import {
   type AdminAccessState,
   type AdminRoleRecord,
 } from '../services/admin-auth';
+import {
+  loadLocalAnalyticsMap,
+  recordLocalAnalyticsEvent,
+  type DailyAnalyticsRecord,
+} from '../services/admin-analytics';
 import {
   countCachedDays,
   deleteLocalBookmark,
@@ -153,6 +160,12 @@ interface AppDataContextValue {
   loginAdminGoogle: () => Promise<void>;
   logoutAdmin: () => Promise<void>;
   publishCmsToCloud: () => Promise<void>;
+  // Admin Daily Activity & Publication Analytics
+  localAnalyticsMap: Record<string, DailyAnalyticsRecord>;
+  cloudAnalyticsRecords: DailyAnalyticsRecord[];
+  analyticsLoading: boolean;
+  analyticsLastSyncedAt: string | null;
+  refreshAnalytics: () => Promise<void>;
   // Translation lookup
   t: (key: string, lang: string) => string;
 }
@@ -211,15 +224,23 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
   const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
   const [dataSyncNonce, setDataSyncNonce] = useState(0);
+  const [localAnalyticsMap, setLocalAnalyticsMap] = useState<Record<string, DailyAnalyticsRecord>>(
+    () => loadLocalAnalyticsMap()
+  );
+  const [cloudAnalyticsRecords, setCloudAnalyticsRecords] = useState<DailyAnalyticsRecord[]>([]);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsLastSyncedAt, setAnalyticsLastSyncedAt] = useState<string | null>(null);
 
   const cmsRef = useRef<CmsDataState>(cms);
   cmsRef.current = cms;
   const lastCloudUpdatedAtRef = useRef<string | null>(initialSyncMeta.lastCloudUpdatedAtIso);
   const lastBackgroundCheckMsRef = useRef<number>(0);
 
-  // Boot: verify Firestore connection, hydrate local IndexedDB & Firestore CMS snapshots
+  // Boot: record daily reader activity, verify Firestore connection, hydrate local IndexedDB & Firestore CMS snapshots
   useEffect(() => {
     let active = true;
+    const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('USER_ACTIVITY');
+    setLocalAnalyticsMap(nextAnalyticsMap);
     void testFirestoreConnection();
 
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -326,6 +347,28 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     return resolveAdminAccessState(authUserSnapshot, adminRoleDoc, authReady && roleChecked);
   }, [user, adminRoleDoc, authReady, roleChecked]);
 
+  const refreshAnalytics = useCallback(async () => {
+    if (!adminAccess.canEditCms || !user) return;
+    setAnalyticsLoading(true);
+    try {
+      const records = await fetchRecentDailyAnalytics(30);
+      setCloudAnalyticsRecords(records);
+      setAnalyticsLastSyncedAt(new Date().toISOString());
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  }, [adminAccess.canEditCms, user]);
+
+  // Fetch cloud daily analytics automatically once an authorized Admin signs in
+  useEffect(() => {
+    if (!adminAccess.canEditCms || !user) {
+      setCloudAnalyticsRecords([]);
+      setAnalyticsLastSyncedAt(null);
+      return;
+    }
+    void refreshAnalytics();
+  }, [adminAccess.canEditCms, user, refreshAnalytics]);
+
   const updateCms = useCallback(
     (updater: (prev: CmsDataState) => CmsDataState) => {
       if (!adminAccess.canEditCms) {
@@ -342,6 +385,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         return next;
       });
       setUnsavedChangesCount((c) => c + 1);
+      const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('DATA_ENTRY');
+      setLocalAnalyticsMap(nextAnalyticsMap);
     },
     [adminAccess.canEditCms]
   );
@@ -618,6 +663,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         },
         cms.version
       );
+      const { map: nextAnalyticsMap, todayRecord } = recordLocalAnalyticsEvent('PUBLICATION');
+      setLocalAnalyticsMap(nextAnalyticsMap);
+      void upsertDailyAnalyticsRecord(todayRecord).then((ok) => {
+        if (ok) {
+          void refreshAnalytics();
+        }
+      });
       setUnsavedChangesCount(0);
       setCloudSyncStatus('saved');
       setCloudSyncMessage('Đã xuất bản toàn bộ dữ liệu phụng vụ & di sản lên Firestore Cloud.');
@@ -627,7 +679,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         err instanceof Error ? err.message : 'Không thể đồng bộ lên Cloud (kiểm tra quyền Admin).'
       );
     }
-  }, [adminAccess.canEditCms, cms]);
+  }, [adminAccess.canEditCms, cms, refreshAnalytics]);
 
   const t = useCallback(
     (key: string, lang: string) => {
@@ -669,6 +721,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       loginAdminGoogle,
       logoutAdmin,
       publishCmsToCloud,
+      localAnalyticsMap,
+      cloudAnalyticsRecords,
+      analyticsLoading,
+      analyticsLastSyncedAt,
+      refreshAnalytics,
       t,
     }),
     [
@@ -699,6 +756,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       loginAdminGoogle,
       logoutAdmin,
       publishCmsToCloud,
+      localAnalyticsMap,
+      cloudAnalyticsRecords,
+      analyticsLoading,
+      analyticsLastSyncedAt,
+      refreshAnalytics,
       t,
     ]
   );

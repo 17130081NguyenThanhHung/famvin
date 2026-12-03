@@ -17,6 +17,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  TrendingUp,
   Type,
   Upload,
   Users,
@@ -51,6 +52,7 @@ import {
   getVisibleAdminTabs,
   type AdminTabId,
 } from '../../services/admin-auth';
+import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminTeamPanel } from './AdminTeamPanel';
 import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
 
@@ -162,6 +164,11 @@ export function AdminCmsWorkspace({
     cloudSyncMessage,
     logoutAdmin,
     publishCmsToCloud,
+    localAnalyticsMap,
+    cloudAnalyticsRecords,
+    analyticsLoading,
+    analyticsLastSyncedAt,
+    refreshAnalytics,
   } = useAppData();
   const handleAdminLogout = onLogoutAdmin ?? logoutAdmin;
   const { prefs, updatePrefs } = useStudio();
@@ -170,7 +177,7 @@ export function AdminCmsWorkspace({
   const bi = (vi: string, en: string) => (isVi ? vi : en);
 
   const visibleTabIds = useMemo(() => getVisibleAdminTabs(adminAccess), [adminAccess]);
-  const [activeTab, setActiveTab] = useState<AdminTab>('LITURGY_EDITOR');
+  const [activeTab, setActiveTab] = useState<AdminTab>('ANALYTICS');
   const [feedback, setFeedback] = useState<string | null>(null);
 
   // Clamp activeTab immediately whenever adminAccess changes
@@ -658,6 +665,7 @@ export function AdminCmsWorkspace({
   }
 
   const ALL_TABS: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'ANALYTICS', label: uiLabel(lang, 'adminTabAnalytics'), icon: <TrendingUp className="w-4 h-4" /> },
     { id: 'LITURGY_EDITOR', label: uiLabel(lang, 'adminTabLiturgy'), icon: <Save className="w-4 h-4" /> },
     { id: 'PRAYER_EDITOR', label: bi('Quản trị Kinh Nguyện', 'Prayers Treasury'), icon: <HeartHandshake className="w-4 h-4" /> },
     { id: 'BRANCHES_RULES', label: uiLabel(lang, 'adminTabBranches'), icon: <Sparkles className="w-4 h-4" /> },
@@ -671,7 +679,7 @@ export function AdminCmsWorkspace({
   const TABS = ALL_TABS.filter((tab) => visibleTabIds.includes(tab.id));
   const safeActiveTab: AdminTab = visibleTabIds.includes(activeTab)
     ? activeTab
-    : visibleTabIds[0] ?? 'LITURGY_EDITOR';
+    : visibleTabIds[0] ?? 'ANALYTICS';
 
   return (
     <div className="space-y-6 pb-10">
@@ -899,6 +907,27 @@ export function AdminCmsWorkspace({
           );
         })}
       </div>
+
+      {/* TAB 0: DAILY USER ACTIVITY & PUBLICATION ANALYTICS (RECHARTS) */}
+      {safeActiveTab === 'ANALYTICS' && (
+        <AdminAnalyticsPanel
+          lang={lang}
+          cmsVersion={cms.version}
+          unsavedChangesCount={unsavedChangesCount}
+          cloudSyncStatus={cloudSyncStatus}
+          localAnalyticsMap={localAnalyticsMap}
+          cloudAnalyticsRecords={cloudAnalyticsRecords}
+          analyticsLoading={analyticsLoading}
+          analyticsLastSyncedAt={analyticsLastSyncedAt}
+          onRefreshAnalytics={refreshAnalytics}
+          onPublishCloud={publishCmsToCloud}
+          onNavigateTab={(tab) => {
+            if (canAccessAdminTab(adminAccess, tab)) {
+              setActiveTab(tab);
+            }
+          }}
+        />
+      )}
 
       {/* TAB 1: TIME & TIMEZONE SIMULATOR */}
       {safeActiveTab === 'SIMULATOR' && (

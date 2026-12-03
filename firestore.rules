@@ -20,6 +20,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidDateKey(dateKey) {
+      return dateKey is string && dateKey.size() == 10 && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -77,6 +81,19 @@ service cloud.firestore {
         && data.uid is string && data.uid == adminUid && isValidId(data.uid)
         && data.role is string && data.role in ['SUPER_ADMIN', 'LITURGY_EDITOR', 'HERITAGE_EDITOR', 'TRANSLATOR']
         && data.active is bool;
+    }
+
+    function isValidDailyAnalytics(data, dateKey) {
+      return data.keys().hasAll(['dateKey', 'activeUsers', 'readerSessions', 'dataEntries', 'publications', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'activeUsers', 'readerSessions', 'dataEntries', 'publications', 'updatedBy', 'updatedAt'])
+        && data.dateKey is string && data.dateKey == dateKey && isValidDateKey(data.dateKey)
+        && data.activeUsers is int && data.activeUsers >= 0 && data.activeUsers <= 1000000
+        && data.readerSessions is int && data.readerSessions >= 0 && data.readerSessions <= 1000000
+        && data.dataEntries is int && data.dataEntries >= 0 && data.dataEntries <= 1000000
+        && data.publications is int && data.publications >= 0 && data.publications <= 1000000
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
     }
 
     // 4. Collection Rules
@@ -139,6 +156,30 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active'])
         && isBootstrappedSuperAdmin();
       allow delete: if isValidId(adminUid) && isBootstrappedSuperAdmin();
+    }
+
+    // Admin-only daily user activity, data entry & cloud publication analytics
+    match /analytics_daily/{dateKey} {
+      allow get: if isValidDateKey(dateKey) && isAdmin();
+      allow list: if resource.data.dateKey is string && isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidDateKey(dateKey)
+        && isValidDailyAnalytics(incoming(), dateKey)
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidDateKey(dateKey)
+        && isValidDailyAnalytics(incoming(), dateKey)
+        && incoming().dateKey == existing().dateKey
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeUsers',
+          'readerSessions',
+          'dataEntries',
+          'publications',
+          'updatedBy',
+          'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isValidDateKey(dateKey) && isBootstrappedSuperAdmin();
     }
   }
 }

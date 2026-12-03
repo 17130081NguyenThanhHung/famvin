@@ -94,6 +94,49 @@
         }
       },
       "required": ["uid", "role", "active", "createdAt"]
+    },
+    "DailyAnalytics": {
+      "title": "DailyAnalytics",
+      "description": "Admin-managed daily summary of user activity, CMS data entries, and cloud publication trends.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "activeUsers": {
+          "type": "number"
+        },
+        "readerSessions": {
+          "type": "number"
+        },
+        "dataEntries": {
+          "type": "number"
+        },
+        "publications": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dateKey",
+        "activeUsers",
+        "readerSessions",
+        "dataEntries",
+        "publications",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -108,6 +151,10 @@
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRole" },
       "description": "CMS admin RBAC registry isolated from public reads."
+    },
+    "/analytics_daily/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailyAnalytics" },
+      "description": "Admin-only daily user activity, CMS data entry, and cloud publication analytics keyed by YYYY-MM-DD."
     }
   }
 }

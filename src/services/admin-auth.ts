@@ -5,6 +5,7 @@ export type AdminRoleCode =
   | 'TRANSLATOR';
 
 export type AdminTabId =
+  | 'ANALYTICS'
   | 'LITURGY_EDITOR'
   | 'PRAYER_EDITOR'
   | 'BRANCHES_RULES'
@@ -232,6 +233,7 @@ export function getVisibleAdminTabs(access: AdminAccessState): AdminTabId[] {
   switch (access.role) {
     case 'SUPER_ADMIN':
       tabs = [
+        'ANALYTICS',
         'LITURGY_EDITOR',
         'PRAYER_EDITOR',
         'BRANCHES_RULES',
@@ -242,13 +244,13 @@ export function getVisibleAdminTabs(access: AdminAccessState): AdminTabId[] {
       ];
       break;
     case 'LITURGY_EDITOR':
-      tabs = ['LITURGY_EDITOR', 'PRAYER_EDITOR', 'BRANCHES_RULES', 'SIMULATOR'];
+      tabs = ['ANALYTICS', 'LITURGY_EDITOR', 'PRAYER_EDITOR', 'BRANCHES_RULES', 'SIMULATOR'];
       break;
     case 'HERITAGE_EDITOR':
-      tabs = ['PRAYER_EDITOR', 'HERITAGE_CRUD', 'SIMULATOR'];
+      tabs = ['ANALYTICS', 'PRAYER_EDITOR', 'HERITAGE_CRUD', 'SIMULATOR'];
       break;
     case 'TRANSLATOR':
-      tabs = ['TRANSLATOR', 'SIMULATOR'];
+      tabs = ['ANALYTICS', 'TRANSLATOR', 'SIMULATOR'];
       break;
     default:
       tabs = [];

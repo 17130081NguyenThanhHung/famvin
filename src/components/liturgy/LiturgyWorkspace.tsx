@@ -33,6 +33,13 @@ import {
   type LiturgicalBookmarkDraft,
 } from '../../services/liturgical-bookmarks';
 import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
+import {
+  computeReadingCanvasScrollTop,
+  DESKTOP_BREAKPOINT_PX,
+  DESKTOP_HEADER_HEIGHT_PX,
+  MOBILE_HEADER_HEIGHT_PX,
+  shouldScrollToCanvasOnHourChange,
+} from '../../services/mobile-reader-navigation';
 import { ShareContentButton } from '../common/ShareContentButton';
 import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
@@ -183,6 +190,9 @@ export function LiturgyWorkspace({
   );
   const prevDayBranchRef = useRef<string | null>(null);
   const skipNextDayHourResetRef = useRef(false);
+  const readingCanvasRef = useRef<HTMLElement | null>(null);
+  const stickyHourBarRef = useRef<HTMLDivElement | null>(null);
+  const hourButtonRefs = useRef<Partial<Record<LiturgicalHourType, HTMLButtonElement | null>>>({});
 
   // Show compact Mobile/Tablet Floating Action Bar once the user scrolls past the Hero
   useEffect(() => {
@@ -409,6 +419,56 @@ export function LiturgyWorkspace({
   }, [resolvedDay.isFirstVespersActive]);
 
   const currentHour: LiturgicalHourType = manualHourOverride ?? resolvedDay.activeHour;
+
+  // Keep the active Hour tab centered horizontally in the sticky scroll strip
+  useEffect(() => {
+    if (activeSubModule !== 'HOURS') return;
+    const activeBtn = hourButtonRefs.current[currentHour];
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [currentHour, activeSubModule]);
+
+  const scrollToReadingCanvasStart = (behavior: ScrollBehavior = 'smooth', forceScroll = false) => {
+    if (typeof window === 'undefined' || !readingCanvasRef.current) return;
+    const width = window.innerWidth;
+    const headerHeightPx = distractionFree
+      ? 0
+      : width >= DESKTOP_BREAKPOINT_PX
+        ? DESKTOP_HEADER_HEIGHT_PX
+        : MOBILE_HEADER_HEIGHT_PX;
+    const stickyBarHeightPx =
+      !distractionFree && activeSubModule === 'HOURS'
+        ? stickyHourBarRef.current?.getBoundingClientRect().height ?? 62
+        : 0;
+    const rect = readingCanvasRef.current.getBoundingClientRect();
+    const targetTop = computeReadingCanvasScrollTop({
+      elementTopInViewport: rect.top,
+      currentScrollY: window.scrollY,
+      headerHeightPx,
+      stickyBarHeightPx,
+      breathingGapPx: 10,
+    });
+    if (
+      forceScroll ||
+      shouldScrollToCanvasOnHourChange({
+        currentScrollY: window.scrollY,
+        targetScrollTop: targetTop,
+        viewportWidth: width,
+      })
+    ) {
+      window.scrollTo({ top: targetTop, behavior });
+    }
+  };
+
+  const handleSelectHour = (hourId: LiturgicalHourType) => {
+    setManualHourOverride(hourId);
+    if (typeof window !== 'undefined') {
+      window.requestAnimationFrame(() => {
+        scrollToReadingCanvasStart('smooth', false);
+      });
+    }
+  };
 
   // Load verbatim Vietnamese Liturgy of the Hours from the attached PDF book
   useEffect(() => {
@@ -1108,7 +1168,7 @@ export function LiturgyWorkspace({
       {/* Core Liturgical Switch: Liturgy of the Hours vs Daily Mass Readings (hidden in Distraction-Free Mode) */}
       {!distractionFree && (
       <div
-        className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b pb-3"
+        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b pb-3"
         style={{ borderColor: 'var(--v-border)' }}
       >
         <div
@@ -1185,34 +1245,105 @@ export function LiturgyWorkspace({
           </button>
         </div>
 
-        {/* Hour Selector Bar (smooth horizontal scroll with visual cue on tablet/mobile) or Mass Reading Mode Switch */}
-        {activeSubModule === 'HOURS' ? (
+        {/* Mass Reading Mode Switch */}
+        {activeSubModule === 'MASS' && hasProperMassReadings && (
+          <div className="flex items-center gap-2">
+            <div
+              className="inline-flex rounded-lg border p-1"
+              style={{
+                borderColor: 'var(--v-border)',
+                backgroundColor: 'var(--v-bg-secondary)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMassReadingMode('PROPER');
+                  window.requestAnimationFrame(() => scrollToReadingCanvasStart('smooth', false));
+                }}
+                className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
+                style={{
+                  backgroundColor:
+                    massReadingMode === 'PROPER' ? 'var(--v-bg-elevated)' : 'transparent',
+                  color:
+                    massReadingMode === 'PROPER'
+                      ? 'var(--v-accent)'
+                      : 'var(--v-text-muted)',
+                }}
+              >
+                {t('readingModeProper', prefs.primaryLanguage)}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMassReadingMode('SEASONAL');
+                  window.requestAnimationFrame(() => scrollToReadingCanvasStart('smooth', false));
+                }}
+                className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
+                style={{
+                  backgroundColor:
+                    massReadingMode === 'SEASONAL' ? 'var(--v-bg-elevated)' : 'transparent',
+                  color:
+                    massReadingMode === 'SEASONAL'
+                      ? 'var(--v-accent)'
+                      : 'var(--v-text-muted)',
+                }}
+              >
+                {t('readingModeSeasonal', prefs.primaryLanguage)}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      )}
+
+      {/* Sticky Liturgical Hour Selector Bar — sits directly above the Reading Canvas and sticks cleanly below the top Header on scroll */}
+      {!distractionFree && activeSubModule === 'HOURS' && (
+        <div
+          ref={stickyHourBarRef}
+          data-testid="liturgy-hour-sticky-bar"
+          className={`sticky top-[56px] lg:top-[64px] z-20 -mx-3.5 sm:-mx-6 px-3.5 sm:px-6 lg:mx-auto ${readerContainerWidth} lg:px-3 py-2 border-y lg:border lg:rounded-xl backdrop-blur-md transition-colors`}
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--v-bg-primary) 92%, transparent)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
           <div className="relative min-w-0 max-w-full">
-            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none snap-x pb-0.5 pr-6 lg:pr-0">
+            <div
+              className="flex items-center gap-1.5 overflow-x-auto scrollbar-none snap-x pr-6 lg:pr-0 lg:justify-between"
+              role="tablist"
+              aria-label={t('tabHours', prefs.primaryLanguage)}
+            >
               {visibleHourTabs.map((tab) => {
                 const isSelected = currentHour === tab.id;
                 const isAutoCurrent = resolvedDay.activeHour === tab.id;
                 return (
                   <button
                     key={tab.id}
+                    ref={(el) => {
+                      hourButtonRefs.current[tab.id] = el;
+                    }}
                     type="button"
-                    onClick={() => setManualHourOverride(tab.id)}
-                    className="snap-start px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
+                    role="tab"
+                    aria-selected={isSelected}
+                    data-testid={`hour-tab-${tab.id}`}
+                    onClick={() => handleSelectHour(tab.id)}
+                    className="snap-start px-3.5 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
                     style={{
                       borderColor: isSelected ? 'var(--v-accent)' : 'var(--v-border)',
-                      backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'var(--v-bg-elevated)',
-                      color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                      backgroundColor: isSelected ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
+                      color: isSelected ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
                     }}
                   >
                     <span>{pickLocalized(HOUR_LABELS[tab.id], lang) ?? tab.id}</span>
                     {isAutoCurrent && (
-                      <span className="ml-1.5 text-[10px] opacity-80">({tab.timeHint})</span>
+                      <span className="ml-1.5 text-[10px] opacity-85 tabular-nums">({tab.timeHint})</span>
                     )}
                   </button>
                 );
               })}
             </div>
-            {/* Subtle right-edge scroll indicator on Mobile/iPad */}
+            {/* Subtle right-edge scroll cue on Mobile/iPad */}
             <div
               className="lg:hidden pointer-events-none absolute inset-y-0 right-0 w-8"
               style={{
@@ -1221,57 +1352,14 @@ export function LiturgyWorkspace({
               aria-hidden="true"
             />
           </div>
-        ) : activeSubModule === 'MASS' ? (
-          <div className="flex items-center gap-2">
-            {hasProperMassReadings && (
-              <div
-                className="inline-flex rounded-lg border p-1"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setMassReadingMode('PROPER')}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
-                  style={{
-                    backgroundColor:
-                      massReadingMode === 'PROPER' ? 'var(--v-bg-elevated)' : 'transparent',
-                    color:
-                      massReadingMode === 'PROPER'
-                        ? 'var(--v-accent)'
-                        : 'var(--v-text-muted)',
-                  }}
-                >
-                  {t('readingModeProper', prefs.primaryLanguage)}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMassReadingMode('SEASONAL')}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
-                  style={{
-                    backgroundColor:
-                      massReadingMode === 'SEASONAL' ? 'var(--v-bg-elevated)' : 'transparent',
-                    color:
-                      massReadingMode === 'SEASONAL'
-                        ? 'var(--v-accent)'
-                        : 'var(--v-text-muted)',
-                  }}
-                >
-                  {t('readingModeSeasonal', prefs.primaryLanguage)}
-                </button>
-              </div>
-            )}
-          </div>
-        ) : null}
-      </div>
+        </div>
       )}
 
       {/* Main Sacred Reading Canvas */}
       <article
+        ref={readingCanvasRef}
         data-testid="liturgy-reading-canvas"
-        className={`mx-auto ${readerContainerWidth} rounded-2xl border p-4 sm:p-8 lg:p-10 space-y-8 transition-all`}
+        className={`mx-auto ${readerContainerWidth} rounded-2xl border p-4 sm:p-8 lg:p-10 space-y-8 transition-all scroll-mt-[128px] lg:scroll-mt-[140px]`}
         style={{
           backgroundColor: 'var(--v-bg-elevated)',
           borderColor: 'var(--v-border)',

@@ -56,6 +56,7 @@ test('INITIAL_PRAYERS merges booklet prayers with existing seed prayers and cont
 
   const serialized = JSON.stringify(INITIAL_PRAYERS);
   assert.doesNotMatch(serialized, /Bè I|Bè II|Choir I|Choir II/);
+  assert.doesNotMatch(serialized, /\btr\.\s*\d|\bpp?\.\s*\d|\btrang\s*\d|\bPDF\b/i);
   assert.match(serialized, /Chân phước Durando/);
   assert.match(serialized, /Da Pacem Domine, in diebus nostris/);
   assert.match(serialized, /Lạy Chúa là Đấng Israel trông đợi/);

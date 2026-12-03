@@ -1,14 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookMarked,
-  ExternalLink,
-  FileText,
   Loader2,
   Search,
   X,
 } from 'lucide-react';
 import {
-  KPV_SOURCE_PDF_PATH,
   loadCommons,
   loadCompline,
   loadKpvIndex,
@@ -513,22 +510,6 @@ export function KpvBookBrowserModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={KPV_SOURCE_PDF_PATH}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium transition-opacity hover:opacity-85 min-h-[38px]"
-              style={{
-                borderColor: 'var(--v-accent)',
-                backgroundColor: 'var(--v-accent-soft)',
-                color: 'var(--v-accent)',
-              }}
-            >
-              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{uiLabel(lang, 'kpvOpenOriginalPdf')}</span>
-              <ExternalLink className="w-3 h-3" aria-hidden="true" />
-            </a>
-
             <button
               type="button"
               onClick={onClose}

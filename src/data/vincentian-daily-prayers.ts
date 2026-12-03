@@ -16,7 +16,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Kinh Dâng Ngày',
-        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn (tr. 3).',
+        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'paragraph',
@@ -26,7 +26,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Daily Offering',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (p. 12).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'paragraph',
@@ -44,7 +44,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Kinh Thánh Vinh Sơn',
-        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn (tr. 3).',
+        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'paragraph',
@@ -54,7 +54,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'St. Vincent De Paul Society Prayer',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (p. 12).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'paragraph',
@@ -72,7 +72,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Kinh Kết Thúc Nguyện Ngẫm',
-        rubricInstruction: 'Đọc sau giờ nguyện gẫm buổi sáng (Sổ tay Kinh Hằng Ngày, tr. 3).',
+        rubricInstruction: 'Đọc sau giờ nguyện gẫm buổi sáng.',
         blocks: [
           {
             type: 'paragraph',
@@ -82,7 +82,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Prayer After Morning Meditation',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (p. 12).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'paragraph',
@@ -100,7 +100,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Kinh Cầu Cho Ơn Thiên Triệu',
-        rubricInstruction: 'Kinh cầu cho ơn thiên triệu Tu Hội Truyền Giáo (Sổ tay Kinh Hằng Ngày, tr. 3–4).',
+        rubricInstruction: 'Kinh cầu cho ơn thiên triệu Tu Hội Truyền Giáo.',
         blocks: [
           {
             type: 'paragraph',
@@ -110,7 +110,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Prayer For Vocations Of The Congregation Of The Mission',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (p. 13).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'paragraph',
@@ -128,7 +128,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Kinh Thánh Giuse',
-        rubricInstruction: 'Kèm lời cầu xin các Thánh và Chân phước Gia đình Vinh Sơn (Sổ tay Kinh Hằng Ngày, tr. 4–5).',
+        rubricInstruction: 'Kèm lời cầu xin các Thánh và Chân phước Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'paragraph',
@@ -140,7 +140,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
           },
           {
             type: 'rubric',
-            text: 'Các lời cầu tắt tiếp theo (tr. 4–5):',
+            text: 'Các lời cầu tắt tiếp theo:',
           },
           {
             type: 'response',
@@ -176,7 +176,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Prayer To Saint Joseph For A Difficult Problem',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (p. 13).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'paragraph',
@@ -198,7 +198,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Act Of Thanksgiving (Evening) — Kinh Tạ Ơn Buổi Tối',
-        rubricInstruction: 'Nguyên văn tiếng Anh trong Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn (tr. 12).',
+        rubricInstruction: 'Nguyên văn tiếng Anh trong Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'paragraph',
@@ -208,7 +208,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Act Of Thanksgiving (Evening)',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (p. 12).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'paragraph',
@@ -226,7 +226,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Kinh Truyền Tin',
-        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn (tr. 6).',
+        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'response',
@@ -272,7 +272,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'The Angelus',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (pp. 13–14).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'response',
@@ -330,7 +330,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Kinh Lạy Nữ Vương Thiên Đàng (kèm Ave Maris Stella)',
-        rubricInstruction: 'Đọc trong Mùa Phục Sinh thay Kinh Truyền Tin (Sổ tay Kinh Hằng Ngày, tr. 6–7).',
+        rubricInstruction: 'Đọc trong Mùa Phục Sinh thay Kinh Truyền Tin.',
         blocks: [
           {
             type: 'response',
@@ -367,7 +367,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Queen Of Heaven',
-        rubricInstruction: 'Prayed during Eastertide instead of The Angelus (Vincentian Daily Prayers Booklet, p. 14).',
+        rubricInstruction: 'Prayed during Eastertide instead of The Angelus.',
         blocks: [
           {
             type: 'response',
@@ -404,7 +404,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Những Lời Nhắn Nhủ Của Thánh Tổ Phụ Vinh Sơn',
-        rubricInstruction: '15 câu châm ngôn trích từ Tuyển tập Coste (SV) & Hiến Pháp (HP 1) — Sổ tay Kinh Hằng Ngày (tr. 1–2).',
+        rubricInstruction: '15 câu châm ngôn trích từ Tuyển tập Coste (SV) & Hiến Pháp (HP 1).',
         blocks: [
           {
             type: 'paragraph',
@@ -470,7 +470,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Maxims of Our Holy Founder Saint Vincent de Paul (Vietnamese Original)',
-        rubricInstruction: '15 sayings of St. Vincent de Paul from the Vincentian Daily Prayers Booklet (pp. 1–2).',
+        rubricInstruction: '15 sayings of St. Vincent de Paul from the Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'paragraph',
@@ -544,7 +544,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Lần Chuỗi Mân Côi (Năm Sự Vui, Thương, Mừng, Sáng)',
-        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn (tr. 7–9).',
+        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
         blocks: [
           { type: 'rubric', text: 'NĂM SỰ VUI' },
           {
@@ -634,7 +634,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'The Mysteries Of The Rosary',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (pp. 15–18).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           { type: 'rubric', text: 'SIGN OF THE CROSS' },
           {
@@ -715,7 +715,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Lần Chuỗi Lòng Thương Xót Chúa',
-        rubricInstruction: 'Kèm Kinh Cầu Xin Lòng Thương Xót Chúa (1) & (2) — Sổ tay Kinh Hằng Ngày (tr. 10–11).',
+        rubricInstruction: 'Kèm Kinh Cầu Xin Lòng Thương Xót Chúa (1) & (2).',
         blocks: [
           { type: 'rubric', text: 'Mở đầu' },
           { type: 'paragraph', text: 'Kinh Lạy Cha' },
@@ -774,7 +774,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'The Chaplet Of Divine Mercy',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (pp. 18–20).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           { type: 'rubric', text: '1. Make the sign of the Cross' },
           { type: 'rubric', text: '2. Optional Opening Prayers:' },
@@ -856,7 +856,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     translations: {
       vi: {
         title: 'Da Pacem & Các Lời Cầu Tắt Gia Đình Vinh Sơn',
-        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn (tr. 4–5 & tr. 21).',
+        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'antiphon',
@@ -897,7 +897,7 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
       },
       en: {
         title: 'Da Pacem & Invocations of the Vincentian Family',
-        rubricInstruction: 'Vincentian Daily Prayers Booklet (p. 21).',
+        rubricInstruction: 'Vincentian Daily Prayers Booklet.',
         blocks: [
           {
             type: 'antiphon',
@@ -945,28 +945,28 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     branchCode: 'CM',
     translations: {
       vi: {
-        title: 'Các Bài Hát Trong Giờ Kinh (Danh Mục Bản Nhạc — tr. 22–38)',
-        rubricInstruction: 'Mở tệp "Sổ Tay Kinh Hằng Ngày (PDF gốc)" ở phía trên để xem đầy đủ khuông nhạc trang 22–38.',
+        title: 'Các Bài Hát Trong Giờ Kinh',
+        rubricInstruction: 'Danh mục các bài hát và thánh ca thường dùng trong Giờ Kinh cộng đoàn Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'rubric',
-            text: 'Mục lục các bài hát có khuông nhạc trong Sổ tay Kinh Hằng Ngày:',
+            text: 'Danh mục các bài hát trong Giờ Kinh:',
           },
           {
             type: 'verse',
-            text: '• Thánh Vịnh 94 (Lm. Thái Nguyên) — tr. 22\n• Benedictus (Kinh Sáng) — tr. 23\n• Ave Maris Stella (1 & 2) — tr. 23\n• Magnificat (Cung 1, Cung 2, Cung 3, Cung 4 – Lm. Kim Long) — tr. 23–27\n• Benedictus (English) — tr. 28\n• Magnificat (English) — tr. 29\n• O Sanctissima — tr. 30\n• Ave Maria — tr. 30\n• Salve Regina 1 (Kính chào Nữ Vương Mẹ nhân lành) — tr. 31–32\n• Salve Regina 2 (Melodia gregoriana) — tr. 33\n• Regina Caeli — tr. 33\n• Ave Regina Caelorum — tr. 33–34\n• Sub Tuum Praesidium — tr. 34\n• Alma Redemptoris Mater — tr. 35\n• As I Kneel Before You (Ave Maria) — tr. 36\n• Da Pacem — tr. 37\n• Tantum Ergo & Pater Noster — tr. 38',
+            text: '• Thánh Vịnh 94 (Lm. Thái Nguyên)\n• Benedictus (Kinh Sáng)\n• Ave Maris Stella (1 & 2)\n• Magnificat (Cung 1, Cung 2, Cung 3, Cung 4 – Lm. Kim Long)\n• Benedictus (English)\n• Magnificat (English)\n• O Sanctissima\n• Ave Maria\n• Salve Regina 1 (Kính chào Nữ Vương Mẹ nhân lành)\n• Salve Regina 2 (Melodia gregoriana)\n• Regina Caeli\n• Ave Regina Caelorum\n• Sub Tuum Praesidium\n• Alma Redemptoris Mater\n• As I Kneel Before You (Ave Maria)\n• Da Pacem\n• Tantum Ergo & Pater Noster',
           },
-          { type: 'rubric', text: 'AVE MARIS STELLA (tr. 7 & tr. 23)' },
+          { type: 'rubric', text: 'AVE MARIS STELLA' },
           {
             type: 'verse',
             text: 'Ave Maris Stella,\nDei Mater alma,\nAtque semper Virgo,\nFelix caeli porta.\nAve, Ave, Ave Maria\nAve, Ave, Ave Maria',
           },
-          { type: 'rubric', text: 'DA PACEM (tr. 37)' },
+          { type: 'rubric', text: 'DA PACEM' },
           {
             type: 'verse',
             text: 'Da pacem Domine in diebus nostris:\nquia non est alius qui pugnet pro nobis,\nnisi tu Deus noster.',
           },
-          { type: 'rubric', text: 'PATER NOSTER (tr. 38)' },
+          { type: 'rubric', text: 'PATER NOSTER' },
           {
             type: 'verse',
             text: 'Pater noster, qui es in caelis: sanctificetur nomen tuum;\nadveniat regnum tuum; fiat voluntas tua,\nsicut in caelo, et in terra. Panem nostrum quotidianum\nda nobis hodie; et dimitte nobis debita nostra,\nsicut et nos dimittimus debitoribus nostris;\net ne nos inducas in tentationem; sed libera nos a malo.',
@@ -974,28 +974,28 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
         ],
       },
       en: {
-        title: 'Chants & Hymns for the Liturgy of the Hours (Sheet Music Index — pp. 22–38)',
-        rubricInstruction: 'Open the original "Daily Prayers Booklet (PDF)" above to view full musical notation on pages 22–38.',
+        title: 'Chants & Hymns for the Liturgy of the Hours',
+        rubricInstruction: 'Index of chants and hymns used in Vincentian community Liturgy of the Hours.',
         blocks: [
           {
             type: 'rubric',
-            text: 'Index of musical scores included in the Vincentian Daily Prayers Booklet:',
+            text: 'Index of chants and hymns:',
           },
           {
             type: 'verse',
-            text: '• Psalm 94 / Thánh Vịnh 94 (Fr. Thái Nguyên) — p. 22\n• Benedictus (Vietnamese Morning Prayer) — p. 23\n• Ave Maris Stella (1 & 2) — p. 23\n• Magnificat (Tones 1–4, Fr. Kim Long) — pp. 23–27\n• Benedictus (English) — p. 28\n• Magnificat (English) — p. 29\n• O Sanctissima — p. 30\n• Ave Maria — p. 30\n• Salve Regina 1 (Vietnamese) — pp. 31–32\n• Salve Regina 2 (Gregorian Melody) — p. 33\n• Regina Caeli — p. 33\n• Ave Regina Caelorum — pp. 33–34\n• Sub Tuum Praesidium — p. 34\n• Alma Redemptoris Mater — p. 35\n• As I Kneel Before You (Ave Maria) — p. 36\n• Da Pacem — p. 37\n• Tantum Ergo & Pater Noster — p. 38',
+            text: '• Psalm 94 / Thánh Vịnh 94 (Fr. Thái Nguyên)\n• Benedictus (Vietnamese Morning Prayer)\n• Ave Maris Stella (1 & 2)\n• Magnificat (Tones 1–4, Fr. Kim Long)\n• Benedictus (English)\n• Magnificat (English)\n• O Sanctissima\n• Ave Maria\n• Salve Regina 1 (Vietnamese)\n• Salve Regina 2 (Gregorian Melody)\n• Regina Caeli\n• Ave Regina Caelorum\n• Sub Tuum Praesidium\n• Alma Redemptoris Mater\n• As I Kneel Before You (Ave Maria)\n• Da Pacem\n• Tantum Ergo & Pater Noster',
           },
-          { type: 'rubric', text: 'AVE MARIS STELLA (pp. 7 & 23)' },
+          { type: 'rubric', text: 'AVE MARIS STELLA' },
           {
             type: 'verse',
             text: 'Ave Maris Stella,\nDei Mater alma,\nAtque semper Virgo,\nFelix caeli porta.\nAve, Ave, Ave Maria\nAve, Ave, Ave Maria',
           },
-          { type: 'rubric', text: 'DA PACEM (p. 37)' },
+          { type: 'rubric', text: 'DA PACEM' },
           {
             type: 'verse',
             text: 'Da pacem Domine in diebus nostris:\nquia non est alius qui pugnet pro nobis,\nnisi tu Deus noster.',
           },
-          { type: 'rubric', text: 'PATER NOSTER (p. 38)' },
+          { type: 'rubric', text: 'PATER NOSTER' },
           {
             type: 'verse',
             text: 'Pater noster, qui es in caelis: sanctificetur nomen tuum;\nadveniat regnum tuum; fiat voluntas tua,\nsicut in caelo, et in terra. Panem nostrum quotidianum\nda nobis hodie; et dimitte nobis debita nostra,\nsicut et nos dimittimus debitoribus nostris;\net ne nos inducas in tentationem; sed libera nos a malo.',

@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ExternalLink, FileText, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { VINCENTIAN_BOOKLET_PDF_PATH } from '../../data/vincentian-daily-prayers';
 import { pickLocalized, PRAYER_CATEGORY_NAMES, uiLabel } from '../../lib/i18n';
 import type { PrayerCategory } from '../../types/heritage';
 import { ShareContentButton } from '../common/ShareContentButton';
@@ -111,23 +110,6 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
           <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
             {uiLabel(lang, 'prayersSubtitle')}
           </p>
-          <div className="pt-1">
-            <a
-              href={VINCENTIAN_BOOKLET_PDF_PATH}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-90 min-h-[40px]"
-              style={{
-                borderColor: 'var(--v-accent)',
-                backgroundColor: 'var(--v-accent-soft)',
-                color: 'var(--v-accent)',
-              }}
-            >
-              <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{uiLabel(lang, 'prayersOpenBookletPdf')}</span>
-              <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            </a>
-          </div>
         </div>
         <div className="md:col-span-5 min-h-[190px] bg-stone-900">
           <img

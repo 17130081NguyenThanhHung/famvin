@@ -1,10 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, ExternalLink, ScrollText, Search, X } from 'lucide-react';
+import { BookOpen, ScrollText, Search, X } from 'lucide-react';
 import {
   formatMissalDateVi,
   loadVincentianMissal,
   searchMissalFeasts,
-  VINCENTIAN_MISSAL_PDF_URL,
   type VincentianMissalArchive,
   type VincentianMissalFeast,
   type VincentianMissalMassPart,
@@ -231,20 +230,6 @@ export function VincentianMissalModal({
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <a
-              href={VINCENTIAN_MISSAL_PDF_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[38px]"
-              style={{
-                borderColor: 'var(--v-accent)',
-                color: 'var(--v-accent)',
-                backgroundColor: 'var(--v-accent-soft)',
-              }}
-            >
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{uiLabel(lang, 'missalOpenPdf')}</span>
-            </a>
             <button
               type="button"
               onClick={onClose}
@@ -373,7 +358,7 @@ export function VincentianMissalModal({
                           </p>
                         )}
                         <p className="text-[11px] mt-0.5" style={{ color: 'var(--v-rubric)' }}>
-                          {feast.rankLabel} · tr. {feast.startPage}–{feast.endPage}
+                          {feast.rankLabel}
                         </p>
                       </div>
                     </button>
@@ -393,10 +378,6 @@ export function VincentianMissalModal({
                       </span>
                       <span style={{ color: 'var(--v-text-muted)' }}>·</span>
                       <span style={{ color: 'var(--v-rubric)' }}>{selectedFeast.rankLabel}</span>
-                      <span style={{ color: 'var(--v-text-muted)' }}>·</span>
-                      <span style={{ color: 'var(--v-text-muted)' }}>
-                        tr. {selectedFeast.startPage}–{selectedFeast.endPage}
-                      </span>
                     </div>
                     <h3 className="text-xl sm:text-2xl font-semibold font-editorial leading-snug">
                       {selectedFeast.vietnameseTitle}
@@ -551,9 +532,6 @@ export function VincentianMissalModal({
                     >
                       {rite.title}
                     </p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
-                      tr. {rite.pages}
-                    </p>
                   </button>
                 );
               })}
@@ -565,7 +543,7 @@ export function VincentianMissalModal({
                 <>
                   <header className="pb-4 border-b" style={{ borderColor: 'var(--v-border)' }}>
                     <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--v-rubric)' }}>
-                      Nghi Thức Thánh Lễ · tr. {selectedRite.pages}
+                      Nghi Thức Thánh Lễ
                     </p>
                     <h3 className="text-xl sm:text-2xl font-semibold font-editorial mt-1">
                       {selectedRite.title}

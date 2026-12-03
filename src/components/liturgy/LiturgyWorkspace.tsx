@@ -1415,8 +1415,7 @@ export function LiturgyWorkspace({
                     className="underline underline-offset-2 hover:opacity-80 font-medium"
                     style={{ color: 'var(--v-accent)' }}
                   >
-                    {uiLabel(lang, 'missalSourceBookName')} (tr. {activeMissalFeast.startPage}–
-                    {activeMissalFeast.endPage})
+                    {uiLabel(lang, 'missalSourceBookName')}
                   </button>
                 </p>
               )}

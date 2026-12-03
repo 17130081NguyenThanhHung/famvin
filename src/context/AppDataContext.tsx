@@ -65,6 +65,7 @@ import {
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import { addDaysUTC, parseISODateUTC, toISODateUTC } from '../engine/easter-calendar';
 import { buildInstantForLocalDateTime, detectDeviceTimezone } from '../engine/timezone-clock';
+import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
 
 export interface CmsDataState {
   version: number;
@@ -183,7 +184,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       ...snap,
       celebrations: mergeById(DEFAULT_CMS_STATE.celebrations, snap.celebrations),
       saints: mergeById(DEFAULT_CMS_STATE.saints, snap.saints),
-      prayers: mergeByIdPreservingOrder(DEFAULT_CMS_STATE.prayers, snap.prayers),
+      prayers: sanitizePrayersForWebReader(
+        mergeByIdPreservingOrder(DEFAULT_CMS_STATE.prayers, snap.prayers)
+      ),
     });
 
     (async () => {

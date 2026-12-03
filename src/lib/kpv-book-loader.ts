@@ -343,7 +343,7 @@ export async function resolveVerbatimPdfHourSections(params: {
       if (!dayEntry) return null;
       return {
         sections: pdfSectionsToHourItems(dayEntry.sections, `compline-d${complineDayKey}`),
-        sourceLabel: `Kinh Tối ${dayEntry.dayName} — Các Giờ Kinh Phụng Vụ (PDF gốc)`,
+        sourceLabel: `Kinh Tối ${dayEntry.dayName} — Các Giờ Kinh Phụng Vụ`,
       };
     }
 
@@ -360,7 +360,7 @@ export async function resolveVerbatimPdfHourSections(params: {
       if (item && secs && secs.length > 0) {
         return {
           sections: pdfSectionsToHourItems(secs, `solemnity-${solemnitySlug}-${lookupHour}`),
-          sourceLabel: `${item.title} — Các Giờ Kinh Phụng Vụ (PDF gốc)`,
+          sourceLabel: `${item.title} — Các Giờ Kinh Phụng Vụ`,
         };
       }
     }
@@ -387,7 +387,7 @@ export async function resolveVerbatimPdfHourSections(params: {
           if (directSecs && directSecs.length >= 2) {
             return {
               sections: pdfSectionsToHourItems(directSecs, `sanc-${entry.id}-${lookupHour}`),
-              sourceLabel: `${entry.title} (${entry.day}/${entry.month}) — Các Giờ Kinh Phụng Vụ (PDF gốc)`,
+              sourceLabel: `${entry.title} (${entry.day}/${entry.month}) — Các Giờ Kinh Phụng Vụ`,
             };
           }
 
@@ -426,7 +426,7 @@ export async function resolveVerbatimPdfHourSections(params: {
             const merged = mergeMemorialWithBaseHour(baseSections, entry, lookupHour);
             return {
               sections: pdfSectionsToHourItems(merged, `sanc-merged-${entry.id}-${lookupHour}`),
-              sourceLabel: `${entry.title} (${baseNote}) — Các Giờ Kinh Phụng Vụ (PDF gốc)`,
+              sourceLabel: `${entry.title} (${baseNote}) — Các Giờ Kinh Phụng Vụ`,
             };
           }
         }
@@ -454,7 +454,7 @@ export async function resolveVerbatimPdfHourSections(params: {
         sections,
         `psalter-w${resolvedDay.psalterWeek}-d${targetDayKey}-${lookupHour}`
       ),
-      sourceLabel: `${psalter.title} · ${dayData?.dayName ?? ''} — Các Giờ Kinh Phụng Vụ (PDF gốc)`,
+      sourceLabel: `${psalter.title} · ${dayData?.dayName ?? ''} — Các Giờ Kinh Phụng Vụ`,
     };
   } catch (err) {
     console.warn('[KPV Book Loader] Fallback to CMS bundle:', err);

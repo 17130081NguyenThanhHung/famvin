@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, ExternalLink, MapPin, Sparkles, X } from 'lucide-react';
+import { Calendar, MapPin, Sparkles, X } from 'lucide-react';
 import type { SaintProfile } from '../../types/heritage';
 import { useStudio } from '../../context/StudioContext';
 import { CANONIZATION_RANK_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
 import {
   findMissalFeastBySaint,
   loadVincentianMissal,
-  VINCENTIAN_MISSAL_PDF_URL,
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
 
@@ -171,22 +170,6 @@ export function SaintProfileModal({
                   ? `${missalFeast.biographyHeading} — ${missalFeast.vietnameseTitle}`
                   : uiLabel(lang, 'saintBioHeading')}
               </h3>
-              {showVerbatimViBio && missalFeast && (
-                <a
-                  href={VINCENTIAN_MISSAL_PDF_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
-                  style={{ color: 'var(--v-accent)' }}
-                >
-                  <span>
-                    {uiLabel(lang, 'missalBioSourceNote', {
-                      pages: `${missalFeast.startPage}–${missalFeast.endPage}`,
-                    })}
-                  </span>
-                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                </a>
-              )}
             </div>
 
             {showVerbatimViBio && missalFeast ? (

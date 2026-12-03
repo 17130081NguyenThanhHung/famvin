@@ -153,6 +153,58 @@ export async function fetchCmsBundle<T>(bundleKey: string): Promise<T | null> {
   }
 }
 
+export async function fetchCmsBundleFromServer<T>(
+  bundleKey: string
+): Promise<
+  | { status: 'ok'; payload: T; version: number; updatedAtIso: string | null }
+  | { status: 'empty' }
+  | { status: 'offline' }
+  | { status: 'error'; errorMessage: string }
+> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { status: 'offline' };
+  }
+  const path = `cms_bundles/${bundleKey}`;
+  try {
+    const snap = await getDocFromServer(doc(db, 'cms_bundles', bundleKey));
+    if (!snap.exists()) {
+      return { status: 'empty' };
+    }
+    const data = snap.data();
+    if (!data?.payload || typeof data.payload !== 'object') {
+      return { status: 'empty' };
+    }
+    const payload = data.payload as T;
+    const rawVersion =
+      typeof data.version === 'number'
+        ? data.version
+        : typeof (data.payload as { version?: unknown }).version === 'number'
+          ? ((data.payload as { version: number }).version)
+          : 1;
+    const updatedAtIso =
+      typeof data?.updatedAt?.toDate === 'function'
+        ? (data.updatedAt.toDate() as Date).toISOString()
+        : null;
+    return {
+      status: 'ok',
+      payload,
+      version: Math.max(1, Math.floor(rawVersion || 1)),
+      updatedAtIso,
+    };
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return { status: 'offline' };
+    }
+    if (error instanceof Error && /permission/i.test(error.message)) {
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+    return {
+      status: 'error',
+      errorMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 export async function saveCmsBundle<T extends Record<string, unknown>>(
   bundleKey: string,
   payload: T,

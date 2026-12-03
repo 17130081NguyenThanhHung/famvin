@@ -15,7 +15,10 @@ import {
   ScrollText,
   SlidersHorizontal,
   UserRound,
+  WifiOff,
+  X,
 } from 'lucide-react';
+import { formatUserSyncMessage } from '../../services/user-data-sync';
 import type { ShareDeepLinkTarget } from '../../services/liturgical-share';
 import {
   buildPassageBookmarkId,
@@ -136,7 +139,19 @@ export function LiturgyWorkspace({
   distractionFree = false,
   onToggleDistractionFree,
 }: LiturgyWorkspaceProps) {
-  const { cms, t, cachedDaysCount, refreshSevenDayCache } = useAppData();
+  const {
+    cms,
+    t,
+    cachedDaysCount,
+    refreshSevenDayCache,
+    userSyncStatus,
+    lastUserSyncResult,
+    pwaUpdateReady,
+    dataSyncNonce,
+    syncLatestData,
+    dismissUserSyncFeedback,
+    applyPwaUpdate,
+  } = useAppData();
   const {
     prefs,
     setDayLiturgicalColor,
@@ -151,7 +166,6 @@ export function LiturgyWorkspace({
   const [manualHourOverride, setManualHourOverride] = useState<LiturgicalHourType | null>(null);
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [massReadingMode, setMassReadingMode] = useState<'PROPER' | 'SEASONAL'>('PROPER');
-  const [syncingOffline, setSyncingOffline] = useState(false);
   const [kpvBookOpen, setKpvBookOpen] = useState(false);
   const [missalBookOpen, setMissalBookOpen] = useState(false);
   const [missalArchive, setMissalArchive] = useState<VincentianMissalArchive | null>(null);
@@ -209,7 +223,7 @@ export function LiturgyWorkspace({
     return () => {
       active = false;
     };
-  }, []);
+  }, [dataSyncNonce]);
 
   // Real-time local clock & automatic IANA timezone re-detection on travel / focus
   useEffect(() => {
@@ -411,6 +425,7 @@ export function LiturgyWorkspace({
     displayedCelebration.slug,
     displayedCelebration.rankCode,
     activeOption?.optionType,
+    dataSyncNonce,
   ]);
 
   // Check if an Admin explicitly authored a Psalter Week/Weekday/Season hour override in CMS
@@ -671,10 +686,14 @@ export function LiturgyWorkspace({
     }
   }, [resolvedDay.localDateISO, lang]);
 
-  const handleManualOfflineSync = async () => {
-    setSyncingOffline(true);
-    await refreshSevenDayCache(prefs.branchCode, prefs.primaryLanguage);
-    setSyncingOffline(false);
+  const syncingData = userSyncStatus === 'syncing';
+
+  const handleManualDataSync = async () => {
+    await syncLatestData({
+      branchCode: prefs.branchCode,
+      languageCode: prefs.primaryLanguage,
+      silent: false,
+    });
   };
 
   const readerContainerWidth =
@@ -910,22 +929,36 @@ export function LiturgyWorkspace({
 
                 <button
                   type="button"
-                  onClick={handleManualOfflineSync}
-                  disabled={syncingOffline}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:opacity-85 min-h-[36px]"
+                  data-testid="hero-sync-data-btn"
+                  onClick={handleManualDataSync}
+                  disabled={syncingData}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 disabled:opacity-60 min-h-[36px]"
                   style={{
-                    borderColor: 'var(--v-border)',
-                    backgroundColor: 'var(--v-bg-elevated)',
-                    color: 'var(--v-text-muted)',
+                    borderColor:
+                      userSyncStatus === 'updated' || pwaUpdateReady
+                        ? 'var(--v-accent)'
+                        : 'var(--v-border)',
+                    backgroundColor:
+                      userSyncStatus === 'updated' || pwaUpdateReady
+                        ? 'var(--v-accent-soft)'
+                        : 'var(--v-bg-elevated)',
+                    color:
+                      userSyncStatus === 'updated' || pwaUpdateReady
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-primary)',
                   }}
-                  title={uiLabel(lang, 'offlineDays', { n: cachedDaysCount })}
+                  title={`${uiLabel(lang, 'syncDataActionBtn')} · ${uiLabel(lang, 'offlineDays', { n: cachedDaysCount })}`}
                 >
-                  {syncingOffline ? (
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
+                  {syncingData ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  ) : userSyncStatus === 'updated' || userSyncStatus === 'up_to_date' ? (
                     <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
                   )}
-                  <span>{uiLabel(lang, 'offlineDays', { n: cachedDaysCount })}</span>
+                  <span>
+                    {syncingData ? uiLabel(lang, 'syncDataSyncing') : uiLabel(lang, 'syncDataBtn')}
+                  </span>
                 </button>
 
                 <button
@@ -958,6 +991,68 @@ export function LiturgyWorkspace({
 
                 <PWAInstallButton label={t('installPwa', lang)} />
               </div>
+
+              {lastUserSyncResult && (
+                <div
+                  role="status"
+                  data-testid="user-sync-feedback"
+                  className="w-full rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+                  style={{
+                    borderColor:
+                      lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error'
+                        ? 'var(--v-rubric)'
+                        : 'var(--v-accent)',
+                    backgroundColor:
+                      lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error'
+                        ? 'var(--v-bg-secondary)'
+                        : 'var(--v-accent-soft)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    {lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error' ? (
+                      <WifiOff
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: 'var(--v-rubric)' }}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <CheckCircle2
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: 'var(--v-accent)' }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="leading-relaxed">
+                      {formatUserSyncMessage(lastUserSyncResult, lang)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {(pwaUpdateReady || lastUserSyncResult.appUpdateReady) && (
+                      <button
+                        type="button"
+                        onClick={() => void applyPwaUpdate()}
+                        className="px-2.5 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--v-accent)',
+                          color: 'var(--v-accent-contrast)',
+                        }}
+                      >
+                        {uiLabel(lang, 'syncDataApplyAppUpdate')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={dismissUserSyncFeedback}
+                      aria-label={uiLabel(lang, 'syncDataDismiss')}
+                      className="p-1 rounded-md hover:opacity-75"
+                      style={{ color: 'var(--v-text-muted)' }}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

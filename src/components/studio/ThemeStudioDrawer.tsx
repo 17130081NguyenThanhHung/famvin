@@ -1,8 +1,25 @@
 import React from 'react';
-import { BellRing, BookOpen, Columns2, Languages, Moon, Smartphone, Sun, Type, X } from 'lucide-react';
+import {
+  BellRing,
+  BookOpen,
+  CheckCircle2,
+  Columns2,
+  Languages,
+  Moon,
+  RefreshCw,
+  Smartphone,
+  Sun,
+  Type,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { useAppData } from '../../context/AppDataContext';
 import { LITURGICAL_COLOR_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
+import {
+  formatLastSyncedTime,
+  formatUserSyncMessage,
+} from '../../services/user-data-sync';
 import type { LiturgicalColor, StudioPreferences } from '../../types/liturgy';
 
 const THEME_MODES: {
@@ -34,7 +51,17 @@ export function ThemeStudioDrawer() {
     notificationSchedule,
     dayLiturgicalColor,
   } = useStudio();
-  const { cms, t } = useAppData();
+  const {
+    cms,
+    t,
+    cachedDaysCount,
+    userSyncStatus,
+    lastUserSyncResult,
+    lastSyncedAtIso,
+    pwaUpdateReady,
+    syncLatestData,
+    applyPwaUpdate,
+  } = useAppData();
 
   if (!isStudioDrawerOpen) return null;
 
@@ -417,6 +444,112 @@ export function ThemeStudioDrawer() {
               >
                 {uiLabel(lang, 'notifStudioConfigure')}
               </button>
+            </div>
+          </section>
+
+          {/* 7. Cloud Data Sync & Offline Pack (for installed PWA & web readers) */}
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <h3 className="font-semibold flex items-center gap-2">
+              <RefreshCw className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+              <span>{uiLabel(lang, 'syncDataTitle')}</span>
+            </h3>
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
+              {uiLabel(lang, 'syncDataDesc')}
+            </p>
+            <div
+              className="rounded-xl border p-3.5 space-y-3"
+              style={{
+                borderColor: 'var(--v-border)',
+                backgroundColor: 'var(--v-bg-secondary)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                <span style={{ color: 'var(--v-text-muted)' }}>
+                  {uiLabel(lang, 'syncDataLastAt')}
+                </span>
+                <span className="font-medium">
+                  {formatLastSyncedTime(lastSyncedAtIso, lang)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+                <span style={{ color: 'var(--v-text-muted)' }}>
+                  {uiLabel(lang, 'offlineDays', { n: cachedDaysCount })}
+                </span>
+                <span className="font-medium">v{cms.version}</span>
+              </div>
+
+              <button
+                type="button"
+                data-testid="drawer-sync-data-btn"
+                disabled={userSyncStatus === 'syncing'}
+                onClick={() =>
+                  void syncLatestData({
+                    branchCode: prefs.branchCode,
+                    languageCode: prefs.primaryLanguage,
+                    silent: false,
+                  })
+                }
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 min-h-[40px]"
+                style={{
+                  backgroundColor: 'var(--v-accent)',
+                  color: 'var(--v-accent-contrast)',
+                }}
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${userSyncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>
+                  {userSyncStatus === 'syncing'
+                    ? uiLabel(lang, 'syncDataSyncing')
+                    : uiLabel(lang, 'syncDataActionBtn')}
+                </span>
+              </button>
+
+              {lastUserSyncResult && (
+                <div
+                  role="status"
+                  className="rounded-lg border px-3 py-2 flex items-start gap-2 text-xs leading-relaxed"
+                  style={{
+                    borderColor:
+                      lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error'
+                        ? 'var(--v-rubric)'
+                        : 'var(--v-accent)',
+                    backgroundColor: 'var(--v-bg-elevated)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  {lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error' ? (
+                    <WifiOff
+                      className="w-3.5 h-3.5 mt-0.5 shrink-0"
+                      style={{ color: 'var(--v-rubric)' }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CheckCircle2
+                      className="w-3.5 h-3.5 mt-0.5 shrink-0"
+                      style={{ color: 'var(--v-accent)' }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{formatUserSyncMessage(lastUserSyncResult, lang)}</span>
+                </div>
+              )}
+
+              {(pwaUpdateReady || lastUserSyncResult?.appUpdateReady) && (
+                <button
+                  type="button"
+                  onClick={() => void applyPwaUpdate()}
+                  className="w-full px-3 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[36px]"
+                  style={{
+                    borderColor: 'var(--v-accent)',
+                    backgroundColor: 'var(--v-accent-soft)',
+                    color: 'var(--v-accent)',
+                  }}
+                >
+                  {uiLabel(lang, 'syncDataApplyAppUpdate')}
+                </button>
+              )}
             </div>
           </section>
         </div>

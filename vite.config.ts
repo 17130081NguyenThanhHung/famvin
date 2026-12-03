@@ -70,7 +70,7 @@ export default defineConfig(() => {
           runtimeCaching: [
             {
               urlPattern: /\/data\/kpv-book\/.*\.json$/i,
-              handler: 'CacheFirst',
+              handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'kpv-book-json-cache',
                 expiration: {
@@ -84,7 +84,7 @@ export default defineConfig(() => {
             },
             {
               urlPattern: /\/data\/vincentian-missal\/.*\.json$/i,
-              handler: 'CacheFirst',
+              handler: 'StaleWhileRevalidate',
               options: {
                 cacheName: 'vincentian-missal-json-cache',
                 expiration: {

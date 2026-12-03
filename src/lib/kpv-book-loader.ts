@@ -120,6 +120,10 @@ export interface KpvBookIndex {
 
 const jsonCache = new Map<string, Promise<unknown>>();
 
+export function clearKpvBookMemoryCache(): void {
+  jsonCache.clear();
+}
+
 async function fetchCachedJson<T>(relativeFile: string): Promise<T> {
   const url = `/data/kpv-book/${relativeFile}`;
   const existing = jsonCache.get(url);

@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   INITIAL_BRANCHES,
@@ -41,7 +41,7 @@ import type {
 import {
   auth,
   fetchAdminRoleDoc,
-  fetchCmsBundle,
+  fetchCmsBundleFromServer,
   saveCmsBundle,
   signInWithGoogle,
   signOutAccount,
@@ -67,6 +67,18 @@ import { addDaysUTC, parseISODateUTC, toISODateUTC } from '../engine/easter-cale
 import { buildInstantForLocalDateTime, detectDeviceTimezone } from '../engine/timezone-clock';
 import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
 import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
+import { clearKpvBookMemoryCache } from '../lib/kpv-book-loader';
+import { clearVincentianMissalMemoryCache } from '../lib/vincentian-missal-loader';
+import {
+  applyPendingPwaAppUpdate,
+  checkPwaServiceWorkerUpdate,
+  clearRuntimeLiturgicalCaches,
+  evaluateCloudSyncDecision,
+  loadStoredSyncMeta,
+  saveStoredSyncMeta,
+  type UserDataSyncResult,
+  type UserDataSyncStatus,
+} from '../services/user-data-sync';
 
 export interface CmsDataState {
   version: number;
@@ -112,9 +124,21 @@ interface AppDataContextValue {
   resetCmsToDefaults: () => void;
   exportBackupJson: () => string;
   importBackupJson: (jsonText: string) => { ok: boolean; error?: string };
-  // Offline 7-day rolling cache
+  // Offline 7-day rolling cache & User On-Demand Cloud/PWA Data Sync
   cachedDaysCount: number;
   refreshSevenDayCache: (branchCode: string, languageCode: string) => Promise<number>;
+  userSyncStatus: UserDataSyncStatus;
+  lastUserSyncResult: UserDataSyncResult | null;
+  lastSyncedAtIso: string | null;
+  pwaUpdateReady: boolean;
+  dataSyncNonce: number;
+  syncLatestData: (opts?: {
+    branchCode?: string;
+    languageCode?: string;
+    silent?: boolean;
+  }) => Promise<UserDataSyncResult>;
+  dismissUserSyncFeedback: () => void;
+  applyPwaUpdate: () => Promise<void>;
   // Library Bookmarks
   bookmarks: ReadingBookmarkRecord[];
   saveBookmark: (bookmark: ReadingBookmarkRecord) => Promise<void>;
@@ -133,6 +157,38 @@ interface AppDataContextValue {
   t: (key: string, lang: string) => string;
 }
 
+function mergeById<T extends { id: string }>(defaults: T[], incoming?: T[]): T[] {
+  if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
+  const seen = new Set(incoming.map((item) => item.id));
+  const additions = defaults.filter((item) => !seen.has(item.id));
+  return additions.length > 0 ? [...incoming, ...additions] : incoming;
+}
+
+function mergeByIdPreservingOrder<T extends { id: string }>(defaults: T[], incoming?: T[]): T[] {
+  if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
+  const incomingById = new Map(incoming.map((item) => [item.id, item]));
+  const defaultIds = new Set(defaults.map((item) => item.id));
+  const mergedDefaults = defaults.map((item) => incomingById.get(item.id) ?? item);
+  const customExtras = incoming.filter((item) => !defaultIds.has(item.id));
+  return customExtras.length > 0 ? [...mergedDefaults, ...customExtras] : mergedDefaults;
+}
+
+function mergeCmsSnapshot(prev: CmsDataState, snap: Partial<CmsDataState>): CmsDataState {
+  return {
+    ...prev,
+    ...snap,
+    uiTranslations: mergeUiTranslationsWithBrandMigration(
+      DEFAULT_CMS_STATE.uiTranslations,
+      snap.uiTranslations
+    ),
+    celebrations: mergeById(DEFAULT_CMS_STATE.celebrations, snap.celebrations),
+    saints: mergeById(DEFAULT_CMS_STATE.saints, snap.saints),
+    prayers: sanitizePrayersForWebReader(
+      mergeByIdPreservingOrder(DEFAULT_CMS_STATE.prayers, snap.prayers)
+    ),
+  };
+}
+
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 export function AppDataProvider({ children }: { children: React.ReactNode }) {
@@ -146,6 +202,20 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [unsavedChangesCount, setUnsavedChangesCount] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'saved' | 'error'>('idle');
   const [cloudSyncMessage, setCloudSyncMessage] = useState<string | null>(null);
+
+  const initialSyncMeta = useMemo(() => loadStoredSyncMeta(), []);
+  const [userSyncStatus, setUserSyncStatus] = useState<UserDataSyncStatus>('idle');
+  const [lastUserSyncResult, setLastUserSyncResult] = useState<UserDataSyncResult | null>(null);
+  const [lastSyncedAtIso, setLastSyncedAtIso] = useState<string | null>(
+    initialSyncMeta.lastSyncedAtIso
+  );
+  const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
+  const [dataSyncNonce, setDataSyncNonce] = useState(0);
+
+  const cmsRef = useRef<CmsDataState>(cms);
+  cmsRef.current = cms;
+  const lastCloudUpdatedAtRef = useRef<string | null>(initialSyncMeta.lastCloudUpdatedAtIso);
+  const lastBackgroundCheckMsRef = useRef<number>(0);
 
   // Boot: verify Firestore connection, hydrate local IndexedDB & Firestore CMS snapshots
   useEffect(() => {
@@ -164,48 +234,39 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    const mergeById = <T extends { id: string }>(defaults: T[], incoming?: T[]): T[] => {
-      if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
-      const seen = new Set(incoming.map((item) => item.id));
-      const additions = defaults.filter((item) => !seen.has(item.id));
-      return additions.length > 0 ? [...incoming, ...additions] : incoming;
-    };
-
-    const mergeByIdPreservingOrder = <T extends { id: string }>(defaults: T[], incoming?: T[]): T[] => {
-      if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
-      const incomingById = new Map(incoming.map((item) => [item.id, item]));
-      const defaultIds = new Set(defaults.map((item) => item.id));
-      const mergedDefaults = defaults.map((item) => incomingById.get(item.id) ?? item);
-      const customExtras = incoming.filter((item) => !defaultIds.has(item.id));
-      return customExtras.length > 0 ? [...mergedDefaults, ...customExtras] : mergedDefaults;
-    };
-
-    const mergeSnapshot = (prev: CmsDataState, snap: Partial<CmsDataState>): CmsDataState => ({
-      ...prev,
-      ...snap,
-      uiTranslations: mergeUiTranslationsWithBrandMigration(
-        DEFAULT_CMS_STATE.uiTranslations,
-        snap.uiTranslations
-      ),
-      celebrations: mergeById(DEFAULT_CMS_STATE.celebrations, snap.celebrations),
-      saints: mergeById(DEFAULT_CMS_STATE.saints, snap.saints),
-      prayers: sanitizePrayersForWebReader(
-        mergeByIdPreservingOrder(DEFAULT_CMS_STATE.prayers, snap.prayers)
-      ),
-    });
-
     (async () => {
       const localSnap = await loadLocalCmsSnapshot<Partial<CmsDataState>>('core_state');
       if (active && localSnap) {
-        setCms((prev) => mergeSnapshot(prev, localSnap));
+        setCms((prev) => mergeCmsSnapshot(prev, localSnap));
       }
       const savedBookmarks = await getAllLocalBookmarks();
       if (active) setBookmarks(savedBookmarks);
 
-      const cloudSnap = await fetchCmsBundle<Partial<CmsDataState>>('core_state');
-      if (active && cloudSnap && (cloudSnap.version ?? 0) >= (localSnap?.version ?? 0)) {
-        setCms((prev) => mergeSnapshot(prev, cloudSnap));
-        await saveLocalCmsSnapshot('core_state', cloudSnap, cloudSnap.version ?? 1);
+      const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+      if (active && serverResult.status === 'ok') {
+        const localVersion = localSnap?.version ?? 0;
+        const decision = evaluateCloudSyncDecision({
+          serverResult,
+          localVersion,
+          lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          forceRefresh: serverResult.version >= localVersion,
+        });
+        if (decision.shouldApply) {
+          const mergedPayload: Partial<CmsDataState> = {
+            ...serverResult.payload,
+            version: decision.nextVersion,
+          };
+          setCms((prev) => mergeCmsSnapshot(prev, mergedPayload));
+          await saveLocalCmsSnapshot('core_state', mergedPayload, decision.nextVersion);
+          lastCloudUpdatedAtRef.current = decision.cloudUpdatedAtIso;
+          const nowIso = new Date().toISOString();
+          setLastSyncedAtIso(nowIso);
+          saveStoredSyncMeta({
+            lastSyncedAtIso: nowIso,
+            lastCloudUpdatedAtIso: decision.cloudUpdatedAtIso,
+            lastSyncedVersion: decision.nextVersion,
+          });
+        }
       }
     })();
 
@@ -327,8 +388,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [adminAccess.canEditCms, updateCms]
   );
 
-  const refreshSevenDayCache = useCallback(
-    async (branchCode: string, languageCode: string) => {
+  const buildSevenDayOfflinePackForState = useCallback(
+    async (targetCms: CmsDataState, branchCode: string, languageCode: string) => {
       const tz = detectDeviceTimezone();
       const todayISO = toISODateUTC(new Date());
       const start = parseISODateUTC(todayISO);
@@ -340,9 +401,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           instant,
           ianaTimezone: tz,
           branchCode,
-          celebrations: cms.celebrations,
-          branchOverrides: cms.overrides,
-          ranks: cms.ranks,
+          celebrations: targetCms.celebrations,
+          branchOverrides: targetCms.overrides,
+          ranks: targetCms.ranks,
           languageCode,
         });
         batch.push({
@@ -356,11 +417,142 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
       await saveSevenDayOfflinePack(batch);
       const count = await countCachedDays(branchCode, languageCode);
-      setCachedDaysCount(count || 7);
-      return count || 7;
+      const resolvedCount = count || 7;
+      setCachedDaysCount(resolvedCount);
+      return resolvedCount;
     },
-    [cms.celebrations, cms.overrides, cms.ranks]
+    []
   );
+
+  const refreshSevenDayCache = useCallback(
+    async (branchCode: string, languageCode: string) => {
+      return buildSevenDayOfflinePackForState(cmsRef.current, branchCode, languageCode);
+    },
+    [buildSevenDayOfflinePackForState]
+  );
+
+  const syncLatestData = useCallback(
+    async (opts?: { branchCode?: string; languageCode?: string; silent?: boolean }) => {
+      const branchCode = opts?.branchCode ?? 'CM';
+      const languageCode = opts?.languageCode ?? 'vi';
+      const silent = Boolean(opts?.silent);
+      const previousVersion = cmsRef.current.version;
+
+      if (!silent) {
+        setUserSyncStatus('syncing');
+      }
+
+      const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+      const decision = evaluateCloudSyncDecision({
+        serverResult,
+        localVersion: previousVersion,
+        lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+        forceRefresh: !silent,
+      });
+
+      let nextCms = cmsRef.current;
+      let appUpdateReady = false;
+      let cachedDays = cachedDaysCount;
+
+      if (decision.status === 'updated' || decision.status === 'up_to_date') {
+        if (decision.shouldApply && serverResult.status === 'ok') {
+          const mergedPayload: Partial<CmsDataState> = {
+            ...serverResult.payload,
+            version: decision.nextVersion,
+          };
+          nextCms = mergeCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload);
+          cmsRef.current = nextCms;
+          setCms(nextCms);
+          await saveLocalCmsSnapshot('core_state', mergedPayload, decision.nextVersion);
+        }
+
+        if (!silent) {
+          await clearRuntimeLiturgicalCaches();
+          clearKpvBookMemoryCache();
+          clearVincentianMissalMemoryCache();
+          setDataSyncNonce((n) => n + 1);
+        } else if (decision.status === 'updated') {
+          setDataSyncNonce((n) => n + 1);
+        }
+
+        cachedDays = await buildSevenDayOfflinePackForState(nextCms, branchCode, languageCode);
+        appUpdateReady = await checkPwaServiceWorkerUpdate();
+        if (appUpdateReady) {
+          setPwaUpdateReady(true);
+        }
+
+        const syncedAtIso = new Date().toISOString();
+        lastCloudUpdatedAtRef.current = decision.cloudUpdatedAtIso;
+        lastBackgroundCheckMsRef.current = Date.now();
+        setLastSyncedAtIso(syncedAtIso);
+        saveStoredSyncMeta({
+          lastSyncedAtIso: syncedAtIso,
+          lastCloudUpdatedAtIso: decision.cloudUpdatedAtIso,
+          lastSyncedVersion: decision.nextVersion,
+        });
+
+        const result: UserDataSyncResult = {
+          status: decision.status,
+          previousVersion,
+          currentVersion: decision.nextVersion,
+          cloudUpdatedAtIso: decision.cloudUpdatedAtIso,
+          syncedAtIso,
+          cachedDays,
+          appUpdateReady,
+        };
+        if (!silent || decision.status === 'updated') {
+          setLastUserSyncResult(result);
+          setUserSyncStatus(decision.status);
+        }
+        return result;
+      }
+
+      const fallbackResult: UserDataSyncResult = {
+        status: decision.status,
+        previousVersion,
+        currentVersion: previousVersion,
+        cloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+        syncedAtIso: new Date().toISOString(),
+        cachedDays,
+        appUpdateReady: false,
+        errorMessage: decision.errorMessage,
+      };
+      if (!silent) {
+        setLastUserSyncResult(fallbackResult);
+        setUserSyncStatus(decision.status);
+      }
+      return fallbackResult;
+    },
+    [buildSevenDayOfflinePackForState, cachedDaysCount]
+  );
+
+  // Silent throttled check when an installed PWA returns to foreground or regains network
+  useEffect(() => {
+    const MIN_BACKGROUND_SYNC_MS = 3 * 60 * 1000;
+    const maybeSilentCheck = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      const now = Date.now();
+      if (now - lastBackgroundCheckMsRef.current < MIN_BACKGROUND_SYNC_MS) return;
+      lastBackgroundCheckMsRef.current = now;
+      void syncLatestData({ silent: true });
+    };
+    window.addEventListener('online', maybeSilentCheck);
+    document.addEventListener('visibilitychange', maybeSilentCheck);
+    return () => {
+      window.removeEventListener('online', maybeSilentCheck);
+      document.removeEventListener('visibilitychange', maybeSilentCheck);
+    };
+  }, [syncLatestData]);
+
+  const dismissUserSyncFeedback = useCallback(() => {
+    setLastUserSyncResult(null);
+    setUserSyncStatus('idle');
+  }, []);
+
+  const applyPwaUpdate = useCallback(async () => {
+    await applyPendingPwaAppUpdate();
+  }, []);
 
   const saveBookmark = useCallback(async (record: ReadingBookmarkRecord) => {
     await upsertLocalBookmark(record);
@@ -457,6 +649,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       importBackupJson,
       cachedDaysCount,
       refreshSevenDayCache,
+      userSyncStatus,
+      lastUserSyncResult,
+      lastSyncedAtIso,
+      pwaUpdateReady,
+      dataSyncNonce,
+      syncLatestData,
+      dismissUserSyncFeedback,
+      applyPwaUpdate,
       bookmarks,
       saveBookmark,
       removeBookmark,
@@ -479,6 +679,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       importBackupJson,
       cachedDaysCount,
       refreshSevenDayCache,
+      userSyncStatus,
+      lastUserSyncResult,
+      lastSyncedAtIso,
+      pwaUpdateReady,
+      dataSyncNonce,
+      syncLatestData,
+      dismissUserSyncFeedback,
+      applyPwaUpdate,
       bookmarks,
       saveBookmark,
       removeBookmark,

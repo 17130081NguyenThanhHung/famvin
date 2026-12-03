@@ -86,6 +86,10 @@ export function loadVincentianMissal(): Promise<VincentianMissalArchive | null> 
   return cachedMissalPromise;
 }
 
+export function clearVincentianMissalMemoryCache(): void {
+  cachedMissalPromise = null;
+}
+
 export function extractMmddFromDateISO(localDateISO: string): string {
   const parts = localDateISO.split('-');
   if (parts.length !== 3) return '';

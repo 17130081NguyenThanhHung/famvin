@@ -6,6 +6,7 @@ import {
   isLiturgicalRedHeading,
   normalizeDisplayBlocks,
 } from '../../lib/liturgy-block-format';
+import { parseSafeLiturgicalInline } from '../../services/liturgical-smart-formatter';
 
 interface StructuredLiturgyRendererProps {
   primaryBlocks: StructuredLiturgyBlock[];
@@ -13,6 +14,55 @@ interface StructuredLiturgyRendererProps {
   primaryLangLabel?: string;
   secondaryLangLabel?: string;
   sectionTitle?: string;
+  overrideLang?: string;
+  overrideShowRubrics?: boolean;
+}
+
+function SafeInlineText({
+  text,
+  showRubrics,
+}: {
+  text?: string;
+  showRubrics: boolean;
+}) {
+  if (!text) return null;
+  if (!text.includes('[red]') && !text.includes('*')) {
+    return <>{text}</>;
+  }
+  const runs = parseSafeLiturgicalInline(text);
+  return (
+    <>
+      {runs.map((run, idx) => {
+        if (run.rubric) {
+          if (!showRubrics) return null;
+          return (
+            <span
+              key={idx}
+              className="italic font-medium"
+              style={{ color: 'var(--v-rubric)' }}
+            >
+              {run.text}
+            </span>
+          );
+        }
+        if (run.bold) {
+          return (
+            <strong key={idx} className="font-semibold">
+              {run.text}
+            </strong>
+          );
+        }
+        if (run.italic) {
+          return (
+            <em key={idx} className="italic">
+              {run.text}
+            </em>
+          );
+        }
+        return <React.Fragment key={idx}>{run.text}</React.Fragment>;
+      })}
+    </>
+  );
 }
 
 function SingleBlockView({
@@ -161,7 +211,9 @@ function SingleBlockView({
           >
             {antLabel}
           </span>
-          <span>{block.text}</span>
+          <span>
+            <SafeInlineText text={block.text} showRubrics={showRubrics} />
+          </span>
         </p>
       </div>
     );
@@ -193,7 +245,9 @@ function SingleBlockView({
             >
               {presiderTag}
             </span>
-            <span>{block.leader}</span>
+            <span>
+              <SafeInlineText text={block.leader} showRubrics={showRubrics} />
+            </span>
           </p>
         )}
         {block.people && (() => {
@@ -213,7 +267,9 @@ function SingleBlockView({
                       {peopleTag}
                     </span>
                   )}
-                  <span>{line}</span>
+                  <span>
+                    <SafeInlineText text={line} showRubrics={showRubrics} />
+                  </span>
                 </p>
               ))}
             </div>
@@ -270,11 +326,13 @@ function SingleBlockView({
           {block.lines && block.lines.length > 0 ? (
             block.lines.map((line, idx) => (
               <p key={idx} className="m-0 leading-relaxed">
-                {line}
+                <SafeInlineText text={line} showRubrics={showRubrics} />
               </p>
             ))
           ) : (
-            <p className="m-0 leading-relaxed">{block.text}</p>
+            <p className="m-0 leading-relaxed">
+              <SafeInlineText text={block.text} showRubrics={showRubrics} />
+            </p>
           )}
         </div>
       </div>
@@ -287,7 +345,7 @@ function SingleBlockView({
         className="my-3 pt-2 border-t font-reader italic"
         style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}
       >
-        {block.text}
+        <SafeInlineText text={block.text} showRubrics={showRubrics} />
       </div>
     );
   }
@@ -303,7 +361,7 @@ function SingleBlockView({
           {block.label}
         </span>
       )}
-      {block.text}
+      <SafeInlineText text={block.text} showRubrics={showRubrics} />
     </p>
   );
 }
@@ -314,8 +372,13 @@ export function StructuredLiturgyRenderer({
   primaryLangLabel,
   secondaryLangLabel,
   sectionTitle,
+  overrideLang,
+  overrideShowRubrics,
 }: StructuredLiturgyRendererProps) {
   const { prefs } = useStudio();
+  const effectiveLang = overrideLang ?? prefs.primaryLanguage;
+  const effectiveShowRubrics = overrideShowRubrics ?? prefs.showRubrics;
+
   const normalizedPrimary = useMemo(
     () => normalizeDisplayBlocks(primaryBlocks, sectionTitle),
     [primaryBlocks, sectionTitle]
@@ -329,6 +392,7 @@ export function StructuredLiturgyRenderer({
   );
 
   const isBilingual =
+    !overrideLang &&
     prefs.bilingualEnabled &&
     Boolean(normalizedSecondary && normalizedSecondary.length > 0) &&
     prefs.secondaryLanguage !== prefs.primaryLanguage;
@@ -340,8 +404,8 @@ export function StructuredLiturgyRenderer({
           <SingleBlockView
             key={idx}
             block={block}
-            lang={prefs.primaryLanguage}
-            showRubrics={prefs.showRubrics}
+            lang={effectiveLang}
+            showRubrics={effectiveShowRubrics}
             readingLayout={prefs.readingLayout}
           />
         ))}

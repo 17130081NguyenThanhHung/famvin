@@ -1,0 +1,1588 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Bold,
+  BookOpen,
+  Clock,
+  CloudUpload,
+  Cross,
+  Eye,
+  EyeOff,
+  Italic,
+  Moon,
+  Pilcrow,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  Sparkles,
+  Sun,
+  Trash2,
+  Type,
+  Wand2,
+} from 'lucide-react';
+import { useAppData } from '../../context/AppDataContext';
+import {
+  deleteEditorDraft,
+  loadEditorDraft,
+  saveEditorDraft,
+} from '../../lib/offline-db';
+import { HOUR_LABELS, PRAYER_CATEGORY_NAMES, pickLocalized } from '../../lib/i18n';
+import {
+  applyFormattingAction,
+  blocksToEditorText,
+  buildPsalterHourKey,
+  cleanRawPdfText,
+  hourSectionsToEditorText,
+  parseEditorTextToBlocks,
+  smartFormatLiturgicalHour,
+  type FormattingToolbarAction,
+} from '../../services/liturgical-smart-formatter';
+import type { HourSectionItem, LiturgicalHourType, LiturgicalSeasonCode } from '../../types/liturgy';
+import type { PrayerCategory, VincentianPrayerItem } from '../../types/heritage';
+import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
+import { TwoStepDeleteModal } from './TwoStepDeleteModal';
+
+interface LiturgicalVisualEditorProps {
+  mode: 'HOURS' | 'PRAYERS';
+  lang: string;
+  onNotify: (msg: string) => void;
+}
+
+const EDITOR_LANGUAGES: { code: string; label: string }[] = [
+  { code: 'vi', label: 'Tiếng Việt' },
+  { code: 'en', label: 'English' },
+  { code: 'la', label: 'Latin' },
+  { code: 'fr', label: 'Français' },
+  { code: 'es', label: 'Español' },
+  { code: 'it', label: 'Italiano' },
+];
+
+const WEEKDAYS_VI = [
+  { value: 0, vi: 'Chúa Nhật', en: 'Sunday' },
+  { value: 1, vi: 'Thứ Hai', en: 'Monday' },
+  { value: 2, vi: 'Thứ Ba', en: 'Tuesday' },
+  { value: 3, vi: 'Thứ Tư', en: 'Wednesday' },
+  { value: 4, vi: 'Thứ Năm', en: 'Thursday' },
+  { value: 5, vi: 'Thứ Sáu', en: 'Friday' },
+  { value: 6, vi: 'Thứ Bảy', en: 'Saturday' },
+];
+
+const SEASONS: { code: LiturgicalSeasonCode; vi: string; en: string }[] = [
+  { code: 'ORDINARY_1', vi: 'Mùa Thường Niên', en: 'Ordinary Time' },
+  { code: 'ADVENT', vi: 'Mùa Vọng', en: 'Advent' },
+  { code: 'CHRISTMAS', vi: 'Mùa Giáng Sinh', en: 'Christmas' },
+  { code: 'LENT', vi: 'Mùa Chay', en: 'Lent' },
+  { code: 'TRIDUUM', vi: 'Tam Nhật Thánh', en: 'Paschal Triduum' },
+  { code: 'EASTER', vi: 'Mùa Phục Sinh', en: 'Easter Season' },
+];
+
+const HOUR_OPTIONS: LiturgicalHourType[] = [
+  'OFFICE_OF_READINGS',
+  'MORNING_PRAYER',
+  'MIDDAY_TERCE',
+  'MIDDAY_SEXT',
+  'MIDDAY_NONE',
+  'EVENING_PRAYER_1',
+  'EVENING_PRAYER_2',
+  'NIGHT_PRAYER',
+];
+
+const PRAYER_CATEGORIES: PrayerCategory[] = [
+  'DAILY_PRAYER',
+  'MIRACULOUS_MEDAL_NOVENA',
+  'LITANY',
+  'COMMUNITY_RITE',
+];
+
+interface WorkingHourDraft {
+  targetType: 'PSALTER' | 'CELEBRATION';
+  psalterWeek: 1 | 2 | 3 | 4;
+  dayOfWeek: number;
+  season: LiturgicalSeasonCode;
+  celebrationSlug: string;
+  hourType: LiturgicalHourType;
+  bodyByLang: Record<string, string>;
+}
+
+interface WorkingPrayerDraft {
+  prayerId: string | null; // null = creating new prayer
+  slug: string;
+  category: PrayerCategory;
+  titleByLang: Record<string, string>;
+  rubricByLang: Record<string, string>;
+  bodyByLang: Record<string, string>;
+}
+
+const PREVIEW_THEMES = {
+  parchment: {
+    '--v-bg-primary': '#FBF9F5',
+    '--v-bg-secondary': '#F2ECE1',
+    '--v-bg-elevated': '#FFFFFF',
+    '--v-text-primary': '#1C1917',
+    '--v-text-muted': '#57534E',
+    '--v-rubric': '#9F1239',
+    '--v-border': '#E5DDD0',
+  } as React.CSSProperties,
+  softDark: {
+    '--v-bg-primary': '#18181B',
+    '--v-bg-secondary': '#27272A',
+    '--v-bg-elevated': '#1F1F23',
+    '--v-text-primary': '#F4F4F5',
+    '--v-text-muted': '#A1A1AA',
+    '--v-rubric': '#FB7185',
+    '--v-border': '#3F3F46',
+  } as React.CSSProperties,
+};
+
+function slugifyTitle(input: string): string {
+  return (
+    input
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/gi, 'd')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64) || `kinh-${Date.now()}`
+  );
+}
+
+export function LiturgicalVisualEditor({
+  mode,
+  lang,
+  onNotify,
+}: LiturgicalVisualEditorProps) {
+  const { cms, updateCms, publishCmsToCloud, cloudSyncStatus } = useAppData();
+  const isVi = lang === 'vi';
+  const bi = (vi: string, en: string) => (isVi ? vi : en);
+
+  const [editLang, setEditLang] = useState<string>('vi');
+  const [previewSurface, setPreviewSurface] = useState<'parchment' | 'softDark'>('parchment');
+  const [previewShowRubrics, setPreviewShowRubrics] = useState<boolean>(true);
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [smartPasteOpen, setSmartPasteOpen] = useState<boolean>(false);
+  const [rawPasteBuffer, setRawPasteBuffer] = useState<string>('');
+  const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
+
+  // Auto-draft state (IndexedDB every 5s)
+  const [lastDraftSavedAt, setLastDraftSavedAt] = useState<string | null>(null);
+  const [restoredDraftBanner, setRestoredDraftBanner] = useState<string | null>(null);
+  const [isDirty, setIsDirty] = useState<boolean>(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Working state for HOURS mode
+  const [hourDraft, setHourDraft] = useState<WorkingHourDraft>(() => {
+    const defaultSections = cms.hoursContent['DEFAULT_PSALTER']?.MORNING_PRAYER ?? [];
+    return {
+      targetType: 'CELEBRATION',
+      psalterWeek: 1,
+      dayOfWeek: 0,
+      season: 'ORDINARY_1',
+      celebrationSlug: 'DEFAULT_PSALTER',
+      hourType: 'MORNING_PRAYER',
+      bodyByLang: {
+        vi: hourSectionsToEditorText(defaultSections, 'vi'),
+        en: hourSectionsToEditorText(defaultSections, 'en'),
+        la: hourSectionsToEditorText(defaultSections, 'la'),
+      },
+    };
+  });
+
+  // Working state for PRAYERS mode
+  const [prayerDraft, setPrayerDraft] = useState<WorkingPrayerDraft>(() => {
+    const first = cms.prayers[0];
+    if (!first) {
+      return {
+        prayerId: null,
+        slug: '',
+        category: 'DAILY_PRAYER',
+        titleByLang: { vi: '', en: '', la: '' },
+        rubricByLang: { vi: '', en: '', la: '' },
+        bodyByLang: { vi: '', en: '', la: '' },
+      };
+    }
+    return {
+      prayerId: first.id,
+      slug: first.slug,
+      category: first.category,
+      titleByLang: {
+        vi: first.translations.vi?.title ?? '',
+        en: first.translations.en?.title ?? '',
+        la: first.translations.la?.title ?? '',
+      },
+      rubricByLang: {
+        vi: first.translations.vi?.rubricInstruction ?? '',
+        en: first.translations.en?.rubricInstruction ?? '',
+        la: first.translations.la?.rubricInstruction ?? '',
+      },
+      bodyByLang: {
+        vi: blocksToEditorText(first.translations.vi?.blocks ?? []),
+        en: blocksToEditorText(first.translations.en?.blocks ?? []),
+        la: blocksToEditorText(first.translations.la?.blocks ?? []),
+      },
+    };
+  });
+
+  const activeHourKey = useMemo(() => {
+    if (hourDraft.targetType === 'PSALTER') {
+      return buildPsalterHourKey({
+        psalterWeek: hourDraft.psalterWeek,
+        dayOfWeek: hourDraft.dayOfWeek,
+        season: hourDraft.season,
+      });
+    }
+    return hourDraft.celebrationSlug;
+  }, [hourDraft.targetType, hourDraft.psalterWeek, hourDraft.dayOfWeek, hourDraft.season, hourDraft.celebrationSlug]);
+
+  const draftKey =
+    mode === 'HOURS'
+      ? `draft_hour_${activeHourKey}_${hourDraft.hourType}`
+      : `draft_prayer_${prayerDraft.prayerId ?? 'new'}`;
+
+  // Restore draft from IndexedDB on mount / key switch
+  useEffect(() => {
+    let active = true;
+    loadEditorDraft<WorkingHourDraft | WorkingPrayerDraft>(draftKey).then((saved) => {
+      if (!active || !saved) {
+        setRestoredDraftBanner(null);
+        return;
+      }
+      if (mode === 'HOURS') {
+        setHourDraft(saved.payload as WorkingHourDraft);
+      } else {
+        setPrayerDraft(saved.payload as WorkingPrayerDraft);
+      }
+      const timeStr = new Date(saved.updatedAt).toLocaleTimeString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      });
+      setRestoredDraftBanner(timeStr);
+    });
+    return () => {
+      active = false;
+    };
+  }, [draftKey, mode]);
+
+  // Auto-save working draft to IndexedDB every 5 seconds while dirty
+  const latestPayloadRef = useRef<WorkingHourDraft | WorkingPrayerDraft>(
+    mode === 'HOURS' ? hourDraft : prayerDraft
+  );
+  latestPayloadRef.current = mode === 'HOURS' ? hourDraft : prayerDraft;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const interval = window.setInterval(() => {
+      void saveEditorDraft(draftKey, latestPayloadRef.current).then((savedIso) => {
+        if (savedIso) {
+          setLastDraftSavedAt(
+            new Date(savedIso).toLocaleTimeString('vi-VN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+            })
+          );
+        }
+      });
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [draftKey, isDirty]);
+
+  // Language tabs: Vietnamese, English, Latin + any extra CMS languages
+  const languageTabs = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const base of EDITOR_LANGUAGES) {
+      map.set(base.code, base.label);
+    }
+    for (const l of cms.languages) {
+      if (l.isActive && !map.has(l.code)) {
+        map.set(l.code, l.nativeName);
+      }
+    }
+    return Array.from(map.entries()).map(([code, label]) => ({ code, label }));
+  }, [cms.languages]);
+
+  // Quick search items (Hours entries or Prayers)
+  const existingHourKeys = useMemo(() => {
+    const keys = Object.keys(cms.hoursContent);
+    const q = searchQuery.trim().toLowerCase();
+    return keys
+      .map((slug) => {
+        const cel = cms.celebrations.find((c) => c.slug === slug);
+        const title =
+          slug === 'DEFAULT_PSALTER'
+            ? bi('Thánh Vịnh Mặc Định (DEFAULT_PSALTER)', 'Default Psalter (DEFAULT_PSALTER)')
+            : pickLocalized(cel?.translations, lang)?.title ?? slug;
+        const hours = Object.keys(cms.hoursContent[slug] ?? {}) as LiturgicalHourType[];
+        return { slug, title, hours };
+      })
+      .filter((item) => {
+        if (!q) return true;
+        return (
+          item.slug.toLowerCase().includes(q) ||
+          item.title.toLowerCase().includes(q)
+        );
+      });
+  }, [cms.hoursContent, cms.celebrations, lang, searchQuery, isVi]);
+
+  const filteredPrayers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return cms.prayers.filter((p) => {
+      if (!q) return true;
+      const viTitle = p.translations.vi?.title ?? '';
+      const enTitle = p.translations.en?.title ?? '';
+      return (
+        viTitle.toLowerCase().includes(q) ||
+        enTitle.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q)
+      );
+    });
+  }, [cms.prayers, searchQuery]);
+
+  const loadHourFromCms = (slug: string, hourType: LiturgicalHourType, targetType: 'PSALTER' | 'CELEBRATION') => {
+    const sections = cms.hoursContent[slug]?.[hourType] ?? [];
+    const bodyByLang: Record<string, string> = {};
+    for (const tab of languageTabs) {
+      bodyByLang[tab.code] = hourSectionsToEditorText(sections, tab.code);
+    }
+    setHourDraft((prev) => ({
+      ...prev,
+      targetType,
+      celebrationSlug: targetType === 'CELEBRATION' ? slug : prev.celebrationSlug,
+      hourType,
+      bodyByLang,
+    }));
+    setIsDirty(false);
+    setRestoredDraftBanner(null);
+  };
+
+  const loadPrayerFromCms = (prayer: VincentianPrayerItem) => {
+    const titleByLang: Record<string, string> = {};
+    const rubricByLang: Record<string, string> = {};
+    const bodyByLang: Record<string, string> = {};
+    for (const tab of languageTabs) {
+      titleByLang[tab.code] = prayer.translations[tab.code]?.title ?? '';
+      rubricByLang[tab.code] = prayer.translations[tab.code]?.rubricInstruction ?? '';
+      bodyByLang[tab.code] = blocksToEditorText(prayer.translations[tab.code]?.blocks ?? []);
+    }
+    setPrayerDraft({
+      prayerId: prayer.id,
+      slug: prayer.slug,
+      category: prayer.category,
+      titleByLang,
+      rubricByLang,
+      bodyByLang,
+    });
+    setIsDirty(false);
+    setRestoredDraftBanner(null);
+  };
+
+  const handleStartNewPrayer = () => {
+    setPrayerDraft({
+      prayerId: null,
+      slug: '',
+      category: 'DAILY_PRAYER',
+      titleByLang: { vi: '', en: '', la: '' },
+      rubricByLang: { vi: '', en: '', la: '' },
+      bodyByLang: { vi: '', en: '', la: '' },
+    });
+    setIsDirty(false);
+    setRestoredDraftBanner(null);
+  };
+
+  const currentBodyText =
+    mode === 'HOURS'
+      ? hourDraft.bodyByLang[editLang] ?? ''
+      : prayerDraft.bodyByLang[editLang] ?? '';
+
+  const setCurrentBodyText = (nextVal: string) => {
+    setIsDirty(true);
+    if (mode === 'HOURS') {
+      setHourDraft((prev) => ({
+        ...prev,
+        bodyByLang: { ...prev.bodyByLang, [editLang]: nextVal },
+      }));
+    } else {
+      setPrayerDraft((prev) => ({
+        ...prev,
+        bodyByLang: { ...prev.bodyByLang, [editLang]: nextVal },
+      }));
+    }
+  };
+
+  const handleToolbarAction = (action: FormattingToolbarAction) => {
+    const el = textareaRef.current;
+    const start = el ? el.selectionStart : currentBodyText.length;
+    const end = el ? el.selectionEnd : currentBodyText.length;
+    const result = applyFormattingAction(currentBodyText, start, end, action);
+    setCurrentBodyText(result.nextValue);
+    window.requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(
+          result.nextSelectionStart,
+          result.nextSelectionEnd
+        );
+      }
+    });
+  };
+
+  const handleApplySmartPaste = () => {
+    if (!rawPasteBuffer.trim()) return;
+    if (mode === 'HOURS') {
+      const formatted = smartFormatLiturgicalHour(rawPasteBuffer, editLang);
+      const humanReadable = hourSectionsToEditorText(formatted.sections, editLang);
+      setCurrentBodyText(humanReadable || formatted.cleanedText);
+      onNotify(
+        bi(
+          `Đã tự động chuẩn hóa Giờ Kinh: nhận diện ${formatted.detectedSectionCount} phần kinh và ${formatted.detectedRubricCount} chỉ dẫn chữ đỏ.`,
+          `Auto-formatted Hour: detected ${formatted.detectedSectionCount} sections and ${formatted.detectedRubricCount} rubrics.`
+        )
+      );
+    } else {
+      const cleaned = cleanRawPdfText(rawPasteBuffer);
+      const parsedBlocks = parseEditorTextToBlocks(cleaned);
+      const humanReadable = blocksToEditorText(parsedBlocks);
+      setCurrentBodyText(humanReadable || cleaned);
+      const rubricCount = parsedBlocks.filter(
+        (b) => b.type === 'rubric' || b.type === 'response'
+      ).length;
+      onNotify(
+        bi(
+          `Đã chuẩn hóa bài kinh từ PDF: tách ${parsedBlocks.length} đoạn và đánh dấu ${rubricCount} chỉ dẫn chữ đỏ.`,
+          `Formatted prayer from PDF: structured ${parsedBlocks.length} blocks and ${rubricCount} rubrics.`
+        )
+      );
+    }
+    setRawPasteBuffer('');
+    setSmartPasteOpen(false);
+  };
+
+  // Live preview computed sections / blocks
+  const liveHourSections: HourSectionItem[] = useMemo(() => {
+    if (mode !== 'HOURS') return [];
+    return smartFormatLiturgicalHour(currentBodyText, editLang).sections;
+  }, [mode, currentBodyText, editLang]);
+
+  const livePrayerBlocks = useMemo(() => {
+    if (mode !== 'PRAYERS') return [];
+    return parseEditorTextToBlocks(currentBodyText);
+  }, [mode, currentBodyText]);
+
+  const handleSaveToCms = async () => {
+    if (mode === 'HOURS') {
+      const langsWithContent = Object.entries(hourDraft.bodyByLang).filter(([, txt]) =>
+        txt.trim().length > 0
+      );
+      if (langsWithContent.length === 0) {
+        onNotify(
+          bi(
+            'Vui lòng nhập hoặc dán nội dung Giờ Kinh trước khi lưu.',
+            'Please enter or paste Liturgy text before saving.'
+          )
+        );
+        return;
+      }
+
+      // Build merged multi-language HourSectionItem[]
+      const primaryLangCode = hourDraft.bodyByLang.vi?.trim()
+        ? 'vi'
+        : langsWithContent[0][0];
+      const baseRes = smartFormatLiturgicalHour(
+        hourDraft.bodyByLang[primaryLangCode] ?? '',
+        primaryLangCode
+      );
+      const mergedSections: HourSectionItem[] = baseRes.sections.map((sec, idx) => {
+        const titleByLang: Record<string, string> = { ...sec.titleByLang };
+        const blocksByLang: Record<string, typeof sec.blocksByLang[string]> = {
+          ...sec.blocksByLang,
+        };
+        for (const [lCode, textVal] of langsWithContent) {
+          if (lCode === primaryLangCode) continue;
+          const otherRes = smartFormatLiturgicalHour(textVal, lCode);
+          const matched = otherRes.sections[idx];
+          if (matched) {
+            titleByLang[lCode] =
+              matched.titleByLang[lCode] ?? titleByLang[primaryLangCode] ?? sec.id;
+            blocksByLang[lCode] = matched.blocksByLang[lCode] ?? [];
+          }
+        }
+        return {
+          ...sec,
+          titleByLang,
+          blocksByLang,
+        };
+      });
+
+      updateCms((prev) => ({
+        ...prev,
+        hoursContent: {
+          ...prev.hoursContent,
+          [activeHourKey]: {
+            ...(prev.hoursContent[activeHourKey] ?? {}),
+            [hourDraft.hourType]: mergedSections,
+          },
+        },
+      }));
+      await deleteEditorDraft(draftKey);
+      setIsDirty(false);
+      setRestoredDraftBanner(null);
+      onNotify(
+        bi(
+          `Đã lưu Giờ Kinh (${pickLocalized(HOUR_LABELS[hourDraft.hourType], lang) ?? hourDraft.hourType} · ${activeHourKey}) vào CMS. Nhấn "Xuất bản Cloud" để đồng bộ lên máy chủ.`,
+          `Saved Hour (${hourDraft.hourType} · ${activeHourKey}) to CMS. Click "Publish to Cloud" to sync.`
+        )
+      );
+    } else {
+      const viTitle = prayerDraft.titleByLang.vi?.trim();
+      const activeTitle = prayerDraft.titleByLang[editLang]?.trim();
+      if (!viTitle && !activeTitle) {
+        onNotify(
+          bi(
+            'Vui lòng nhập tiêu đề bài kinh trước khi lưu.',
+            'Please enter a prayer title before saving.'
+          )
+        );
+        return;
+      }
+
+      const translations: VincentianPrayerItem['translations'] = {};
+      for (const tab of languageTabs) {
+        const title = prayerDraft.titleByLang[tab.code]?.trim();
+        const rubric = prayerDraft.rubricByLang[tab.code]?.trim();
+        const body = prayerDraft.bodyByLang[tab.code]?.trim();
+        if (title || body) {
+          translations[tab.code] = {
+            title: title || viTitle || activeTitle || 'Kinh nguyện mới',
+            ...(rubric ? { rubricInstruction: rubric } : {}),
+            blocks: parseEditorTextToBlocks(body ?? ''),
+          };
+        }
+      }
+
+      const nextId = prayerDraft.prayerId ?? `prayer-cms-${Date.now()}`;
+      const nextSlug =
+        prayerDraft.slug.trim() || slugifyTitle(viTitle || activeTitle || nextId);
+      const record: VincentianPrayerItem = {
+        id: nextId,
+        slug: nextSlug,
+        category: prayerDraft.category,
+        translations,
+      };
+
+      updateCms((prev) => {
+        const exists = prev.prayers.some((p) => p.id === nextId);
+        return {
+          ...prev,
+          prayers: exists
+            ? prev.prayers.map((p) => (p.id === nextId ? record : p))
+            : [record, ...prev.prayers],
+        };
+      });
+
+      setPrayerDraft((prev) => ({ ...prev, prayerId: nextId, slug: nextSlug }));
+      await deleteEditorDraft(draftKey);
+      setIsDirty(false);
+      setRestoredDraftBanner(null);
+      onNotify(
+        bi(
+          `Đã lưu bài kinh "${viTitle || activeTitle}" vào Kho Kinh Nguyện. Nhấn "Xuất bản Cloud" để đồng bộ.`,
+          `Saved prayer "${viTitle || activeTitle}" to Prayer Treasury.`
+        )
+      );
+    }
+  };
+
+  const handleConfirmedDelete = async () => {
+    if (mode === 'HOURS') {
+      updateCms((prev) => {
+        const bundle = { ...(prev.hoursContent[activeHourKey] ?? {}) };
+        delete bundle[hourDraft.hourType];
+        const nextHours = { ...prev.hoursContent };
+        if (Object.keys(bundle).length === 0 && activeHourKey !== 'DEFAULT_PSALTER') {
+          delete nextHours[activeHourKey];
+        } else {
+          nextHours[activeHourKey] = bundle;
+        }
+        return { ...prev, hoursContent: nextHours };
+      });
+      await deleteEditorDraft(draftKey);
+      setHourDraft((prev) => ({ ...prev, bodyByLang: { vi: '', en: '', la: '' } }));
+      setIsDirty(false);
+      onNotify(
+        bi(
+          `Đã xóa nội dung giờ kinh ${activeHourKey} (${hourDraft.hourType}).`,
+          `Deleted hour content ${activeHourKey} (${hourDraft.hourType}).`
+        )
+      );
+    } else if (prayerDraft.prayerId) {
+      const removedId = prayerDraft.prayerId;
+      const removedTitle =
+        prayerDraft.titleByLang.vi || prayerDraft.titleByLang.en || removedId;
+      updateCms((prev) => ({
+        ...prev,
+        prayers: prev.prayers.filter((p) => p.id !== removedId),
+      }));
+      await deleteEditorDraft(draftKey);
+      handleStartNewPrayer();
+      onNotify(
+        bi(
+          `Đã xóa bài kinh "${removedTitle}" khỏi Kho Kinh Nguyện.`,
+          `Deleted prayer "${removedTitle}" from Prayer Treasury.`
+        )
+      );
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    await deleteEditorDraft(draftKey);
+    setRestoredDraftBanner(null);
+    setIsDirty(false);
+    if (mode === 'HOURS') {
+      loadHourFromCms(activeHourKey, hourDraft.hourType, hourDraft.targetType);
+    } else if (prayerDraft.prayerId) {
+      const found = cms.prayers.find((p) => p.id === prayerDraft.prayerId);
+      if (found) loadPrayerFromCms(found);
+    }
+    onNotify(bi('Đã hủy bản nháp cục bộ.', 'Discarded local auto-draft.'));
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Top Search & Classification Bar */}
+      <section
+        className="rounded-2xl border p-5 space-y-4"
+        style={{
+          backgroundColor: 'var(--v-bg-elevated)',
+          borderColor: 'var(--v-border)',
+        }}
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-xl font-semibold">
+              {mode === 'HOURS'
+                ? bi('Biên tập Giờ Kinh Phụng Vụ (Xem trước trực tiếp)', 'Liturgy of the Hours Studio (Live Preview)')
+                : bi('Quản trị Kho Kinh Nguyện Gia Đình Vinh Sơn', 'Vincentian Prayers Treasury Manager')}
+            </h2>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
+              {mode === 'HOURS'
+                ? bi(
+                    'Chọn nhanh Tuần Thánh Vịnh / Ngày Lễ, dán văn bản từ PDF để tự động định dạng chữ đỏ phụng vụ, và xem trước trực tiếp bên phải.',
+                    'Pick a Psalter Week or Feast, smart-paste raw PDF text to auto-format rubrics, and preview live on the right.'
+                  )
+                : bi(
+                    'Thêm mới hoặc chỉnh sửa Kinh hằng ngày, Tuần Cửu Nhật Ảnh Phép Lạ, Kinh Cầu và Nghi thức Cộng đoàn với thanh định dạng 1 chạm.',
+                    'Create or edit Daily Prayers, Miraculous Medal Novena, Litanies, and Community Rites with one-tap formatting.'
+                  )}
+            </p>
+          </div>
+
+          {/* Search & Quick Action */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-64">
+              <Search
+                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: 'var(--v-text-muted)' }}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  mode === 'HOURS'
+                    ? bi('Tìm theo tên lễ hoặc Tuần Thánh Vịnh...', 'Search feast or Psalter week...')
+                    : bi('Tìm nhanh bài kinh theo tên...', 'Search prayers by title...')
+                }
+                aria-label={bi('Tìm nhanh bài kinh', 'Quick search entries')}
+                className="w-full pl-9 pr-3 py-2 rounded-lg border text-xs min-h-[40px]"
+                style={{
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  borderColor: 'var(--v-border)',
+                }}
+              />
+            </div>
+
+            {mode === 'PRAYERS' && (
+              <button
+                type="button"
+                onClick={handleStartNewPrayer}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px] whitespace-nowrap"
+                style={{
+                  borderColor: 'var(--v-accent)',
+                  backgroundColor: 'var(--v-accent-soft)',
+                  color: 'var(--v-accent)',
+                }}
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>{bi('Thêm bài kinh mới', 'New Prayer')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Classification Selectors */}
+        {mode === 'HOURS' ? (
+          <div className="space-y-3 pt-2 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold" style={{ color: 'var(--v-text-muted)' }}>
+                {bi('Phân loại lưu trữ:', 'Storage Target:')}
+              </span>
+              <div
+                className="inline-flex rounded-lg border p-1"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHourDraft((prev) => ({ ...prev, targetType: 'PSALTER' }))
+                  }
+                  className="px-3 py-1 rounded-md text-xs font-semibold transition-colors"
+                  style={{
+                    backgroundColor:
+                      hourDraft.targetType === 'PSALTER' ? 'var(--v-bg-elevated)' : 'transparent',
+                    color:
+                      hourDraft.targetType === 'PSALTER'
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-muted)',
+                  }}
+                >
+                  {bi('Theo Tuần Thánh Vịnh & Mùa', 'By Psalter Week & Season')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHourDraft((prev) => ({ ...prev, targetType: 'CELEBRATION' }))
+                  }
+                  className="px-3 py-1 rounded-md text-xs font-semibold transition-colors"
+                  style={{
+                    backgroundColor:
+                      hourDraft.targetType === 'CELEBRATION'
+                        ? 'var(--v-bg-elevated)'
+                        : 'transparent',
+                    color:
+                      hourDraft.targetType === 'CELEBRATION'
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-muted)',
+                  }}
+                >
+                  {bi('Theo Ngày Lễ / Bộ Kinh sẵn có', 'By Feast / Existing Key')}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {hourDraft.targetType === 'PSALTER' ? (
+                <>
+                  <div>
+                    <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Tuần Thánh Vịnh (1–4)', 'Psalter Week (1–4)')}
+                    </label>
+                    <select
+                      value={hourDraft.psalterWeek}
+                      onChange={(e) => {
+                        const wk = Number(e.target.value) as 1 | 2 | 3 | 4;
+                        const nextKey = buildPsalterHourKey({
+                          psalterWeek: wk,
+                          dayOfWeek: hourDraft.dayOfWeek,
+                          season: hourDraft.season,
+                        });
+                        setHourDraft((prev) => ({ ...prev, psalterWeek: wk }));
+                        loadHourFromCms(nextKey, hourDraft.hourType, 'PSALTER');
+                      }}
+                      className="w-full rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                      style={{
+                        backgroundColor: 'var(--v-bg-secondary)',
+                        borderColor: 'var(--v-border)',
+                      }}
+                    >
+                      {[1, 2, 3, 4].map((w) => (
+                        <option key={w} value={w}>
+                          {bi(`Tuần Thánh Vịnh ${w}`, `Psalter Week ${w}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Thứ trong tuần', 'Day of Week')}
+                    </label>
+                    <select
+                      value={hourDraft.dayOfWeek}
+                      onChange={(e) => {
+                        const dow = Number(e.target.value);
+                        const nextKey = buildPsalterHourKey({
+                          psalterWeek: hourDraft.psalterWeek,
+                          dayOfWeek: dow,
+                          season: hourDraft.season,
+                        });
+                        setHourDraft((prev) => ({ ...prev, dayOfWeek: dow }));
+                        loadHourFromCms(nextKey, hourDraft.hourType, 'PSALTER');
+                      }}
+                      className="w-full rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                      style={{
+                        backgroundColor: 'var(--v-bg-secondary)',
+                        borderColor: 'var(--v-border)',
+                      }}
+                    >
+                      {WEEKDAYS_VI.map((d) => (
+                        <option key={d.value} value={d.value}>
+                          {isVi ? d.vi : d.en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Mùa Phụng Vụ', 'Liturgical Season')}
+                    </label>
+                    <select
+                      value={hourDraft.season}
+                      onChange={(e) => {
+                        const sea = e.target.value as LiturgicalSeasonCode;
+                        const nextKey = buildPsalterHourKey({
+                          psalterWeek: hourDraft.psalterWeek,
+                          dayOfWeek: hourDraft.dayOfWeek,
+                          season: sea,
+                        });
+                        setHourDraft((prev) => ({ ...prev, season: sea }));
+                        loadHourFromCms(nextKey, hourDraft.hourType, 'PSALTER');
+                      }}
+                      className="w-full rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                      style={{
+                        backgroundColor: 'var(--v-bg-secondary)',
+                        borderColor: 'var(--v-border)',
+                      }}
+                    >
+                      {SEASONS.map((s) => (
+                        <option key={s.code} value={s.code}>
+                          {isVi ? s.vi : s.en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <div className="sm:col-span-2 lg:col-span-3">
+                  <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi('Chọn Ngày Lễ / Bộ Kinh đã lưu', 'Select Feast / Existing Hour Bundle')}
+                  </label>
+                  <select
+                    value={hourDraft.celebrationSlug}
+                    onChange={(e) =>
+                      loadHourFromCms(e.target.value, hourDraft.hourType, 'CELEBRATION')
+                    }
+                    className="w-full rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                    style={{
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      borderColor: 'var(--v-border)',
+                    }}
+                  >
+                    {existingHourKeys.map((item) => (
+                      <option key={item.slug} value={item.slug}>
+                        {item.title} ({item.hours.length} {bi('giờ kinh', 'hours')})
+                      </option>
+                    ))}
+                    {cms.celebrations
+                      .filter((c) => !existingHourKeys.some((e) => e.slug === c.slug))
+                      .map((c) => (
+                        <option key={c.slug} value={c.slug}>
+                          + {pickLocalized(c.translations, lang)?.title ?? c.slug}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                  {bi('Giờ Kinh Phụng Vụ', 'Liturgical Hour')}
+                </label>
+                <select
+                  value={hourDraft.hourType}
+                  onChange={(e) => {
+                    const nextH = e.target.value as LiturgicalHourType;
+                    loadHourFromCms(activeHourKey, nextH, hourDraft.targetType);
+                  }}
+                  className="w-full rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                  style={{
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    borderColor: 'var(--v-border)',
+                  }}
+                >
+                  {HOUR_OPTIONS.map((h) => (
+                    <option key={h} value={h}>
+                      {pickLocalized(HOUR_LABELS[h], lang) ?? h}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Existing Prayers Quick Picker Strip */
+          <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--v-text-muted)' }}>
+              <span>
+                {bi(
+                  `Chọn bài kinh để chỉnh sửa (${filteredPrayers.length} bài):`,
+                  `Select a prayer to edit (${filteredPrayers.length} entries):`
+                )}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {filteredPrayers.map((p) => {
+                const active = prayerDraft.prayerId === p.id;
+                const title = pickLocalized(p.translations, lang)?.title ?? p.slug;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => loadPrayerFromCms(p)}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 min-h-[36px] transition-colors"
+                    style={{
+                      borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                      backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
+                      color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                    }}
+                  >
+                    {title}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Auto-draft restored notice */}
+      {restoredDraftBanner && (
+        <div
+          role="status"
+          className="rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderColor: 'var(--v-accent)',
+          }}
+        >
+          <span>
+            {bi(
+              `Đã khôi phục bản nháp tự động lưu trong IndexedDB lúc ${restoredDraftBanner}.`,
+              `Restored auto-saved IndexedDB draft from ${restoredDraftBanner}.`
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleDiscardDraft()}
+            className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{bi('Hủy bản nháp', 'Discard draft')}</span>
+          </button>
+        </div>
+      )}
+
+      {/* SPLIT-SCREEN WORKSPACE: Left = Visual Form & 1-Tap Toolbar | Right = Live Reader Preview */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN: Intuitive Editor */}
+        <section
+          className="xl:col-span-6 rounded-2xl border p-5 space-y-4"
+          style={{
+            backgroundColor: 'var(--v-bg-elevated)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
+          {/* Inline Language Switcher (Tiếng Việt | English | Latin | ...) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: 'var(--v-border)' }}>
+            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={bi('Ngôn ngữ bản kinh', 'Entry language')}>
+              {languageTabs.map((tab) => {
+                const active = editLang === tab.code;
+                const hasText =
+                  mode === 'HOURS'
+                    ? Boolean(hourDraft.bodyByLang[tab.code]?.trim())
+                    : Boolean(
+                        prayerDraft.titleByLang[tab.code]?.trim() ||
+                          prayerDraft.bodyByLang[tab.code]?.trim()
+                      );
+                return (
+                  <button
+                    key={tab.code}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setEditLang(tab.code)}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] whitespace-nowrap"
+                    style={{
+                      backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                      color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+                    }}
+                  >
+                    {tab.label}
+                    {hasText ? ' ✓' : ''}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Prominent Smart Paste & Auto-Format CTA */}
+            <button
+              type="button"
+              onClick={() => setSmartPasteOpen((o) => !o)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[38px] whitespace-nowrap transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: smartPasteOpen ? 'var(--v-accent)' : 'var(--v-accent-soft)',
+                color: smartPasteOpen ? 'var(--v-accent-contrast)' : 'var(--v-accent)',
+                border: '1px solid var(--v-accent)',
+              }}
+            >
+              <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{bi('Dán văn bản thô & Tự động định dạng', 'Smart Paste & Auto-Format')}</span>
+            </button>
+          </div>
+
+          {/* Expandable Smart Paste Panel */}
+          {smartPasteOpen && (
+            <div
+              data-testid="smart-paste-panel"
+              className="rounded-xl border p-4 space-y-3"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                borderColor: 'var(--v-accent)',
+              }}
+            >
+              <div className="space-y-1">
+                <p className="text-xs font-semibold" style={{ color: 'var(--v-accent)' }}>
+                  {bi(
+                    'Dán văn bản copy trực tiếp từ PDF (Sách Kinh Phụng Vụ, Sách Lễ, Sổ Tay Kinh)',
+                    'Paste raw text copied directly from PDF'
+                  )}
+                </p>
+                <p className="text-[11px] leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
+                  {bi(
+                    'Hệ thống tự động xóa lỗi xuống dòng gãy câu, nhận diện chữ đỏ phụng vụ (Chủ sự:, Cộng đoàn:, X:, Đ:, Thinh lặng..., ngoặc đơn nghi thức) và tự tách các phần của Giờ Kinh.',
+                    'Automatically repairs broken PDF line wraps, highlights liturgical rubrics (Chủ sự:, Cộng đoàn:, X:, Đ:, parenthetical cues), and splits canonical Hour sections.'
+                  )}
+                </p>
+              </div>
+              <textarea
+                rows={6}
+                value={rawPasteBuffer}
+                onChange={(e) => setRawPasteBuffer(e.target.value)}
+                placeholder={bi(
+                  'Dán toàn bộ văn bản thô từ PDF vào đây...',
+                  'Paste raw PDF text here...'
+                )}
+                className="w-full rounded-lg border px-3 py-2.5 text-sm leading-relaxed"
+                style={{
+                  backgroundColor: 'var(--v-bg-elevated)',
+                  borderColor: 'var(--v-border)',
+                }}
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSmartPasteOpen(false);
+                    setRawPasteBuffer('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-medium min-h-[36px]"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-elevated)',
+                  }}
+                >
+                  {bi('Đóng', 'Cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApplySmartPaste}
+                  disabled={!rawPasteBuffer.trim()}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-xs font-semibold min-h-[36px] disabled:opacity-50"
+                  style={{
+                    backgroundColor: 'var(--v-accent)',
+                    color: 'var(--v-accent-contrast)',
+                  }}
+                >
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{bi('Tự động chuẩn hóa ngay', 'Auto-Format Now')}</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Prayer-specific Metadata Fields (Category, Title, Rubric Instruction) */}
+          {mode === 'PRAYERS' && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi('Danh mục Kho Kinh Nguyện', 'Prayer Category')}
+                  </label>
+                  <select
+                    value={prayerDraft.category}
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      setPrayerDraft((prev) => ({
+                        ...prev,
+                        category: e.target.value as PrayerCategory,
+                      }));
+                    }}
+                    className="w-full rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                    style={{
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      borderColor: 'var(--v-border)',
+                    }}
+                  >
+                    {PRAYER_CATEGORIES.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {pickLocalized(PRAYER_CATEGORY_NAMES[cat], lang) ?? cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi(`Tiêu đề bài kinh (${editLang.toUpperCase()})`, `Prayer Title (${editLang.toUpperCase()})`)}
+                  </label>
+                  <input
+                    type="text"
+                    value={prayerDraft.titleByLang[editLang] ?? ''}
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      setPrayerDraft((prev) => ({
+                        ...prev,
+                        titleByLang: { ...prev.titleByLang, [editLang]: e.target.value },
+                      }));
+                    }}
+                    placeholder={bi('Vd: Kinh Tuần Cửu Nhật Đức Mẹ Ảnh Phép Lạ', 'e.g. Miraculous Medal Novena Prayer')}
+                    className="w-full rounded-lg border px-3 py-2 text-sm min-h-[40px]"
+                    style={{
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      borderColor: 'var(--v-border)',
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] font-semibold block mb-1" style={{ color: 'var(--v-rubric)' }}>
+                  {bi(
+                    `Chỉ dẫn nghi thức chữ đỏ tùy chọn (${editLang.toUpperCase()})`,
+                    `Optional Red Rubric Instruction (${editLang.toUpperCase()})`
+                  )}
+                </label>
+                <input
+                  type="text"
+                  value={prayerDraft.rubricByLang[editLang] ?? ''}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setPrayerDraft((prev) => ({
+                      ...prev,
+                      rubricByLang: { ...prev.rubricByLang, [editLang]: e.target.value },
+                    }));
+                  }}
+                  placeholder={bi(
+                    'Vd: Cộng đoàn đứng, làm dấu Thánh Giá và đọc chung...',
+                    'e.g. All stand, make the Sign of the Cross, and pray together...'
+                  )}
+                  className="w-full rounded-lg border px-3 py-2 text-xs italic min-h-[38px]"
+                  style={{
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    borderColor: 'var(--v-border)',
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* 1-Tap Liturgical Formatting Toolbar (Zero code / Markdown required) */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label={bi('Thanh công cụ định dạng 1 chạm', 'One-tap liturgical formatting toolbar')}>
+              <button
+                type="button"
+                onClick={() => handleToolbarAction('RUBRIC')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--v-rubric)',
+                  color: 'var(--v-rubric)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <Type className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{bi('Chữ đỏ phụng vụ', 'Liturgical Red')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToolbarAction('BOLD')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <Bold className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{bi('In đậm', 'Bold')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToolbarAction('ITALIC')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium min-h-[36px] transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <Italic className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{bi('In nghiêng', 'Italic')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToolbarAction('STANZA_BREAK')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium min-h-[36px] transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <Pilcrow className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{bi('Ngắt khổ thơ/Thánh vịnh', 'Stanza Break')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToolbarAction('CROSS_SYMBOL')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <Cross className="w-3.5 h-3.5" style={{ color: 'var(--v-rubric)' }} aria-hidden="true" />
+                <span>{bi('Chèn ✠', 'Insert ✠')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleToolbarAction('VERSICLE_RESPONSE')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <span>{bi('Xướng ℣ / Đáp ℟', 'Insert ℣ / ℟')}</span>
+              </button>
+            </div>
+
+            <textarea
+              ref={textareaRef}
+              rows={15}
+              value={currentBodyText}
+              onChange={(e) => setCurrentBodyText(e.target.value)}
+              placeholder={
+                mode === 'HOURS'
+                  ? bi(
+                      'Nhập nội dung Giờ Kinh hoặc bấm "Dán văn bản thô & Tự động định dạng" ở trên.\nVí dụ:\nMở đầu\nChủ sự: ✠ Lạy Chúa Trời, xin tới giúp con.\nCộng đoàn: Muôn lạy Chúa xin mau phù trợ.\n\nThánh thi\nÁnh dương rực rỡ ban mai...',
+                      'Type liturgy text or click "Smart Paste & Auto-Format" above...'
+                    )
+                  : bi(
+                      'Nhập nội dung bài kinh hoặc dùng thanh định dạng 1 chạm phía trên...',
+                      'Type prayer text or use the one-tap toolbar above...'
+                    )
+              }
+              className="w-full rounded-xl border px-4 py-3 text-sm leading-relaxed font-sans"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                borderColor: 'var(--v-border)',
+              }}
+            />
+          </div>
+
+          {/* Footer Action Row: Auto-save status + Save + Cloud Publish + 2-Step Delete */}
+          <div className="pt-3 border-t flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--v-border)' }}>
+            <div className="flex items-center gap-1.5 text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+              <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {lastDraftSavedAt
+                  ? bi(`Tự động lưu nháp lúc ${lastDraftSavedAt}`, `Auto-draft saved at ${lastDraftSavedAt}`)
+                  : isDirty
+                    ? bi('Sẽ tự động lưu nháp sau 5 giây...', 'Auto-saving draft in 5s...')
+                    : bi('Bản nháp tự động mỗi 5 giây (IndexedDB)', 'Auto-draft every 5s (IndexedDB)')}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {(mode === 'HOURS' || Boolean(prayerDraft.prayerId)) && (
+                <button
+                  type="button"
+                  onClick={() => setDeleteModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    color: 'var(--v-rubric)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                  }}
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{bi('Xóa', 'Delete')}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleSaveToCms()}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
+                style={{
+                  borderColor: 'var(--v-accent)',
+                  backgroundColor: 'var(--v-accent-soft)',
+                  color: 'var(--v-accent)',
+                }}
+              >
+                <Save className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{bi('Lưu vào CMS', 'Save to CMS')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void publishCmsToCloud()}
+                disabled={cloudSyncStatus === 'syncing'}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold min-h-[40px] disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--v-accent)',
+                  color: 'var(--v-accent-contrast)',
+                }}
+              >
+                <CloudUpload className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {cloudSyncStatus === 'syncing'
+                    ? bi('Đang xuất bản...', 'Publishing...')
+                    : bi('Xuất bản Cloud', 'Publish Cloud')}
+                </span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT COLUMN: Split-Screen Live Reader Preview */}
+        <section
+          className="xl:col-span-6 rounded-2xl border overflow-hidden"
+          style={{
+            borderColor: 'var(--v-border)',
+            backgroundColor: 'var(--v-bg-elevated)',
+          }}
+        >
+          {/* Preview Controls Header */}
+          <div
+            className="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-3"
+            style={{
+              borderColor: 'var(--v-border)',
+              backgroundColor: 'var(--v-bg-secondary)',
+            }}
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold">
+              <BookOpen className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+              <span>
+                {bi('Xem trước trực tiếp', 'Live Reader Preview')} · {editLang.toUpperCase()}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Surface Toggle: Giấy Sách Lễ vs Tối Dịu Mắt */}
+              <div
+                className="inline-flex rounded-lg border p-0.5"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-elevated)',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setPreviewSurface('parchment')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors"
+                  style={{
+                    backgroundColor:
+                      previewSurface === 'parchment' ? 'var(--v-accent-soft)' : 'transparent',
+                    color:
+                      previewSurface === 'parchment'
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-muted)',
+                  }}
+                >
+                  <Sun className="w-3 h-3" aria-hidden="true" />
+                  <span>{bi('Giấy Sách Lễ', 'Parchment')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewSurface('softDark')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors"
+                  style={{
+                    backgroundColor:
+                      previewSurface === 'softDark' ? 'var(--v-accent-soft)' : 'transparent',
+                    color:
+                      previewSurface === 'softDark'
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-muted)',
+                  }}
+                >
+                  <Moon className="w-3 h-3" aria-hidden="true" />
+                  <span>{bi('Tối Dịu Mắt', 'Soft Dark')}</span>
+                </button>
+              </div>
+
+              {/* Rubrics Toggle */}
+              <button
+                type="button"
+                onClick={() => setPreviewShowRubrics((r) => !r)}
+                aria-pressed={previewShowRubrics}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold min-h-[32px]"
+                style={{
+                  borderColor: previewShowRubrics ? 'var(--v-rubric)' : 'var(--v-border)',
+                  color: previewShowRubrics ? 'var(--v-rubric)' : 'var(--v-text-muted)',
+                  backgroundColor: 'var(--v-bg-elevated)',
+                }}
+              >
+                {previewShowRubrics ? (
+                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{bi('Chữ đỏ phụng vụ', 'Rubrics')}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Live Rendered Reading Surface */}
+          <div
+            data-testid="live-preview-canvas"
+            className="p-6 sm:p-8 min-h-[480px] max-h-[680px] overflow-y-auto transition-colors"
+            style={{
+              ...PREVIEW_THEMES[previewSurface],
+              backgroundColor: 'var(--v-bg-primary)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            {mode === 'HOURS' ? (
+              <div className="space-y-6">
+                <header className="pb-4 border-b" style={{ borderColor: 'var(--v-border)' }}>
+                  <p
+                    className="text-xs font-semibold uppercase tracking-widest"
+                    style={{ color: 'var(--v-rubric)' }}
+                  >
+                    {pickLocalized(HOUR_LABELS[hourDraft.hourType], editLang) ?? hourDraft.hourType}
+                  </p>
+                  <h3 className="font-editorial text-2xl font-semibold mt-1">
+                    {hourDraft.targetType === 'PSALTER'
+                      ? `${bi(`Tuần Thánh Vịnh ${hourDraft.psalterWeek}`, `Psalter Week ${hourDraft.psalterWeek}`)} · ${
+                          WEEKDAYS_VI.find((d) => d.value === hourDraft.dayOfWeek)?.[
+                            isVi ? 'vi' : 'en'
+                          ] ?? ''
+                        }`
+                      : activeHourKey}
+                  </h3>
+                </header>
+
+                {liveHourSections.length === 0 ? (
+                  <p className="text-sm italic py-10 text-center" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi(
+                      'Bắt đầu gõ ở cột bên trái hoặc dán văn bản PDF để xem trước bài kinh ngay lập tức.',
+                      'Start typing on the left or paste raw PDF text to see the live liturgical preview.'
+                    )}
+                  </p>
+                ) : (
+                  <div className="space-y-7">
+                    {liveHourSections.map((sec) => (
+                      <div key={sec.id} className="space-y-2.5">
+                        <h4
+                          className="font-editorial text-lg font-semibold"
+                          style={{ color: 'var(--v-rubric)' }}
+                        >
+                          {sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id}
+                        </h4>
+                        <StructuredLiturgyRenderer
+                          primaryBlocks={sec.blocksByLang[editLang] ?? []}
+                          sectionTitle={sec.titleByLang[editLang] ?? sec.id}
+                          overrideLang={editLang}
+                          overrideShowRubrics={previewShowRubrics}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-5">
+                <header className="pb-4 border-b space-y-1.5" style={{ borderColor: 'var(--v-border)' }}>
+                  <p
+                    className="text-xs font-semibold uppercase tracking-widest"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {pickLocalized(PRAYER_CATEGORY_NAMES[prayerDraft.category], editLang) ??
+                      prayerDraft.category}
+                  </p>
+                  <h3 className="font-editorial text-2xl font-semibold">
+                    {prayerDraft.titleByLang[editLang]?.trim() ||
+                      bi('(Chưa nhập tiêu đề bài kinh)', '(Untitled Prayer)')}
+                  </h3>
+                  {previewShowRubrics && prayerDraft.rubricByLang[editLang]?.trim() && (
+                    <p className="text-sm italic" style={{ color: 'var(--v-rubric)' }}>
+                      {prayerDraft.rubricByLang[editLang]}
+                    </p>
+                  )}
+                </header>
+
+                {livePrayerBlocks.length === 0 ? (
+                  <p className="text-sm italic py-10 text-center" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi(
+                      'Bản xem trước bài kinh sẽ hiển thị ngay khi bạn nhập nội dung ở cột bên trái.',
+                      'Live preview will appear as you type on the left.'
+                    )}
+                  </p>
+                ) : (
+                  <StructuredLiturgyRenderer
+                    primaryBlocks={livePrayerBlocks}
+                    overrideLang={editLang}
+                    overrideShowRubrics={previewShowRubrics}
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* 2-Step Confirmation Modal for Deletion */}
+      <TwoStepDeleteModal
+        open={deleteModalOpen}
+        lang={lang}
+        itemLabel={
+          mode === 'HOURS'
+            ? `${pickLocalized(HOUR_LABELS[hourDraft.hourType], lang) ?? hourDraft.hourType} (${activeHourKey})`
+            : prayerDraft.titleByLang.vi || prayerDraft.titleByLang.en || prayerDraft.slug
+        }
+        description={
+          mode === 'HOURS'
+            ? bi(
+                'Thao tác này sẽ xóa toàn bộ các phần kinh của Giờ Kinh đang chọn trong bộ CMS.',
+                'This removes all sections of the currently selected Liturgical Hour from CMS.'
+              )
+            : bi(
+                'Thao tác này sẽ xóa hoàn toàn bài kinh này khỏi Kho Kinh Nguyện.',
+                'This permanently removes this prayer from the Prayer Treasury.'
+              )
+        }
+        onCancel={() => setDeleteModalOpen(false)}
+        onConfirmDelete={() => void handleConfirmedDelete()}
+      />
+    </div>
+  );
+}

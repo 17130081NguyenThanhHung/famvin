@@ -3,8 +3,10 @@ import {
   BookOpen,
   HeartHandshake,
   Landmark,
+  ShieldAlert,
   SlidersHorizontal,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { OfflineBanner } from './components/common/PWAInstallControl';
@@ -19,6 +21,12 @@ import { HeritageWorkspace } from './components/heritage/HeritageWorkspace';
 import { HeritagePrayersView } from './components/heritage/HeritagePrayersView';
 import { SaintProfileModal } from './components/heritage/SaintProfileModal';
 import { AdminCmsWorkspace } from './components/admin/AdminCmsWorkspace';
+import { AdminLoginModal } from './components/admin/AdminLoginModal';
+import {
+  evaluateAdminRouteGuard,
+  registerSecretLogoTap,
+  resolveAdminPathIntent,
+} from './services/admin-route-guard';
 import { detectDeviceTimezone, getLocalClockSnapshot } from './engine/timezone-clock';
 import { resolveLiturgicalDay } from './engine/precedence-engine';
 import type { NotificationTargetKind } from './services/daily-notification-scheduler';
@@ -32,7 +40,15 @@ import type { SaintProfile } from './types/heritage';
 type MainRoute = 'LITURGY' | 'HERITAGE' | 'PRAYERS' | 'ADMIN';
 
 function VincentianShell() {
-  const { cms, t } = useAppData();
+  const {
+    cms,
+    t,
+    adminAccess,
+    loginAdminGoogle,
+    logoutAdmin,
+    cloudSyncStatus,
+    cloudSyncMessage,
+  } = useAppData();
   const { prefs, updatePrefs, setStudioDrawerOpen } = useStudio();
 
   const initialDeepLinkRef = useRef<ShareDeepLinkTarget | null | undefined>(undefined);
@@ -45,6 +61,14 @@ function VincentianShell() {
   const [activeRoute, setActiveRoute] = useState<MainRoute>(() =>
     initialDeepLink?.kind === 'PRAYER' ? 'PRAYERS' : 'LITURGY'
   );
+  const [distractionFree, setDistractionFree] = useState(false);
+  const [adminLoginModalOpen, setAdminLoginModalOpen] = useState(false);
+  const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
+  const [pathnameTick, setPathnameTick] = useState(0);
+  const logoClicksRef = useRef<number[]>([]);
+  const logoHoldTimerRef = useRef<number | null>(null);
+  const logoHoldTriggeredRef = useRef<boolean>(false);
+
   const [initialPrayerRef] = useState<string | null>(() =>
     initialDeepLink?.kind === 'PRAYER' ? initialDeepLink.prayerSlug : null
   );
@@ -57,6 +81,164 @@ function VincentianShell() {
       ? { target: initialDeepLink, nonce: 1 }
       : null
   );
+
+  const navigateRoute = useCallback(
+    (nextRoute: MainRoute) => {
+      if (nextRoute === 'ADMIN' && !adminAccess.canEditCms) {
+        setActiveRoute('LITURGY');
+        setAccessDeniedMessage(
+          prefs.primaryLanguage === 'vi'
+            ? 'Từ chối truy cập: Khu vực Quản Trị chỉ dành cho tài khoản Quản trị viên được cấp quyền.'
+            : 'Access denied: The Admin workspace is restricted to authorized administrators.'
+        );
+        return;
+      }
+      setActiveRoute(nextRoute);
+      if (typeof window !== 'undefined') {
+        const currentIntent = resolveAdminPathIntent(window.location.pathname);
+        if (nextRoute === 'ADMIN' && currentIntent !== 'ADMIN') {
+          window.history.pushState(null, '', '/admin');
+        } else if (nextRoute !== 'ADMIN' && currentIntent !== 'PUBLIC') {
+          window.history.replaceState(null, '', '/');
+        }
+      }
+    },
+    [adminAccess.canEditCms, prefs.primaryLanguage]
+  );
+
+  // Listen for browser back/forward navigation to re-evaluate /admin and /login route guards
+  useEffect(() => {
+    const onPopState = () => setPathnameTick((n) => n + 1);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Strict route guard for /admin and /login (blocks guests & non-admins immediately)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const decision = evaluateAdminRouteGuard(window.location.pathname, adminAccess);
+
+    if (decision.action === 'WAIT_AUTH') {
+      return;
+    }
+    if (decision.action === 'ALLOW_ADMIN') {
+      setAdminLoginModalOpen(false);
+      setAccessDeniedMessage(null);
+      setActiveRoute('ADMIN');
+      if (resolveAdminPathIntent(window.location.pathname) !== 'ADMIN') {
+        window.history.replaceState(null, '', '/admin');
+      }
+      return;
+    }
+    if (decision.action === 'OPEN_LOGIN_MODAL') {
+      setActiveRoute('LITURGY');
+      setAdminLoginModalOpen(true);
+      return;
+    }
+    if (decision.action === 'REDIRECT_DENIED') {
+      window.history.replaceState(null, '', '/');
+      setActiveRoute('LITURGY');
+      setAdminLoginModalOpen(false);
+      setAccessDeniedMessage(
+        decision.reason === 'UNAUTHORIZED'
+          ? prefs.primaryLanguage === 'vi'
+            ? 'Từ chối truy cập: Tài khoản hiện tại không nằm trong danh sách Quản trị viên.'
+            : 'Access denied: Your signed-in account is not on the authorized administrator list.'
+          : prefs.primaryLanguage === 'vi'
+            ? 'Từ chối truy cập: Vui lòng đăng nhập bằng tài khoản Quản trị viên được cấp quyền để truy cập trang Quản Trị.'
+            : 'Access denied: Sign in with an authorized Administrator account to access Admin.'
+      );
+      return;
+    }
+
+    // If an admin logs out while on the ADMIN route, immediately redirect to LITURGY
+    if (activeRoute === 'ADMIN' && !adminAccess.canEditCms && adminAccess.status !== 'loading') {
+      setActiveRoute('LITURGY');
+      if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') {
+        window.history.replaceState(null, '', '/');
+      }
+    }
+  }, [adminAccess, pathnameTick, activeRoute, prefs.primaryLanguage]);
+
+  // Auto-open Admin workspace once Google sign-in succeeds inside the discreet login modal
+  useEffect(() => {
+    if (adminLoginModalOpen && adminAccess.canEditCms) {
+      setAdminLoginModalOpen(false);
+      setAccessDeniedMessage(null);
+      setActiveRoute('ADMIN');
+      if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) !== 'ADMIN') {
+        window.history.replaceState(null, '', '/admin');
+      }
+    }
+  }, [adminLoginModalOpen, adminAccess.canEditCms]);
+
+  // Discreet Admin entry: 5 quick clicks or 800ms press-and-hold on the brand logo
+  const triggerDiscreetAdminEntry = useCallback(() => {
+    if (adminAccess.canEditCms) {
+      navigateRoute('ADMIN');
+    } else {
+      setAccessDeniedMessage(null);
+      setAdminLoginModalOpen(true);
+    }
+  }, [adminAccess.canEditCms, navigateRoute]);
+
+  const handleLogoPointerDown = () => {
+    logoHoldTriggeredRef.current = false;
+    if (logoHoldTimerRef.current !== null) {
+      window.clearTimeout(logoHoldTimerRef.current);
+    }
+    logoHoldTimerRef.current = window.setTimeout(() => {
+      logoHoldTriggeredRef.current = true;
+      logoClicksRef.current = [];
+      triggerDiscreetAdminEntry();
+    }, 800);
+  };
+
+  const clearLogoHoldTimer = () => {
+    if (logoHoldTimerRef.current !== null) {
+      window.clearTimeout(logoHoldTimerRef.current);
+      logoHoldTimerRef.current = null;
+    }
+  };
+
+  const handleLogoClick = () => {
+    if (logoHoldTriggeredRef.current) {
+      logoHoldTriggeredRef.current = false;
+      return;
+    }
+    const res = registerSecretLogoTap(logoClicksRef.current, Date.now());
+    logoClicksRef.current = res.nextTimestamps;
+    if (res.triggered) {
+      triggerDiscreetAdminEntry();
+      return;
+    }
+    navigateRoute('LITURGY');
+  };
+
+  const handleCloseAdminLoginModal = useCallback(() => {
+    setAdminLoginModalOpen(false);
+    if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) === 'LOGIN') {
+      window.history.replaceState(null, '', '/');
+    }
+  }, []);
+
+  // Exit Distraction-Free Mode automatically when leaving Liturgy or pressing Escape
+  useEffect(() => {
+    if (activeRoute !== 'LITURGY' && distractionFree) {
+      setDistractionFree(false);
+    }
+  }, [activeRoute, distractionFree]);
+
+  useEffect(() => {
+    if (!distractionFree) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDistractionFree(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [distractionFree]);
 
   // Apply deep-linked language or branch once on mount if valid
   const appliedDeepLinkPrefsRef = useRef(false);
@@ -153,6 +335,7 @@ function VincentianShell() {
     };
   });
 
+  // Hide "Quản Trị" completely from public navigation; only show for verified Administrators
   const navItems: { id: MainRoute; label: string; icon: React.ReactNode }[] = [
     {
       id: 'LITURGY',
@@ -173,11 +356,15 @@ function VincentianShell() {
           },
         ]
       : []),
-    {
-      id: 'ADMIN',
-      label: t('navAdmin', prefs.primaryLanguage),
-      icon: <ShieldCheck className="w-4 h-4" />,
-    },
+    ...(adminAccess.canEditCms
+      ? [
+          {
+            id: 'ADMIN' as const,
+            label: t('navAdmin', prefs.primaryLanguage),
+            icon: <ShieldCheck className="w-4 h-4" />,
+          },
+        ]
+      : []),
   ];
 
   const handleOpenSaintById = (saintId: string) => {
@@ -214,15 +401,19 @@ function VincentianShell() {
     }
   }, []);
 
+  const isDistractionFreeActive = distractionFree && activeRoute === 'LITURGY';
+
   return (
     <div
       className="min-h-screen flex flex-col"
+      data-distraction-free={isDistractionFreeActive ? 'true' : 'false'}
       style={{
         backgroundColor: 'var(--v-bg-primary)',
         color: 'var(--v-text-primary)',
       }}
     >
-      {/* Strict 3-Zone Top Navigation Bar */}
+      {/* Strict 3-Zone Top Navigation Bar (hidden in Distraction-Free Mode) */}
+      {!isDistractionFreeActive && (
       <header
         className="sticky top-0 z-30 border-b backdrop-blur-md"
         style={{
@@ -231,11 +422,16 @@ function VincentianShell() {
         }}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          {/* Zone 1: Official CM Seal + Single-line Brand Wordmark */}
+          {/* Zone 1: Official CM Seal + Single-line Brand Wordmark (supports discreet 5-click / hold Admin entry) */}
           <button
             type="button"
-            onClick={() => setActiveRoute('LITURGY')}
-            className="inline-flex items-center gap-2.5 sm:gap-3 whitespace-nowrap shrink-0 text-left group"
+            data-testid="brand-logo-trigger"
+            onClick={handleLogoClick}
+            onPointerDown={handleLogoPointerDown}
+            onPointerUp={clearLogoHoldTimer}
+            onPointerLeave={clearLogoHoldTimer}
+            onPointerCancel={clearLogoHoldTimer}
+            className="inline-flex items-center gap-2.5 sm:gap-3 whitespace-nowrap shrink-0 text-left group select-none"
             style={{ color: 'var(--v-text-primary)' }}
           >
             <span
@@ -264,7 +460,7 @@ function VincentianShell() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveRoute(item.id)}
+                  onClick={() => navigateRoute(item.id)}
                   aria-current={active ? 'page' : undefined}
                   className="text-sm font-medium whitespace-nowrap shrink-0 py-2 border-b-2 transition-colors"
                   style={{
@@ -293,17 +489,55 @@ function VincentianShell() {
           </button>
         </div>
       </header>
+      )}
 
       {/* Main Content Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12">
+      <main
+        className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 ${
+          isDistractionFreeActive ? 'pb-12' : 'pb-24 md:pb-12'
+        }`}
+      >
+        {accessDeniedMessage && (
+          <div
+            role="alert"
+            data-testid="admin-access-denied-banner"
+            className="mb-5 rounded-xl border px-4 py-3 flex items-center justify-between gap-3 text-sm"
+            style={{
+              backgroundColor: 'var(--v-bg-elevated)',
+              borderColor: 'var(--v-rubric)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              <ShieldAlert
+                className="w-4 h-4 shrink-0"
+                style={{ color: 'var(--v-rubric)' }}
+                aria-hidden="true"
+              />
+              <span className="font-medium">{accessDeniedMessage}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAccessDeniedMessage(null)}
+              aria-label={prefs.primaryLanguage === 'vi' ? 'Đóng thông báo' : 'Dismiss notice'}
+              className="p-1.5 rounded-lg hover:opacity-75 shrink-0"
+              style={{ color: 'var(--v-text-muted)' }}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         {activeRoute === 'LITURGY' && (
           <LiturgyWorkspace
             simulation={simulation}
             onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
             onOpenSaintProfile={handleOpenSaintById}
-            onOpenSimulator={() => setActiveRoute('ADMIN')}
+            onOpenSimulator={adminAccess.canEditCms ? () => navigateRoute('ADMIN') : undefined}
             onJumpToDateISO={handleJumpToDateISO}
             deepLinkRequest={deepLinkRequest}
+            distractionFree={isDistractionFreeActive}
+            onToggleDistractionFree={() => setDistractionFree((prev) => !prev)}
           />
         )}
 
@@ -315,79 +549,83 @@ function VincentianShell() {
           <HeritagePrayersView initialPrayerRef={initialPrayerRef} />
         )}
 
-        {activeRoute === 'ADMIN' && (
+        {activeRoute === 'ADMIN' && adminAccess.canEditCms && (
           <AdminCmsWorkspace
             simulation={simulation}
             onApplySimulation={(nextSim) => {
               setSimulation(nextSim);
-              setActiveRoute('LITURGY');
+              navigateRoute('LITURGY');
             }}
             onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
           />
         )}
       </main>
 
-      {/* Subtle Brand Footer with Official CM Seal */}
-      <footer
-        className="border-t py-6 pb-20 md:pb-6"
-        style={{
-          borderColor: 'var(--v-border)',
-          backgroundColor: 'var(--v-bg-elevated)',
-        }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="w-9 h-10 overflow-hidden flex items-center justify-center shrink-0">
-              <img
-                src="/assets/aistudio/Logo_CM_081c2e08.png"
-                alt="Logo Gia Đình Vinh Sơn"
-                className="w-full h-full object-contain scale-[1.48]"
-              />
-            </span>
-            <div>
-              <p className="font-editorial text-base font-semibold leading-tight">
-                {t('brandTitle', prefs.primaryLanguage)}
-              </p>
-              <p className="text-xs italic" style={{ color: 'var(--v-text-muted)' }}>
-                Evangelizare Pauperibus Misit Me
+      {/* Subtle Brand Footer & Mobile Tab Bar (hidden in Distraction-Free Mode) */}
+      {!isDistractionFreeActive && (
+        <>
+          <footer
+            className="border-t py-6 pb-20 md:pb-6"
+            style={{
+              borderColor: 'var(--v-border)',
+              backgroundColor: 'var(--v-bg-elevated)',
+            }}
+          >
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="w-9 h-10 overflow-hidden flex items-center justify-center shrink-0">
+                  <img
+                    src="/assets/aistudio/Logo_CM_081c2e08.png"
+                    alt="Logo Gia Đình Vinh Sơn"
+                    className="w-full h-full object-contain scale-[1.48]"
+                  />
+                </span>
+                <div>
+                  <p className="font-editorial text-base font-semibold leading-tight">
+                    {t('brandTitle', prefs.primaryLanguage)}
+                  </p>
+                  <p className="text-xs italic" style={{ color: 'var(--v-text-muted)' }}>
+                    Evangelizare Pauperibus Misit Me
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-center sm:text-right" style={{ color: 'var(--v-text-muted)' }}>
+                Congregatio Missionis · Familia Vincentiana
               </p>
             </div>
-          </div>
-          <p className="text-xs text-center sm:text-right" style={{ color: 'var(--v-text-muted)' }}>
-            Congregatio Missionis · Familia Vincentiana
-          </p>
-        </div>
-      </footer>
+          </footer>
 
-      {/* Compact Mobile Bottom Tab Bar (56px height, ≤15% sticky chrome budget) */}
-      <nav
-        aria-label="Điều hướng di động"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t h-14 grid"
-        style={{
-          gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
-          backgroundColor: 'var(--v-bg-elevated)',
-          borderColor: 'var(--v-border)',
-        }}
-      >
-        {navItems.map((item) => {
-          const active = activeRoute === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveRoute(item.id)}
-              aria-current={active ? 'page' : undefined}
-              className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium"
-              style={{
-                color: active ? 'var(--v-accent)' : 'var(--v-text-muted)',
-              }}
-            >
-              {item.icon}
-              <span className="truncate max-w-full px-1">{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+          {/* Compact Mobile Bottom Tab Bar (56px height, ≤15% sticky chrome budget) */}
+          <nav
+            aria-label="Điều hướng di động"
+            className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t h-14 grid"
+            style={{
+              gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
+              backgroundColor: 'var(--v-bg-elevated)',
+              borderColor: 'var(--v-border)',
+            }}
+          >
+            {navItems.map((item) => {
+              const active = activeRoute === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateRoute(item.id)}
+                  aria-current={active ? 'page' : undefined}
+                  className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium"
+                  style={{
+                    color: active ? 'var(--v-accent)' : 'var(--v-text-muted)',
+                  }}
+                >
+                  {item.icon}
+                  <span className="truncate max-w-full px-1">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </>
+      )}
 
       {/* Global Drawers & Modals */}
       <ThemeStudioDrawer />
@@ -397,6 +635,16 @@ function VincentianShell() {
         saint={selectedSaint}
         onClose={() => setSelectedSaint(null)}
         onJumpToFeastDate={handleJumpToFeastDate}
+      />
+      <AdminLoginModal
+        open={adminLoginModalOpen}
+        onClose={handleCloseAdminLoginModal}
+        access={adminAccess}
+        lang={prefs.primaryLanguage}
+        onLoginGoogle={loginAdminGoogle}
+        onLogout={logoutAdmin}
+        busy={cloudSyncStatus === 'syncing'}
+        errorMessage={cloudSyncStatus === 'error' ? cloudSyncMessage : null}
       />
       <NotificationToastBanner onOpenTarget={openNotificationTarget} />
       <OfflineBanner />

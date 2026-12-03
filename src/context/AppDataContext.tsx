@@ -40,12 +40,19 @@ import type {
 } from '../types/heritage';
 import {
   auth,
+  fetchAdminRoleDoc,
   fetchCmsBundle,
   saveCmsBundle,
   signInWithGoogle,
   signOutAccount,
   testFirestoreConnection,
 } from '../lib/firebase';
+import {
+  isBootstrappedSuperAdminUser,
+  resolveAdminAccessState,
+  type AdminAccessState,
+  type AdminRoleRecord,
+} from '../services/admin-auth';
 import {
   countCachedDays,
   deleteLocalBookmark,
@@ -110,9 +117,11 @@ interface AppDataContextValue {
   bookmarks: ReadingBookmarkRecord[];
   saveBookmark: (bookmark: ReadingBookmarkRecord) => Promise<void>;
   removeBookmark: (id: string) => Promise<void>;
-  // Firebase Auth & Cloud Sync
+  // Firebase Auth, Admin RBAC & Cloud Sync
   user: User | null;
   authReady: boolean;
+  adminAccess: AdminAccessState;
+  unsavedChangesCount: number;
   cloudSyncStatus: 'idle' | 'syncing' | 'saved' | 'error';
   cloudSyncMessage: string | null;
   loginAdminGoogle: () => Promise<void>;
@@ -130,6 +139,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [cachedDaysCount, setCachedDaysCount] = useState<number>(7);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [adminRoleDoc, setAdminRoleDoc] = useState<AdminRoleRecord | null>(null);
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [unsavedChangesCount, setUnsavedChangesCount] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'saved' | 'error'>('idle');
   const [cloudSyncMessage, setCloudSyncMessage] = useState<string | null>(null);
 
@@ -142,6 +154,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       if (!active) return;
       setUser(u);
       setAuthReady(true);
+      if (!u) {
+        setAdminRoleDoc(null);
+        setRoleChecked(true);
+      } else {
+        setRoleChecked(false);
+      }
     });
 
     const mergeById = <T extends { id: string }>(defaults: T[], incoming?: T[]): T[] => {
@@ -189,19 +207,88 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const updateCms = useCallback((updater: (prev: CmsDataState) => CmsDataState) => {
-    setCms((prev) => {
-      const nextRaw = updater(prev);
-      const next: CmsDataState = { ...nextRaw, version: prev.version + 1 };
-      void saveLocalCmsSnapshot('core_state', next, next.version);
-      return next;
-    });
-  }, []);
+  // Resolve Firestore /admins/{uid} role whenever the authenticated user changes
+  useEffect(() => {
+    if (!authReady) return;
+    if (!user) {
+      setAdminRoleDoc(null);
+      setRoleChecked(true);
+      return;
+    }
+    // Bootstrapped Super Admin is authenticated directly by verified Google email
+    // and does not require a Firestore /admins/{uid} lookup (works cleanly even offline).
+    if (
+      isBootstrappedSuperAdminUser({
+        uid: user.uid,
+        email: user.email,
+        emailVerified: user.emailVerified,
+      })
+    ) {
+      setAdminRoleDoc(null);
+      setRoleChecked(true);
+      return;
+    }
+    let active = true;
+    setRoleChecked(false);
+    fetchAdminRoleDoc(user.uid)
+      .then((docRecord) => {
+        if (!active) return;
+        setAdminRoleDoc(docRecord);
+        setRoleChecked(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAdminRoleDoc(null);
+        setRoleChecked(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [authReady, user]);
+
+  const adminAccess = useMemo<AdminAccessState>(() => {
+    const authUserSnapshot = user
+      ? {
+          uid: user.uid,
+          email: user.email,
+          emailVerified: user.emailVerified,
+        }
+      : null;
+    return resolveAdminAccessState(authUserSnapshot, adminRoleDoc, authReady && roleChecked);
+  }, [user, adminRoleDoc, authReady, roleChecked]);
+
+  const updateCms = useCallback(
+    (updater: (prev: CmsDataState) => CmsDataState) => {
+      if (!adminAccess.canEditCms) {
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(
+          'Chỉ Quản trị viên đã xác thực mới có quyền thêm hoặc chỉnh sửa dữ liệu hệ thống.'
+        );
+        return;
+      }
+      setCms((prev) => {
+        const nextRaw = updater(prev);
+        const next: CmsDataState = { ...nextRaw, version: prev.version + 1 };
+        void saveLocalCmsSnapshot('core_state', next, next.version);
+        return next;
+      });
+      setUnsavedChangesCount((c) => c + 1);
+    },
+    [adminAccess.canEditCms]
+  );
 
   const resetCmsToDefaults = useCallback(() => {
+    if (!adminAccess.canEditCms) {
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(
+        'Chỉ Quản trị viên đã xác thực mới có quyền khôi phục dữ liệu mặc định.'
+      );
+      return;
+    }
     setCms(DEFAULT_CMS_STATE);
     void saveLocalCmsSnapshot('core_state', DEFAULT_CMS_STATE, 1);
-  }, []);
+    setUnsavedChangesCount((c) => c + 1);
+  }, [adminAccess.canEditCms]);
 
   const exportBackupJson = useCallback(() => {
     return JSON.stringify(cms, null, 2);
@@ -209,6 +296,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const importBackupJson = useCallback(
     (jsonText: string): { ok: boolean; error?: string } => {
+      if (!adminAccess.canEditCms) {
+        return {
+          ok: false,
+          error: 'Chỉ Quản trị viên đã xác thực mới có quyền phục hồi dữ liệu CMS.',
+        };
+      }
       try {
         const parsed = JSON.parse(jsonText) as Partial<CmsDataState>;
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.branches)) {
@@ -223,7 +316,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [updateCms]
+    [adminAccess.canEditCms, updateCms]
   );
 
   const refreshSevenDayCache = useCallback(
@@ -293,6 +386,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const publishCmsToCloud = useCallback(async () => {
+    if (!adminAccess.canEditCms) {
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(
+        'Tài khoản hiện tại không có quyền Quản trị viên để xuất bản lên Cloud.'
+      );
+      return;
+    }
     setCloudSyncStatus('syncing');
     setCloudSyncMessage(null);
     try {
@@ -318,6 +418,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         },
         cms.version
       );
+      setUnsavedChangesCount(0);
       setCloudSyncStatus('saved');
       setCloudSyncMessage('Đã xuất bản toàn bộ dữ liệu phụng vụ & di sản lên Firestore Cloud.');
     } catch (err) {
@@ -326,7 +427,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         err instanceof Error ? err.message : 'Không thể đồng bộ lên Cloud (kiểm tra quyền Admin).'
       );
     }
-  }, [cms]);
+  }, [adminAccess.canEditCms, cms]);
 
   const t = useCallback(
     (key: string, lang: string) => {
@@ -353,6 +454,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       removeBookmark,
       user,
       authReady,
+      adminAccess,
+      unsavedChangesCount,
       cloudSyncStatus,
       cloudSyncMessage,
       loginAdminGoogle,
@@ -373,6 +476,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       removeBookmark,
       user,
       authReady,
+      adminAccess,
+      unsavedChangesCount,
       cloudSyncStatus,
       cloudSyncMessage,
       loginAdminGoogle,

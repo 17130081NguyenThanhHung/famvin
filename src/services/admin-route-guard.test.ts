@@ -1,0 +1,77 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  evaluateAdminRouteGuard,
+  registerSecretLogoTap,
+  resolveAdminPathIntent,
+} from './admin-route-guard';
+import {
+  BOOTSTRAPPED_SUPER_ADMIN_EMAIL,
+  resolveAdminAccessState,
+} from './admin-auth';
+
+test('resolveAdminPathIntent classifies /admin, /login, and public paths', () => {
+  assert.equal(resolveAdminPathIntent('/admin'), 'ADMIN');
+  assert.equal(resolveAdminPathIntent('/admin/'), 'ADMIN');
+  assert.equal(resolveAdminPathIntent('/admin/prayers'), 'ADMIN');
+  assert.equal(resolveAdminPathIntent('/login'), 'LOGIN');
+  assert.equal(resolveAdminPathIntent('/admin-login/'), 'LOGIN');
+  assert.equal(resolveAdminPathIntent('/'), 'PUBLIC');
+  assert.equal(resolveAdminPathIntent('/liturgy'), 'PUBLIC');
+});
+
+test('evaluateAdminRouteGuard blocks guests and non-admins on /admin and opens modal on /login', () => {
+  const loading = resolveAdminAccessState(null, null, false);
+  assert.deepEqual(evaluateAdminRouteGuard('/admin', loading), { action: 'WAIT_AUTH' });
+
+  const guest = resolveAdminAccessState(null, null, true);
+  assert.deepEqual(evaluateAdminRouteGuard('/admin', guest), {
+    action: 'REDIRECT_DENIED',
+    reason: 'UNAUTHENTICATED',
+  });
+  assert.deepEqual(evaluateAdminRouteGuard('/login', guest), {
+    action: 'OPEN_LOGIN_MODAL',
+  });
+
+  const regularUser = resolveAdminAccessState(
+    { uid: 'u-regular', email: 'member@example.com', emailVerified: true },
+    null,
+    true
+  );
+  assert.deepEqual(evaluateAdminRouteGuard('/admin', regularUser), {
+    action: 'REDIRECT_DENIED',
+    reason: 'UNAUTHORIZED',
+  });
+
+  const superAdmin = resolveAdminAccessState(
+    { uid: 'u-admin', email: BOOTSTRAPPED_SUPER_ADMIN_EMAIL, emailVerified: true },
+    null,
+    true
+  );
+  assert.deepEqual(evaluateAdminRouteGuard('/admin', superAdmin), {
+    action: 'ALLOW_ADMIN',
+  });
+  assert.deepEqual(evaluateAdminRouteGuard('/login', superAdmin), {
+    action: 'ALLOW_ADMIN',
+  });
+});
+
+test('registerSecretLogoTap triggers on 5 clicks within 2.5s window and resets after trigger', () => {
+  let taps: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const res = registerSecretLogoTap(taps, 1000 + i * 300);
+    assert.equal(res.triggered, false);
+    taps = res.nextTimestamps;
+  }
+  const fifth = registerSecretLogoTap(taps, 2200);
+  assert.equal(fifth.triggered, true);
+  assert.equal(fifth.nextTimestamps.length, 0);
+
+  // Slow clicks spread beyond 2500ms must NOT trigger
+  let slow: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const res = registerSecretLogoTap(slow, i * 1000);
+    assert.equal(res.triggered, false);
+    slow = res.nextTimestamps;
+  }
+});

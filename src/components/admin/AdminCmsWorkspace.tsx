@@ -1,21 +1,25 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  CheckCircle2,
   CloudUpload,
   Database,
   Download,
   FileSpreadsheet,
   Globe,
+  HeartHandshake,
   Languages,
-  LogIn,
   LogOut,
   Plus,
   RotateCcw,
   Save,
+  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Trash2,
   Type,
   Upload,
+  Users,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
@@ -27,11 +31,9 @@ import {
 } from '../../engine/liturgy-transformer';
 import type { ParsedLiturgyPayload } from '../../engine/liturgy-html-parser';
 import type {
-  ChoirRole,
   LiturgicalColor,
   LiturgicalHourType,
   ModuleVisibilityConfig,
-  StructuredLiturgyBlock,
 } from '../../types/liturgy';
 import type { CanonizationRank, ConferenceCode } from '../../types/heritage';
 import type { SimulatedContext } from '../liturgy/LiturgyWorkspace';
@@ -43,14 +45,16 @@ import {
   pickLocalized,
   uiLabel,
 } from '../../lib/i18n';
+import {
+  ADMIN_ROLE_LABELS,
+  canAccessAdminTab,
+  getVisibleAdminTabs,
+  type AdminTabId,
+} from '../../services/admin-auth';
+import { AdminTeamPanel } from './AdminTeamPanel';
+import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
 
-type AdminTab =
-  | 'SIMULATOR'
-  | 'BRANCHES_RULES'
-  | 'LITURGY_EDITOR'
-  | 'HERITAGE_CRUD'
-  | 'TRANSLATOR'
-  | 'SYSTEM_CLOUD';
+type AdminTab = AdminTabId;
 
 interface AdminCmsWorkspaceProps {
   simulation: SimulatedContext;
@@ -150,9 +154,10 @@ export function AdminCmsWorkspace({
     exportBackupJson,
     importBackupJson,
     user,
+    adminAccess,
+    unsavedChangesCount,
     cloudSyncStatus,
     cloudSyncMessage,
-    loginAdminGoogle,
     logoutAdmin,
     publishCmsToCloud,
   } = useAppData();
@@ -161,8 +166,16 @@ export function AdminCmsWorkspace({
   const isVi = lang === 'vi';
   const bi = (vi: string, en: string) => (isVi ? vi : en);
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('SIMULATOR');
+  const visibleTabIds = useMemo(() => getVisibleAdminTabs(adminAccess), [adminAccess]);
+  const [activeTab, setActiveTab] = useState<AdminTab>('LITURGY_EDITOR');
   const [feedback, setFeedback] = useState<string | null>(null);
+
+  // Clamp activeTab immediately whenever adminAccess changes
+  useEffect(() => {
+    if (visibleTabIds.length > 0 && !canAccessAdminTab(adminAccess, activeTab)) {
+      setActiveTab(visibleTabIds[0]);
+    }
+  }, [adminAccess, activeTab, visibleTabIds]);
 
   // 1. Simulator state
   const [simDate, setSimDate] = useState(simulation.dateISO);
@@ -178,15 +191,11 @@ export function AdminCmsWorkspace({
   const [ovRank, setOvRank] = useState('SOLEMNITY_PROPER');
   const [ovColor, setOvColor] = useState<LiturgicalColor>('WHITE');
 
-  // 3. Liturgy Rubric & Choir Editor state
+  // 3. Advanced JSON Script Importer state (optional collapsible tool under LITURGY_EDITOR)
   const availableSlugs = useMemo(() => Object.keys(cms.hoursContent), [cms.hoursContent]);
   const [editSlug, setEditSlug] = useState(availableSlugs[0] ?? 'DEFAULT_PSALTER');
   const [editHour, setEditHour] = useState<LiturgicalHourType>('MORNING_PRAYER');
   const [editLang, setEditLang] = useState('vi');
-  const [newBlockType, setNewBlockType] = useState<StructuredLiturgyBlock['type']>('verse');
-  const [newBlockRole, setNewBlockRole] = useState<ChoirRole>('CHOIR_1');
-  const [newBlockText, setNewBlockText] = useState('');
-  const [newBlockPeople, setNewBlockPeople] = useState('');
   const [parsedLiturgyJson, setParsedLiturgyJson] = useState('');
 
   // 4. Heritage CRUD state
@@ -262,70 +271,7 @@ export function AdminCmsWorkspace({
       });
   }, [cms.branches, simulatedInstant, simTz, cms.celebrations, cms.overrides, cms.ranks, prefs.primaryLanguage]);
 
-  // Editor active sections
-  const editorSections = cms.hoursContent[editSlug]?.[editHour] ?? [];
 
-  const handleAddBlockToFirstSection = () => {
-    if (!newBlockText.trim()) return;
-    const block: StructuredLiturgyBlock =
-      newBlockType === 'response'
-        ? { type: 'response', leader: newBlockText.trim(), people: newBlockPeople.trim() || 'Amen.' }
-        : newBlockType === 'verse'
-          ? {
-              type: 'verse',
-              role: newBlockRole,
-              lines: newBlockText
-                .split('\n')
-                .map((l) => l.trim())
-                .filter(Boolean),
-            }
-          : { type: newBlockType, text: newBlockText.trim() };
-
-    updateCms((prev) => {
-      const bundle = { ...(prev.hoursContent[editSlug] ?? {}) };
-      const sections = [...(bundle[editHour] ?? [])];
-      if (sections.length === 0) {
-        sections.push({
-          id: `sec-${Date.now()}`,
-          titleByLang: { vi: 'Phần Kinh Mới', en: 'New Section' },
-          blocksByLang: { [editLang]: [block] },
-        });
-      } else {
-        const target = { ...sections[0] };
-        const existingBlocks = target.blocksByLang[editLang] ?? [];
-        target.blocksByLang = {
-          ...target.blocksByLang,
-          [editLang]: [...existingBlocks, block],
-        };
-        sections[0] = target;
-      }
-      bundle[editHour] = sections;
-      return {
-        ...prev,
-        hoursContent: { ...prev.hoursContent, [editSlug]: bundle },
-      };
-    });
-    setNewBlockText('');
-    setNewBlockPeople('');
-    showToast('Đã thêm đoạn kinh mới vào cấu trúc giờ kinh.');
-  };
-
-  const handleDeleteBlock = (sectionIndex: number, blockIndex: number) => {
-    updateCms((prev) => {
-      const bundle = { ...(prev.hoursContent[editSlug] ?? {}) };
-      const sections = [...(bundle[editHour] ?? [])];
-      const target = { ...sections[sectionIndex] };
-      const blocks = [...(target.blocksByLang[editLang] ?? [])];
-      blocks.splice(blockIndex, 1);
-      target.blocksByLang = { ...target.blocksByLang, [editLang]: blocks };
-      sections[sectionIndex] = target;
-      bundle[editHour] = sections;
-      return {
-        ...prev,
-        hoursContent: { ...prev.hoursContent, [editSlug]: bundle },
-      };
-    });
-  };
 
   const handleImportParsedLiturgyJson = () => {
     try {
@@ -703,18 +649,30 @@ export function AdminCmsWorkspace({
     showToast('Đã thêm phông chữ mới vào Bộ tùy chỉnh Giao diện.');
   };
 
-  const TABS: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'SIMULATOR', label: uiLabel(lang, 'adminTabSimulator'), icon: <SlidersHorizontal className="w-4 h-4" /> },
-    { id: 'BRANCHES_RULES', label: uiLabel(lang, 'adminTabBranches'), icon: <Sparkles className="w-4 h-4" /> },
+  // Hard defense-in-depth client guard: never render CMS workspace for guests or non-admins
+  if (!adminAccess.canEditCms || !user) {
+    return null;
+  }
+
+  const ALL_TABS: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
     { id: 'LITURGY_EDITOR', label: uiLabel(lang, 'adminTabLiturgy'), icon: <Save className="w-4 h-4" /> },
+    { id: 'PRAYER_EDITOR', label: bi('Quản trị Kinh Nguyện', 'Prayers Treasury'), icon: <HeartHandshake className="w-4 h-4" /> },
+    { id: 'BRANCHES_RULES', label: uiLabel(lang, 'adminTabBranches'), icon: <Sparkles className="w-4 h-4" /> },
     { id: 'HERITAGE_CRUD', label: uiLabel(lang, 'adminTabHeritage'), icon: <Database className="w-4 h-4" /> },
     { id: 'TRANSLATOR', label: uiLabel(lang, 'adminTabTranslator'), icon: <Languages className="w-4 h-4" /> },
+    { id: 'SIMULATOR', label: uiLabel(lang, 'adminTabSimulator'), icon: <SlidersHorizontal className="w-4 h-4" /> },
     { id: 'SYSTEM_CLOUD', label: uiLabel(lang, 'adminTabSystem'), icon: <CloudUpload className="w-4 h-4" /> },
+    { id: 'ADMIN_TEAM', label: uiLabel(lang, 'adminTabTeam'), icon: <Users className="w-4 h-4" /> },
   ];
+
+  const TABS = ALL_TABS.filter((tab) => visibleTabIds.includes(tab.id));
+  const safeActiveTab: AdminTab = visibleTabIds.includes(activeTab)
+    ? activeTab
+    : visibleTabIds[0] ?? 'LITURGY_EDITOR';
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Header & Cloud Sync Action Bar */}
+      {/* Header & Verified Admin Cloud Sync Action Bar */}
       <section
         className="rounded-2xl border p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
         style={{
@@ -735,81 +693,116 @@ export function AdminCmsWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {user ? (
-            <>
-              <span className="text-xs font-medium px-2" style={{ color: 'var(--v-text-muted)' }}>
-                {user.email}
-              </span>
-              <button
-                type="button"
-                onClick={() => void publishCmsToCloud()}
-                disabled={cloudSyncStatus === 'syncing'}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold min-h-[44px]"
-                style={{
-                  backgroundColor: 'var(--v-accent)',
-                  color: 'var(--v-accent-contrast)',
-                }}
-              >
-                <CloudUpload className="w-4 h-4" />
-                <span>
-                  {cloudSyncStatus === 'syncing'
-                    ? uiLabel(lang, 'adminPublishing')
-                    : uiLabel(lang, 'adminPublishCloud')}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void logoutAdmin()}
-                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs font-medium min-h-[44px]"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <LogOut className="w-4 h-4" />
-                <span>{uiLabel(lang, 'adminLogout')}</span>
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void loginAdminGoogle()}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-semibold min-h-[44px]"
-              style={{
-                borderColor: 'var(--v-accent)',
-                color: 'var(--v-accent)',
-                backgroundColor: 'var(--v-accent-soft)',
-              }}
+          <div className="text-right pr-1">
+            <div
+              className="inline-flex items-center gap-1.5 text-xs font-semibold"
+              style={{ color: 'var(--v-accent)' }}
             >
-              <LogIn className="w-4 h-4" />
-              <span>{uiLabel(lang, 'adminLoginGoogle')}</span>
-            </button>
-          )}
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {adminAccess.role
+                  ? ADMIN_ROLE_LABELS[adminAccess.role][lang] ?? ADMIN_ROLE_LABELS[adminAccess.role].en
+                  : uiLabel(lang, 'adminVerifiedBadge')}
+              </span>
+            </div>
+            <div className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+              {user.email}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void publishCmsToCloud()}
+            disabled={cloudSyncStatus === 'syncing'}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold min-h-[44px] disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--v-accent)',
+              color: 'var(--v-accent-contrast)',
+            }}
+          >
+            <CloudUpload className="w-4 h-4" />
+            <span>
+              {cloudSyncStatus === 'syncing'
+                ? uiLabel(lang, 'adminPublishing')
+                : uiLabel(lang, 'adminPublishCloud')}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void logoutAdmin()}
+            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs font-medium min-h-[44px]"
+            style={{
+              borderColor: 'var(--v-border)',
+              backgroundColor: 'var(--v-bg-secondary)',
+            }}
+          >
+            <LogOut className="w-4 h-4" />
+            <span>{uiLabel(lang, 'adminLogout')}</span>
+          </button>
         </div>
       </section>
+
+      {/* Unsaved draft reminder for verified Admins */}
+      {unsavedChangesCount > 0 && (
+        <div
+          role="status"
+          className="rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderColor: 'var(--v-accent)',
+          }}
+        >
+          <span className="font-medium">
+            {uiLabel(lang, 'adminUnsavedDrafts', { n: unsavedChangesCount })}
+          </span>
+          <button
+            type="button"
+            onClick={() => void publishCmsToCloud()}
+            disabled={cloudSyncStatus === 'syncing'}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold min-h-[36px] disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--v-accent)',
+              color: 'var(--v-accent-contrast)',
+            }}
+          >
+            <CloudUpload className="w-3.5 h-3.5" />
+            <span>{uiLabel(lang, 'adminPublishCloud')}</span>
+          </button>
+        </div>
+      )}
 
       {(feedback || cloudSyncMessage) && (
         <div
           role="status"
-          className="rounded-xl border px-4 py-3 text-sm font-medium"
+          className="rounded-xl border px-4 py-3 flex items-center gap-2.5 text-sm font-medium"
           style={{
-            backgroundColor: 'var(--v-accent-soft)',
-            borderColor: 'var(--v-accent)',
+            backgroundColor:
+              !feedback && cloudSyncStatus === 'error'
+                ? 'var(--v-bg-elevated)'
+                : 'var(--v-accent-soft)',
+            borderColor:
+              !feedback && cloudSyncStatus === 'error'
+                ? 'var(--v-rubric)'
+                : 'var(--v-accent)',
             color: 'var(--v-text-primary)',
           }}
         >
-          {feedback ?? cloudSyncMessage}
+          {!feedback && cloudSyncStatus === 'error' ? (
+            <AlertCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--v-rubric)' }} aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+          )}
+          <span>{feedback ?? cloudSyncMessage}</span>
         </div>
       )}
 
-      {/* Sub-navigation Tabs */}
+      {/* Sub-navigation Tabs (strictly scoped by RBAC role) */}
       <div
         className="flex items-center gap-2 overflow-x-auto pb-2 border-b"
         style={{ borderColor: 'var(--v-border)' }}
         role="tablist"
       >
         {TABS.map((tab) => {
-          const active = activeTab === tab.id;
+          const active = safeActiveTab === tab.id;
           return (
             <button
               key={tab.id}
@@ -831,7 +824,7 @@ export function AdminCmsWorkspace({
       </div>
 
       {/* TAB 1: TIME & TIMEZONE SIMULATOR */}
-      {activeTab === 'SIMULATOR' && (
+      {safeActiveTab === 'SIMULATOR' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div
@@ -1082,7 +1075,7 @@ export function AdminCmsWorkspace({
       )}
 
       {/* TAB 2: BRANCHES & PRECEDENCE OVERRIDE RULES */}
-      {activeTab === 'BRANCHES_RULES' && (
+      {adminAccess.canEditCms && safeActiveTab === 'BRANCHES_RULES' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section
             className="rounded-2xl border p-6 space-y-4"
@@ -1271,237 +1264,109 @@ export function AdminCmsWorkspace({
         </div>
       )}
 
-      {/* TAB 3: LITURGY RUBRIC & CHOIR EDITOR */}
-      {activeTab === 'LITURGY_EDITOR' && (
-        <section
-          className="rounded-2xl border p-6 space-y-5"
-          style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-semibold">
-                {bi('Biên tập Chữ Đỏ Nghi Thức & Giờ Kinh', 'Liturgical Rubrics & Hours Editor')}
-              </h2>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
-                {bi(
-                  'Thêm hoặc chỉnh sửa trực tiếp các khối Rubric (Chữ đỏ), Điệp ca, Đối đáp Chủ sự / Cộng đoàn và các khổ Thánh Vịnh.',
-                  'Directly edit Rubric blocks, Antiphons, Presider/Assembly responses, and Psalm stanzas.'
-                )}
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <select
-                aria-label={bi('Chọn bộ kinh', 'Select celebration bundle')}
-                value={editSlug}
-                onChange={(e) => setEditSlug(e.target.value)}
-                className="rounded-lg border px-3 py-2 text-xs min-h-[40px]"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              >
-                {availableSlugs.map((slug) => (
-                  <option key={slug} value={slug}>
-                    {slug}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={bi('Chọn giờ kinh', 'Select liturgical hour')}
-                value={editHour}
-                onChange={(e) => setEditHour(e.target.value as LiturgicalHourType)}
-                className="rounded-lg border px-3 py-2 text-xs min-h-[40px]"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              >
-                {(
-                  [
-                    'OFFICE_OF_READINGS',
-                    'MORNING_PRAYER',
-                    'MIDDAY_TERCE',
-                    'MIDDAY_SEXT',
-                    'MIDDAY_NONE',
-                    'EVENING_PRAYER_2',
-                    'NIGHT_PRAYER',
-                  ] as LiturgicalHourType[]
-                ).map((h) => (
-                  <option key={h} value={h}>
-                    {pickLocalized(HOUR_LABELS[h], lang) ?? h}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={bi('Chọn ngôn ngữ biên tập', 'Select editor language')}
-                value={editLang}
-                onChange={(e) => setEditLang(e.target.value)}
-                className="rounded-lg border px-3 py-2 text-xs min-h-[40px]"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              >
-                {cms.languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.nativeName}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+      {/* TAB 3: SPLIT-SCREEN LITURGY OF THE HOURS STUDIO */}
+      {adminAccess.canEditCms && safeActiveTab === 'LITURGY_EDITOR' && (
+        <div className="space-y-5">
+          <LiturgicalVisualEditor mode="HOURS" lang={lang} onNotify={showToast} />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}>
-              <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
-                {bi('Thêm khối nội dung phụng vụ mới', 'Add Liturgical Content Block')}
-              </p>
-              <div className="grid grid-cols-2 gap-2">
+          {/* Optional Collapsible Script JSON Importer for advanced batch imports */}
+          <details
+            className="rounded-2xl border p-5"
+            style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+          >
+            <summary
+              className="text-xs font-semibold uppercase tracking-wider cursor-pointer select-none"
+              style={{ color: 'var(--v-text-muted)' }}
+            >
+              {bi(
+                'Công cụ nâng cao: Nạp JSON từ Script xử lý dữ liệu (tùy chọn)',
+                'Advanced Tool: Import Parsed JSON from Batch Script (Optional)'
+              )}
+            </summary>
+            <div className="pt-4 space-y-3">
+              <div className="flex flex-wrap gap-2">
                 <select
-                  value={newBlockType}
-                  onChange={(e) => setNewBlockType(e.target.value as StructuredLiturgyBlock['type'])}
-                  className="rounded-lg border px-2.5 py-2 text-xs"
-                  style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+                  aria-label={bi('Chọn bộ kinh', 'Select celebration bundle')}
+                  value={editSlug}
+                  onChange={(e) => setEditSlug(e.target.value)}
+                  className="rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                  style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
                 >
-                  <option value="rubric">{bi('Chữ đỏ (Rubric)', 'Rubric (Red Text)')}</option>
-                  <option value="antiphon">{bi('Điệp ca (Antiphon)', 'Antiphon')}</option>
-                  <option value="response">{bi('Đối đáp (Chủ sự / Cộng đoàn)', 'Response (V./ R./)')}</option>
-                  <option value="verse">{bi('Khổ Thánh Vịnh', 'Psalm Stanza')}</option>
-                  <option value="paragraph">{bi('Đoạn đọc / Lời nguyện', 'Reading / Prayer')}</option>
+                  {availableSlugs.map((slug) => (
+                    <option key={slug} value={slug}>
+                      {slug}
+                    </option>
+                  ))}
                 </select>
-                {newBlockType === 'verse' && (
-                  <select
-                    value={newBlockRole}
-                    onChange={(e) => setNewBlockRole(e.target.value as ChoirRole)}
-                    className="rounded-lg border px-2.5 py-2 text-xs"
-                    style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
-                  >
-                    <option value="CHOIR_1">{bi('Khổ lẻ', 'Odd Stanza')}</option>
-                    <option value="CHOIR_2">{bi('Khổ chẵn', 'Even Stanza')}</option>
-                    <option value="ALL">{bi('Cộng đoàn', 'Assembly')}</option>
-                  </select>
-                )}
+                <select
+                  aria-label={bi('Chọn giờ kinh', 'Select liturgical hour')}
+                  value={editHour}
+                  onChange={(e) => setEditHour(e.target.value as LiturgicalHourType)}
+                  className="rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                  style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                >
+                  {(
+                    [
+                      'OFFICE_OF_READINGS',
+                      'MORNING_PRAYER',
+                      'MIDDAY_TERCE',
+                      'MIDDAY_SEXT',
+                      'MIDDAY_NONE',
+                      'EVENING_PRAYER_2',
+                      'NIGHT_PRAYER',
+                    ] as LiturgicalHourType[]
+                  ).map((h) => (
+                    <option key={h} value={h}>
+                      {pickLocalized(HOUR_LABELS[h], lang) ?? h}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={bi('Chọn ngôn ngữ biên tập', 'Select editor language')}
+                  value={editLang}
+                  onChange={(e) => setEditLang(e.target.value)}
+                  className="rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+                  style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                >
+                  {cms.languages.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.nativeName}
+                    </option>
+                  ))}
+                </select>
               </div>
               <textarea
                 rows={3}
-                value={newBlockText}
-                onChange={(e) => setNewBlockText(e.target.value)}
-                placeholder={
-                  newBlockType === 'response'
-                    ? bi('Lời Chủ sự xướng...', 'Presider versicle...')
-                    : bi(
-                        'Nhập nội dung (xuống dòng để tách từng câu Thánh Vịnh)...',
-                        'Enter liturgical text (use line breaks for verses)...'
-                      )
-                }
-                className="w-full rounded-lg border px-3 py-2 text-sm"
-                style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+                value={parsedLiturgyJson}
+                onChange={(e) => setParsedLiturgyJson(e.target.value)}
+                placeholder={bi(
+                  'Dán JSON đầu ra từ lệnh "npm run parse:liturgy -- --file <ten-tep.html>" để nạp toàn bộ các phần kinh...',
+                  'Paste JSON output from "npm run parse:liturgy -- --file <file.html>" to import sections...'
+                )}
+                className="w-full rounded-lg border px-3 py-2 text-xs font-mono"
+                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
               />
-              {newBlockType === 'response' && (
-                <input
-                  type="text"
-                  value={newBlockPeople}
-                  onChange={(e) => setNewBlockPeople(e.target.value)}
-                  placeholder={bi('Lời Cộng đoàn thưa...', 'Assembly response...')}
-                  className="w-full rounded-lg border px-3 py-2 text-sm"
-                  style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
-                />
-              )}
               <button
                 type="button"
-                onClick={handleAddBlockToFirstSection}
-                className="w-full py-2.5 px-4 rounded-lg text-sm font-semibold min-h-[42px]"
-                style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-contrast)' }}
+                onClick={handleImportParsedLiturgyJson}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
+                style={{ borderColor: 'var(--v-accent)', color: 'var(--v-accent)' }}
               >
-                {bi('Thêm vào Giờ Kinh đang chọn', 'Append to Selected Hour')}
+                <Upload className="w-4 h-4" />
+                <span>{bi('Nạp JSON vào Giờ Kinh', 'Import JSON into Hour')}</span>
               </button>
             </div>
+          </details>
+        </div>
+      )}
 
-            <div className="lg:col-span-7 space-y-4">
-              {editorSections.length === 0 ? (
-                <p className="text-sm" style={{ color: 'var(--v-text-muted)' }}>
-                  {bi(
-                    'Giờ kinh này đang kế thừa từ Thánh Vịnh mặc định (DEFAULT_PSALTER). Thêm khối mới bên trái để tạo phần kinh riêng.',
-                    'This hour currently inherits from DEFAULT_PSALTER. Add a block on the left to customize it.'
-                  )}
-                </p>
-              ) : (
-                editorSections.map((sec, sIdx) => {
-                  const blocks = sec.blocksByLang[editLang] ?? [];
-                  return (
-                    <div
-                      key={sec.id}
-                      className="rounded-xl border p-4 space-y-2.5"
-                      style={{ borderColor: 'var(--v-border)' }}
-                    >
-                      <div className="text-sm font-semibold" style={{ color: 'var(--v-rubric)' }}>
-                        {pickLocalized(sec.titleByLang, editLang) ?? sec.id}
-                      </div>
-                      <div className="space-y-2">
-                        {blocks.map((bl, bIdx) => (
-                          <div
-                            key={bIdx}
-                            className="rounded-lg border px-3 py-2 flex items-start justify-between gap-3 text-xs"
-                            style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-                          >
-                            <div className="space-y-0.5">
-                              <span className="font-semibold uppercase tracking-wider" style={{ color: 'var(--v-accent)' }}>
-                                {bl.type}
-                                {bl.role ? ` · ${bl.role}` : ''}
-                              </span>
-                              <p className="m-0">
-                                {bl.text ??
-                                  bl.lines?.join(' / ') ??
-                                  `${bl.leader ?? ''} → ${bl.people ?? ''}`}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              aria-label={bi('Xóa khối kinh', 'Delete block')}
-                              onClick={() => handleDeleteBlock(sIdx, bIdx)}
-                              className="p-1.5 rounded hover:opacity-75 shrink-0"
-                              style={{ color: 'var(--v-rubric)' }}
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Direct JSON Importer for scripts/process-kpv-liturgy.ts output */}
-          <div
-            className="pt-5 border-t space-y-2.5"
-            style={{ borderColor: 'var(--v-border)' }}
-          >
-            <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
-              {bi(
-                'Nhập kết quả từ Script xử lý dữ liệu (liturgy_hours_entries & liturgy_hour_sections JSON)',
-                'Import Parsed Liturgy JSON (liturgy_hours_entries & liturgy_hour_sections)'
-              )}
-            </p>
-            <textarea
-              rows={3}
-              value={parsedLiturgyJson}
-              onChange={(e) => setParsedLiturgyJson(e.target.value)}
-              placeholder={bi(
-                'Dán JSON đầu ra từ lệnh "npm run parse:liturgy -- --file <ten-tep.html>" để nạp toàn bộ các phần kinh...',
-                'Paste JSON output from "npm run parse:liturgy -- --file <file.html>" to import sections...'
-              )}
-              className="w-full rounded-lg border px-3 py-2 text-xs font-mono"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <button
-              type="button"
-              onClick={handleImportParsedLiturgyJson}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
-              style={{ borderColor: 'var(--v-accent)', color: 'var(--v-accent)' }}
-            >
-              <Upload className="w-4 h-4" />
-              <span>{bi('Nạp JSON vào Giờ Kinh', 'Import JSON into Hour')}</span>
-            </button>
-          </div>
-        </section>
+      {/* TAB 3B: SPLIT-SCREEN VINCENTIAN PRAYERS TREASURY MANAGER */}
+      {adminAccess.canEditCms && safeActiveTab === 'PRAYER_EDITOR' && (
+        <LiturgicalVisualEditor mode="PRAYERS" lang={lang} onNotify={showToast} />
       )}
 
       {/* TAB 4: HERITAGE CRUD */}
-      {activeTab === 'HERITAGE_CRUD' && (
+      {adminAccess.canEditCms && safeActiveTab === 'HERITAGE_CRUD' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Add Saint */}
           <form
@@ -1680,7 +1545,7 @@ export function AdminCmsWorkspace({
       )}
 
       {/* TAB 5: SIDE-BY-SIDE TRANSLATOR & CSV EXPORT */}
-      {activeTab === 'TRANSLATOR' && (
+      {adminAccess.canEditCms && safeActiveTab === 'TRANSLATOR' && (
         <section
           className="rounded-2xl border p-6 space-y-5"
           style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
@@ -1796,7 +1661,7 @@ export function AdminCmsWorkspace({
       )}
 
       {/* TAB 6: CUSTOM FONTS, MODULE VISIBILITY & JSON BACKUP */}
-      {activeTab === 'SYSTEM_CLOUD' && (
+      {adminAccess.canEditCms && safeActiveTab === 'SYSTEM_CLOUD' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section
             className="rounded-2xl border p-6 space-y-5"
@@ -1949,6 +1814,15 @@ export function AdminCmsWorkspace({
             </div>
           </section>
         </div>
+      )}
+
+      {/* TAB 7: SUPER ADMIN RBAC TEAM MANAGEMENT */}
+      {adminAccess.canManageAdmins && safeActiveTab === 'ADMIN_TEAM' && (
+        <AdminTeamPanel
+          lang={lang}
+          currentUserUid={user?.uid ?? null}
+          onNotify={showToast}
+        />
       )}
     </div>
   );

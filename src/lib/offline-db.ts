@@ -18,10 +18,17 @@ export interface LocalCmsSnapshotRecord {
   savedAt: string;
 }
 
+export interface EditorDraftRecord {
+  draftKey: string;
+  payload: unknown;
+  updatedAt: string;
+}
+
 class VincentianOfflineDB extends Dexie {
   liturgyCache!: Table<CachedLiturgicalDayRecord, string>;
   readingBookmarks!: Table<ReadingBookmarkRecord, string>;
   cmsSnapshots!: Table<LocalCmsSnapshotRecord, string>;
+  editorDrafts!: Table<EditorDraftRecord, string>;
 
   constructor() {
     super('vincentian_liturgy_offline_v1');
@@ -34,6 +41,12 @@ class VincentianOfflineDB extends Dexie {
       liturgyCache: 'cacheKey, [branchCode+languageCode], branchCode, languageCode, dateISO',
       readingBookmarks: 'id, bookId, chapterId, updatedAt',
       cmsSnapshots: 'bundleKey, savedAt',
+    });
+    this.version(3).stores({
+      liturgyCache: 'cacheKey, [branchCode+languageCode], branchCode, languageCode, dateISO',
+      readingBookmarks: 'id, bookId, chapterId, updatedAt',
+      cmsSnapshots: 'bundleKey, savedAt',
+      editorDrafts: 'draftKey, updatedAt',
     });
   }
 }
@@ -108,5 +121,35 @@ export async function loadLocalCmsSnapshot<T>(bundleKey: string): Promise<T | nu
     return (rec?.payload as T) ?? null;
   } catch {
     return null;
+  }
+}
+
+export async function saveEditorDraft(draftKey: string, payload: unknown): Promise<string | null> {
+  try {
+    const updatedAt = new Date().toISOString();
+    await offlineDb.editorDrafts.put({ draftKey, payload, updatedAt });
+    return updatedAt;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadEditorDraft<T>(
+  draftKey: string
+): Promise<{ payload: T; updatedAt: string } | null> {
+  try {
+    const rec = await offlineDb.editorDrafts.get(draftKey);
+    if (!rec) return null;
+    return { payload: rec.payload as T, updatedAt: rec.updatedAt };
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteEditorDraft(draftKey: string): Promise<void> {
+  try {
+    await offlineDb.editorDrafts.delete(draftKey);
+  } catch {
+    // ignore
   }
 }

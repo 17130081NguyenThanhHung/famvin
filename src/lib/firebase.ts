@@ -1,20 +1,59 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import {
+  collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
+  initializeFirestore,
   serverTimestamp,
   setDoc,
+  updateDoc,
+  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { sanitizeForFirestore } from './firestore-sanitize';
+import {
+  isValidAdminRoleCode,
+  validateAdminUid,
+  type AdminRoleCode,
+  type AdminRoleRecord,
+} from '../services/admin-auth';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreClient(): Firestore {
+  try {
+    // Force HTTP long-polling so Cloud Firestore connects reliably inside iframe/proxy networks
+    // where streaming WebChannel connections frequently drop with [code=unavailable].
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreClient();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+function isOfflineOrUnavailableError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: unknown }).code;
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    code === 'unavailable' ||
+    /client is offline|could not reach cloud firestore|unavailable|network/i.test(message)
+  );
+}
 
 export enum OperationType {
   CREATE = 'create',
@@ -72,12 +111,15 @@ let connectionTested = false;
 export async function testFirestoreConnection(): Promise<boolean> {
   if (connectionTested) return true;
   connectionTested = true;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+    if (isOfflineOrUnavailableError(error)) {
+      console.warn('Firestore is currently operating in offline mode; local IndexedDB cache remains active.');
       return false;
     }
     // Permission denied on /test/connection still proves server connectivity
@@ -101,8 +143,10 @@ export async function fetchCmsBundle<T>(bundleKey: string): Promise<T | null> {
     const data = snap.data();
     return (data?.payload as T) ?? null;
   } catch (error) {
-    // Gracefully fallback when offline; log structured error for permission diagnostics
-    if (error instanceof Error && error.message.includes('permission')) {
+    if (isOfflineOrUnavailableError(error)) {
+      return null;
+    }
+    if (error instanceof Error && /permission/i.test(error.message)) {
       handleFirestoreError(error, OperationType.GET, path);
     }
     return null;
@@ -129,6 +173,129 @@ export async function saveCmsBundle<T extends Record<string, unknown>>(
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      throw new Error(
+        'Hiện chưa kết nối được với Firestore Cloud (đang ở chế độ ngoại tuyến). Dữ liệu đã được lưu an toàn trong IndexedDB — vui lòng thử Xuất bản Cloud lại khi mạng ổn định.'
+      );
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export async function fetchAdminRoleDoc(uid: string): Promise<AdminRoleRecord | null> {
+  const safeUid = validateAdminUid(uid);
+  if (!safeUid || !auth.currentUser) return null;
+  const path = `admins/${safeUid}`;
+  try {
+    const snap = await getDoc(doc(db, 'admins', safeUid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    if (!isValidAdminRoleCode(data?.role) || typeof data?.active !== 'boolean') {
+      return null;
+    }
+    return {
+      uid: safeUid,
+      role: data.role,
+      active: data.active,
+      createdAt:
+        typeof data?.createdAt?.toDate === 'function'
+          ? data.createdAt.toDate().toISOString()
+          : null,
+    };
+  } catch (error) {
+    // Offline/unavailable or non-admin permission denials resolve cleanly to null
+    if (
+      isOfflineOrUnavailableError(error) ||
+      (error instanceof Error && /permission|denied/i.test(error.message))
+    ) {
+      return null;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function listAdminRoles(): Promise<AdminRoleRecord[]> {
+  if (!auth.currentUser) return [];
+  const path = 'admins';
+  try {
+    const snap = await getDocs(collection(db, 'admins'));
+    const rows: AdminRoleRecord[] = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      if (isValidAdminRoleCode(data?.role) && typeof data?.active === 'boolean') {
+        rows.push({
+          uid: docSnap.id,
+          role: data.role,
+          active: data.active,
+          createdAt:
+            typeof data?.createdAt?.toDate === 'function'
+              ? data.createdAt.toDate().toISOString()
+              : null,
+        });
+      }
+    });
+    return rows.sort((a, b) => a.uid.localeCompare(b.uid));
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      throw new Error('Không thể tải danh sách Quản trị viên do mất kết nối Firestore Cloud.');
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertAdminRole(
+  rawUid: string,
+  role: AdminRoleCode,
+  active: boolean
+): Promise<void> {
+  const safeUid = validateAdminUid(rawUid);
+  if (!safeUid) {
+    throw new Error('UID không hợp lệ (chỉ gồm chữ, số, dấu gạch ngang/dưới, tối đa 128 ký tự).');
+  }
+  if (!isValidAdminRoleCode(role)) {
+    throw new Error('Vai trò Quản trị viên không hợp lệ.');
+  }
+  if (!auth.currentUser) {
+    throw new Error('Vui lòng đăng nhập tài khoản Quản trị viên Cấp cao.');
+  }
+  const path = `admins/${safeUid}`;
+  const ref = doc(db, 'admins', safeUid);
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        role,
+        active: Boolean(active),
+      });
+    } else {
+      await setDoc(ref, {
+        uid: safeUid,
+        role,
+        active: Boolean(active),
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      throw new Error('Không thể cập nhật quyền Quản trị viên do mất kết nối Firestore Cloud.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteAdminRole(rawUid: string): Promise<void> {
+  const safeUid = validateAdminUid(rawUid);
+  if (!safeUid || !auth.currentUser) {
+    throw new Error('UID không hợp lệ hoặc chưa đăng nhập.');
+  }
+  const path = `admins/${safeUid}`;
+  try {
+    await deleteDoc(doc(db, 'admins', safeUid));
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      throw new Error('Không thể xóa quyền Quản trị viên do mất kết nối Firestore Cloud.');
+    }
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

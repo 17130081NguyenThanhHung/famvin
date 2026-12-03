@@ -9,6 +9,8 @@ import {
   CheckCircle2,
   Clock,
   Globe2,
+  Maximize2,
+  Minimize2,
   RefreshCw,
   ScrollText,
   SlidersHorizontal,
@@ -26,6 +28,7 @@ import {
   type LiturgicalBookmark,
   type LiturgicalBookmarkDraft,
 } from '../../services/liturgical-bookmarks';
+import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
 import { ShareContentButton } from '../common/ShareContentButton';
 import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
@@ -94,9 +97,11 @@ interface LiturgyWorkspaceProps {
   simulation: SimulatedContext;
   onResetSimulation: () => void;
   onOpenSaintProfile: (saintId: string) => void;
-  onOpenSimulator: () => void;
+  onOpenSimulator?: () => void;
   onJumpToDateISO?: (dateISO: string) => void;
   deepLinkRequest?: { target: ShareDeepLinkTarget; nonce: number } | null;
+  distractionFree?: boolean;
+  onToggleDistractionFree?: () => void;
 }
 
 const HOUR_TABS: {
@@ -128,6 +133,8 @@ export function LiturgyWorkspace({
   onOpenSimulator,
   onJumpToDateISO,
   deepLinkRequest,
+  distractionFree = false,
+  onToggleDistractionFree,
 }: LiturgyWorkspaceProps) {
   const { cms, t, cachedDaysCount, refreshSevenDayCache } = useAppData();
   const {
@@ -406,6 +413,22 @@ export function LiturgyWorkspace({
     activeOption?.optionType,
   ]);
 
+  // Check if an Admin explicitly authored a Psalter Week/Weekday/Season hour override in CMS
+  const customPsalterHourSections = useMemo(() => {
+    const dow = new Date(`${resolvedDay.localDateISO}T12:00:00Z`).getUTCDay();
+    const psalterKey = buildPsalterHourKey({
+      psalterWeek: resolvedDay.psalterWeek,
+      dayOfWeek: dow,
+      season: resolvedDay.season,
+    });
+    const psalterBundle = cms.hoursContent[psalterKey];
+    const lookupHour: LiturgicalHourType =
+      currentHour === 'EVENING_PRAYER_1' && !psalterBundle?.[currentHour]
+        ? 'EVENING_PRAYER_2'
+        : currentHour;
+    return psalterBundle?.[lookupHour] ?? null;
+  }, [cms.hoursContent, resolvedDay.localDateISO, resolvedDay.psalterWeek, resolvedDay.season, currentHour]);
+
   // Resolve sections for the selected liturgical hour (Verbatim PDF for Vietnamese; CMS for other languages & bilingual pairing)
   const cmsHourSections: HourSectionItem[] = useMemo(() => {
     const properBundle = cms.hoursContent[displayedCelebration.slug];
@@ -416,14 +439,18 @@ export function LiturgyWorkspace({
         : currentHour;
 
     return (
+      customPsalterHourSections ??
       properBundle?.[lookupHour] ??
       defaultBundle?.[lookupHour] ??
       defaultBundle?.MORNING_PRAYER ??
       []
     );
-  }, [cms.hoursContent, displayedCelebration.slug, currentHour]);
+  }, [cms.hoursContent, customPsalterHourSections, displayedCelebration.slug, currentHour]);
 
   const hourSections: HourSectionItem[] = useMemo(() => {
+    if (customPsalterHourSections && customPsalterHourSections.length > 0) {
+      return customPsalterHourSections;
+    }
     if (lang === 'vi' && verbatimPdfHour && verbatimPdfHour.sections.length > 0) {
       if (!prefs.bilingualEnabled) {
         return verbatimPdfHour.sections;
@@ -459,7 +486,7 @@ export function LiturgyWorkspace({
     }
 
     return cmsHourSections;
-  }, [lang, prefs.bilingualEnabled, prefs.secondaryLanguage, verbatimPdfHour, cmsHourSections]);
+  }, [lang, prefs.bilingualEnabled, prefs.secondaryLanguage, verbatimPdfHour, cmsHourSections, customPsalterHourSections]);
 
   const effectiveComplineHymn: ComplineHymnId =
     complineHymnOverride ?? (resolvedDay.season === 'EASTER' ? 'easter' : '1');
@@ -658,9 +685,39 @@ export function LiturgyWorkspace({
         : 'max-w-4xl';
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className={distractionFree ? 'space-y-4 pb-10' : 'space-y-6 pb-10'}>
+      {/* Serene Minimal Floating Bar when Distraction-Free Mode is active */}
+      {distractionFree && onToggleDistractionFree && (
+        <div
+          data-testid="distraction-free-bar"
+          className={`sticky top-3 z-20 mx-auto ${readerContainerWidth} rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 backdrop-blur-md shadow-xs`}
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 92%, transparent)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
+          <span className="text-xs font-medium" style={{ color: 'var(--v-text-muted)' }}>
+            {uiLabel(lang, 'distractionFreeHint')}
+          </span>
+          <button
+            type="button"
+            onClick={onToggleDistractionFree}
+            aria-pressed={true}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[36px] shrink-0"
+            style={{
+              borderColor: 'var(--v-accent)',
+              backgroundColor: 'var(--v-accent-soft)',
+              color: 'var(--v-accent)',
+            }}
+          >
+            <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{uiLabel(lang, 'distractionFreeExit')}</span>
+          </button>
+        </div>
+      )}
+
       {/* Simulation Banner when Time/Timezone Simulator is active */}
-      {simulation.enabled && (
+      {!distractionFree && simulation.enabled && (
         <div
           className="rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3"
           style={{
@@ -690,7 +747,8 @@ export function LiturgyWorkspace({
         </div>
       )}
 
-      {/* Editorial Sanctuary Hero Banner */}
+      {/* Editorial Sanctuary Hero Banner (hidden in Distraction-Free Mode) */}
+      {!distractionFree && (
       <section
         className="relative overflow-hidden rounded-2xl border"
         style={{
@@ -834,19 +892,21 @@ export function LiturgyWorkspace({
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={onOpenSimulator}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:opacity-85 min-h-[36px]"
-                  style={{
-                    borderColor: 'var(--v-border)',
-                    backgroundColor: 'var(--v-bg-secondary)',
-                    color: 'var(--v-text-primary)',
-                  }}
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{uiLabel(lang, 'simulateDateTime')}</span>
-                </button>
+                {onOpenSimulator && (
+                  <button
+                    type="button"
+                    onClick={onOpenSimulator}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:opacity-85 min-h-[36px]"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{uiLabel(lang, 'simulateDateTime')}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -925,16 +985,20 @@ export function LiturgyWorkspace({
           </div>
         </div>
       </section>
+      )}
 
-      {/* In-day Option Tabs (appears automatically on Memorials / multi-feast days) */}
-      <InDayOptionTabs
-        title={t('optionTabsTitle', prefs.primaryLanguage)}
-        options={resolvedDay.availableOptions}
-        selectedOptionId={selectedOptionId}
-        onSelect={(opt) => setSelectedOptionId(opt.optionId)}
-      />
+      {/* In-day Option Tabs (appears automatically on Memorials / multi-feast days; hidden in Distraction-Free Mode) */}
+      {!distractionFree && (
+        <InDayOptionTabs
+          title={t('optionTabsTitle', prefs.primaryLanguage)}
+          options={resolvedDay.availableOptions}
+          selectedOptionId={selectedOptionId}
+          onSelect={(opt) => setSelectedOptionId(opt.optionId)}
+        />
+      )}
 
-      {/* Core Liturgical Switch: Liturgy of the Hours vs Daily Mass Readings */}
+      {/* Core Liturgical Switch: Liturgy of the Hours vs Daily Mass Readings (hidden in Distraction-Free Mode) */}
+      {!distractionFree && (
       <div
         className="flex flex-wrap items-center justify-between gap-4 border-b pb-3"
         style={{ borderColor: 'var(--v-border)' }}
@@ -1080,6 +1144,7 @@ export function LiturgyWorkspace({
           </div>
         ) : null}
       </div>
+      )}
 
       {/* Main Sacred Reading Canvas */}
       <article
@@ -1139,6 +1204,22 @@ export function LiturgyWorkspace({
                     title={`${pickLocalized(HOUR_LABELS[currentHour], lang) ?? currentHour} — ${displayedCelebration.title}`}
                     subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
                   />
+                  {onToggleDistractionFree && !distractionFree && (
+                    <button
+                      type="button"
+                      onClick={onToggleDistractionFree}
+                      aria-pressed={false}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[36px]"
+                      style={{
+                        borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-secondary)',
+                        color: 'var(--v-text-primary)',
+                      }}
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                      <span>{uiLabel(lang, 'distractionFreeEnter')}</span>
+                    </button>
+                  )}
                 </div>
               </div>
               {lang === 'vi' && verbatimPdfHour && (
@@ -1307,6 +1388,22 @@ export function LiturgyWorkspace({
                     title={`${t('tabMass', lang)} — ${displayedCelebration.title}`}
                     subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
                   />
+                  {onToggleDistractionFree && !distractionFree && (
+                    <button
+                      type="button"
+                      onClick={onToggleDistractionFree}
+                      aria-pressed={false}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[36px]"
+                      style={{
+                        borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-secondary)',
+                        color: 'var(--v-text-primary)',
+                      }}
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                      <span>{uiLabel(lang, 'distractionFreeEnter')}</span>
+                    </button>
+                  )}
                 </div>
               </div>
               {useVerbatimMissalMass && activeMissalFeast && (

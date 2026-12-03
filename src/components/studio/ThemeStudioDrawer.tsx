@@ -72,10 +72,11 @@ export function ThemeStudioDrawer() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex flex-col justify-end lg:flex-row lg:justify-end bg-black/45 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={t('studioTitle', lang)}
+      data-testid="studio-drawer-overlay"
     >
       <div
         className="flex-1"
@@ -83,9 +84,18 @@ export function ThemeStudioDrawer() {
         aria-hidden="true"
       />
       <aside
-        className="w-full max-w-md h-full overflow-y-auto p-6 border-l shadow-2xl"
+        data-testid="studio-drawer-panel"
+        className="w-full max-w-2xl mx-auto lg:mx-0 lg:max-w-md max-h-[86vh] lg:max-h-none lg:h-full overflow-y-auto px-5 sm:px-6 pt-3 pb-6 lg:py-6 rounded-t-3xl lg:rounded-none border-t lg:border-t-0 lg:border-l shadow-2xl pb-safe"
         style={{ backgroundColor: 'var(--v-bg-primary)', borderColor: 'var(--v-border)' }}
       >
+        {/* Bottom Sheet Grab Handle (Mobile & iPad < 1024px) */}
+        <div className="lg:hidden flex justify-center pb-3" aria-hidden="true">
+          <span
+            className="w-11 h-1.5 rounded-full opacity-40"
+            style={{ backgroundColor: 'var(--v-text-muted)' }}
+          />
+        </div>
+
         <div
           className="flex items-center justify-between pb-4 border-b"
           style={{ borderColor: 'var(--v-border)' }}
@@ -98,7 +108,7 @@ export function ThemeStudioDrawer() {
             type="button"
             onClick={() => setStudioDrawerOpen(false)}
             aria-label={uiLabel(lang, 'close')}
-            className="p-2 rounded-lg hover:opacity-75 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            className="p-2 rounded-lg hover:opacity-75 min-h-[44px] min-w-[44px] flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>
@@ -200,7 +210,7 @@ export function ThemeStudioDrawer() {
                     onClick={() =>
                       updatePrefs({ readingLayout: l.id as StudioPreferences['readingLayout'] })
                     }
-                    className="py-2.5 px-2 rounded-lg border text-xs font-medium text-center transition-colors min-h-[40px]"
+                    className="py-2.5 px-2 rounded-lg border text-xs font-medium text-center transition-colors min-h-[44px]"
                     style={{
                       borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
                       backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
@@ -229,7 +239,7 @@ export function ThemeStudioDrawer() {
                 id="studio-font-select"
                 value={prefs.fontSlug}
                 onChange={(e) => updatePrefs({ fontSlug: e.target.value })}
-                className="w-full px-3 py-2.5 rounded-lg border text-sm"
+                className="w-full px-3 py-2.5 rounded-lg border text-sm min-h-[44px]"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-secondary)',
@@ -311,7 +321,7 @@ export function ThemeStudioDrawer() {
                   id="studio-primary-lang"
                   value={prefs.primaryLanguage}
                   onChange={(e) => updatePrefs({ primaryLanguage: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border text-sm"
+                  className="w-full px-3 py-2 rounded-lg border text-sm min-h-[44px]"
                   style={{
                     borderColor: 'var(--v-border)',
                     backgroundColor: 'var(--v-bg-secondary)',
@@ -338,7 +348,7 @@ export function ThemeStudioDrawer() {
                   value={prefs.secondaryLanguage}
                   disabled={!prefs.bilingualEnabled}
                   onChange={(e) => updatePrefs({ secondaryLanguage: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border text-sm disabled:opacity-45"
+                  className="w-full px-3 py-2 rounded-lg border text-sm min-h-[44px] disabled:opacity-45"
                   style={{
                     borderColor: 'var(--v-border)',
                     backgroundColor: 'var(--v-bg-secondary)',
@@ -489,7 +499,7 @@ export function ThemeStudioDrawer() {
                     silent: false,
                   })
                 }
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 min-h-[40px]"
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-60 min-h-[44px]"
                 style={{
                   backgroundColor: 'var(--v-accent)',
                   color: 'var(--v-accent-contrast)',

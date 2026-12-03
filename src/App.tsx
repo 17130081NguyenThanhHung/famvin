@@ -230,6 +230,14 @@ function VincentianShell() {
     }
   }, []);
 
+  const handleLogoutAdminAndExit = useCallback(async () => {
+    await logoutAdmin();
+    setActiveRoute('LITURGY');
+    if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') {
+      window.history.replaceState(null, '', '/');
+    }
+  }, [logoutAdmin]);
+
   // Exit Distraction-Free Mode automatically when leaving Liturgy or pressing Escape
   useEffect(() => {
     if (activeRoute !== 'LITURGY' && distractionFree) {
@@ -429,7 +437,7 @@ function VincentianShell() {
           borderColor: 'var(--v-border)',
         }}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 lg:h-16 flex items-center justify-between gap-3 sm:gap-6 lg:gap-8">
           {/* Zone 1: Official CM Seal + Single-line Brand Wordmark (supports discreet 5-click / hold Admin entry) */}
           <button
             type="button"
@@ -439,11 +447,11 @@ function VincentianShell() {
             onPointerUp={clearLogoHoldTimer}
             onPointerLeave={clearLogoHoldTimer}
             onPointerCancel={clearLogoHoldTimer}
-            className="inline-flex items-center gap-2.5 sm:gap-3 whitespace-nowrap shrink-0 text-left group select-none"
+            className="inline-flex items-center gap-2 sm:gap-3 min-w-0 text-left group select-none min-h-[44px]"
             style={{ color: 'var(--v-text-primary)' }}
           >
             <span
-              className="w-10 h-11 sm:w-11 sm:h-12 overflow-hidden flex items-center justify-center shrink-0"
+              className="w-9 h-10 sm:w-10 sm:h-11 lg:w-11 lg:h-12 overflow-hidden flex items-center justify-center shrink-0"
               aria-hidden="true"
             >
               <img
@@ -452,15 +460,16 @@ function VincentianShell() {
                 className="w-full h-full object-contain scale-[1.48] drop-shadow-xs transition-transform group-hover:scale-[1.54]"
               />
             </span>
-            <span className="font-editorial text-xl sm:text-2xl font-semibold tracking-tight">
+            <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-semibold tracking-tight truncate">
               {localizedBrandTitle}
             </span>
           </button>
 
-          {/* Zone 2: Clean Single-Line Nav Links (Desktop) */}
+          {/* Zone 2: Clean Single-Line Nav Links (Desktop >= 1024px) */}
           <nav
             aria-label="Điều hướng chính"
-            className="hidden md:flex items-center gap-8"
+            data-testid="desktop-top-nav"
+            className="hidden lg:flex items-center gap-8"
           >
             {navItems.map((item) => {
               const active = activeRoute === item.id;
@@ -470,7 +479,7 @@ function VincentianShell() {
                   type="button"
                   onClick={() => navigateRoute(item.id)}
                   aria-current={active ? 'page' : undefined}
-                  className="text-sm font-medium whitespace-nowrap shrink-0 py-2 border-b-2 transition-colors"
+                  className="text-sm font-medium whitespace-nowrap shrink-0 py-2 border-b-2 transition-colors min-h-[44px]"
                   style={{
                     borderColor: active ? 'var(--v-accent)' : 'transparent',
                     color: active ? 'var(--v-accent)' : 'var(--v-text-muted)',
@@ -485,14 +494,15 @@ function VincentianShell() {
           {/* Zone 3: Single Primary Action Button */}
           <button
             type="button"
+            data-testid="open-studio-btn"
             onClick={() => setStudioDrawerOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 min-h-[40px]"
+            className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 min-h-[44px]"
             style={{
               backgroundColor: 'var(--v-accent)',
               color: 'var(--v-accent-contrast)',
             }}
           >
-            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+            <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{t('btnStudio', prefs.primaryLanguage)}</span>
           </button>
         </div>
@@ -501,8 +511,8 @@ function VincentianShell() {
 
       {/* Main Content Container */}
       <main
-        className={`flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 ${
-          isDistractionFreeActive ? 'pb-12' : 'pb-24 md:pb-12'
+        className={`flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 ${
+          isDistractionFreeActive ? 'pb-12' : 'pb-24 lg:pb-12'
         }`}
       >
         {accessDeniedMessage && (
@@ -550,7 +560,10 @@ function VincentianShell() {
         )}
 
         {activeRoute === 'HERITAGE' && (
-          <HeritageWorkspace onSelectSaint={(saint) => setSelectedSaint(saint)} />
+          <HeritageWorkspace
+            onSelectSaint={(saint) => setSelectedSaint(saint)}
+            onJumpToFeastDate={handleJumpToFeastDate}
+          />
         )}
 
         {activeRoute === 'PRAYERS' && (
@@ -565,15 +578,16 @@ function VincentianShell() {
               navigateRoute('LITURGY');
             }}
             onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
+            onLogoutAdmin={handleLogoutAdminAndExit}
           />
         )}
       </main>
 
-      {/* Subtle Brand Footer & Mobile Tab Bar (hidden in Distraction-Free Mode) */}
+      {/* Subtle Brand Footer & Mobile/iPad Bottom Tab Bar (hidden in Distraction-Free Mode) */}
       {!isDistractionFreeActive && (
         <>
           <footer
-            className="border-t py-6 pb-20 md:pb-6"
+            className="border-t py-6 pb-24 lg:pb-6"
             style={{
               borderColor: 'var(--v-border)',
               backgroundColor: 'var(--v-bg-elevated)',
@@ -603,34 +617,48 @@ function VincentianShell() {
             </div>
           </footer>
 
-          {/* Compact Mobile Bottom Tab Bar (56px height, ≤15% sticky chrome budget) */}
+          {/* Thumb-Friendly Mobile & iPad Bottom Navigation Bar (< 1024px) */}
           <nav
             aria-label="Điều hướng di động"
-            className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t h-14 grid"
+            data-testid="mobile-bottom-nav"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md pb-safe"
             style={{
-              gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
-              backgroundColor: 'var(--v-bg-elevated)',
+              backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
               borderColor: 'var(--v-border)',
             }}
           >
-            {navItems.map((item) => {
-              const active = activeRoute === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => navigateRoute(item.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium"
-                  style={{
-                    color: active ? 'var(--v-accent)' : 'var(--v-text-muted)',
-                  }}
-                >
-                  {item.icon}
-                  <span className="truncate max-w-full px-1">{item.label}</span>
-                </button>
-              );
-            })}
+            <div
+              className="max-w-2xl mx-auto h-14 grid"
+              style={{
+                gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
+              }}
+            >
+              {navItems.map((item) => {
+                const active = activeRoute === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => navigateRoute(item.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className="relative flex flex-col items-center justify-center gap-0.5 text-[11px] sm:text-xs font-semibold min-h-[48px] transition-colors"
+                    style={{
+                      color: active ? 'var(--v-accent)' : 'var(--v-text-muted)',
+                    }}
+                  >
+                    {active && (
+                      <span
+                        className="absolute top-0 inset-x-4 h-0.5 rounded-b-full"
+                        style={{ backgroundColor: 'var(--v-accent)' }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {item.icon}
+                    <span className="truncate max-w-full px-1">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </nav>
         </>
       )}

@@ -60,6 +60,7 @@ interface AdminCmsWorkspaceProps {
   simulation: SimulatedContext;
   onApplySimulation: (sim: SimulatedContext) => void;
   onResetSimulation: () => void;
+  onLogoutAdmin?: () => Promise<void> | void;
 }
 
 const PRESET_TIMEZONES = [
@@ -146,6 +147,7 @@ export function AdminCmsWorkspace({
   simulation,
   onApplySimulation,
   onResetSimulation,
+  onLogoutAdmin,
 }: AdminCmsWorkspaceProps) {
   const {
     cms,
@@ -161,6 +163,7 @@ export function AdminCmsWorkspace({
     logoutAdmin,
     publishCmsToCloud,
   } = useAppData();
+  const handleAdminLogout = onLogoutAdmin ?? logoutAdmin;
   const { prefs, updatePrefs } = useStudio();
   const lang = prefs.primaryLanguage;
   const isVi = lang === 'vi';
@@ -672,72 +675,77 @@ export function AdminCmsWorkspace({
 
   return (
     <div className="space-y-6 pb-10">
-      {/* Header & Verified Admin Cloud Sync Action Bar */}
+      {/* Header & Verified Admin Cloud Sync + Logout Action Bar */}
       <section
-        className="rounded-2xl border p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+        className="rounded-2xl border p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
         style={{
           backgroundColor: 'var(--v-bg-elevated)',
           borderColor: 'var(--v-border)',
         }}
       >
-        <div className="space-y-1">
+        <div className="space-y-1 min-w-0">
           <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: 'var(--v-accent)' }}>
             {uiLabel(lang, 'adminEyebrow', { v: cms.version })}
           </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold leading-tight">
             {uiLabel(lang, 'adminHeading')}
           </h1>
-          <p className="text-sm" style={{ color: 'var(--v-text-muted)' }}>
+          <p className="text-xs sm:text-sm" style={{ color: 'var(--v-text-muted)' }}>
             {uiLabel(lang, 'adminSubtitle')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <div className="text-right pr-1">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
+          <div className="flex items-center justify-between sm:block sm:text-right sm:pr-1">
             <div
               className="inline-flex items-center gap-1.5 text-xs font-semibold"
               style={{ color: 'var(--v-accent)' }}
             >
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>
                 {adminAccess.role
                   ? ADMIN_ROLE_LABELS[adminAccess.role][lang] ?? ADMIN_ROLE_LABELS[adminAccess.role].en
                   : uiLabel(lang, 'adminVerifiedBadge')}
               </span>
             </div>
-            <div className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+            <div className="text-xs truncate max-w-[200px] sm:max-w-none" style={{ color: 'var(--v-text-muted)' }}>
               {user.email}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => void publishCmsToCloud()}
-            disabled={cloudSyncStatus === 'syncing'}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold min-h-[44px] disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--v-accent)',
-              color: 'var(--v-accent-contrast)',
-            }}
-          >
-            <CloudUpload className="w-4 h-4" />
-            <span>
-              {cloudSyncStatus === 'syncing'
-                ? uiLabel(lang, 'adminPublishing')
-                : uiLabel(lang, 'adminPublishCloud')}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void logoutAdmin()}
-            className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs font-medium min-h-[44px]"
-            style={{
-              borderColor: 'var(--v-border)',
-              backgroundColor: 'var(--v-bg-secondary)',
-            }}
-          >
-            <LogOut className="w-4 h-4" />
-            <span>{uiLabel(lang, 'adminLogout')}</span>
-          </button>
+
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void publishCmsToCloud()}
+              disabled={cloudSyncStatus === 'syncing'}
+              className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold min-h-[44px] disabled:opacity-60 whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--v-accent)',
+                color: 'var(--v-accent-contrast)',
+              }}
+            >
+              <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                {cloudSyncStatus === 'syncing'
+                  ? uiLabel(lang, 'adminPublishing')
+                  : uiLabel(lang, 'adminPublishCloud')}
+              </span>
+            </button>
+            <button
+              type="button"
+              data-testid="admin-logout-btn"
+              onClick={() => void handleAdminLogout()}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[44px] transition-opacity hover:opacity-85 whitespace-nowrap"
+              style={{
+                borderColor: 'var(--v-rubric)',
+                backgroundColor: 'var(--v-bg-secondary)',
+                color: 'var(--v-rubric)',
+              }}
+            >
+              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{uiLabel(lang, 'adminLogout')}</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -758,7 +766,7 @@ export function AdminCmsWorkspace({
             type="button"
             onClick={() => void publishCmsToCloud()}
             disabled={cloudSyncStatus === 'syncing'}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold min-h-[36px] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold min-h-[44px] disabled:opacity-60"
             style={{
               backgroundColor: 'var(--v-accent)',
               color: 'var(--v-accent-contrast)',
@@ -795,11 +803,51 @@ export function AdminCmsWorkspace({
         </div>
       )}
 
-      {/* Sub-navigation Tabs (strictly scoped by RBAC role) */}
+      {/* Sub-navigation Tabs (Responsive across Mobile Dropdown / iPad Sticky Horizontal Scroll / Desktop Full Row) */}
+      {/* Mobile (< 768px): Sticky Large Module Dropdown */}
       <div
-        className="flex items-center gap-2 overflow-x-auto pb-2 border-b"
-        style={{ borderColor: 'var(--v-border)' }}
+        className="md:hidden sticky top-14 z-20 -mx-3.5 px-3.5 py-2.5 border-y backdrop-blur-md"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--v-bg-primary) 94%, transparent)',
+          borderColor: 'var(--v-border)',
+        }}
+      >
+        <label
+          htmlFor="admin-mobile-tab-select"
+          className="block text-[11px] font-semibold uppercase tracking-wider mb-1"
+          style={{ color: 'var(--v-text-muted)' }}
+        >
+          {bi('Phân hệ Quản trị', 'Admin Module')}
+        </label>
+        <select
+          id="admin-mobile-tab-select"
+          data-testid="admin-mobile-tab-select"
+          value={safeActiveTab}
+          onChange={(e) => setActiveTab(e.target.value as AdminTab)}
+          className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-semibold min-h-[44px]"
+          style={{
+            backgroundColor: 'var(--v-bg-elevated)',
+            borderColor: 'var(--v-accent)',
+            color: 'var(--v-text-primary)',
+          }}
+        >
+          {TABS.map((tab) => (
+            <option key={tab.id} value={tab.id}>
+              {tab.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* iPad (768px–1023px): Sticky Smooth Horizontal Scroll Tabs */}
+      <div
+        className="hidden md:flex lg:hidden sticky top-14 z-20 -mx-6 px-6 py-2.5 border-y backdrop-blur-md items-center gap-2 overflow-x-auto scrollbar-none"
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--v-bg-primary) 94%, transparent)',
+          borderColor: 'var(--v-border)',
+        }}
         role="tablist"
+        aria-label={bi('Phân hệ Quản trị', 'Admin Modules')}
       >
         {TABS.map((tab) => {
           const active = safeActiveTab === tab.id;
@@ -810,7 +858,36 @@ export function AdminCmsWorkspace({
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 min-h-[44px]"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 min-h-[44px]"
+              style={{
+                backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+              }}
+            >
+              {tab.icon}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Desktop (>= 1024px): Full Horizontal Row */}
+      <div
+        className="hidden lg:flex flex-wrap items-center gap-2 pb-3 border-b"
+        style={{ borderColor: 'var(--v-border)' }}
+        role="tablist"
+        aria-label={bi('Phân hệ Quản trị', 'Admin Modules')}
+      >
+        {TABS.map((tab) => {
+          const active = safeActiveTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveTab(tab.id)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 min-h-[44px]"
               style={{
                 backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
                 color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
@@ -1042,8 +1119,38 @@ export function AdminCmsWorkspace({
                 <h4 className="text-xs font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--v-text-muted)' }}>
                   {uiLabel(lang, 'adminSimCompareTitle')} {simDate}
                 </h4>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
+
+                {/* Mobile (< 768px): Stacked Card View */}
+                <div className="md:hidden space-y-2.5">
+                  {branchComparison.map(({ branch, result }) => (
+                    <div
+                      key={branch.code}
+                      className="rounded-xl border p-3.5 space-y-1 text-xs"
+                      style={{
+                        borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-secondary)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold">{branch.code}</span>
+                        <span className="font-semibold" style={{ color: 'var(--v-accent)' }}>
+                          {result.primaryCelebration.rankLabel}
+                        </span>
+                      </div>
+                      <div className="font-medium text-sm">{result.primaryCelebration.title}</div>
+                      <div style={{ color: 'var(--v-text-muted)' }}>
+                        {uiLabel(lang, 'adminColSecondReading')}:{' '}
+                        <strong>
+                          {result.hasSecondReading ? uiLabel(lang, 'yes') : uiLabel(lang, 'no')}
+                        </strong>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* iPad & Desktop (>= 768px): Horizontal Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse min-w-[520px]">
                     <thead>
                       <tr className="border-b" style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}>
                         <th className="py-2 pr-3 font-semibold">{uiLabel(lang, 'adminColBranch')}</th>
@@ -1588,14 +1695,14 @@ export function AdminCmsWorkspace({
             </div>
           </div>
 
-          <form onSubmit={handleAddLanguage} className="flex flex-wrap gap-2 items-center">
-            <Globe className="w-4 h-4" style={{ color: 'var(--v-accent)' }} />
+          <form onSubmit={handleAddLanguage} className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+            <Globe className="hidden sm:block w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} />
             <input
               type="text"
               value={newLangCode}
               onChange={(e) => setNewLangCode(e.target.value)}
               placeholder={bi('Mã mới (vd: pt, pl, ko)', 'New code (e.g. pt, pl, ko)')}
-              className="rounded-lg border px-3 py-1.5 text-xs w-40"
+              className="rounded-lg border px-3 py-2 text-xs w-full sm:w-40 min-h-[44px]"
               style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
             />
             <input
@@ -1603,23 +1710,23 @@ export function AdminCmsWorkspace({
               value={newLangNative}
               onChange={(e) => setNewLangNative(e.target.value)}
               placeholder={bi('Tên bản ngữ (vd: Português)', 'Native name (e.g. Português)')}
-              className="rounded-lg border px-3 py-1.5 text-xs w-48"
+              className="rounded-lg border px-3 py-2 text-xs w-full sm:w-48 min-h-[44px]"
               style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
             />
             <button
               type="submit"
-              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold"
+              className="px-4 py-2 rounded-lg text-xs font-semibold min-h-[44px]"
               style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-contrast)' }}
             >
               {bi('Thêm ngôn ngữ', 'Add Language')}
             </button>
           </form>
 
-          <div className="max-h-96 overflow-y-auto border rounded-xl" style={{ borderColor: 'var(--v-border)' }}>
-            <table className="w-full text-left text-xs border-collapse">
+          <div className="max-h-96 overflow-auto border rounded-xl" style={{ borderColor: 'var(--v-border)' }}>
+            <table className="w-full min-w-[540px] text-left text-xs border-collapse">
               <thead className="sticky top-0" style={{ backgroundColor: 'var(--v-bg-secondary)' }}>
                 <tr className="border-b" style={{ borderColor: 'var(--v-border)' }}>
-                  <th className="p-3 font-semibold w-44">{bi('Khóa (Key)', 'Key')}</th>
+                  <th className="p-3 font-semibold w-40">{bi('Khóa (Key)', 'Key')}</th>
                   <th className="p-3 font-semibold">{bi('Tiếng Việt (Nguồn)', 'Vietnamese (Source)')}</th>
                   <th className="p-3 font-semibold">{bi('Ngôn ngữ đích', 'Target Language')} ({targetLang})</th>
                 </tr>

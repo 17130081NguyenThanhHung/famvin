@@ -97,7 +97,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
           borderColor: 'var(--v-border)',
         }}
       >
-        <div className="md:col-span-7 p-6 sm:p-8 flex flex-col justify-center gap-3">
+        <div className="md:col-span-7 p-4 sm:p-6 md:p-8 flex flex-col justify-center gap-2.5 sm:gap-3">
           <p
             className="text-xs font-semibold uppercase tracking-widest"
             style={{ color: 'var(--v-accent)' }}
@@ -111,7 +111,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
             {uiLabel(lang, 'prayersSubtitle')}
           </p>
         </div>
-        <div className="md:col-span-5 min-h-[190px] bg-stone-900">
+        <div className="order-first md:order-last md:col-span-5 h-36 sm:h-44 md:h-auto md:min-h-[190px] bg-stone-900">
           <img
             src="/src/assets/images/miraculous_medal_chapel_1795740438672.jpg"
             alt={uiLabel(lang, 'prayersHeading')}
@@ -123,7 +123,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
 
       {/* Search + Category Filter */}
       <div className="flex flex-col md:flex-row md:items-center gap-3">
-        <div className="relative md:w-80 shrink-0">
+        <div className="relative w-full md:w-80 shrink-0">
           <Search
             className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
             style={{ color: 'var(--v-text-muted)' }}
@@ -135,7 +135,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={uiLabel(lang, 'prayersSearchPlaceholder')}
             aria-label={uiLabel(lang, 'prayersSearchPlaceholder')}
-            className="w-full pl-10 pr-9 py-2 rounded-lg border text-sm min-h-[40px]"
+            className="w-full pl-10 pr-9 py-2 rounded-lg border text-sm min-h-[44px]"
             style={{
               backgroundColor: 'var(--v-bg-elevated)',
               borderColor: 'var(--v-border)',
@@ -147,7 +147,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label={uiLabel(lang, 'clearFilters')}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded hover:opacity-75"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 p-2 rounded hover:opacity-75 min-h-[36px] min-w-[36px] flex items-center justify-center"
               style={{ color: 'var(--v-text-muted)' }}
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -155,11 +155,11 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
           )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1">
           <button
             type="button"
             onClick={() => setCategoryFilter('ALL')}
-            className="px-3.5 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px]"
+            className="px-3.5 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 min-h-[44px]"
             style={{
               borderColor: categoryFilter === 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
               backgroundColor:
@@ -179,7 +179,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
                 key={cat}
                 type="button"
                 onClick={() => setCategoryFilter(cat)}
-                className="px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 min-h-[40px]"
+                className="px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 min-h-[44px]"
                 style={{
                   borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
                   backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-elevated)',
@@ -222,9 +222,12 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div
+          data-testid="prayers-split-view"
+          className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start"
+        >
           <aside
-            className="lg:col-span-4 rounded-2xl border divide-y overflow-hidden lg:max-h-[75vh] lg:overflow-y-auto"
+            className="md:col-span-4 rounded-2xl border divide-y overflow-hidden md:sticky md:top-20 md:max-h-[75vh] md:overflow-y-auto"
             style={{
               backgroundColor: 'var(--v-bg-elevated)',
               borderColor: 'var(--v-border)',
@@ -239,8 +242,17 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
                 <button
                   key={prayer.id}
                   type="button"
-                  onClick={() => setSelectedId(prayer.id)}
-                  className="w-full text-left px-5 py-3.5 transition-colors min-h-[56px]"
+                  onClick={() => {
+                    setSelectedId(prayer.id);
+                    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                      window.requestAnimationFrame(() => {
+                        document
+                          .getElementById('prayer-reader-card')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      });
+                    }
+                  }}
+                  className="w-full text-left px-4 sm:px-5 py-3.5 transition-colors min-h-[56px]"
                   style={{
                     backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
                   }}
@@ -261,7 +273,8 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
 
           {activePrayer && primaryLoc && (
             <article
-              className="lg:col-span-8 rounded-2xl border p-6 sm:p-10 space-y-6"
+              id="prayer-reader-card"
+              className="md:col-span-8 rounded-2xl border p-5 sm:p-8 lg:p-10 space-y-6 scroll-mt-20"
               style={{
                 backgroundColor: 'var(--v-bg-elevated)',
                 borderColor: 'var(--v-border)',

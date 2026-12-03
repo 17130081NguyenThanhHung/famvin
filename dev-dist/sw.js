@@ -67,7 +67,7 @@ if (!self.define) {
     });
   };
 }
-define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
+define(['./workbox-5ccb27be'], (function (workbox) { 'use strict';
 
   importScripts("/sw-notifications.js");
   self.skipWaiting();
@@ -82,13 +82,13 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "3ca0b8505b4bec776b69afdba2768812"
   }, {
     "url": "index.html",
-    "revision": "0.bq3nqeb5kk8"
+    "revision": "0.oiilqpet3gg"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
     allowlist: [/^\/$/]
   }));
-  workbox.registerRoute(/\/data\/kpv-book\/.*\.json$/i, new workbox.CacheFirst({
+  workbox.registerRoute(/\/data\/kpv-book\/.*\.json$/i, new workbox.StaleWhileRevalidate({
     "cacheName": "kpv-book-json-cache",
     plugins: [new workbox.ExpirationPlugin({
       maxEntries: 35,
@@ -97,7 +97,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
       statuses: [0, 200]
     })]
   }), 'GET');
-  workbox.registerRoute(/\/data\/vincentian-missal\/.*\.json$/i, new workbox.CacheFirst({
+  workbox.registerRoute(/\/data\/vincentian-missal\/.*\.json$/i, new workbox.StaleWhileRevalidate({
     "cacheName": "vincentian-missal-json-cache",
     plugins: [new workbox.ExpirationPlugin({
       maxEntries: 10,

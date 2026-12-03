@@ -12,9 +12,13 @@ type HeritageSubTab = 'LIBRARY' | 'SAINTS' | 'SUPERIORS' | 'PROVINCES';
 
 interface HeritageWorkspaceProps {
   onSelectSaint: (saint: SaintProfile) => void;
+  onJumpToFeastDate?: (month: number, day: number) => void;
 }
 
-export function HeritageWorkspace({ onSelectSaint }: HeritageWorkspaceProps) {
+export function HeritageWorkspace({
+  onSelectSaint,
+  onJumpToFeastDate,
+}: HeritageWorkspaceProps) {
   const { cms, t } = useAppData();
   const { prefs } = useStudio();
   const lang = prefs.primaryLanguage;
@@ -57,7 +61,7 @@ export function HeritageWorkspace({ onSelectSaint }: HeritageWorkspaceProps) {
   return (
     <div className="space-y-6 pb-10">
       <div
-        className="flex items-center gap-2 overflow-x-auto pb-3 border-b"
+        className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-3 border-b"
         style={{ borderColor: 'var(--v-border)' }}
         role="tablist"
         aria-label={t('navHeritage', lang)}
@@ -85,7 +89,12 @@ export function HeritageWorkspace({ onSelectSaint }: HeritageWorkspaceProps) {
       </div>
 
       {effectiveTab === 'LIBRARY' && <HeritageLibraryView />}
-      {effectiveTab === 'SAINTS' && <HeritageSaintsView onSelectSaint={onSelectSaint} />}
+      {effectiveTab === 'SAINTS' && (
+        <HeritageSaintsView
+          onSelectSaint={onSelectSaint}
+          onJumpToFeastDate={onJumpToFeastDate}
+        />
+      )}
       {effectiveTab === 'SUPERIORS' && <HeritageSuperiorsView />}
       {effectiveTab === 'PROVINCES' && <HeritageProvincesView />}
     </div>

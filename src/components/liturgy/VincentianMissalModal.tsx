@@ -282,7 +282,7 @@ export function VincentianMissalModal({
           </div>
 
           {activeTab === 'FEASTS' && (
-            <div className="relative flex-1 min-w-[220px] max-w-md">
+            <div className="relative flex-1 w-full sm:min-w-[220px] max-w-md">
               <Search
                 className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
                 style={{ color: 'var(--v-text-muted)' }}
@@ -294,7 +294,7 @@ export function VincentianMissalModal({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={uiLabel(lang, 'missalSearchPlaceholder')}
                 aria-label={uiLabel(lang, 'missalSearchPlaceholder')}
-                className="w-full pl-9 pr-3 py-1.5 rounded-lg border text-xs sm:text-sm min-h-[38px]"
+                className="w-full pl-9 pr-3 py-2 rounded-lg border text-xs sm:text-sm min-h-[44px]"
                 style={{
                   backgroundColor: 'var(--v-bg-elevated)',
                   borderColor: 'var(--v-border)',

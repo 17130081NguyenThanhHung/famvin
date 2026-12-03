@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowUp,
   Bell,
   BellRing,
   Bookmark,
@@ -154,6 +155,7 @@ export function LiturgyWorkspace({
   } = useAppData();
   const {
     prefs,
+    updatePrefs,
     setDayLiturgicalColor,
     setBranchModalOpen,
     setNotificationModalOpen,
@@ -175,11 +177,22 @@ export function LiturgyWorkspace({
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
   const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
+  const [showFloatingBar, setShowFloatingBar] = useState(false);
   const [bookmarks, setBookmarks] = useState<LiturgicalBookmark[]>(() =>
     loadLiturgicalBookmarks()
   );
   const prevDayBranchRef = useRef<string | null>(null);
   const skipNextDayHourResetRef = useRef(false);
+
+  // Show compact Mobile/Tablet Floating Action Bar once the user scrolls past the Hero
+  useEffect(() => {
+    const onScroll = () => {
+      setShowFloatingBar(window.scrollY > 280);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const bookmarkedIdSet = useMemo(
     () => new Set(bookmarks.map((item) => item.id)),
@@ -701,7 +714,7 @@ export function LiturgyWorkspace({
       ? 'max-w-6xl'
       : prefs.readingLayout === 'FOCUS'
         ? 'max-w-2xl'
-        : 'max-w-4xl';
+        : 'max-w-3xl';
 
   return (
     <div className={distractionFree ? 'space-y-4 pb-10' : 'space-y-6 pb-10'}>
@@ -776,8 +789,8 @@ export function LiturgyWorkspace({
         }}
       >
         <div className="grid grid-cols-1 lg:grid-cols-12">
-          <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
-            <div className="space-y-3">
+          <div className="lg:col-span-7 p-4 sm:p-6 lg:p-8 flex flex-col justify-between gap-4 sm:gap-6">
+            <div className="space-y-2.5 sm:space-y-3">
               {/* Unboxed clean liturgical metadata line (Zero-Pill discipline) */}
               <div
                 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium uppercase tracking-wider"
@@ -795,12 +808,12 @@ export function LiturgyWorkspace({
                 </span>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl font-semibold tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight leading-tight">
                 {displayedCelebration.title}
               </h1>
 
               {displayedCelebration.subtitle && (
-                <p className="text-base leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
+                <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
                   {displayedCelebration.subtitle}
                 </p>
               )}
@@ -863,7 +876,7 @@ export function LiturgyWorkspace({
                 <button
                   type="button"
                   onClick={() => setBranchModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[44px]"
                   style={{
                     borderColor: 'var(--v-accent)',
                     color: 'var(--v-accent)',
@@ -878,7 +891,7 @@ export function LiturgyWorkspace({
                 <button
                   type="button"
                   onClick={() => setNotificationModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px] tabular-nums"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[44px] tabular-nums"
                   style={{
                     borderColor: notificationSchedule.enabled
                       ? 'var(--v-accent)'
@@ -915,7 +928,7 @@ export function LiturgyWorkspace({
                   <button
                     type="button"
                     onClick={onOpenSimulator}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors hover:opacity-85 min-h-[36px]"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium transition-colors hover:opacity-85 min-h-[44px]"
                     style={{
                       borderColor: 'var(--v-border)',
                       backgroundColor: 'var(--v-bg-secondary)',
@@ -932,7 +945,7 @@ export function LiturgyWorkspace({
                   data-testid="hero-sync-data-btn"
                   onClick={handleManualDataSync}
                   disabled={syncingData}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 disabled:opacity-60 min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 disabled:opacity-60 min-h-[44px]"
                   style={{
                     borderColor:
                       userSyncStatus === 'updated' || pwaUpdateReady
@@ -964,7 +977,7 @@ export function LiturgyWorkspace({
                 <button
                   type="button"
                   onClick={() => setKpvBookOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[44px]"
                   style={{
                     borderColor: 'var(--v-border)',
                     backgroundColor: 'var(--v-bg-secondary)',
@@ -978,7 +991,7 @@ export function LiturgyWorkspace({
                 <button
                   type="button"
                   onClick={() => setMissalBookOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[44px]"
                   style={{
                     borderColor: 'var(--v-border)',
                     backgroundColor: 'var(--v-bg-secondary)',
@@ -1056,23 +1069,23 @@ export function LiturgyWorkspace({
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-full bg-stone-900">
+          <div className="order-first lg:order-last lg:col-span-5 relative h-36 sm:h-48 lg:h-auto lg:min-h-full bg-stone-900">
             <img
               src="/src/assets/images/vincentian_liturgy_hero_1795740437486.jpg"
               alt="Sách Các Giờ Kinh Phụng Vụ mở trên bàn gỗ trong ánh nắng sớm nguyện đường"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/15 to-transparent flex items-end p-5">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end p-4 sm:p-5">
               <div className="text-white space-y-0.5">
-                <p className="text-xs uppercase tracking-widest opacity-85">
+                <p className="text-[11px] sm:text-xs uppercase tracking-widest opacity-85">
                   {t('sundayCycle', prefs.primaryLanguage)} {resolvedDay.sundayCycle} ·{' '}
                   {t('weekdayCycle', prefs.primaryLanguage)}{' '}
                   {resolvedDay.weekdayCycle === 'ODD'
                     ? t('cycleOdd', prefs.primaryLanguage)
                     : t('cycleEven', prefs.primaryLanguage)}
                 </p>
-                <p className="font-editorial text-lg italic opacity-95">
+                <p className="font-editorial text-base sm:text-lg italic opacity-95">
                   “Evangelizare pauperibus misit me”
                 </p>
               </div>
@@ -1095,17 +1108,21 @@ export function LiturgyWorkspace({
       {/* Core Liturgical Switch: Liturgy of the Hours vs Daily Mass Readings (hidden in Distraction-Free Mode) */}
       {!distractionFree && (
       <div
-        className="flex flex-wrap items-center justify-between gap-4 border-b pb-3"
+        className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b pb-3"
         style={{ borderColor: 'var(--v-border)' }}
       >
-        <div className="flex items-center gap-2" role="tablist" aria-label="Phân hệ Phụng vụ">
+        <div
+          className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5"
+          role="tablist"
+          aria-label="Phân hệ Phụng vụ"
+        >
           {cms.moduleVisibility.liturgyHours && (
             <button
               type="button"
               role="tab"
               aria-selected={activeSubModule === 'HOURS'}
               onClick={() => setActiveSubModule('HOURS')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors min-h-[44px]"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
               style={{
                 backgroundColor:
                   activeSubModule === 'HOURS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
@@ -1115,7 +1132,7 @@ export function LiturgyWorkspace({
                     : 'var(--v-text-primary)',
               }}
             >
-              <ScrollText className="w-4 h-4" aria-hidden="true" />
+              <ScrollText className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{t('tabHours', prefs.primaryLanguage)}</span>
             </button>
           )}
@@ -1126,7 +1143,7 @@ export function LiturgyWorkspace({
               role="tab"
               aria-selected={activeSubModule === 'MASS'}
               onClick={() => setActiveSubModule('MASS')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors min-h-[44px]"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
               style={{
                 backgroundColor:
                   activeSubModule === 'MASS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
@@ -1136,7 +1153,7 @@ export function LiturgyWorkspace({
                     : 'var(--v-text-primary)',
               }}
             >
-              <BookOpen className="w-4 h-4" aria-hidden="true" />
+              <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{t('tabMass', prefs.primaryLanguage)}</span>
             </button>
           )}
@@ -1146,7 +1163,7 @@ export function LiturgyWorkspace({
             role="tab"
             aria-selected={activeSubModule === 'BOOKMARKS'}
             onClick={() => setActiveSubModule('BOOKMARKS')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold transition-colors min-h-[44px]"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
             style={{
               backgroundColor:
                 activeSubModule === 'BOOKMARKS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
@@ -1157,7 +1174,7 @@ export function LiturgyWorkspace({
             }}
           >
             <Bookmark
-              className="w-4 h-4"
+              className="w-4 h-4 shrink-0"
               fill={activeSubModule === 'BOOKMARKS' && bookmarks.length > 0 ? 'currentColor' : 'none'}
               aria-hidden="true"
             />
@@ -1168,31 +1185,41 @@ export function LiturgyWorkspace({
           </button>
         </div>
 
-        {/* Hour Selector Bar or Mass Reading Mode Switch */}
+        {/* Hour Selector Bar (smooth horizontal scroll with visual cue on tablet/mobile) or Mass Reading Mode Switch */}
         {activeSubModule === 'HOURS' ? (
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-            {visibleHourTabs.map((tab) => {
-              const isSelected = currentHour === tab.id;
-              const isAutoCurrent = resolvedDay.activeHour === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setManualHourOverride(tab.id)}
-                  className="px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors min-h-[40px]"
-                  style={{
-                    borderColor: isSelected ? 'var(--v-accent)' : 'var(--v-border)',
-                    backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'var(--v-bg-elevated)',
-                    color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
-                  }}
-                >
-                  <span>{pickLocalized(HOUR_LABELS[tab.id], lang) ?? tab.id}</span>
-                  {isAutoCurrent && (
-                    <span className="ml-1.5 text-[10px] opacity-80">({tab.timeHint})</span>
-                  )}
-                </button>
-              );
-            })}
+          <div className="relative min-w-0 max-w-full">
+            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none snap-x pb-0.5 pr-6 lg:pr-0">
+              {visibleHourTabs.map((tab) => {
+                const isSelected = currentHour === tab.id;
+                const isAutoCurrent = resolvedDay.activeHour === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setManualHourOverride(tab.id)}
+                    className="snap-start px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
+                    style={{
+                      borderColor: isSelected ? 'var(--v-accent)' : 'var(--v-border)',
+                      backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'var(--v-bg-elevated)',
+                      color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                    }}
+                  >
+                    <span>{pickLocalized(HOUR_LABELS[tab.id], lang) ?? tab.id}</span>
+                    {isAutoCurrent && (
+                      <span className="ml-1.5 text-[10px] opacity-80">({tab.timeHint})</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {/* Subtle right-edge scroll indicator on Mobile/iPad */}
+            <div
+              className="lg:hidden pointer-events-none absolute inset-y-0 right-0 w-8"
+              style={{
+                background: 'linear-gradient(to left, var(--v-bg-primary), transparent)',
+              }}
+              aria-hidden="true"
+            />
           </div>
         ) : activeSubModule === 'MASS' ? (
           <div className="flex items-center gap-2">
@@ -1207,7 +1234,7 @@ export function LiturgyWorkspace({
                 <button
                   type="button"
                   onClick={() => setMassReadingMode('PROPER')}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[36px]"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
                   style={{
                     backgroundColor:
                       massReadingMode === 'PROPER' ? 'var(--v-bg-elevated)' : 'transparent',
@@ -1222,7 +1249,7 @@ export function LiturgyWorkspace({
                 <button
                   type="button"
                   onClick={() => setMassReadingMode('SEASONAL')}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[36px]"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
                   style={{
                     backgroundColor:
                       massReadingMode === 'SEASONAL' ? 'var(--v-bg-elevated)' : 'transparent',
@@ -1243,7 +1270,8 @@ export function LiturgyWorkspace({
 
       {/* Main Sacred Reading Canvas */}
       <article
-        className={`mx-auto ${readerContainerWidth} rounded-2xl border p-6 sm:p-10 space-y-8 transition-all`}
+        data-testid="liturgy-reading-canvas"
+        className={`mx-auto ${readerContainerWidth} rounded-2xl border p-4 sm:p-8 lg:p-10 space-y-8 transition-all`}
         style={{
           backgroundColor: 'var(--v-bg-elevated)',
           borderColor: 'var(--v-border)',
@@ -1276,8 +1304,8 @@ export function LiturgyWorkspace({
                     {displayedCelebration.title}
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
-                  <p className="text-xs shrink-0" style={{ color: 'var(--v-text-muted)' }}>
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 max-w-full">
+                  <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
                     {t('psalterWeek', lang)} {resolvedDay.psalterWeek} ·{' '}
                     {prefs.readingLayout === 'CHOIR'
                       ? uiLabel(lang, 'layoutChoir')
@@ -1304,7 +1332,7 @@ export function LiturgyWorkspace({
                       type="button"
                       onClick={onToggleDistractionFree}
                       aria-pressed={false}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[36px]"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[44px]"
                       style={{
                         borderColor: 'var(--v-border)',
                         backgroundColor: 'var(--v-bg-secondary)',
@@ -1466,7 +1494,7 @@ export function LiturgyWorkspace({
                     {displayedCelebration.title}
                   </h2>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 max-w-full">
                   {!resolvedDay.alleluiaEnabled && (
                     <p className="text-xs italic" style={{ color: 'var(--v-rubric)' }}>
                       {uiLabel(lang, 'lentAlleluiaNote')}
@@ -1488,7 +1516,7 @@ export function LiturgyWorkspace({
                       type="button"
                       onClick={onToggleDistractionFree}
                       aria-pressed={false}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[36px]"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[44px]"
                       style={{
                         borderColor: 'var(--v-border)',
                         backgroundColor: 'var(--v-bg-secondary)',
@@ -1750,6 +1778,108 @@ export function LiturgyWorkspace({
           </>
         )}
       </article>
+
+      {/* Compact Floating Action Bar on Mobile & iPad when scrolling through prayers */}
+      {showFloatingBar && activeSubModule !== 'BOOKMARKS' && (
+        <div
+          data-testid="mobile-floating-reading-bar"
+          role="toolbar"
+          aria-label={lang === 'vi' ? 'Công cụ đọc kinh nhanh' : 'Quick reading controls'}
+          className={`lg:hidden fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1.5 rounded-2xl border shadow-lg backdrop-blur-md transition-all ${
+            distractionFree ? 'bottom-4' : 'bottom-[68px]'
+          }`}
+          style={{
+            backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
+          <button
+            type="button"
+            data-testid="fab-font-dec"
+            disabled={prefs.fontSizePx <= 14}
+            onClick={() =>
+              updatePrefs({ fontSizePx: Math.max(14, prefs.fontSizePx - 1) })
+            }
+            aria-label={lang === 'vi' ? 'Giảm cỡ chữ' : 'Decrease font size'}
+            className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            A−
+          </button>
+
+          <button
+            type="button"
+            data-testid="fab-font-inc"
+            disabled={prefs.fontSizePx >= 28}
+            onClick={() =>
+              updatePrefs({ fontSizePx: Math.min(28, prefs.fontSizePx + 1) })
+            }
+            aria-label={lang === 'vi' ? 'Tăng cỡ chữ' : 'Increase font size'}
+            className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            A+
+          </button>
+
+          {onToggleDistractionFree && (
+            <button
+              type="button"
+              data-testid="fab-focus-toggle"
+              onClick={onToggleDistractionFree}
+              aria-pressed={distractionFree}
+              aria-label={
+                distractionFree
+                  ? uiLabel(lang, 'distractionFreeExit')
+                  : uiLabel(lang, 'distractionFreeEnter')
+              }
+              className="min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              style={{
+                backgroundColor: distractionFree
+                  ? 'var(--v-accent)'
+                  : 'var(--v-accent-soft)',
+                color: distractionFree
+                  ? 'var(--v-accent-contrast)'
+                  : 'var(--v-accent)',
+              }}
+            >
+              {distractionFree ? (
+                <Minimize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {distractionFree
+                  ? lang === 'vi'
+                    ? 'Thoát'
+                    : 'Exit'
+                  : lang === 'vi'
+                    ? 'Tập trung'
+                    : 'Focus'}
+              </span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            data-testid="fab-scroll-top"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label={lang === 'vi' ? 'Quay lại đầu trang' : 'Back to top'}
+            className="min-h-[44px] min-w-[44px] rounded-xl inline-flex items-center justify-center transition-colors hover:opacity-80"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            <ArrowUp className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       <KpvBookBrowserModal
         open={kpvBookOpen}

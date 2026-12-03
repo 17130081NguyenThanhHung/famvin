@@ -9,6 +9,8 @@ import {
   EyeOff,
   Italic,
   Moon,
+  PanelRightClose,
+  PanelRightOpen,
   Pilcrow,
   Plus,
   RotateCcw,
@@ -163,6 +165,8 @@ export function LiturgicalVisualEditor({
   const [smartPasteOpen, setSmartPasteOpen] = useState<boolean>(false);
   const [rawPasteBuffer, setRawPasteBuffer] = useState<string>('');
   const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
+  const [mobilePane, setMobilePane] = useState<'EDIT' | 'PREVIEW'>('EDIT');
+  const [tabletPreviewCollapsed, setTabletPreviewCollapsed] = useState<boolean>(false);
 
   // Auto-draft state (IndexedDB every 5s)
   const [lastDraftSavedAt, setLastDraftSavedAt] = useState<string | null>(null);
@@ -678,8 +682,8 @@ export function LiturgicalVisualEditor({
           </div>
 
           {/* Search & Quick Action */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-64">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
+            <div className="relative w-full sm:w-64">
               <Search
                 className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                 style={{ color: 'var(--v-text-muted)' }}
@@ -695,7 +699,7 @@ export function LiturgicalVisualEditor({
                     : bi('Tìm nhanh bài kinh theo tên...', 'Search prayers by title...')
                 }
                 aria-label={bi('Tìm nhanh bài kinh', 'Quick search entries')}
-                className="w-full pl-9 pr-3 py-2 rounded-lg border text-xs min-h-[40px]"
+                className="w-full pl-9 pr-3 py-2 rounded-lg border text-xs min-h-[44px]"
                 style={{
                   backgroundColor: 'var(--v-bg-secondary)',
                   borderColor: 'var(--v-border)',
@@ -707,7 +711,7 @@ export function LiturgicalVisualEditor({
               <button
                 type="button"
                 onClick={handleStartNewPrayer}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px] whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[44px] whitespace-nowrap"
                 style={{
                   borderColor: 'var(--v-accent)',
                   backgroundColor: 'var(--v-accent-soft)',
@@ -988,19 +992,66 @@ export function LiturgicalVisualEditor({
         </div>
       )}
 
-      {/* SPLIT-SCREEN WORKSPACE: Left = Visual Form & 1-Tap Toolbar | Right = Live Reader Preview */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      {/* Mobile (< 768px): 2-Tab Switcher [Soạn thảo] | [Xem trước] */}
+      <div
+        data-testid="editor-mobile-pane-switcher"
+        className="md:hidden grid grid-cols-2 gap-1.5 rounded-xl border p-1"
+        style={{
+          backgroundColor: 'var(--v-bg-secondary)',
+          borderColor: 'var(--v-border)',
+        }}
+        role="tablist"
+        aria-label={bi('Chế độ soạn thảo hoặc xem trước', 'Edit or preview mode')}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'EDIT'}
+          onClick={() => setMobilePane('EDIT')}
+          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-semibold min-h-[44px] transition-colors"
+          style={{
+            backgroundColor: mobilePane === 'EDIT' ? 'var(--v-accent)' : 'transparent',
+            color: mobilePane === 'EDIT' ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+          }}
+        >
+          <Type className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{bi('Soạn thảo', 'Edit')}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobilePane === 'PREVIEW'}
+          onClick={() => setMobilePane('PREVIEW')}
+          className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-semibold min-h-[44px] transition-colors"
+          style={{
+            backgroundColor: mobilePane === 'PREVIEW' ? 'var(--v-accent)' : 'transparent',
+            color: mobilePane === 'PREVIEW' ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+          }}
+        >
+          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{bi('Xem trước', 'Preview')}</span>
+        </button>
+      </div>
+
+      {/* SPLIT-SCREEN WORKSPACE: Desktop 50/50 (lg:col-span-6/6) | iPad 55/45 (md:col-span-7/5 + collapsible) | Mobile 2-Tab */}
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start">
         {/* LEFT COLUMN: Intuitive Editor */}
         <section
-          className="xl:col-span-6 rounded-2xl border p-5 space-y-4"
+          className={`${mobilePane === 'EDIT' ? 'block' : 'hidden md:block'} ${
+            tabletPreviewCollapsed ? 'md:col-span-12 lg:col-span-6' : 'md:col-span-7 lg:col-span-6'
+          } rounded-2xl border p-4 sm:p-5 space-y-4`}
           style={{
             backgroundColor: 'var(--v-bg-elevated)',
             borderColor: 'var(--v-border)',
           }}
         >
-          {/* Inline Language Switcher (Tiếng Việt | English | Latin | ...) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b" style={{ borderColor: 'var(--v-border)' }}>
-            <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={bi('Ngôn ngữ bản kinh', 'Entry language')}>
+          {/* Inline Language Switcher + Smart Paste CTA + iPad Preview Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b" style={{ borderColor: 'var(--v-border)' }}>
+            <div
+              className="flex items-center gap-1.5 overflow-x-auto scrollbar-none max-w-full pb-0.5"
+              role="tablist"
+              aria-label={bi('Ngôn ngữ bản kinh', 'Entry language')}
+            >
               {languageTabs.map((tab) => {
                 const active = editLang === tab.code;
                 const hasText =
@@ -1017,7 +1068,7 @@ export function LiturgicalVisualEditor({
                     role="tab"
                     aria-selected={active}
                     onClick={() => setEditLang(tab.code)}
-                    className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] whitespace-nowrap"
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[40px] whitespace-nowrap shrink-0"
                     style={{
                       backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
                       color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
@@ -1030,20 +1081,46 @@ export function LiturgicalVisualEditor({
               })}
             </div>
 
-            {/* Prominent Smart Paste & Auto-Format CTA */}
-            <button
-              type="button"
-              onClick={() => setSmartPasteOpen((o) => !o)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[38px] whitespace-nowrap transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: smartPasteOpen ? 'var(--v-accent)' : 'var(--v-accent-soft)',
-                color: smartPasteOpen ? 'var(--v-accent-contrast)' : 'var(--v-accent)',
-                border: '1px solid var(--v-accent)',
-              }}
-            >
-              <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{bi('Dán văn bản thô & Tự động định dạng', 'Smart Paste & Auto-Format')}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* iPad-only Collapse/Expand Live Preview Toggle */}
+              <button
+                type="button"
+                onClick={() => setTabletPreviewCollapsed((prev) => !prev)}
+                className="hidden md:inline-flex lg:hidden items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] whitespace-nowrap"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  color: 'var(--v-text-primary)',
+                }}
+              >
+                {tabletPreviewCollapsed ? (
+                  <>
+                    <PanelRightOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{bi('Hiện xem trước', 'Show Preview')}</span>
+                  </>
+                ) : (
+                  <>
+                    <PanelRightClose className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{bi('Thu gọn xem trước', 'Hide Preview')}</span>
+                  </>
+                )}
+              </button>
+
+              {/* Prominent Smart Paste & Auto-Format CTA */}
+              <button
+                type="button"
+                onClick={() => setSmartPasteOpen((o) => !o)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[44px] whitespace-nowrap transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: smartPasteOpen ? 'var(--v-accent)' : 'var(--v-accent-soft)',
+                  color: smartPasteOpen ? 'var(--v-accent-contrast)' : 'var(--v-accent)',
+                  border: '1px solid var(--v-accent)',
+                }}
+              >
+                <Wand2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{bi('Dán văn bản thô & Tự động định dạng', 'Smart Paste & Auto-Format')}</span>
+              </button>
+            </div>
           </div>
 
           {/* Expandable Smart Paste Panel */}
@@ -1202,85 +1279,108 @@ export function LiturgicalVisualEditor({
             </div>
           )}
 
-          {/* 1-Tap Liturgical Formatting Toolbar (Zero code / Markdown required) */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label={bi('Thanh công cụ định dạng 1 chạm', 'One-tap liturgical formatting toolbar')}>
+          {/* 1-Tap Liturgical Formatting Toolbar (Sticky near bottom on Mobile for thumb access, inline on iPad/Desktop) */}
+          <div className="space-y-2.5 flex flex-col">
+            <div
+              data-testid="editor-formatting-toolbar"
+              className="order-2 md:order-1 sticky bottom-[60px] md:static z-20 -mx-4 px-3 py-2 md:mx-0 md:p-0 border-y md:border-y-0 backdrop-blur-md md:backdrop-blur-none flex md:flex-wrap items-center gap-1.5 overflow-x-auto scrollbar-none"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
+                borderColor: 'var(--v-border)',
+              }}
+              role="toolbar"
+              aria-label={bi('Thanh công cụ định dạng 1 chạm', 'One-tap liturgical formatting toolbar')}
+            >
               <button
                 type="button"
                 onClick={() => handleToolbarAction('RUBRIC')}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
                 style={{
                   borderColor: 'var(--v-rubric)',
                   color: 'var(--v-rubric)',
                   backgroundColor: 'var(--v-bg-secondary)',
                 }}
               >
-                <Type className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{bi('Chữ đỏ phụng vụ', 'Liturgical Red')}</span>
+                <Type className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{bi('Chữ đỏ', 'Red Rubric')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleToolbarAction('BOLD')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-secondary)',
                 }}
               >
-                <Bold className="w-3.5 h-3.5" aria-hidden="true" />
+                <Bold className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{bi('In đậm', 'Bold')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleToolbarAction('ITALIC')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium min-h-[36px] transition-opacity hover:opacity-85"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-medium min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-secondary)',
                 }}
               >
-                <Italic className="w-3.5 h-3.5" aria-hidden="true" />
+                <Italic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>{bi('In nghiêng', 'Italic')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleToolbarAction('STANZA_BREAK')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-medium min-h-[36px] transition-opacity hover:opacity-85"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-medium min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-secondary)',
                 }}
               >
-                <Pilcrow className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{bi('Ngắt khổ thơ/Thánh vịnh', 'Stanza Break')}</span>
+                <Pilcrow className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{bi('Ngắt khổ', 'Stanza')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleToolbarAction('CROSS_SYMBOL')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-secondary)',
                 }}
               >
-                <Cross className="w-3.5 h-3.5" style={{ color: 'var(--v-rubric)' }} aria-hidden="true" />
+                <Cross className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--v-rubric)' }} aria-hidden="true" />
                 <span>{bi('Chèn ✠', 'Insert ✠')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleToolbarAction('VERSICLE_RESPONSE')}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] transition-opacity hover:opacity-85"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-secondary)',
                 }}
               >
                 <span>{bi('Xướng ℣ / Đáp ℟', 'Insert ℣ / ℟')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSmartPasteOpen((o) => !o)}
+                className="md:hidden inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] whitespace-nowrap shrink-0"
+                style={{
+                  borderColor: 'var(--v-accent)',
+                  backgroundColor: 'var(--v-accent-soft)',
+                  color: 'var(--v-accent)',
+                }}
+              >
+                <Wand2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{bi('Dán PDF', 'Smart Paste')}</span>
               </button>
             </div>
 
@@ -1300,7 +1400,7 @@ export function LiturgicalVisualEditor({
                       'Type prayer text or use the one-tap toolbar above...'
                     )
               }
-              className="w-full rounded-xl border px-4 py-3 text-sm leading-relaxed font-sans"
+              className="order-1 md:order-2 w-full rounded-xl border px-3.5 sm:px-4 py-3 text-sm leading-relaxed font-sans"
               style={{
                 backgroundColor: 'var(--v-bg-secondary)',
                 borderColor: 'var(--v-border)',
@@ -1375,7 +1475,9 @@ export function LiturgicalVisualEditor({
 
         {/* RIGHT COLUMN: Split-Screen Live Reader Preview */}
         <section
-          className="xl:col-span-6 rounded-2xl border overflow-hidden"
+          className={`${mobilePane === 'PREVIEW' ? 'block' : 'hidden'} ${
+            tabletPreviewCollapsed ? 'md:hidden lg:block' : 'md:block'
+          } md:col-span-5 lg:col-span-6 rounded-2xl border overflow-hidden`}
           style={{
             borderColor: 'var(--v-border)',
             backgroundColor: 'var(--v-bg-elevated)',

@@ -134,8 +134,8 @@ export function TwoStepDeleteModal({
               />
               <span>
                 {bi(
-                  'Tôi hiểu rằng mục này sẽ bị xóa khỏi bản CMS hiện tại (và khỏi Cloud khi nhấn Xuất bản Cloud).',
-                  'I understand this item will be removed from the CMS dataset (and from Cloud once published).'
+                  'Tôi hiểu rằng mục này sẽ bị xóa vĩnh viễn khỏi IndexedDB và Firestore Cloud (không tự hồi sinh khi tải lại trang).',
+                  'I understand this item will be permanently removed from IndexedDB and Firestore Cloud (and will not reappear on reload).'
                 )}
               </span>
             </label>

@@ -112,30 +112,55 @@ function isLegacyShiftedSuperiorsSnapshot(incoming: SuperiorGeneralProfile[]): b
   return duplicatedMavric || shiftedJacquier;
 }
 
+export interface MergeSuperiorsOptions {
+  deletedIds?: Iterable<string>;
+  preserveDeletions?: boolean;
+}
+
 /**
  * Merges newly enriched default Superiors General (portraits, biographical fields, 43 General Assemblies)
- * with cached IndexedDB/Firestore snapshots while preserving genuine Admin edits and any added #26+ Superiors.
+ * with cached IndexedDB/Firestore snapshots while preserving genuine Admin edits, deletions, and any added #26+ Superiors.
  */
 export function mergeSuperiorsWithEnrichedDefaults(
   defaults: SuperiorGeneralProfile[],
-  incoming?: SuperiorGeneralProfile[]
+  incoming?: SuperiorGeneralProfile[],
+  options?: MergeSuperiorsOptions
 ): SuperiorGeneralProfile[] {
-  if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
+  const deletedSet = new Set<string>(options?.deletedIds ?? []);
+  const preserveDeletions = Boolean(options?.preserveDeletions);
 
-  const defaultIds = new Set(defaults.map((d) => d.id));
-  const customExtras = incoming.filter((item) => !defaultIds.has(item.id));
-
-  // If the incoming cache came from the pre-upgrade shifted 25-list (missing Louis de Bras, duplicating #24/#25),
-  // upgrade cleanly to the authoritative 25 defaults while retaining any custom #26+ entries.
-  if (isLegacyShiftedSuperiorsSnapshot(incoming)) {
-    return customExtras.length > 0 ? [...defaults, ...customExtras] : defaults;
+  if (!Array.isArray(incoming)) {
+    return defaults.filter((d) => !deletedSet.has(d.id));
   }
 
-  const incomingById = new Map(incoming.map((item) => [item.id, item]));
+  if (incoming.length === 0) {
+    return preserveDeletions ? [] : defaults.filter((d) => !deletedSet.has(d.id));
+  }
 
-  const mergedDefaults = defaults.map((def) => {
+  const filteredIncoming = incoming.filter((item) => !deletedSet.has(item.id));
+  const defaultIds = new Set(defaults.map((d) => d.id));
+  const customExtras = filteredIncoming.filter((item) => !defaultIds.has(item.id));
+
+  // If the incoming cache came from the pre-upgrade shifted 25-list (missing Louis de Bras, duplicating #24/#25),
+  // upgrade cleanly to the authoritative 25 defaults (minus any deleted IDs) while retaining any custom #26+ entries.
+  if (isLegacyShiftedSuperiorsSnapshot(filteredIncoming)) {
+    const cleanDefaults = defaults.filter((d) => !deletedSet.has(d.id));
+    return customExtras.length > 0 ? [...cleanDefaults, ...customExtras] : cleanDefaults;
+  }
+
+  const incomingById = new Map(filteredIncoming.map((item) => [item.id, item]));
+
+  const mergedDefaults: SuperiorGeneralProfile[] = [];
+  for (const def of defaults) {
+    if (deletedSet.has(def.id)) continue;
     const inc = incomingById.get(def.id);
-    if (!inc) return def;
+    if (!inc) {
+      // Once CMS is initialized, do NOT resurrect Superiors removed by Admin
+      if (!preserveDeletions) {
+        mergedDefaults.push(def);
+      }
+      continue;
+    }
 
     const mergedTranslations: SuperiorGeneralProfile['translations'] = { ...def.translations };
     for (const [langCode, incTrans] of Object.entries(inc.translations ?? {})) {
@@ -161,7 +186,7 @@ export function mergeSuperiorsWithEnrichedDefaults(
       inc.generalAssemblies.length > 0 &&
       inc.generalAssemblies.some((ga) => Boolean(ga.summaryByLang?.vi || ga.summaryByLang?.en));
 
-    return {
+    mergedDefaults.push({
       ...def,
       ...inc,
       portraitUrl: inc.portraitUrl?.trim() ? inc.portraitUrl : def.portraitUrl,
@@ -178,8 +203,8 @@ export function mergeSuperiorsWithEnrichedDefaults(
         ? inc.generalAssemblies
         : def.generalAssemblies,
       translations: mergedTranslations,
-    };
-  });
+    });
+  }
 
   return customExtras.length > 0 ? [...mergedDefaults, ...customExtras] : mergedDefaults;
 }

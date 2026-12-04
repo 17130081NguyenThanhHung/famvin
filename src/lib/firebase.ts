@@ -218,21 +218,35 @@ export async function saveCmsBundle<T extends Record<string, unknown>>(
   bundleKey: string,
   payload: T,
   version: number
-): Promise<void> {
+): Promise<{ updatedAtIso: string | null }> {
   const path = `cms_bundles/${bundleKey}`;
   if (!auth.currentUser) {
     throw new Error('Vui lòng đăng nhập tài khoản Quản trị viên Google trước khi lưu lên Cloud.');
   }
   const safeVersion = Math.max(1, Math.min(1000000, Math.floor(Number(version) || 1)));
   const sanitizedPayload = sanitizeForFirestore(payload);
+  const bundleRef = doc(db, 'cms_bundles', bundleKey);
   try {
-    await setDoc(doc(db, 'cms_bundles', bundleKey), {
+    // Full document replacement (NO `{ merge: true }`) so deleted prayers, hours,
+    // heritage records, and removed map keys are permanently wiped from Firestore.
+    await setDoc(bundleRef, {
       bundleKey,
       version: safeVersion,
       payload: sanitizedPayload,
       updatedBy: auth.currentUser.uid,
       updatedAt: serverTimestamp(),
     });
+    try {
+      const confirmedSnap = await getDocFromServer(bundleRef);
+      const confirmedData = confirmedSnap.data();
+      const updatedAtIso =
+        typeof confirmedData?.updatedAt?.toDate === 'function'
+          ? (confirmedData.updatedAt.toDate() as Date).toISOString()
+          : new Date().toISOString();
+      return { updatedAtIso };
+    } catch {
+      return { updatedAtIso: new Date().toISOString() };
+    }
   } catch (error) {
     if (isOfflineOrUnavailableError(error)) {
       throw new Error(

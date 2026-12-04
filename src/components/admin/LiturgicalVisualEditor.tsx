@@ -43,6 +43,7 @@ import type { HourSectionItem, LiturgicalHourType, LiturgicalSeasonCode } from '
 import type { PrayerCategory, VincentianPrayerItem } from '../../types/heritage';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
+import { makeHourDeletionId, removeDeletedIds } from '../../services/cms-persistence';
 
 interface LiturgicalVisualEditorProps {
   mode: 'HOURS' | 'PRAYERS';
@@ -154,7 +155,14 @@ export function LiturgicalVisualEditor({
   lang,
   onNotify,
 }: LiturgicalVisualEditorProps) {
-  const { cms, updateCms, publishCmsToCloud, cloudSyncStatus } = useAppData();
+  const {
+    cms,
+    updateCms,
+    deleteCmsEntity,
+    deleteCmsHour,
+    publishCmsToCloud,
+    cloudSyncStatus,
+  } = useAppData();
   const isVi = lang === 'vi';
   const bi = (vi: string, en: string) => (isVi ? vi : en);
 
@@ -520,6 +528,9 @@ export function LiturgicalVisualEditor({
 
       updateCms((prev) => ({
         ...prev,
+        deletedIds: removeDeletedIds(prev.deletedIds, [
+          makeHourDeletionId(activeHourKey, hourDraft.hourType),
+        ]),
         hoursContent: {
           ...prev.hoursContent,
           [activeHourKey]: {
@@ -578,6 +589,7 @@ export function LiturgicalVisualEditor({
         const exists = prev.prayers.some((p) => p.id === nextId);
         return {
           ...prev,
+          deletedIds: removeDeletedIds(prev.deletedIds, [nextId]),
           prayers: exists
             ? prev.prayers.map((p) => (p.id === nextId ? record : p))
             : [record, ...prev.prayers],
@@ -599,41 +611,38 @@ export function LiturgicalVisualEditor({
 
   const handleConfirmedDelete = async () => {
     if (mode === 'HOURS') {
-      updateCms((prev) => {
-        const bundle = { ...(prev.hoursContent[activeHourKey] ?? {}) };
-        delete bundle[hourDraft.hourType];
-        const nextHours = { ...prev.hoursContent };
-        if (Object.keys(bundle).length === 0 && activeHourKey !== 'DEFAULT_PSALTER') {
-          delete nextHours[activeHourKey];
-        } else {
-          nextHours[activeHourKey] = bundle;
-        }
-        return { ...prev, hoursContent: nextHours };
-      });
+      const result = await deleteCmsHour(activeHourKey, hourDraft.hourType);
       await deleteEditorDraft(draftKey);
       setHourDraft((prev) => ({ ...prev, bodyByLang: { vi: '', en: '', la: '' } }));
       setIsDirty(false);
       onNotify(
-        bi(
-          `Đã xóa nội dung giờ kinh ${activeHourKey} (${hourDraft.hourType}).`,
-          `Deleted hour content ${activeHourKey} (${hourDraft.hourType}).`
-        )
+        result.cloudSynced
+          ? bi(
+              `Đã xóa vĩnh viễn giờ kinh ${activeHourKey} (${hourDraft.hourType}) trên máy và Firestore Cloud.`,
+              `Permanently deleted hour ${activeHourKey} (${hourDraft.hourType}) locally and on Firestore Cloud.`
+            )
+          : bi(
+              `Đã xóa giờ kinh ${activeHourKey} (${hourDraft.hourType}) khỏi IndexedDB. Nhấn "Xuất bản Cloud" khi trực tuyến để đồng bộ.`,
+              `Deleted hour ${activeHourKey} (${hourDraft.hourType}) in IndexedDB. Publish to Cloud when online.`
+            )
       );
     } else if (prayerDraft.prayerId) {
       const removedId = prayerDraft.prayerId;
       const removedTitle =
         prayerDraft.titleByLang.vi || prayerDraft.titleByLang.en || removedId;
-      updateCms((prev) => ({
-        ...prev,
-        prayers: prev.prayers.filter((p) => p.id !== removedId),
-      }));
+      const result = await deleteCmsEntity('prayers', removedId);
       await deleteEditorDraft(draftKey);
       handleStartNewPrayer();
       onNotify(
-        bi(
-          `Đã xóa bài kinh "${removedTitle}" khỏi Kho Kinh Nguyện.`,
-          `Deleted prayer "${removedTitle}" from Prayer Treasury.`
-        )
+        result.cloudSynced
+          ? bi(
+              `Đã xóa vĩnh viễn bài kinh "${removedTitle}" khỏi Kho Kinh Nguyện & Firestore Cloud.`,
+              `Permanently deleted prayer "${removedTitle}" locally and on Firestore Cloud.`
+            )
+          : bi(
+              `Đã xóa bài kinh "${removedTitle}" khỏi IndexedDB (ghi nhận vào danh sách đã xóa). Nhấn "Xuất bản Cloud" khi trực tuyến.`,
+              `Deleted prayer "${removedTitle}" in IndexedDB (recorded in deletedIds). Publish to Cloud when online.`
+            )
       );
     }
   };

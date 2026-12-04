@@ -56,6 +56,8 @@ import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminGlobalContentPanel } from './AdminGlobalContentPanel';
 import { AdminTeamPanel } from './AdminTeamPanel';
 import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
+import { TwoStepDeleteModal } from './TwoStepDeleteModal';
+import type { DeletableCollectionKey } from '../../services/cms-persistence';
 import {
   restoreGlobalContentKeyToDefault,
   setGlobalContentValue,
@@ -159,6 +161,9 @@ export function AdminCmsWorkspace({
   const {
     cms,
     updateCms,
+    deleteCmsEntity,
+    restoreDefaultPrayers,
+    missingDefaultPrayersCount,
     resetCmsToDefaults,
     exportBackupJson,
     importBackupJson,
@@ -184,6 +189,14 @@ export function AdminCmsWorkspace({
   const visibleTabIds = useMemo(() => getVisibleAdminTabs(adminAccess), [adminAccess]);
   const [activeTab, setActiveTab] = useState<AdminTab>('ANALYTICS');
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [pendingDeleteTarget, setPendingDeleteTarget] = useState<{
+    collection: DeletableCollectionKey;
+    id: string;
+    label: string;
+    description: string;
+  } | null>(null);
+  const [restoreConfirmMode, setRestoreConfirmMode] = useState<'PRAYERS' | 'FULL_CMS' | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
 
   // Clamp activeTab immediately whenever adminAccess changes
   useEffect(() => {
@@ -1320,12 +1333,21 @@ export function AdminCmsWorkspace({
                     <button
                       type="button"
                       aria-label={bi('Xóa quy tắc nâng bậc', 'Delete override rule')}
-                      onClick={() =>
-                        updateCms((prev) => ({
-                          ...prev,
-                          overrides: prev.overrides.filter((o) => o.id !== ov.id),
-                        }))
-                      }
+                      onClick={() => {
+                        void deleteCmsEntity('overrides', ov.id).then((res) => {
+                          showToast(
+                            res.cloudSynced
+                              ? bi(
+                                  'Đã xóa vĩnh viễn quy tắc nâng bậc và đồng bộ lên Firestore Cloud.',
+                                  'Permanently deleted override rule and synced to Firestore Cloud.'
+                                )
+                              : bi(
+                                  'Đã xóa quy tắc nâng bậc trong IndexedDB. Nhấn "Xuất bản Cloud" khi trực tuyến.',
+                                  'Deleted override rule in IndexedDB. Publish to Cloud when online.'
+                                )
+                          );
+                        });
+                      }}
                       className="p-2 rounded-lg hover:opacity-75"
                       style={{ color: 'var(--v-rubric)' }}
                     >
@@ -1586,6 +1608,42 @@ export function AdminCmsWorkspace({
             >
               {bi('Thêm vào Sổ Bộ Các Thánh', 'Add to Saints Catalog')}
             </button>
+            {cms.saints.length > 0 && (
+              <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--v-border)' }}>
+                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
+                  {bi('Danh sách hiện có (Xóa vĩnh viễn)', 'Existing entries (Permanent Delete)')}
+                </p>
+                <div className="max-h-40 overflow-y-auto divide-y" style={{ borderColor: 'var(--v-border)' }}>
+                  {cms.saints.map((st) => {
+                    const name = pickLocalized(st.translations, lang)?.fullName ?? st.id;
+                    return (
+                      <div key={st.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate">{name}</span>
+                        <button
+                          type="button"
+                          aria-label={`${bi('Xóa', 'Delete')} ${name}`}
+                          onClick={() =>
+                            setPendingDeleteTarget({
+                              collection: 'saints',
+                              id: st.id,
+                              label: name,
+                              description: bi(
+                                'Xóa vĩnh viễn vị Thánh / Chân phước này khỏi Sổ Bộ Các Thánh (IndexedDB & Firestore Cloud).',
+                                'Permanently delete this Saint / Blessed from the catalog (IndexedDB & Firestore Cloud).'
+                              ),
+                            })
+                          }
+                          className="p-1.5 rounded-md hover:opacity-75 shrink-0"
+                          style={{ color: 'var(--v-rubric)' }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </form>
 
           {/* Add Library Book */}
@@ -1636,6 +1694,42 @@ export function AdminCmsWorkspace({
             >
               {bi('Thêm sách vào Thư viện', 'Add to Library')}
             </button>
+            {cms.books.length > 0 && (
+              <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--v-border)' }}>
+                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
+                  {bi('Sách hiện có (Xóa vĩnh viễn)', 'Existing books (Permanent Delete)')}
+                </p>
+                <div className="max-h-40 overflow-y-auto divide-y" style={{ borderColor: 'var(--v-border)' }}>
+                  {cms.books.map((bk) => {
+                    const title = pickLocalized(bk.translations, lang)?.title ?? bk.id;
+                    return (
+                      <div key={bk.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate">{title}</span>
+                        <button
+                          type="button"
+                          aria-label={`${bi('Xóa', 'Delete')} ${title}`}
+                          onClick={() =>
+                            setPendingDeleteTarget({
+                              collection: 'books',
+                              id: bk.id,
+                              label: title,
+                              description: bi(
+                                'Xóa vĩnh viễn đầu sách này khỏi Thư Viện Di Sản (IndexedDB & Firestore Cloud).',
+                                'Permanently delete this book from the Heritage Library (IndexedDB & Firestore Cloud).'
+                              ),
+                            })
+                          }
+                          className="p-1.5 rounded-md hover:opacity-75 shrink-0"
+                          style={{ color: 'var(--v-rubric)' }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </form>
 
           {/* Add Global Province */}
@@ -1682,6 +1776,42 @@ export function AdminCmsWorkspace({
             >
               {bi('Thêm lên Bản đồ Toàn cầu', 'Add to Global Map')}
             </button>
+            {cms.provinces.length > 0 && (
+              <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--v-border)' }}>
+                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
+                  {bi('Tỉnh dòng hiện có (Xóa vĩnh viễn)', 'Existing provinces (Permanent Delete)')}
+                </p>
+                <div className="max-h-40 overflow-y-auto divide-y" style={{ borderColor: 'var(--v-border)' }}>
+                  {cms.provinces.map((pv) => {
+                    const name = pickLocalized(pv.translations, lang)?.name ?? pv.id;
+                    return (
+                      <div key={pv.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate">{name}</span>
+                        <button
+                          type="button"
+                          aria-label={`${bi('Xóa', 'Delete')} ${name}`}
+                          onClick={() =>
+                            setPendingDeleteTarget({
+                              collection: 'provinces',
+                              id: pv.id,
+                              label: name,
+                              description: bi(
+                                'Xóa vĩnh viễn đơn vị này khỏi Bản Đồ Tỉnh Dòng (IndexedDB & Firestore Cloud).',
+                                'Permanently delete this province from the Global Map (IndexedDB & Firestore Cloud).'
+                              ),
+                            })
+                          }
+                          className="p-1.5 rounded-md hover:opacity-75 shrink-0"
+                          style={{ color: 'var(--v-rubric)' }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </form>
           </div>
         </div>
@@ -1809,17 +1939,39 @@ export function AdminCmsWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  resetCmsToDefaults();
-                  showToast(bi('Đã khôi phục toàn bộ dữ liệu gốc ban đầu.', 'Restored default CMS dataset.'));
+                data-testid="restore-default-prayers-btn"
+                onClick={() => setRestoreConfirmMode('PRAYERS')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-semibold min-h-[44px]"
+                style={{
+                  borderColor: 'var(--v-accent)',
+                  backgroundColor: 'var(--v-accent-soft)',
+                  color: 'var(--v-accent)',
                 }}
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>
+                  {bi('Khôi phục các kinh mặc định ban đầu', 'Restore Original Default Prayers')}
+                  {missingDefaultPrayersCount > 0 ? ` (${missingDefaultPrayersCount})` : ''}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="reset-full-cms-defaults-btn"
+                onClick={() => setRestoreConfirmMode('FULL_CMS')}
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-medium min-h-[44px]"
                 style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>{bi('Khôi phục dữ liệu mặc định', 'Reset to Defaults')}</span>
+                <span>{bi('Khôi phục toàn bộ dữ liệu mặc định', 'Reset All Defaults')}</span>
               </button>
             </div>
+
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
+              {bi(
+                `Cơ chế chống hồi sinh khi F5 đang hoạt động: ${cms.deletedIds.length} mục đã xóa vĩnh viễn được ghi nhận đồng bộ giữa IndexedDB và Firestore Cloud.`,
+                `Permanent deletion guard active: ${cms.deletedIds.length} deleted item ID(s) tracked across IndexedDB and Firestore Cloud.`
+              )}
+            </p>
 
             <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--v-border)' }}>
               <label htmlFor="json-restore-input" className="text-xs font-semibold block">
@@ -1863,6 +2015,173 @@ export function AdminCmsWorkspace({
           currentUserUid={user?.uid ?? null}
           onNotify={showToast}
         />
+      )}
+
+      {/* Two-Step Permanent Delete Modal for Heritage items */}
+      <TwoStepDeleteModal
+        open={Boolean(pendingDeleteTarget)}
+        itemLabel={pendingDeleteTarget?.label ?? ''}
+        description={pendingDeleteTarget?.description ?? ''}
+        lang={lang}
+        onCancel={() => setPendingDeleteTarget(null)}
+        onConfirmDelete={() => {
+          if (!pendingDeleteTarget) return;
+          const target = pendingDeleteTarget;
+          void deleteCmsEntity(target.collection, target.id).then((res) => {
+            showToast(
+              res.cloudSynced
+                ? bi(
+                    `Đã xóa vĩnh viễn "${target.label}" khỏi IndexedDB & Firestore Cloud.`,
+                    `Permanently deleted "${target.label}" locally and on Firestore Cloud.`
+                  )
+                : bi(
+                    `Đã xóa "${target.label}" khỏi IndexedDB. Nhấn "Xuất bản Cloud" khi trực tuyến.`,
+                    `Deleted "${target.label}" in IndexedDB. Publish to Cloud when online.`
+                  )
+            );
+          });
+        }}
+      />
+
+      {/* Safe Confirmation Dialog for Restoring Default Prayers or Full CMS Reset */}
+      {restoreConfirmMode && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="restore-defaults-dialog-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !restoreBusy) {
+              setRestoreConfirmMode(null);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl border p-6 space-y-4 shadow-xl"
+            style={{
+              backgroundColor: 'var(--v-bg-elevated)',
+              borderColor: 'var(--v-border)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            <div className="space-y-1.5">
+              <p
+                className="text-[11px] font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--v-accent)' }}
+              >
+                {bi('Dự phòng an toàn · Xác nhận khôi phục', 'Safety Recovery · Confirmation')}
+              </p>
+              <h3 id="restore-defaults-dialog-title" className="text-lg font-semibold leading-tight">
+                {restoreConfirmMode === 'PRAYERS'
+                  ? bi('Khôi phục các kinh mặc định ban đầu?', 'Restore Original Default Prayers?')
+                  : bi('Khôi phục toàn bộ dữ liệu mặc định?', 'Reset Entire CMS Dataset to Defaults?')}
+              </h3>
+            </div>
+
+            <div
+              className="rounded-xl border px-3.5 py-3 text-xs leading-relaxed space-y-1.5"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                borderColor: 'var(--v-border)',
+                color: 'var(--v-text-muted)',
+              }}
+            >
+              {restoreConfirmMode === 'PRAYERS' ? (
+                <>
+                  <p>
+                    {bi(
+                      `Thao tác này sẽ khôi phục lại ${missingDefaultPrayersCount > 0 ? missingDefaultPrayersCount : 'tất cả'} bài kinh gốc đã bị xóa trước đó và gỡ khỏi danh sách deletedIds.`,
+                      `This restores ${missingDefaultPrayersCount > 0 ? missingDefaultPrayersCount : 'all'} deleted built-in prayers and clears them from deletedIds.`
+                    )}
+                  </p>
+                  <p>
+                    {bi(
+                      'Các bài kinh mới do Quản trị viên tự thêm và nội dung đã chỉnh sửa của những bài kinh hiện còn vẫn được giữ nguyên.',
+                      'Custom prayers added by Admins and edits on existing prayers are preserved.'
+                    )}
+                  </p>
+                </>
+              ) : (
+                <p>
+                  {bi(
+                    'Thao tác này sẽ đưa toàn bộ Lịch Phụng Vụ, Giờ Kinh, Kinh Nguyện, Di Sản và Bản dịch về dữ liệu gốc ban đầu, đồng thời xóa sạch danh sách deletedIds và ghi đè lên Firestore Cloud.',
+                    'This resets the entire Liturgical Calendar, Hours, Prayers, Heritage, and Translations to initial defaults, clears deletedIds, and overwrites Firestore Cloud.'
+                  )}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={restoreBusy}
+                onClick={() => setRestoreConfirmMode(null)}
+                className="px-4 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                {bi('Hủy bỏ', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={restoreBusy}
+                data-testid="confirm-restore-defaults-btn"
+                onClick={() => {
+                  const mode = restoreConfirmMode;
+                  setRestoreBusy(true);
+                  const run =
+                    mode === 'PRAYERS'
+                      ? restoreDefaultPrayers().then((res) => {
+                          showToast(
+                            res.cloudSynced
+                              ? bi(
+                                  `Đã khôi phục ${res.restoredCount} bài kinh mặc định ban đầu và đồng bộ Cloud.`,
+                                  `Restored ${res.restoredCount} built-in prayers and synced to Cloud.`
+                                )
+                              : bi(
+                                  `Đã khôi phục ${res.restoredCount} bài kinh mặc định trên IndexedDB.`,
+                                  `Restored ${res.restoredCount} built-in prayers in IndexedDB.`
+                                )
+                          );
+                        })
+                      : resetCmsToDefaults().then((res) => {
+                          showToast(
+                            res.cloudSynced
+                              ? bi(
+                                  'Đã khôi phục toàn bộ dữ liệu gốc mặc định và đồng bộ Cloud.',
+                                  'Restored full CMS defaults and synced to Cloud.'
+                                )
+                              : bi(
+                                  'Đã khôi phục toàn bộ dữ liệu gốc mặc định trên IndexedDB.',
+                                  'Restored full CMS defaults in IndexedDB.'
+                                )
+                          );
+                        });
+                  void run.finally(() => {
+                    setRestoreBusy(false);
+                    setRestoreConfirmMode(null);
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold min-h-[40px] disabled:opacity-50"
+                style={{
+                  backgroundColor:
+                    restoreConfirmMode === 'FULL_CMS' ? 'var(--v-rubric)' : 'var(--v-accent)',
+                  color:
+                    restoreConfirmMode === 'FULL_CMS' ? '#FFFFFF' : 'var(--v-accent-contrast)',
+                }}
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {restoreBusy
+                    ? bi('Đang khôi phục...', 'Restoring...')
+                    : bi('Xác nhận khôi phục', 'Confirm Restore')}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

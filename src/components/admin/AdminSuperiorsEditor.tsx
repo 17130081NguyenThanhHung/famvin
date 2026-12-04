@@ -3,6 +3,7 @@ import { ImagePlus, Plus, Save, Trash2, Upload, UserCheck } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { formatRomanNumeral, getSuperiorInitials } from '../../services/superiors-profile';
 import type { SuperiorGeneralProfile } from '../../types/heritage';
+import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 
 interface AdminSuperiorsEditorProps {
   lang: string;
@@ -42,7 +43,7 @@ function compressPortraitFile(file: File): Promise<string> {
 }
 
 export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorProps) {
-  const { cms, updateCms } = useAppData();
+  const { cms, updateCms, deleteCmsEntity } = useAppData();
   const isVi = lang === 'vi';
   const bi = (viText: string, enText: string) => (isVi ? viText : enText);
 
@@ -54,6 +55,7 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
   const [selectedId, setSelectedId] = useState<string>(
     sorted[sorted.length - 1]?.id ?? sorted[0]?.id ?? ''
   );
+  const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
   const [editLang, setEditLang] = useState<'vi' | 'en'>('vi');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -220,6 +222,26 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
     );
   };
 
+  const handleConfirmDeleteSuperior = async () => {
+    if (!selected) return;
+    const removedId = selected.id;
+    const removedName = selected.translations.vi?.fullName || selected.translations.en?.fullName || removedId;
+    const remaining = sorted.filter((s) => s.id !== removedId);
+    const result = await deleteCmsEntity('superiors', removedId);
+    setSelectedId(remaining[0]?.id ?? '');
+    onNotify(
+      result.cloudSynced
+        ? bi(
+            `Đã xóa vĩnh viễn hồ sơ "${removedName}" khỏi IndexedDB & Firestore Cloud.`,
+            `Permanently deleted "${removedName}" locally and on Firestore Cloud.`
+          )
+        : bi(
+            `Đã xóa hồ sơ "${removedName}" khỏi IndexedDB. Nhấn "Xuất bản Cloud" khi trực tuyến.`,
+            `Deleted "${removedName}" in IndexedDB. Publish to Cloud when online.`
+          )
+    );
+  };
+
   if (!selected) return null;
 
   return (
@@ -243,19 +265,34 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleAddNewSuperior}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px] shrink-0"
-          style={{
-            backgroundColor: 'var(--v-bg-secondary)',
-            borderColor: 'var(--v-border)',
-            color: 'var(--v-accent)',
-          }}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>{bi('Thêm vị kế nhiệm mới', 'Add New Superior General')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleAddNewSuperior}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              borderColor: 'var(--v-border)',
+              color: 'var(--v-accent)',
+            }}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>{bi('Thêm vị kế nhiệm mới', 'Add New Superior General')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeleteModalOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              borderColor: 'var(--v-border)',
+              color: 'var(--v-rubric)',
+            }}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            <span>{bi('Xóa hồ sơ này', 'Delete Profile')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Selector & Language Toggle */}
@@ -574,6 +611,18 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
           </div>
         </div>
       </form>
+
+      <TwoStepDeleteModal
+        open={deleteModalOpen}
+        itemLabel={selected.translations.vi?.fullName || selected.translations.en?.fullName || selected.id}
+        description={bi(
+          'Xóa vĩnh viễn hồ sơ Bề Trên Tổng Quyền này khỏi IndexedDB và Firestore Cloud.',
+          'Permanently delete this Superior General profile from IndexedDB and Firestore Cloud.'
+        )}
+        lang={lang}
+        onCancel={() => setDeleteModalOpen(false)}
+        onConfirmDelete={() => void handleConfirmDeleteSuperior()}
+      />
     </section>
   );
 }

@@ -1,0 +1,450 @@
+import type {
+  BranchOverrideRecord,
+  CelebrationRecord,
+  CustomFontConfig,
+  HoursContentBundle,
+  LanguageItem,
+  LiturgicalHourType,
+  MassContentBundle,
+  ModuleVisibilityConfig,
+  RankRuleRecord,
+  VincentianBranch,
+} from '../types/liturgy';
+import type {
+  GlobalProvinceItem,
+  LibraryBook,
+  SaintProfile,
+  SuperiorGeneralProfile,
+  VincentianPrayerItem,
+} from '../types/heritage';
+import { mergeCanonicalRanks } from '../data/roman-vietnam-sanctorale';
+import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
+import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
+import { mergeSuperiorsWithEnrichedDefaults } from './superiors-profile';
+
+export interface PersistentCmsState {
+  version: number;
+  isInitialized: boolean;
+  deletedIds: string[];
+  languages: LanguageItem[];
+  uiTranslations: Record<string, Record<string, string>>;
+  customFonts: CustomFontConfig[];
+  moduleVisibility: ModuleVisibilityConfig;
+  branches: VincentianBranch[];
+  ranks: Record<string, RankRuleRecord>;
+  celebrations: CelebrationRecord[];
+  overrides: BranchOverrideRecord[];
+  hoursContent: HoursContentBundle;
+  massContent: MassContentBundle;
+  saints: SaintProfile[];
+  books: LibraryBook[];
+  superiors: SuperiorGeneralProfile[];
+  provinces: GlobalProvinceItem[];
+  prayers: VincentianPrayerItem[];
+}
+
+export type DeletableCollectionKey =
+  | 'prayers'
+  | 'celebrations'
+  | 'overrides'
+  | 'saints'
+  | 'books'
+  | 'superiors'
+  | 'provinces';
+
+export function makeHourDeletionId(slug: string, hourType: LiturgicalHourType | string): string {
+  return `hour:${slug}::${hourType}`;
+}
+
+export function makeMassDeletionId(slug: string): string {
+  return `mass:${slug}`;
+}
+
+export function normalizeDeletedIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const trimmed = item.trim();
+      if (trimmed && !seen.has(trimmed)) {
+        seen.add(trimmed);
+        out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}
+
+export function addDeletedIds(existing: string[], idsToAdd: string[]): string[] {
+  const base = normalizeDeletedIds(existing);
+  const seen = new Set(base);
+  for (const raw of idsToAdd) {
+    const id = typeof raw === 'string' ? raw.trim() : '';
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      base.push(id);
+    }
+  }
+  return base;
+}
+
+export function removeDeletedIds(existing: string[], idsToRemove: Iterable<string>): string[] {
+  const removeSet = new Set<string>();
+  for (const raw of idsToRemove) {
+    if (typeof raw === 'string' && raw.trim()) {
+      removeSet.add(raw.trim());
+    }
+  }
+  if (removeSet.size === 0) return normalizeDeletedIds(existing);
+  return normalizeDeletedIds(existing).filter((id) => !removeSet.has(id));
+}
+
+function mergeBranchesRespectingDeletions(
+  defaults: VincentianBranch[],
+  incoming: VincentianBranch[] | undefined,
+  deletedSet: Set<string>,
+  preserveDeletions: boolean
+): VincentianBranch[] {
+  if (!Array.isArray(incoming)) {
+    return defaults.filter((b) => !deletedSet.has(b.code));
+  }
+  if (preserveDeletions) {
+    // Allow newly shipped system branches (like JMV) unless explicitly deleted
+    const seen = new Set(incoming.map((item) => item.code));
+    const additions = defaults.filter(
+      (item) => !seen.has(item.code) && !deletedSet.has(item.code) && !deletedSet.has(`branch:${item.code}`)
+    );
+    const combined = additions.length > 0 ? [...incoming, ...additions] : incoming;
+    return combined
+      .filter((b) => !deletedSet.has(b.code) && !deletedSet.has(`branch:${b.code}`))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+  const seen = new Set(incoming.map((item) => item.code));
+  const additions = defaults.filter((item) => !seen.has(item.code) && !deletedSet.has(item.code));
+  return [...incoming, ...additions]
+    .filter((b) => !deletedSet.has(b.code))
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+function resolveEntityArray<T extends { id: string }>(
+  defaults: T[],
+  incoming: T[] | undefined,
+  deletedSet: Set<string>,
+  preserveDeletions: boolean,
+  preserveDefaultOrderWhenSeeding = false
+): T[] {
+  if (!Array.isArray(incoming)) {
+    return defaults.filter((item) => !deletedSet.has(item.id));
+  }
+
+  const filteredIncoming = incoming.filter((item) => item && typeof item.id === 'string' && !deletedSet.has(item.id));
+
+  // Once the CMS dataset is initialized (published to Cloud or modified/deleted by Admin),
+  // NEVER auto-resurrect deleted default items from code.
+  if (preserveDeletions) {
+    return filteredIncoming;
+  }
+
+  // Legacy uninitialized snapshot (first-time upgrade before isInitialized existed):
+  // seed missing defaults EXCEPT any IDs explicitly listed in deletedIds.
+  if (preserveDefaultOrderWhenSeeding) {
+    const incomingById = new Map(filteredIncoming.map((item) => [item.id, item]));
+    const defaultIds = new Set(defaults.map((item) => item.id));
+    const mergedDefaults = defaults
+      .filter((item) => !deletedSet.has(item.id))
+      .map((item) => incomingById.get(item.id) ?? item);
+    const customExtras = filteredIncoming.filter((item) => !defaultIds.has(item.id));
+    return customExtras.length > 0 ? [...mergedDefaults, ...customExtras] : mergedDefaults;
+  }
+
+  const seen = new Set(filteredIncoming.map((item) => item.id));
+  const additions = defaults.filter((item) => !seen.has(item.id) && !deletedSet.has(item.id));
+  return additions.length > 0 ? [...filteredIncoming, ...additions] : filteredIncoming;
+}
+
+function applyHourDeletions(
+  source: HoursContentBundle | undefined,
+  fallback: HoursContentBundle,
+  deletedSet: Set<string>,
+  preserveDeletions: boolean
+): HoursContentBundle {
+  const base: HoursContentBundle =
+    source && typeof source === 'object'
+      ? preserveDeletions
+        ? source
+        : { ...fallback, ...source }
+      : fallback;
+
+  const cleaned: HoursContentBundle = {};
+  for (const [slug, hourMap] of Object.entries(base)) {
+    if (!hourMap || typeof hourMap !== 'object') continue;
+    const nextHourMap: Partial<Record<LiturgicalHourType, HoursContentBundle[string][LiturgicalHourType]>> = {};
+    for (const [hourType, sections] of Object.entries(hourMap)) {
+      if (deletedSet.has(makeHourDeletionId(slug, hourType))) {
+        continue;
+      }
+      nextHourMap[hourType as LiturgicalHourType] = sections;
+    }
+    if (Object.keys(nextHourMap).length > 0 || slug === 'DEFAULT_PSALTER') {
+      cleaned[slug] = nextHourMap as HoursContentBundle[string];
+    }
+  }
+  return cleaned;
+}
+
+function applyMassDeletions(
+  source: MassContentBundle | undefined,
+  fallback: MassContentBundle,
+  deletedSet: Set<string>,
+  preserveDeletions: boolean
+): MassContentBundle {
+  const base: MassContentBundle =
+    source && typeof source === 'object'
+      ? preserveDeletions
+        ? source
+        : { ...fallback, ...source }
+      : fallback;
+
+  const cleaned: MassContentBundle = {};
+  for (const [slug, readings] of Object.entries(base)) {
+    if (deletedSet.has(makeMassDeletionId(slug))) {
+      continue;
+    }
+    cleaned[slug] = readings;
+  }
+  return cleaned;
+}
+
+/**
+ * Hydrates a CMS snapshot (from IndexedDB or Firestore Cloud) against built-in defaults
+ * WITHOUT ever resurrecting items that Admin deleted.
+ *
+ * Enforces BOTH mechanisms:
+ * 1. `deletedIds`: every tombstoned ID (entity ID, `hour:slug::hourType`, `mass:slug`) is stripped unconditionally.
+ * 2. `isInitialized`: once initialized (any published Cloud doc or saved Admin state), missing default
+ *    entries from code are NEVER merged back in.
+ */
+export function hydrateCmsSnapshot(
+  defaults: PersistentCmsState,
+  snap: Partial<PersistentCmsState> | null | undefined,
+  options?: { fromCloud?: boolean }
+): PersistentCmsState {
+  if (!snap || typeof snap !== 'object') {
+    return {
+      ...defaults,
+      isInitialized: Boolean(defaults.isInitialized),
+      deletedIds: normalizeDeletedIds(defaults.deletedIds),
+    };
+  }
+
+  const deletedIds = normalizeDeletedIds(snap.deletedIds);
+  const deletedSet = new Set(deletedIds);
+
+  // Treat any published Firestore Cloud bundle, any snapshot explicitly marked isInitialized,
+  // or any snapshot that already carries deletedIds or version > 1 as initialized so F5 never
+  // resurrects deleted items.
+  const isInitialized =
+    Boolean(snap.isInitialized) ||
+    Boolean(options?.fromCloud) ||
+    deletedIds.length > 0 ||
+    (typeof snap.version === 'number' && snap.version > 1);
+
+  const hydratedSuperiors = mergeSuperiorsWithEnrichedDefaults(
+    defaults.superiors,
+    snap.superiors,
+    {
+      deletedIds: deletedSet,
+      preserveDeletions: isInitialized,
+    }
+  );
+
+  const hydratedPrayers = sanitizePrayersForWebReader(
+    resolveEntityArray(defaults.prayers, snap.prayers, deletedSet, isInitialized, true)
+  );
+
+  return {
+    ...defaults,
+    ...snap,
+    version:
+      typeof snap.version === 'number' && Number.isFinite(snap.version) && snap.version >= 1
+        ? Math.floor(snap.version)
+        : defaults.version,
+    isInitialized,
+    deletedIds,
+    languages: Array.isArray(snap.languages) && snap.languages.length > 0 ? snap.languages : defaults.languages,
+    customFonts:
+      Array.isArray(snap.customFonts) && snap.customFonts.length > 0
+        ? snap.customFonts
+        : defaults.customFonts,
+    moduleVisibility:
+      snap.moduleVisibility && typeof snap.moduleVisibility === 'object'
+        ? { ...defaults.moduleVisibility, ...snap.moduleVisibility }
+        : defaults.moduleVisibility,
+    ranks: mergeCanonicalRanks(snap.ranks ?? defaults.ranks),
+    branches: mergeBranchesRespectingDeletions(defaults.branches, snap.branches, deletedSet, isInitialized),
+    overrides: resolveEntityArray(defaults.overrides, snap.overrides, deletedSet, isInitialized),
+    celebrations: resolveEntityArray(defaults.celebrations, snap.celebrations, deletedSet, isInitialized),
+    saints: resolveEntityArray(defaults.saints, snap.saints, deletedSet, isInitialized),
+    books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized),
+    provinces: resolveEntityArray(defaults.provinces, snap.provinces, deletedSet, isInitialized),
+    superiors: hydratedSuperiors,
+    prayers: hydratedPrayers,
+    hoursContent: applyHourDeletions(snap.hoursContent, defaults.hoursContent, deletedSet, isInitialized),
+    massContent: applyMassDeletions(snap.massContent, defaults.massContent, deletedSet, isInitialized),
+    uiTranslations: mergeUiTranslationsWithBrandMigration(
+      defaults.uiTranslations,
+      snap.uiTranslations
+    ),
+  };
+}
+
+/**
+ * Extracts a clean, Firestore-ready payload from CmsDataState for full-document replacement (`setDoc` without merge).
+ */
+export function serializeCmsPayload(state: PersistentCmsState): Record<string, unknown> {
+  return {
+    version: state.version,
+    isInitialized: true,
+    deletedIds: normalizeDeletedIds(state.deletedIds),
+    languages: state.languages,
+    uiTranslations: state.uiTranslations,
+    customFonts: state.customFonts,
+    moduleVisibility: state.moduleVisibility,
+    branches: state.branches,
+    ranks: state.ranks,
+    celebrations: state.celebrations,
+    overrides: state.overrides,
+    hoursContent: state.hoursContent,
+    massContent: state.massContent,
+    saints: state.saints,
+    books: state.books,
+    superiors: state.superiors,
+    provinces: state.provinces,
+    prayers: state.prayers,
+  };
+}
+
+/**
+ * Pure state transition for deleting any entity by collection + id.
+ * Removes the entity from the collection, appends its ID to `deletedIds`,
+ * and marks `isInitialized = true`.
+ */
+export function deleteEntityFromCmsState(
+  prev: PersistentCmsState,
+  collection: DeletableCollectionKey,
+  entityId: string
+): PersistentCmsState {
+  const safeId = entityId.trim();
+  if (!safeId) return prev;
+  const currentList = prev[collection] as Array<{ id: string }>;
+  return {
+    ...prev,
+    isInitialized: true,
+    deletedIds: addDeletedIds(prev.deletedIds, [safeId]),
+    [collection]: currentList.filter((item) => item.id !== safeId),
+  };
+}
+
+/**
+ * Pure state transition for deleting a specific Liturgical Hour section bundle.
+ */
+export function deleteHourFromCmsState(
+  prev: PersistentCmsState,
+  slug: string,
+  hourType: LiturgicalHourType
+): PersistentCmsState {
+  const bundle = { ...(prev.hoursContent[slug] ?? {}) };
+  delete bundle[hourType];
+  const nextHours: HoursContentBundle = { ...prev.hoursContent };
+  if (Object.keys(bundle).length === 0 && slug !== 'DEFAULT_PSALTER') {
+    delete nextHours[slug];
+  } else {
+    nextHours[slug] = bundle;
+  }
+  return {
+    ...prev,
+    isInitialized: true,
+    deletedIds: addDeletedIds(prev.deletedIds, [makeHourDeletionId(slug, hourType)]),
+    hoursContent: nextHours,
+  };
+}
+
+/**
+ * Restores all built-in default prayers while keeping any custom Admin-added prayers intact.
+ * Clears built-in prayer IDs from `deletedIds` so they remain persisted after F5.
+ */
+export function restoreDefaultPrayersInCmsState(
+  prev: PersistentCmsState,
+  defaultPrayers: VincentianPrayerItem[]
+): { nextState: PersistentCmsState; restoredCount: number } {
+  const existingById = new Map(prev.prayers.map((p) => [p.id, p]));
+  const defaultIds = new Set(defaultPrayers.map((p) => p.id));
+
+  let restoredCount = 0;
+  const restoredDefaults = defaultPrayers.map((defPrayer) => {
+    const existing = existingById.get(defPrayer.id);
+    if (existing) {
+      return existing;
+    }
+    restoredCount += 1;
+    return defPrayer;
+  });
+
+  const customAdminPrayers = prev.prayers.filter((p) => !defaultIds.has(p.id));
+  const combinedPrayers = sanitizePrayersForWebReader([
+    ...restoredDefaults,
+    ...customAdminPrayers,
+  ]);
+
+  return {
+    restoredCount,
+    nextState: {
+      ...prev,
+      isInitialized: true,
+      deletedIds: removeDeletedIds(prev.deletedIds, defaultIds),
+      prayers: combinedPrayers,
+    },
+  };
+}
+
+/**
+ * Counts how many built-in default prayers are currently missing (deleted) from the live state.
+ */
+export function countMissingDefaultPrayers(
+  currentPrayers: VincentianPrayerItem[],
+  defaultPrayers: VincentianPrayerItem[]
+): number {
+  const existingIds = new Set(currentPrayers.map((p) => p.id));
+  return defaultPrayers.filter((p) => !existingIds.has(p.id)).length;
+}
+
+/**
+ * Decides on automatic page boot (F5) whether a fetched Firestore Cloud bundle should
+ * replace the local IndexedDB snapshot.
+ *
+ * Critically: if Admin just made a local mutation or offline delete (`localVersion > cloudVersion`),
+ * automatic boot MUST NOT overwrite the newer local IndexedDB state with an older Cloud version.
+ */
+export function shouldApplyCloudSnapshotOnBoot(input: {
+  hasLocalSnapshot: boolean;
+  localVersion: number;
+  cloudVersion: number;
+  cloudUpdatedAtIso: string | null;
+  lastCloudUpdatedAtIso: string | null;
+}): boolean {
+  const {
+    hasLocalSnapshot,
+    localVersion,
+    cloudVersion,
+    cloudUpdatedAtIso,
+    lastCloudUpdatedAtIso,
+  } = input;
+
+  if (!hasLocalSnapshot) return true;
+  if (cloudVersion > localVersion) return true;
+  if (cloudVersion < localVersion) return false;
+
+  // Equal versions: apply Cloud only if the Cloud document timestamp actually changed
+  return Boolean(cloudUpdatedAtIso) && cloudUpdatedAtIso !== lastCloudUpdatedAtIso;
+}

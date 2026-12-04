@@ -1,0 +1,241 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  INITIAL_BRANCHES,
+  INITIAL_CELEBRATIONS,
+  INITIAL_CUSTOM_FONTS,
+  INITIAL_HOURS_CONTENT,
+  INITIAL_LANGUAGES,
+  INITIAL_MASS_CONTENT,
+  INITIAL_MODULE_VISIBILITY,
+  INITIAL_OVERRIDES,
+  INITIAL_RANKS,
+  INITIAL_UI_TRANSLATIONS,
+} from '../data/liturgy-seed';
+import { INITIAL_SAINTS } from '../data/saints-seed';
+import {
+  INITIAL_BOOKS,
+  INITIAL_PRAYERS,
+  INITIAL_PROVINCES,
+  INITIAL_SUPERIORS,
+} from '../data/heritage-seed';
+import {
+  countMissingDefaultPrayers,
+  deleteEntityFromCmsState,
+  deleteHourFromCmsState,
+  hydrateCmsSnapshot,
+  makeHourDeletionId,
+  restoreDefaultPrayersInCmsState,
+  serializeCmsPayload,
+  shouldApplyCloudSnapshotOnBoot,
+  type PersistentCmsState,
+} from './cms-persistence';
+
+function createDefaults(): PersistentCmsState {
+  return {
+    version: 1,
+    isInitialized: false,
+    deletedIds: [],
+    languages: INITIAL_LANGUAGES,
+    uiTranslations: INITIAL_UI_TRANSLATIONS,
+    customFonts: INITIAL_CUSTOM_FONTS,
+    moduleVisibility: INITIAL_MODULE_VISIBILITY,
+    branches: INITIAL_BRANCHES,
+    ranks: INITIAL_RANKS,
+    celebrations: INITIAL_CELEBRATIONS,
+    overrides: INITIAL_OVERRIDES,
+    hoursContent: INITIAL_HOURS_CONTENT,
+    massContent: INITIAL_MASS_CONTENT,
+    saints: INITIAL_SAINTS,
+    books: INITIAL_BOOKS,
+    superiors: INITIAL_SUPERIORS,
+    provinces: INITIAL_PROVINCES,
+    prayers: INITIAL_PRAYERS,
+  };
+}
+
+test('deleting a built-in prayer records tombstone in deletedIds and NEVER resurrects on F5 reload', () => {
+  const defaults = createDefaults();
+  const targetPrayer = defaults.prayers[0];
+  assert.ok(targetPrayer, 'Expected at least one built-in prayer');
+
+  const afterDelete = deleteEntityFromCmsState(defaults, 'prayers', targetPrayer.id);
+  assert.equal(afterDelete.isInitialized, true);
+  assert.ok(afterDelete.deletedIds.includes(targetPrayer.id));
+  assert.equal(
+    afterDelete.prayers.some((p) => p.id === targetPrayer.id),
+    false
+  );
+
+  // Simulate F5 hydration from IndexedDB AND from Firestore Cloud
+  const serialized = serializeCmsPayload({ ...afterDelete, version: 2 });
+  const reloadedLocal = hydrateCmsSnapshot(defaults, serialized as Partial<PersistentCmsState>);
+  const reloadedCloud = hydrateCmsSnapshot(defaults, serialized as Partial<PersistentCmsState>, {
+    fromCloud: true,
+  });
+
+  assert.equal(
+    reloadedLocal.prayers.some((p) => p.id === targetPrayer.id),
+    false,
+    'Deleted built-in prayer must not resurrect from IndexedDB on F5'
+  );
+  assert.equal(
+    reloadedCloud.prayers.some((p) => p.id === targetPrayer.id),
+    false,
+    'Deleted built-in prayer must not resurrect from Cloud on F5'
+  );
+  assert.equal(reloadedCloud.prayers.length, defaults.prayers.length - 1);
+});
+
+test('isInitialized / fromCloud prevents resurrection even when deletedIds is empty (legacy cloud doc)', () => {
+  const defaults = createDefaults();
+  const remainingPrayers = defaults.prayers.slice(2);
+  const remainingSaints = defaults.saints.slice(1);
+  const remainingSuperiors = defaults.superiors.slice(1);
+  const remainingOverrides = defaults.overrides.slice(1);
+
+  const cloudPayload: Partial<PersistentCmsState> = {
+    version: 3,
+    prayers: remainingPrayers,
+    saints: remainingSaints,
+    superiors: remainingSuperiors,
+    overrides: remainingOverrides,
+    books: [],
+    provinces: [],
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, cloudPayload, { fromCloud: true });
+  assert.equal(hydrated.isInitialized, true);
+  assert.equal(hydrated.prayers.length, remainingPrayers.length);
+  assert.equal(hydrated.saints.length, remainingSaints.length);
+  assert.equal(hydrated.superiors.length, remainingSuperiors.length);
+  assert.equal(hydrated.overrides.length, remainingOverrides.length);
+  assert.equal(hydrated.books.length, 0);
+  assert.equal(hydrated.provinces.length, 0);
+});
+
+test('deleting a Liturgical Hour records composite tombstone and stays deleted after F5', () => {
+  const defaults = createDefaults();
+  const slug = Object.keys(defaults.hoursContent).find((k) => k !== 'DEFAULT_PSALTER') ?? 'DEFAULT_PSALTER';
+  const hourType = Object.keys(defaults.hoursContent[slug] ?? {})[0] as keyof NonNullable<
+    PersistentCmsState['hoursContent'][string]
+  >;
+  assert.ok(hourType, 'Expected an initial liturgical hour');
+
+  const afterDelete = deleteHourFromCmsState(defaults, slug, hourType);
+  assert.ok(afterDelete.deletedIds.includes(makeHourDeletionId(slug, hourType)));
+  assert.equal(afterDelete.hoursContent[slug]?.[hourType], undefined);
+
+  const reloaded = hydrateCmsSnapshot(
+    defaults,
+    serializeCmsPayload({ ...afterDelete, version: 2 }) as Partial<PersistentCmsState>,
+    { fromCloud: true }
+  );
+  assert.equal(reloaded.hoursContent[slug]?.[hourType], undefined);
+});
+
+test('deleting heritage items (Saint, Book, Superior, Province) persists across F5', () => {
+  const defaults = createDefaults();
+  const saintId = defaults.saints[0].id;
+  const bookId = defaults.books[0].id;
+  const superiorId = defaults.superiors[0].id;
+  const provinceId = defaults.provinces[0].id;
+
+  let state = deleteEntityFromCmsState(defaults, 'saints', saintId);
+  state = deleteEntityFromCmsState(state, 'books', bookId);
+  state = deleteEntityFromCmsState(state, 'superiors', superiorId);
+  state = deleteEntityFromCmsState(state, 'provinces', provinceId);
+
+  const reloaded = hydrateCmsSnapshot(
+    defaults,
+    serializeCmsPayload({ ...state, version: 5 }) as Partial<PersistentCmsState>,
+    { fromCloud: true }
+  );
+
+  assert.equal(reloaded.saints.some((s) => s.id === saintId), false);
+  assert.equal(reloaded.books.some((b) => b.id === bookId), false);
+  assert.equal(reloaded.superiors.some((s) => s.id === superiorId), false);
+  assert.equal(reloaded.provinces.some((p) => p.id === provinceId), false);
+});
+
+test('restoreDefaultPrayersInCmsState restores deleted built-in prayers while preserving custom Admin prayers', () => {
+  const defaults = createDefaults();
+  const deletedA = defaults.prayers[0];
+  const deletedB = defaults.prayers[1];
+
+  let state = deleteEntityFromCmsState(defaults, 'prayers', deletedA.id);
+  state = deleteEntityFromCmsState(state, 'prayers', deletedB.id);
+  // Add a custom Admin prayer
+  const customPrayer = {
+    ...deletedA,
+    id: 'prayer-cms-custom-999',
+    slug: 'kinh-rieng-cong-doan',
+  };
+  state = {
+    ...state,
+    prayers: [customPrayer, ...state.prayers],
+  };
+
+  assert.equal(countMissingDefaultPrayers(state.prayers, defaults.prayers), 2);
+
+  const { nextState, restoredCount } = restoreDefaultPrayersInCmsState(state, defaults.prayers);
+  assert.equal(restoredCount, 2);
+  assert.equal(countMissingDefaultPrayers(nextState.prayers, defaults.prayers), 0);
+  assert.equal(nextState.deletedIds.includes(deletedA.id), false);
+  assert.equal(nextState.deletedIds.includes(deletedB.id), false);
+  assert.equal(
+    nextState.prayers.some((p) => p.id === 'prayer-cms-custom-999'),
+    true,
+    'Custom Admin prayers must be preserved when restoring default prayers'
+  );
+});
+
+test('shouldApplyCloudSnapshotOnBoot never overwrites a newer local IndexedDB deletion with an older Cloud version', () => {
+  // Admin deleted locally (v6) while Cloud is still at v5
+  assert.equal(
+    shouldApplyCloudSnapshotOnBoot({
+      hasLocalSnapshot: true,
+      localVersion: 6,
+      cloudVersion: 5,
+      cloudUpdatedAtIso: '2026-12-04T08:00:00.000Z',
+      lastCloudUpdatedAtIso: null,
+    }),
+    false
+  );
+
+  // Newer Cloud version (v7) overrides local (v6)
+  assert.equal(
+    shouldApplyCloudSnapshotOnBoot({
+      hasLocalSnapshot: true,
+      localVersion: 6,
+      cloudVersion: 7,
+      cloudUpdatedAtIso: '2026-12-04T08:05:00.000Z',
+      lastCloudUpdatedAtIso: '2026-12-04T08:00:00.000Z',
+    }),
+    true
+  );
+
+  // Fresh browser without IndexedDB always hydrates from Cloud
+  assert.equal(
+    shouldApplyCloudSnapshotOnBoot({
+      hasLocalSnapshot: false,
+      localVersion: 0,
+      cloudVersion: 1,
+      cloudUpdatedAtIso: '2026-12-04T08:00:00.000Z',
+      lastCloudUpdatedAtIso: null,
+    }),
+    true
+  );
+
+  // Same version & same timestamp -> no redundant overwrite
+  assert.equal(
+    shouldApplyCloudSnapshotOnBoot({
+      hasLocalSnapshot: true,
+      localVersion: 6,
+      cloudVersion: 6,
+      cloudUpdatedAtIso: '2026-12-04T08:00:00.000Z',
+      lastCloudUpdatedAtIso: '2026-12-04T08:00:00.000Z',
+    }),
+    false
+  );
+});

@@ -25,6 +25,7 @@ import type {
   CustomFontConfig,
   HoursContentBundle,
   LanguageItem,
+  LiturgicalHourType,
   MassContentBundle,
   ModuleVisibilityConfig,
   RankRuleRecord,
@@ -72,8 +73,6 @@ import {
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import { addDaysUTC, parseISODateUTC, toISODateUTC } from '../engine/easter-calendar';
 import { buildInstantForLocalDateTime, detectDeviceTimezone } from '../engine/timezone-clock';
-import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
-import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
 import { clearKpvBookMemoryCache } from '../lib/kpv-book-loader';
 import { clearVincentianMissalMemoryCache } from '../lib/vincentian-missal-loader';
 import {
@@ -88,30 +87,25 @@ import {
 } from '../services/user-data-sync';
 import { setRuntimeUiOverrides } from '../lib/i18n';
 import { resolveGlobalContentText } from '../services/global-content-cms';
-import { mergeSuperiorsWithEnrichedDefaults } from '../services/superiors-profile';
-import { mergeCanonicalRanks } from '../data/roman-vietnam-sanctorale';
+import {
+  countMissingDefaultPrayers,
+  deleteEntityFromCmsState,
+  deleteHourFromCmsState,
+  hydrateCmsSnapshot,
+  normalizeDeletedIds,
+  restoreDefaultPrayersInCmsState,
+  serializeCmsPayload,
+  shouldApplyCloudSnapshotOnBoot,
+  type DeletableCollectionKey,
+  type PersistentCmsState,
+} from '../services/cms-persistence';
 
-export interface CmsDataState {
-  version: number;
-  languages: LanguageItem[];
-  uiTranslations: Record<string, Record<string, string>>;
-  customFonts: CustomFontConfig[];
-  moduleVisibility: ModuleVisibilityConfig;
-  branches: VincentianBranch[];
-  ranks: Record<string, RankRuleRecord>;
-  celebrations: CelebrationRecord[];
-  overrides: BranchOverrideRecord[];
-  hoursContent: HoursContentBundle;
-  massContent: MassContentBundle;
-  saints: SaintProfile[];
-  books: LibraryBook[];
-  superiors: SuperiorGeneralProfile[];
-  provinces: GlobalProvinceItem[];
-  prayers: VincentianPrayerItem[];
-}
+export type CmsDataState = PersistentCmsState;
 
 const DEFAULT_CMS_STATE: CmsDataState = {
   version: 1,
+  isInitialized: false,
+  deletedIds: [],
   languages: INITIAL_LANGUAGES,
   uiTranslations: INITIAL_UI_TRANSLATIONS,
   customFonts: INITIAL_CUSTOM_FONTS,
@@ -129,10 +123,25 @@ const DEFAULT_CMS_STATE: CmsDataState = {
   prayers: INITIAL_PRAYERS,
 };
 
+export interface CloudMutationResult {
+  cloudSynced: boolean;
+  error?: string;
+}
+
 interface AppDataContextValue {
   cms: CmsDataState;
   updateCms: (updater: (prev: CmsDataState) => CmsDataState) => void;
-  resetCmsToDefaults: () => void;
+  deleteCmsEntity: (
+    collection: DeletableCollectionKey,
+    entityId: string
+  ) => Promise<CloudMutationResult>;
+  deleteCmsHour: (
+    slug: string,
+    hourType: LiturgicalHourType
+  ) => Promise<CloudMutationResult>;
+  restoreDefaultPrayers: () => Promise<CloudMutationResult & { restoredCount: number }>;
+  missingDefaultPrayersCount: number;
+  resetCmsToDefaults: () => Promise<CloudMutationResult>;
   exportBackupJson: () => string;
   importBackupJson: (jsonText: string) => { ok: boolean; error?: string };
   // Offline 7-day rolling cache & User On-Demand Cloud/PWA Data Sync
@@ -172,53 +181,6 @@ interface AppDataContextValue {
   refreshAnalytics: () => Promise<void>;
   // Translation lookup
   t: (key: string, lang: string) => string;
-}
-
-function mergeById<T extends { id: string }>(defaults: T[], incoming?: T[]): T[] {
-  if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
-  const seen = new Set(incoming.map((item) => item.id));
-  const additions = defaults.filter((item) => !seen.has(item.id));
-  return additions.length > 0 ? [...incoming, ...additions] : incoming;
-}
-
-function mergeByIdPreservingOrder<T extends { id: string }>(defaults: T[], incoming?: T[]): T[] {
-  if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
-  const incomingById = new Map(incoming.map((item) => [item.id, item]));
-  const defaultIds = new Set(defaults.map((item) => item.id));
-  const mergedDefaults = defaults.map((item) => incomingById.get(item.id) ?? item);
-  const customExtras = incoming.filter((item) => !defaultIds.has(item.id));
-  return customExtras.length > 0 ? [...mergedDefaults, ...customExtras] : mergedDefaults;
-}
-
-function mergeBranchesByCode<T extends { code: string; sortOrder: number }>(
-  defaults: T[],
-  incoming?: T[]
-): T[] {
-  if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
-  const seen = new Set(incoming.map((item) => item.code));
-  const additions = defaults.filter((item) => !seen.has(item.code));
-  if (additions.length === 0) return incoming;
-  return [...incoming, ...additions].sort((a, b) => a.sortOrder - b.sortOrder);
-}
-
-function mergeCmsSnapshot(prev: CmsDataState, snap: Partial<CmsDataState>): CmsDataState {
-  return {
-    ...prev,
-    ...snap,
-    ranks: mergeCanonicalRanks(snap.ranks ?? prev.ranks),
-    branches: mergeBranchesByCode(DEFAULT_CMS_STATE.branches, snap.branches),
-    overrides: mergeById(DEFAULT_CMS_STATE.overrides, snap.overrides),
-    uiTranslations: mergeUiTranslationsWithBrandMigration(
-      DEFAULT_CMS_STATE.uiTranslations,
-      snap.uiTranslations
-    ),
-    celebrations: mergeById(DEFAULT_CMS_STATE.celebrations, snap.celebrations),
-    saints: mergeById(DEFAULT_CMS_STATE.saints, snap.saints),
-    superiors: mergeSuperiorsWithEnrichedDefaults(DEFAULT_CMS_STATE.superiors, snap.superiors),
-    prayers: sanitizePrayersForWebReader(
-      mergeByIdPreservingOrder(DEFAULT_CMS_STATE.prayers, snap.prayers)
-    ),
-  };
 }
 
 const AppDataContext = createContext<AppDataContextValue | null>(null);
@@ -278,35 +240,48 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       const localSnap = await loadLocalCmsSnapshot<Partial<CmsDataState>>('core_state');
+      let hydratedLocal: CmsDataState | null = null;
       if (active && localSnap) {
-        setCms((prev) => mergeCmsSnapshot(prev, localSnap));
+        hydratedLocal = hydrateCmsSnapshot(DEFAULT_CMS_STATE, localSnap);
+        cmsRef.current = hydratedLocal;
+        setCms(hydratedLocal);
       }
       const savedBookmarks = await getAllLocalBookmarks();
       if (active) setBookmarks(savedBookmarks);
 
       const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
       if (active && serverResult.status === 'ok') {
-        const localVersion = localSnap?.version ?? 0;
-        const decision = evaluateCloudSyncDecision({
-          serverResult,
+        const localVersion = hydratedLocal?.version ?? 0;
+        const shouldApply = shouldApplyCloudSnapshotOnBoot({
+          hasLocalSnapshot: Boolean(localSnap),
           localVersion,
+          cloudVersion: serverResult.version,
+          cloudUpdatedAtIso: serverResult.updatedAtIso,
           lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
-          forceRefresh: serverResult.version >= localVersion,
         });
-        if (decision.shouldApply) {
+        if (shouldApply) {
           const mergedPayload: Partial<CmsDataState> = {
             ...serverResult.payload,
-            version: decision.nextVersion,
+            version: serverResult.version,
+            isInitialized: true,
           };
-          setCms((prev) => mergeCmsSnapshot(prev, mergedPayload));
-          await saveLocalCmsSnapshot('core_state', mergedPayload, decision.nextVersion);
-          lastCloudUpdatedAtRef.current = decision.cloudUpdatedAtIso;
+          const hydratedCloud = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
+            fromCloud: true,
+          });
+          cmsRef.current = hydratedCloud;
+          setCms(hydratedCloud);
+          await saveLocalCmsSnapshot(
+            'core_state',
+            serializeCmsPayload(hydratedCloud),
+            hydratedCloud.version
+          );
+          lastCloudUpdatedAtRef.current = serverResult.updatedAtIso;
           const nowIso = new Date().toISOString();
           setLastSyncedAtIso(nowIso);
           saveStoredSyncMeta({
             lastSyncedAtIso: nowIso,
-            lastCloudUpdatedAtIso: decision.cloudUpdatedAtIso,
-            lastSyncedVersion: decision.nextVersion,
+            lastCloudUpdatedAtIso: serverResult.updatedAtIso,
+            lastSyncedVersion: hydratedCloud.version,
           });
         }
       }
@@ -390,6 +365,53 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     void refreshAnalytics();
   }, [adminAccess.canEditCms, user, refreshAnalytics]);
 
+  const persistStateToCloudImmediate = useCallback(
+    async (nextState: CmsDataState, successMessage: string): Promise<CloudMutationResult> => {
+      const serialized = serializeCmsPayload(nextState);
+      await saveLocalCmsSnapshot('core_state', serialized, nextState.version);
+
+      if (!adminAccess.canEditCms || !auth.currentUser) {
+        setUnsavedChangesCount((c) => c + 1);
+        return { cloudSynced: false };
+      }
+
+      setCloudSyncStatus('syncing');
+      setCloudSyncMessage(null);
+      try {
+        const { updatedAtIso } = await saveCmsBundle('core_state', serialized, nextState.version);
+        const nowIso = new Date().toISOString();
+        lastCloudUpdatedAtRef.current = updatedAtIso;
+        setLastSyncedAtIso(nowIso);
+        saveStoredSyncMeta({
+          lastSyncedAtIso: nowIso,
+          lastCloudUpdatedAtIso: updatedAtIso,
+          lastSyncedVersion: nextState.version,
+        });
+        const { map: nextAnalyticsMap, todayRecord } = recordLocalAnalyticsEvent('PUBLICATION');
+        setLocalAnalyticsMap(nextAnalyticsMap);
+        void upsertDailyAnalyticsRecord(todayRecord).then((ok) => {
+          if (ok) {
+            void refreshAnalytics();
+          }
+        });
+        setUnsavedChangesCount(0);
+        setCloudSyncStatus('saved');
+        setCloudSyncMessage(successMessage);
+        return { cloudSynced: true };
+      } catch (err) {
+        const errMsg =
+          err instanceof Error
+            ? err.message
+            : 'Đã cập nhật trên máy (IndexedDB), nhưng chưa thể đồng bộ lên Firestore Cloud.';
+        setUnsavedChangesCount((c) => c + 1);
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(errMsg);
+        return { cloudSynced: false, error: errMsg };
+      }
+    },
+    [adminAccess.canEditCms, refreshAnalytics]
+  );
+
   const updateCms = useCallback(
     (updater: (prev: CmsDataState) => CmsDataState) => {
       if (!adminAccess.canEditCms) {
@@ -399,12 +421,17 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         );
         return;
       }
-      setCms((prev) => {
-        const nextRaw = updater(prev);
-        const next: CmsDataState = { ...nextRaw, version: prev.version + 1 };
-        void saveLocalCmsSnapshot('core_state', next, next.version);
-        return next;
-      });
+      const prev = cmsRef.current;
+      const nextRaw = updater(prev);
+      const next: CmsDataState = {
+        ...nextRaw,
+        isInitialized: true,
+        deletedIds: normalizeDeletedIds(nextRaw.deletedIds),
+        version: prev.version + 1,
+      };
+      cmsRef.current = next;
+      setCms(next);
+      void saveLocalCmsSnapshot('core_state', serializeCmsPayload(next), next.version);
       setUnsavedChangesCount((c) => c + 1);
       const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('DATA_ENTRY');
       setLocalAnalyticsMap(nextAnalyticsMap);
@@ -412,18 +439,115 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [adminAccess.canEditCms]
   );
 
-  const resetCmsToDefaults = useCallback(() => {
-    if (!adminAccess.canEditCms) {
-      setCloudSyncStatus('error');
-      setCloudSyncMessage(
-        'Chỉ Quản trị viên đã xác thực mới có quyền khôi phục dữ liệu mặc định.'
+  const deleteCmsEntity = useCallback(
+    async (
+      collection: DeletableCollectionKey,
+      entityId: string
+    ): Promise<CloudMutationResult> => {
+      if (!adminAccess.canEditCms) {
+        const error = 'Chỉ Quản trị viên đã xác thực mới có quyền xóa dữ liệu hệ thống.';
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(error);
+        return { cloudSynced: false, error };
+      }
+      const prev = cmsRef.current;
+      const mutated = deleteEntityFromCmsState(prev, collection, entityId);
+      const next: CmsDataState = {
+        ...mutated,
+        version: prev.version + 1,
+      };
+      cmsRef.current = next;
+      setCms(next);
+      const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('DATA_ENTRY');
+      setLocalAnalyticsMap(nextAnalyticsMap);
+      return persistStateToCloudImmediate(
+        next,
+        'Đã xóa vĩnh viễn dữ liệu và đồng bộ lên Firestore Cloud.'
       );
-      return;
+    },
+    [adminAccess.canEditCms, persistStateToCloudImmediate]
+  );
+
+  const deleteCmsHour = useCallback(
+    async (slug: string, hourType: LiturgicalHourType): Promise<CloudMutationResult> => {
+      if (!adminAccess.canEditCms) {
+        const error = 'Chỉ Quản trị viên đã xác thực mới có quyền xóa giờ kinh.';
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(error);
+        return { cloudSynced: false, error };
+      }
+      const prev = cmsRef.current;
+      const mutated = deleteHourFromCmsState(prev, slug, hourType);
+      const next: CmsDataState = {
+        ...mutated,
+        version: prev.version + 1,
+      };
+      cmsRef.current = next;
+      setCms(next);
+      const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('DATA_ENTRY');
+      setLocalAnalyticsMap(nextAnalyticsMap);
+      return persistStateToCloudImmediate(
+        next,
+        'Đã xóa vĩnh viễn giờ kinh và đồng bộ lên Firestore Cloud.'
+      );
+    },
+    [adminAccess.canEditCms, persistStateToCloudImmediate]
+  );
+
+  const restoreDefaultPrayers = useCallback(async (): Promise<
+    CloudMutationResult & { restoredCount: number }
+  > => {
+    if (!adminAccess.canEditCms) {
+      const error = 'Chỉ Quản trị viên đã xác thực mới có quyền khôi phục các kinh mặc định.';
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(error);
+      return { cloudSynced: false, error, restoredCount: 0 };
     }
-    setCms(DEFAULT_CMS_STATE);
-    void saveLocalCmsSnapshot('core_state', DEFAULT_CMS_STATE, 1);
-    setUnsavedChangesCount((c) => c + 1);
-  }, [adminAccess.canEditCms]);
+    const prev = cmsRef.current;
+    const { nextState, restoredCount } = restoreDefaultPrayersInCmsState(
+      prev,
+      DEFAULT_CMS_STATE.prayers
+    );
+    const next: CmsDataState = {
+      ...nextState,
+      version: prev.version + 1,
+    };
+    cmsRef.current = next;
+    setCms(next);
+    const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('DATA_ENTRY');
+    setLocalAnalyticsMap(nextAnalyticsMap);
+    const cloudResult = await persistStateToCloudImmediate(
+      next,
+      `Đã khôi phục ${restoredCount} bài kinh mặc định ban đầu và đồng bộ lên Firestore Cloud.`
+    );
+    return { ...cloudResult, restoredCount };
+  }, [adminAccess.canEditCms, persistStateToCloudImmediate]);
+
+  const missingDefaultPrayersCount = useMemo(
+    () => countMissingDefaultPrayers(cms.prayers, DEFAULT_CMS_STATE.prayers),
+    [cms.prayers]
+  );
+
+  const resetCmsToDefaults = useCallback(async (): Promise<CloudMutationResult> => {
+    if (!adminAccess.canEditCms) {
+      const error = 'Chỉ Quản trị viên đã xác thực mới có quyền khôi phục dữ liệu mặc định.';
+      setCloudSyncStatus('error');
+      setCloudSyncMessage(error);
+      return { cloudSynced: false, error };
+    }
+    const next: CmsDataState = {
+      ...DEFAULT_CMS_STATE,
+      isInitialized: true,
+      deletedIds: [],
+      version: Math.max(1, cmsRef.current.version + 1),
+    };
+    cmsRef.current = next;
+    setCms(next);
+    return persistStateToCloudImmediate(
+      next,
+      'Đã khôi phục toàn bộ dữ liệu gốc mặc định và đồng bộ lên Firestore Cloud.'
+    );
+  }, [adminAccess.canEditCms, persistStateToCloudImmediate]);
 
   const exportBackupJson = useCallback(() => {
     return JSON.stringify(cms, null, 2);
@@ -442,7 +566,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.branches)) {
           return { ok: false, error: 'Tệp JSON không đúng cấu trúc sao lưu Gia Đình Vinh Sơn.' };
         }
-        updateCms((prev) => ({ ...prev, ...parsed }));
+        updateCms(() =>
+          hydrateCmsSnapshot(DEFAULT_CMS_STATE, { ...parsed, isInitialized: true })
+        );
         return { ok: true };
       } catch (err) {
         return {
@@ -525,11 +651,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           const mergedPayload: Partial<CmsDataState> = {
             ...serverResult.payload,
             version: decision.nextVersion,
+            isInitialized: true,
           };
-          nextCms = mergeCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload);
+          nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, { fromCloud: true });
           cmsRef.current = nextCms;
           setCms(nextCms);
-          await saveLocalCmsSnapshot('core_state', mergedPayload, decision.nextVersion);
+          await saveLocalCmsSnapshot(
+            'core_state',
+            serializeCmsPayload(nextCms),
+            nextCms.version
+          );
         }
 
         if (!silent) {
@@ -659,48 +790,18 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       );
       return;
     }
-    setCloudSyncStatus('syncing');
-    setCloudSyncMessage(null);
-    try {
-      await saveCmsBundle(
-        'core_state',
-        {
-          version: cms.version,
-          languages: cms.languages,
-          uiTranslations: cms.uiTranslations,
-          customFonts: cms.customFonts,
-          moduleVisibility: cms.moduleVisibility,
-          branches: cms.branches,
-          ranks: cms.ranks,
-          celebrations: cms.celebrations,
-          overrides: cms.overrides,
-          hoursContent: cms.hoursContent,
-          massContent: cms.massContent,
-          saints: cms.saints,
-          books: cms.books,
-          superiors: cms.superiors,
-          provinces: cms.provinces,
-          prayers: cms.prayers,
-        },
-        cms.version
-      );
-      const { map: nextAnalyticsMap, todayRecord } = recordLocalAnalyticsEvent('PUBLICATION');
-      setLocalAnalyticsMap(nextAnalyticsMap);
-      void upsertDailyAnalyticsRecord(todayRecord).then((ok) => {
-        if (ok) {
-          void refreshAnalytics();
-        }
-      });
-      setUnsavedChangesCount(0);
-      setCloudSyncStatus('saved');
-      setCloudSyncMessage('Đã xuất bản toàn bộ dữ liệu phụng vụ & di sản lên Firestore Cloud.');
-    } catch (err) {
-      setCloudSyncStatus('error');
-      setCloudSyncMessage(
-        err instanceof Error ? err.message : 'Không thể đồng bộ lên Cloud (kiểm tra quyền Admin).'
-      );
-    }
-  }, [adminAccess.canEditCms, cms, refreshAnalytics]);
+    const latestState: CmsDataState = {
+      ...cmsRef.current,
+      isInitialized: true,
+      deletedIds: normalizeDeletedIds(cmsRef.current.deletedIds),
+    };
+    cmsRef.current = latestState;
+    setCms(latestState);
+    await persistStateToCloudImmediate(
+      latestState,
+      'Đã xuất bản toàn bộ dữ liệu phụng vụ & di sản lên Firestore Cloud.'
+    );
+  }, [adminAccess.canEditCms, persistStateToCloudImmediate]);
 
   const t = useCallback(
     (key: string, lang: string) => {
@@ -713,6 +814,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     () => ({
       cms,
       updateCms,
+      deleteCmsEntity,
+      deleteCmsHour,
+      restoreDefaultPrayers,
+      missingDefaultPrayersCount,
       resetCmsToDefaults,
       exportBackupJson,
       importBackupJson,
@@ -748,6 +853,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [
       cms,
       updateCms,
+      deleteCmsEntity,
+      deleteCmsHour,
+      restoreDefaultPrayers,
+      missingDefaultPrayersCount,
       resetCmsToDefaults,
       exportBackupJson,
       importBackupJson,

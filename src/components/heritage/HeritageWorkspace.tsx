@@ -13,11 +13,15 @@ type HeritageSubTab = 'LIBRARY' | 'SAINTS' | 'SUPERIORS' | 'PROVINCES';
 interface HeritageWorkspaceProps {
   onSelectSaint: (saint: SaintProfile) => void;
   onJumpToFeastDate?: (month: number, day: number) => void;
+  forcedSubTab?: HeritageSubTab;
+  forcedSubTabNonce?: number;
 }
 
 export function HeritageWorkspace({
   onSelectSaint,
   onJumpToFeastDate,
+  forcedSubTab,
+  forcedSubTabNonce,
 }: HeritageWorkspaceProps) {
   const { cms, t } = useAppData();
   const { prefs } = useStudio();
@@ -53,7 +57,14 @@ export function HeritageWorkspace({
     return items.filter((item) => item.visible);
   }, [cms.moduleVisibility, cms.saints.length, lang, t]);
 
-  const [activeTab, setActiveTab] = useState<HeritageSubTab>('SAINTS');
+  const [activeTab, setActiveTab] = useState<HeritageSubTab>(forcedSubTab ?? 'SAINTS');
+
+  React.useEffect(() => {
+    if (forcedSubTab && forcedSubTabNonce) {
+      setActiveTab(forcedSubTab);
+    }
+  }, [forcedSubTab, forcedSubTabNonce]);
+
   const effectiveTab = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : tabs[0]?.id ?? 'SAINTS';

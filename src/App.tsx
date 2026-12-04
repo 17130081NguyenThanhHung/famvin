@@ -73,6 +73,7 @@ function VincentianShell() {
     initialDeepLink?.kind === 'PRAYER' ? initialDeepLink.prayerSlug : null
   );
   const [selectedSaint, setSelectedSaint] = useState<SaintProfile | null>(null);
+  const [heritageFocusNonce, setHeritageFocusNonce] = useState<number>(0);
   const [deepLinkRequest, setDeepLinkRequest] = useState<{
     target: ShareDeepLinkTarget;
     nonce: number;
@@ -389,6 +390,15 @@ function VincentianShell() {
     if (found) setSelectedSaint(found);
   };
 
+  const handleOpenSaintInHeritage = (saintId: string) => {
+    const found = cms.saints.find((s) => s.id === saintId);
+    setHeritageFocusNonce((n) => n + 1);
+    navigateRoute('HERITAGE');
+    if (found) {
+      setSelectedSaint(found);
+    }
+  };
+
   const handleJumpToFeastDate = (month: number, day: number) => {
     const year = new Date().getFullYear();
     const mm = String(month).padStart(2, '0');
@@ -552,6 +562,7 @@ function VincentianShell() {
             simulation={simulation}
             onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
             onOpenSaintProfile={handleOpenSaintById}
+            onOpenSaintInHeritage={handleOpenSaintInHeritage}
             onOpenSimulator={adminAccess.canEditCms ? () => navigateRoute('ADMIN') : undefined}
             onJumpToDateISO={handleJumpToDateISO}
             deepLinkRequest={deepLinkRequest}
@@ -564,6 +575,8 @@ function VincentianShell() {
           <HeritageWorkspace
             onSelectSaint={(saint) => setSelectedSaint(saint)}
             onJumpToFeastDate={handleJumpToFeastDate}
+            forcedSubTab="SAINTS"
+            forcedSubTabNonce={heritageFocusNonce}
           />
         )}
 

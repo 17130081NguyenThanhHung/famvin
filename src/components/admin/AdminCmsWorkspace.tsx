@@ -55,6 +55,7 @@ import {
 import { AdminAnalyticsPanel } from './AdminAnalyticsPanel';
 import { AdminGlobalContentPanel } from './AdminGlobalContentPanel';
 import { AdminTeamPanel } from './AdminTeamPanel';
+import { AdminVincentianFeastEditor } from './AdminVincentianFeastEditor';
 import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import type { DeletableCollectionKey } from '../../services/cms-persistence';
@@ -1422,6 +1423,8 @@ export function AdminCmsWorkspace({
               </button>
             </form>
           </section>
+
+          <AdminVincentianFeastEditor lang={lang} onNotify={showToast} />
         </div>
       )}
 

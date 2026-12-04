@@ -3,15 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  inferCommonSlugForCelebration,
+  mergeCmsProperOverridesIntoBaseSections,
   mergeMemorialWithBaseHour,
   parseLocalDateParts,
   pdfSectionsToHourItems,
   resolveCommonSlugFromRef,
+  resolveSeasonLookup,
   type KpvBookIndex,
   type KpvComplineData,
   type KpvPsalterWeekData,
   type KpvSanctoraleMonthData,
 } from './kpv-book-loader';
+import type { HourSectionItem } from '../types/liturgy';
 
 const DATA_DIR = path.resolve(process.cwd(), 'public/data/kpv-book');
 
@@ -136,4 +140,91 @@ test('Giáo đầu separates ĐC: from Cộng đoàn, Ca vịnh Tv 23 is its own
       assert.ok((vb.lines?.length ?? 0) >= 3, `Monday ${hourKey} hymn stanza must keep poetic line breaks`);
     }
   }
+});
+
+test('Seasonal lookup, Common of Saints inference, and Proper-over-Psalter merging work seamlessly', () => {
+  // Seasonal lookup maps Advent, Ash Wednesday, Holy Week, Easter Octave accurately
+  assert.deepEqual(
+    resolveSeasonLookup({
+      season: 'ADVENT',
+      seasonWeek: 1,
+      month: 11,
+      day: 29,
+      dayOfWeek: 0,
+      displayedSlug: 'seasonal-default',
+    }),
+    { seasonKey: 'ADVENT', entryId: 'advent-1' }
+  );
+  assert.deepEqual(
+    resolveSeasonLookup({
+      season: 'ADVENT',
+      seasonWeek: 3,
+      month: 12,
+      day: 17,
+      dayOfWeek: 4,
+      displayedSlug: 'seasonal-default',
+    }),
+    { seasonKey: 'ADVENT', dayPrefix: 'Ngày 17 tháng 12' }
+  );
+  assert.deepEqual(
+    resolveSeasonLookup({
+      season: 'LENT',
+      seasonWeek: 0,
+      month: 2,
+      day: 18,
+      dayOfWeek: 3,
+      displayedSlug: 'ash-wednesday',
+    }),
+    { seasonKey: 'LENT', entryId: 'lent-1' }
+  );
+  assert.deepEqual(
+    resolveSeasonLookup({
+      season: 'EASTER',
+      seasonWeek: 1,
+      month: 4,
+      day: 5,
+      dayOfWeek: 0,
+      displayedSlug: 'easter-sunday',
+    }),
+    { seasonKey: 'EASTER', entryId: 'easter-1' }
+  );
+
+  // Common of Saints inference for Vincentian Proper Solemnities/Feasts
+  assert.equal(
+    inferCommonSlugForCelebration({ slug: 'our-lady-miraculous-medal', title: 'Đức Mẹ Ban Ơn', color: 'WHITE' }),
+    'DUC_MARIA'
+  );
+  assert.equal(
+    inferCommonSlugForCelebration({ slug: 'st-john-gabriel-perboyre', title: 'Thánh Gioan Gabriel Perboyre, Tử đạo', color: 'RED' }),
+    'THANH_TU_DAO'
+  );
+  assert.equal(
+    inferCommonSlugForCelebration({ slug: 'st-justin-de-jacobis', title: 'Thánh Justin de Jacobis, Giám mục', color: 'WHITE' }),
+    'THANH_MUC_TU'
+  );
+  assert.equal(
+    inferCommonSlugForCelebration({ slug: 'st-catherine-laboure', title: 'Thánh nữ Catherine Labouré, Trinh nữ', color: 'WHITE' }),
+    'THANH_TRINH_NU'
+  );
+
+  // Merging a single Admin-authored Proper Collect onto a 4-Week Psalter hour keeps all psalms and replaces only Lời nguyện
+  const basePsalter: HourSectionItem[] = [
+    { id: 's1', titleByLang: { vi: 'Thánh thi' }, blocksByLang: { vi: [{ type: 'paragraph', text: 'Hymn' }] } },
+    { id: 's2', titleByLang: { vi: 'Ca vịnh · Tv 62' }, blocksByLang: { vi: [{ type: 'paragraph', text: 'Psalm 62' }] } },
+    { id: 's3', titleByLang: { vi: 'Lời nguyện' }, blocksByLang: { vi: [{ type: 'paragraph', text: 'Default collect' }] } },
+  ];
+  const adminProper: HourSectionItem[] = [
+    {
+      id: 'proper-collect',
+      titleByLang: { vi: 'Lời nguyện' },
+      blocksByLang: { vi: [{ type: 'paragraph', text: 'Lạy Chúa, nhờ lời chuyển cầu của Chân phước Contardo Ferrini...' }] },
+    },
+  ];
+  const merged = mergeCmsProperOverridesIntoBaseSections(basePsalter, adminProper);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[1].titleByLang.vi, 'Ca vịnh · Tv 62');
+  assert.equal(
+    merged[2].blocksByLang.vi?.[0]?.text,
+    'Lạy Chúa, nhờ lời chuyển cầu của Chân phước Contardo Ferrini...'
+  );
 });

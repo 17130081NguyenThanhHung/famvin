@@ -71,6 +71,8 @@ export interface CelebrationRecord {
   /** Optional canonical metadata for Vietnam Proper & transfer rules */
   isVietnamProper?: boolean;
   transferRule?: 'SOLEMNITY_STANDARD' | 'ST_JOSEPH' | 'ANNUNCIATION' | 'NONE';
+  /** Optional alternate feast dates configurable by Admin (e.g. Bl. Contardo Ferrini: 20/10, 17/10, 26/10) */
+  optionalDates?: Array<{ month: number; day: number; note?: string }>;
   translations: Record<
     string,
     {
@@ -144,6 +146,8 @@ export interface ResolvedLiturgicalDay {
     linkedSaintIds: string[];
   };
   availableOptions: InDayLiturgicalOption[];
+  /** Secondary Vincentian celebrations coinciding with a higher-precedence Solemnity/Sunday/Ash Wednesday/Holy Week (e.g. Mar 19 Bl. Matilde Téllez Robles under St. Joseph) */
+  coincidingCommemorations?: InDayLiturgicalOption[];
 }
 
 export interface HourSectionItem {

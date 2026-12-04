@@ -22,8 +22,69 @@ import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
 import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
 import { mergeSuperiorsWithEnrichedDefaults } from './superiors-profile';
 
+export const CURRENT_CATALOG_REVISION = 2;
+
+/**
+ * Exact IDs newly introduced in Catalog Revision 2 (complete 51-milestone Vincentian Family calendar).
+ * Restricting v1 -> v2 catalog upgrades strictly to this allow-list ensures that deleting ANY older v1
+ * item (even in legacy snapshots without deletedIds) will NEVER resurrect it.
+ */
+const V2_NEW_CATALOG_IDS: ReadonlySet<string> = new Set([
+  // 20 newly added Vincentian Family Saints & Blesseds
+  'blessed-anna-maria-janer',
+  'blessed-pierre-francois-jamet',
+  'blessed-francinaina-cirer',
+  'blessed-giacomo-cusmano',
+  'blessed-matilde-tellez-robles',
+  'blessed-francesco-faa-di-bruno',
+  'blessed-chiara-bosatta',
+  'saint-joseph-benedict-cottolengo',
+  'saint-richard-pampuri',
+  'blessed-francesco-paleari',
+  'saint-luigi-orione',
+  'blessed-henri-planchat',
+  'blessed-peter-vigne',
+  'blessed-luigi-bordino',
+  'blessed-isabel-cristina',
+  'blessed-maria-euthymia-uffing',
+  'blessed-emilie-tavernier-gamelin',
+  'blessed-josef-mayr-nusser',
+  'blessed-alberto-marvelli',
+  'blessed-giuseppe-toniolo',
+  // 22 newly added Vincentian Family Celebrations
+  'cel-anna-maria-janer',
+  'cel-pierre-francois-jamet',
+  'cel-francinaina-cirer',
+  'cel-giacomo-cusmano',
+  'cel-matilde-tellez-robles',
+  'cel-francesco-faa-di-bruno',
+  'cel-chiara-bosatta',
+  'cel-cottolengo',
+  'cel-richard-pampuri',
+  'cel-francesco-paleari',
+  'cel-luigi-orione',
+  'cel-henri-planchat',
+  'cel-peter-vigne',
+  'cel-luigi-bordino',
+  'cel-isabel-cristina',
+  'cel-maria-euthymia-uffing',
+  'cel-emilie-tavernier-gamelin',
+  'cel-federico-albert',
+  'cel-josef-mayr-nusser',
+  'cel-alberto-marvelli',
+  'cel-giuseppe-toniolo',
+  'cel-luigi-guanella',
+  // 5 newly added Branch Overrides
+  'ov-cm-clet-jul',
+  'ov-cm-jacobis',
+  'ov-cm-perboyre',
+  'ov-ssvp-louise',
+  'ov-vf-louise',
+]);
+
 export interface PersistentCmsState {
   version: number;
+  catalogRevision?: number;
   isInitialized: boolean;
   deletedIds: string[];
   languages: LanguageItem[];
@@ -132,7 +193,8 @@ function resolveEntityArray<T extends { id: string }>(
   incoming: T[] | undefined,
   deletedSet: Set<string>,
   preserveDeletions: boolean,
-  preserveDefaultOrderWhenSeeding = false
+  preserveDefaultOrderWhenSeeding = false,
+  upgradeNewCatalogEntries = false
 ): T[] {
   if (!Array.isArray(incoming)) {
     return defaults.filter((item) => !deletedSet.has(item.id));
@@ -142,8 +204,17 @@ function resolveEntityArray<T extends { id: string }>(
 
   // Once the CMS dataset is initialized (published to Cloud or modified/deleted by Admin),
   // NEVER auto-resurrect deleted default items from code.
+  // Only when a newer built-in catalog revision ships, append ONLY newly-introduced allow-listed IDs
+  // that are neither already present nor listed in deletedIds.
   if (preserveDeletions) {
-    return filteredIncoming;
+    if (!upgradeNewCatalogEntries) {
+      return filteredIncoming;
+    }
+    const seen = new Set(filteredIncoming.map((item) => item.id));
+    const additions = defaults.filter(
+      (item) => V2_NEW_CATALOG_IDS.has(item.id) && !seen.has(item.id) && !deletedSet.has(item.id)
+    );
+    return additions.length > 0 ? [...filteredIncoming, ...additions] : filteredIncoming;
   }
 
   // Legacy uninitialized snapshot (first-time upgrade before isInitialized existed):
@@ -250,6 +321,15 @@ export function hydrateCmsSnapshot(
     deletedIds.length > 0 ||
     (typeof snap.version === 'number' && snap.version > 1);
 
+  // Detect one-time catalog schema upgrade (e.g. upgrading from v1 to v2 with 51 Vincentian milestones)
+  // so existing initialized users get newly shipped saints/celebrations/overrides UNLESS tombstoned in deletedIds.
+  // Never runs on prayers/books/superiors/provinces and never resurrects any deleted ID.
+  const incomingCatalogRev =
+    typeof snap.catalogRevision === 'number' && Number.isFinite(snap.catalogRevision)
+      ? Math.floor(snap.catalogRevision)
+      : 1;
+  const shouldUpgradeVincentianCatalog = incomingCatalogRev < CURRENT_CATALOG_REVISION;
+
   const hydratedSuperiors = mergeSuperiorsWithEnrichedDefaults(
     defaults.superiors,
     snap.superiors,
@@ -260,7 +340,7 @@ export function hydrateCmsSnapshot(
   );
 
   const hydratedPrayers = sanitizePrayersForWebReader(
-    resolveEntityArray(defaults.prayers, snap.prayers, deletedSet, isInitialized, true)
+    resolveEntityArray(defaults.prayers, snap.prayers, deletedSet, isInitialized, true, false)
   );
 
   return {
@@ -270,6 +350,7 @@ export function hydrateCmsSnapshot(
       typeof snap.version === 'number' && Number.isFinite(snap.version) && snap.version >= 1
         ? Math.floor(snap.version)
         : defaults.version,
+    catalogRevision: CURRENT_CATALOG_REVISION,
     isInitialized,
     deletedIds,
     languages: Array.isArray(snap.languages) && snap.languages.length > 0 ? snap.languages : defaults.languages,
@@ -283,11 +364,32 @@ export function hydrateCmsSnapshot(
         : defaults.moduleVisibility,
     ranks: mergeCanonicalRanks(snap.ranks ?? defaults.ranks),
     branches: mergeBranchesRespectingDeletions(defaults.branches, snap.branches, deletedSet, isInitialized),
-    overrides: resolveEntityArray(defaults.overrides, snap.overrides, deletedSet, isInitialized),
-    celebrations: resolveEntityArray(defaults.celebrations, snap.celebrations, deletedSet, isInitialized),
-    saints: resolveEntityArray(defaults.saints, snap.saints, deletedSet, isInitialized),
-    books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized),
-    provinces: resolveEntityArray(defaults.provinces, snap.provinces, deletedSet, isInitialized),
+    overrides: resolveEntityArray(
+      defaults.overrides,
+      snap.overrides,
+      deletedSet,
+      isInitialized,
+      false,
+      shouldUpgradeVincentianCatalog
+    ),
+    celebrations: resolveEntityArray(
+      defaults.celebrations,
+      snap.celebrations,
+      deletedSet,
+      isInitialized,
+      false,
+      shouldUpgradeVincentianCatalog
+    ),
+    saints: resolveEntityArray(
+      defaults.saints,
+      snap.saints,
+      deletedSet,
+      isInitialized,
+      false,
+      shouldUpgradeVincentianCatalog
+    ),
+    books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized, false, false),
+    provinces: resolveEntityArray(defaults.provinces, snap.provinces, deletedSet, isInitialized, false, false),
     superiors: hydratedSuperiors,
     prayers: hydratedPrayers,
     hoursContent: applyHourDeletions(snap.hoursContent, defaults.hoursContent, deletedSet, isInitialized),
@@ -305,6 +407,7 @@ export function hydrateCmsSnapshot(
 export function serializeCmsPayload(state: PersistentCmsState): Record<string, unknown> {
   return {
     version: state.version,
+    catalogRevision: CURRENT_CATALOG_REVISION,
     isInitialized: true,
     deletedIds: normalizeDeletedIds(state.deletedIds),
     languages: state.languages,

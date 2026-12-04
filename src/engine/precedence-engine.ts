@@ -629,6 +629,47 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     }
   }
 
+  // Build coinciding Vincentian commemorations when a higher-precedence day (Solemnity, Sunday,
+  // Ash Wednesday, Holy Week, Easter Octave, All Souls) outranks a Vincentian celebration on the same date.
+  // Example: March 19 (Solemnity of St. Joseph) + Bl. Matilde Téllez Robles;
+  //          Feb 18, 2026 (Ash Wednesday) + St. Francis Régis Clet.
+  const coincidingCommemorations: InDayLiturgicalOption[] = [];
+  if (!isFirstVespersActive && topWeight <= 7) {
+    const secondaryVincentian = nonSeasonalCands.filter(
+      (c) => c.isCongregationProper && c.celebration.id !== primary.celebration.id
+    );
+    const commPrefix =
+      lang === 'vi'
+        ? 'Trùng ngày · GĐVS:'
+        : lang === 'fr'
+          ? 'Coïncidence · FV :'
+          : lang === 'es'
+            ? 'Coincide · FV:'
+            : lang === 'it'
+              ? 'Coincide · FV:'
+              : 'Coinciding · VF:';
+
+    for (const cand of secondaryVincentian) {
+      const loc = getLocalizedTitle(cand.celebration, lang);
+      coincidingCommemorations.push({
+        optionId: `comm-vincentian-${cand.celebration.id}`,
+        optionType: 'PROPER_CONGREGATION',
+        label: `${commPrefix} ${loc.title}`,
+        celebrationId: cand.celebration.id,
+        celebrationSlug: cand.celebration.slug,
+        title: loc.title,
+        subtitle: loc.subtitle,
+        rankCode: cand.effectiveRank.code,
+        rankLabel: getRankLabel(cand.effectiveRank, lang),
+        liturgicalColor: cand.effectiveColor,
+        linkedSaintIds: cand.celebration.linkedSaintIds,
+        isCommemoration: true,
+        sourceMonth: cand.sourceMonth,
+        sourceDay: cand.sourceDay,
+      });
+    }
+  }
+
   return {
     localDateISO: finalClock.localDateISO,
     localTimeDisplay: finalClock.localTimeDisplay,
@@ -663,5 +704,7 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
       linkedSaintIds: primary.celebration.linkedSaintIds,
     },
     availableOptions,
+    coincidingCommemorations:
+      coincidingCommemorations.length > 0 ? coincidingCommemorations : undefined,
   };
 }

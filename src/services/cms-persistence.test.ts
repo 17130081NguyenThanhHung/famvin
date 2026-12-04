@@ -239,3 +239,30 @@ test('shouldApplyCloudSnapshotOnBoot never overwrites a newer local IndexedDB de
     false
   );
 });
+
+test('catalogRevision v1 -> v2 upgrade seeds newly shipped Vincentian celebrations/saints while NEVER resurrecting deleted prayers or tombstoned IDs', () => {
+  const defaults = createDefaults();
+  const deletedPrayer = defaults.prayers[0];
+  const deletedNewCelId = 'cel-anna-maria-janer';
+
+  // Simulate an existing initialized v1 snapshot missing new v2 celebrations and having deleted a prayer + tombstoned one celebration
+  const v1Snap: Partial<PersistentCmsState> = {
+    version: 3,
+    catalogRevision: 1,
+    isInitialized: true,
+    deletedIds: [deletedPrayer.id, deletedNewCelId],
+    prayers: defaults.prayers.filter((p) => p.id !== deletedPrayer.id),
+    celebrations: defaults.celebrations.filter((c) => c.id !== 'cel-cottolengo' && c.id !== deletedNewCelId),
+    saints: defaults.saints.filter((s) => s.id !== 'saint-joseph-benedict-cottolengo'),
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, v1Snap, { fromCloud: true });
+
+  // Newly shipped non-deleted milestone IS added
+  assert.equal(hydrated.celebrations.some((c) => c.id === 'cel-cottolengo'), true);
+  assert.equal(hydrated.saints.some((s) => s.id === 'saint-joseph-benedict-cottolengo'), true);
+  // Tombstoned celebration stays deleted
+  assert.equal(hydrated.celebrations.some((c) => c.id === deletedNewCelId), false);
+  // Deleted prayer stays permanently deleted!
+  assert.equal(hydrated.prayers.some((p) => p.id === deletedPrayer.id), false);
+});

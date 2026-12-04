@@ -17,6 +17,7 @@ import {
 import { getVietnameseTetDay } from './lunar-tet';
 import { resolveLiturgicalDay } from './precedence-engine';
 import { INITIAL_CELEBRATIONS, INITIAL_OVERRIDES, INITIAL_RANKS } from '../data/liturgy-seed';
+import { INITIAL_SAINTS } from '../data/saints-seed';
 import type {
   BranchOverrideRecord,
   CelebrationRecord,
@@ -314,4 +315,177 @@ test('In-day Option Tabs provide 3 options when a Vincentian memorial coincides 
   assert.equal(resolved.availableOptions[0].optionType, 'PROPER_CONGREGATION');
   assert.equal(resolved.availableOptions[1].optionType, 'SEASONAL_WEEKDAY');
   assert.equal(resolved.availableOptions[2].optionType, 'GENERAL_MEMORIAL');
+});
+
+test('Multi-year Catholic Liturgical Calendar (2026, 2027, 2028): Easter, Advent, Sunday A/B/C, Weekday I/II, Ordinary Time & Psalter 1-4', () => {
+  // Exact Gregorian Easter Sundays
+  assert.equal(toISODateUTC(calculateEasterSundayUTC(2026)), '2026-04-05');
+  assert.equal(toISODateUTC(calculateEasterSundayUTC(2027)), '2027-03-28');
+  assert.equal(toISODateUTC(calculateEasterSundayUTC(2028)), '2028-04-16');
+
+  // Exact First Sundays of Advent
+  assert.equal(toISODateUTC(calculateFirstAdventSundayUTC(2026)), '2026-11-29');
+  assert.equal(toISODateUTC(calculateFirstAdventSundayUTC(2027)), '2027-11-28');
+  assert.equal(toISODateUTC(calculateFirstAdventSundayUTC(2028)), '2028-12-03');
+
+  // Sunday Cycle A/B/C & Weekday Cycle ODD/EVEN across 2026, 2027, 2028
+  const ord2026 = computeSeasonalContext('2026-06-15');
+  assert.equal(ord2026.liturgicalYear, 2026);
+  assert.equal(ord2026.sundayCycle, 'A');
+  assert.equal(ord2026.weekdayCycle, 'EVEN');
+
+  const advent2026 = computeSeasonalContext('2026-11-29');
+  assert.equal(advent2026.season, 'ADVENT');
+  assert.equal(advent2026.seasonWeek, 1);
+  assert.equal(advent2026.psalterWeek, 1);
+  assert.equal(advent2026.liturgicalYear, 2027);
+  assert.equal(advent2026.sundayCycle, 'B');
+  assert.equal(advent2026.weekdayCycle, 'ODD');
+
+  const ord2027 = computeSeasonalContext('2027-07-12');
+  assert.equal(ord2027.sundayCycle, 'B');
+  assert.equal(ord2027.weekdayCycle, 'ODD');
+
+  const advent2027 = computeSeasonalContext('2027-11-28');
+  assert.equal(advent2027.season, 'ADVENT');
+  assert.equal(advent2027.psalterWeek, 1);
+  assert.equal(advent2027.liturgicalYear, 2028);
+  assert.equal(advent2027.sundayCycle, 'C');
+  assert.equal(advent2027.weekdayCycle, 'EVEN');
+
+  // 2027 Moveable Feasts (Easter 2027-03-28): Ash Wed 02-10, Ascension VN 05-09, Pentecost 05-16, Trinity 05-23, Corpus Christi 05-30, Sacred Heart 06-04, Christ the King 11-21
+  assert.equal(resolveProductionDay('2027-02-10').primaryCelebration.slug, 'ash-wednesday');
+  assert.equal(resolveProductionDay('2027-05-16').primaryCelebration.slug, 'pentecost-sunday');
+  assert.equal(resolveProductionDay('2027-05-23').primaryCelebration.slug, 'most-holy-trinity');
+  assert.equal(resolveProductionDay('2027-05-30').primaryCelebration.slug, 'corpus-christi');
+  assert.equal(resolveProductionDay('2027-06-04').primaryCelebration.slug, 'sacred-heart');
+  assert.equal(resolveProductionDay('2027-11-21').primaryCelebration.slug, 'christ-the-king');
+  assert.equal(computeSeasonalContext('2027-11-21').seasonWeek, 34);
+
+  // Psalter Week resets to 1 on 1st Sunday of Lent & Easter Sunday
+  assert.equal(computeSeasonalContext('2027-02-14').psalterWeek, 1); // 1st Sunday of Lent 2027
+  assert.equal(computeSeasonalContext('2027-03-28').psalterWeek, 1); // Easter Sunday 2027
+});
+
+test('All 51 Vincentian Family Saints & Blesseds milestones exist in INITIAL_CELEBRATIONS with valid linked Saint profiles', () => {
+  const saintIdSet = new Set(INITIAL_SAINTS.map((s) => s.id));
+  const requiredMilestones: Array<[number, number, string]> = [
+    [1, 7, 'blessed-lindalva-justo'],
+    [1, 11, 'blessed-anna-maria-janer'],
+    [1, 12, 'blessed-pierre-francois-jamet'],
+    [2, 1, 'blessed-marie-anne-vaillot'],
+    [2, 3, 'blessed-giuseppina-nicoli'],
+    [2, 12, 'blessed-jan-havlik'],
+    [2, 18, 'saint-francis-regis-clet'],
+    [2, 27, 'blessed-francinaina-cirer'],
+    [3, 14, 'blessed-giacomo-cusmano'],
+    [3, 15, 'saint-louise-de-marillac'],
+    [3, 19, 'blessed-matilde-tellez-robles'],
+    [3, 27, 'blessed-francesco-faa-di-bruno'],
+    [4, 20, 'blessed-chiara-bosatta'],
+    [4, 28, 'saint-gianna-beretta-molla'],
+    [4, 30, 'saint-joseph-benedict-cottolengo'],
+    [5, 1, 'saint-richard-pampuri'],
+    [5, 7, 'blessed-francesco-paleari'],
+    [5, 8, 'blessed-miriam-teresa-demjanovich'],
+    [5, 9, 'saint-louise-de-marillac'],
+    [5, 16, 'saint-luigi-orione'],
+    [5, 23, 'saint-jeanne-antide-thouret'],
+    [5, 26, 'blessed-henri-planchat'],
+    [5, 30, 'blessed-marta-wiecka'],
+    [6, 26, 'blessed-marie-madeleine-fontaine'],
+    [7, 4, 'saint-pier-giorgio-frassati'],
+    [7, 8, 'blessed-peter-vigne'],
+    [7, 9, 'saint-francis-regis-clet'],
+    [7, 12, 'saints-louis-zelie-martin'],
+    [7, 30, 'saint-justin-de-jacobis'],
+    [8, 2, 'blessed-zeferino-gimenez'],
+    [8, 25, 'blessed-luigi-bordino'],
+    [8, 30, 'blessed-ghebre-michael'],
+    [9, 1, 'blessed-isabel-cristina'],
+    [9, 2, 'blessed-louis-joseph-francois'],
+    [9, 9, 'blessed-frederic-ozanam'],
+    [9, 9, 'blessed-maria-euthymia-uffing'],
+    [9, 11, 'saint-john-gabriel-perboyre'],
+    [9, 24, 'blessed-emilie-tavernier-gamelin'],
+    [9, 27, 'saint-vincent-de-paul'],
+    [9, 30, 'blessed-federico-albert'],
+    [10, 3, 'blessed-josef-mayr-nusser'],
+    [10, 5, 'blessed-alberto-marvelli'],
+    [10, 7, 'blessed-giuseppe-toniolo'],
+    [10, 20, 'blessed-contardo-ferrini'],
+    [10, 24, 'saint-luigi-guanella'],
+    [10, 29, 'blessed-rosario-livatino'],
+    [11, 6, 'blessed-jose-maria-fernandez'],
+    [11, 13, 'saint-agostina-pietrantoni'],
+    [11, 26, 'blessed-enrichetta-alfieri'],
+    [11, 28, 'saint-catherine-laboure'],
+    [12, 10, 'blessed-marco-antonio-durando'],
+    [12, 18, 'blessed-giulia-nemesia-valle'],
+  ];
+
+  for (const [m, d, saintId] of requiredMilestones) {
+    assert.ok(saintIdSet.has(saintId), `Missing saint profile ${saintId} in INITIAL_SAINTS`);
+    const match = INITIAL_CELEBRATIONS.find(
+      (c) => c.fixedMonth === m && c.fixedDay === d && c.linkedSaintIds.includes(saintId)
+    );
+    assert.ok(
+      match,
+      `Missing celebration on ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')} linked to ${saintId}`
+    );
+  }
+});
+
+test('Special Precedence & Branch Overrides: Mar 19 St. Joseph + Bl. Matilde, May 9 St. Louise, CM Feasts, Sep 9 SSVP, and Oct 20 Contardo Ferrini date customization', () => {
+  // 1. Mar 19, 2026: Solemnity of St. Joseph wins (WHITE) & surfaces Bl. Matilde Téllez Robles in coincidingCommemorations
+  const mar19 = resolveProductionDay('2026-03-19', 'CM', 'vi');
+  assert.equal(mar19.primaryCelebration.slug, 'st-joseph');
+  assert.equal(mar19.primaryCelebration.color, 'WHITE');
+  assert.ok(
+    mar19.coincidingCommemorations?.some((c) => c.celebrationSlug === 'bl-matilde-tellez-robles'),
+    'Mar 19 must surface Bl. Matilde Téllez Robles as coinciding commemoration under St. Joseph'
+  );
+
+  // 2. May 9, 2026: St. Louise de Marillac is SOLEMNITY_PROPER for CM, DC, JMV, VINCENTIAN_FAMILY
+  for (const branch of ['CM', 'DC', 'JMV', 'VINCENTIAN_FAMILY']) {
+    const may9 = resolveProductionDay('2026-05-09', branch, 'vi');
+    assert.equal(may9.primaryCelebration.slug, 'st-louise-de-marillac');
+    assert.equal(may9.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
+  }
+
+  // 3. CM Feast overrides: Jul 9 Francis Clet, Jul 30 Justin de Jacobis, Sep 11 John Gabriel Perboyre
+  assert.equal(resolveProductionDay('2026-07-09', 'CM', 'vi').primaryCelebration.rankCode, 'FEAST');
+  assert.equal(resolveProductionDay('2026-07-30', 'CM', 'vi').primaryCelebration.rankCode, 'FEAST');
+  assert.equal(resolveProductionDay('2026-09-11', 'CM', 'vi').primaryCelebration.rankCode, 'FEAST');
+
+  // 4. Sep 9, 2026 on SSVP: Bl. Frédéric Ozanam is SOLEMNITY_PROPER & Bl. Maria Euthymia Üffing surfaces as coinciding commemoration
+  const sep9Ssvp = resolveProductionDay('2026-09-09', 'SSVP', 'vi');
+  assert.equal(sep9Ssvp.primaryCelebration.slug, 'bl-frederic-ozanam');
+  assert.equal(sep9Ssvp.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
+  assert.ok(
+    sep9Ssvp.coincidingCommemorations?.some((c) => c.celebrationSlug === 'bl-maria-euthymia-uffing'),
+    'Sep 9 SSVP must surface Bl. Maria Euthymia Üffing as coinciding commemoration'
+  );
+
+  // 5. Oct 20, 2026: Bl. Contardo Ferrini defaults to 20/10, and Admin changing date to 17/10 dynamically moves it
+  const oct20 = resolveProductionDay('2026-10-20', 'SSVP', 'vi');
+  assert.equal(oct20.primaryCelebration.slug, 'bl-contardo-ferrini');
+
+  const customizedCelebrations = INITIAL_CELEBRATIONS.map((c) =>
+    c.id === 'cel-contardo-ferrini' ? { ...c, fixedMonth: 10, fixedDay: 17 } : c
+  );
+  const oct17Custom = resolveLiturgicalDay({
+    instant: buildInstantForLocalDateTime('2026-10-17', '08:00', 'Asia/Ho_Chi_Minh'),
+    ianaTimezone: 'Asia/Ho_Chi_Minh',
+    branchCode: 'SSVP',
+    celebrations: customizedCelebrations,
+    branchOverrides: INITIAL_OVERRIDES,
+    ranks: INITIAL_RANKS,
+    languageCode: 'vi',
+  });
+  assert.ok(
+    oct17Custom.primaryCelebration.slug === 'bl-contardo-ferrini' ||
+      oct17Custom.availableOptions.some((o) => o.celebrationSlug === 'bl-contardo-ferrini'),
+    'Admin switching Bl. Contardo Ferrini to Oct 17 must immediately take effect in the Liturgical Engine'
+  );
 });

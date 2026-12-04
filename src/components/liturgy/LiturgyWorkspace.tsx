@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUp,
   Bell,
   BellRing,
@@ -17,6 +18,7 @@ import {
   RefreshCw,
   ScrollText,
   SlidersHorizontal,
+  Sparkles,
   UserRound,
   WifiOff,
   X,
@@ -91,6 +93,7 @@ import {
   MIN_PRAYER_FONT_SIZE_PX,
 } from '../../services/typography-preferences';
 import {
+  mergeCmsProperOverridesIntoBaseSections,
   parseLocalDateParts,
   resolveVerbatimPdfHourSections,
   type VerbatimHourResolution,
@@ -114,6 +117,7 @@ interface LiturgyWorkspaceProps {
   simulation: SimulatedContext;
   onResetSimulation: () => void;
   onOpenSaintProfile: (saintId: string) => void;
+  onOpenSaintInHeritage?: (saintId: string) => void;
   onOpenSimulator?: () => void;
   onJumpToDateISO?: (dateISO: string) => void;
   deepLinkRequest?: { target: ShareDeepLinkTarget; nonce: number } | null;
@@ -156,6 +160,7 @@ export function LiturgyWorkspace({
   simulation,
   onResetSimulation,
   onOpenSaintProfile,
+  onOpenSaintInHeritage,
   onOpenSimulator,
   onJumpToDateISO,
   deepLinkRequest,
@@ -560,15 +565,29 @@ export function LiturgyWorkspace({
     );
   }, [cms.hoursContent, customPsalterHourSections, displayedCelebration.slug, currentHour]);
 
+  const cmsProperOverrideSections: HourSectionItem[] | undefined = useMemo(() => {
+    const properBundle = cms.hoursContent[displayedCelebration.slug];
+    if (!properBundle) return undefined;
+    const lookupHour: LiturgicalHourType =
+      currentHour === 'EVENING_PRAYER_1' && !properBundle[currentHour]
+        ? 'EVENING_PRAYER_2'
+        : currentHour;
+    return properBundle[lookupHour];
+  }, [cms.hoursContent, displayedCelebration.slug, currentHour]);
+
   const hourSections: HourSectionItem[] = useMemo(() => {
     if (customPsalterHourSections && customPsalterHourSections.length > 0) {
       return customPsalterHourSections;
     }
     if (lang === 'vi' && verbatimPdfHour && verbatimPdfHour.sections.length > 0) {
+      const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
+        verbatimPdfHour.sections,
+        cmsProperOverrideSections
+      );
       if (!prefs.bilingualEnabled) {
-        return verbatimPdfHour.sections;
+        return mergedViBase;
       }
-      return verbatimPdfHour.sections.map((sec, idx) => {
+      return mergedViBase.map((sec, idx) => {
         const pairedCms = cmsHourSections[idx];
         return pairedCms
           ? {
@@ -586,8 +605,12 @@ export function LiturgyWorkspace({
       verbatimPdfHour &&
       verbatimPdfHour.sections.length > 0
     ) {
+      const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
+        verbatimPdfHour.sections,
+        cmsProperOverrideSections
+      );
       return cmsHourSections.map((sec, idx) => {
-        const pdfSec = verbatimPdfHour.sections[idx];
+        const pdfSec = mergedViBase[idx];
         return pdfSec
           ? {
               ...sec,
@@ -599,7 +622,15 @@ export function LiturgyWorkspace({
     }
 
     return cmsHourSections;
-  }, [lang, prefs.bilingualEnabled, prefs.secondaryLanguage, verbatimPdfHour, cmsHourSections, customPsalterHourSections]);
+  }, [
+    lang,
+    prefs.bilingualEnabled,
+    prefs.secondaryLanguage,
+    verbatimPdfHour,
+    cmsHourSections,
+    cmsProperOverrideSections,
+    customPsalterHourSections,
+  ]);
 
   const effectiveComplineHymn: ComplineHymnId =
     complineHymnOverride ?? (resolvedDay.season === 'EASTER' ? 'easter' : '1');
@@ -941,6 +972,60 @@ export function LiturgyWorkspace({
                     : `Canonically transferred from ${resolvedDay.transferredFromISO} per GNLYC`}
                 </p>
               )}
+
+              {resolvedDay.coincidingCommemorations &&
+                resolvedDay.coincidingCommemorations.length > 0 &&
+                !activeOption && (
+                  <div
+                    data-testid="coinciding-commemorations-notice"
+                    className="rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <p className="font-semibold" style={{ color: 'var(--v-rubric)' }}>
+                      {lang === 'vi'
+                        ? 'Lưu ý Phụng Vụ (Trùng ngày lễ bậc cao hơn):'
+                        : 'Liturgical Note (Coinciding with Higher-Precedence Celebration):'}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {resolvedDay.coincidingCommemorations.map((comm) => (
+                        <div key={comm.optionId} className="flex flex-wrap items-center gap-2">
+                          <span>
+                            {comm.title}{' '}
+                            <span style={{ color: 'var(--v-text-muted)' }}>
+                              ({lang === 'vi' ? 'nhường bậc theo Luật Phụng Vụ' : 'yields per GNLYC'})
+                            </span>
+                          </span>
+                          {comm.linkedSaintIds.map((sId) => {
+                            const saint = cms.saints.find((s) => s.id === sId);
+                            if (!saint) return null;
+                            return (
+                              <button
+                                key={sId}
+                                type="button"
+                                onClick={() =>
+                                  onOpenSaintInHeritage
+                                    ? onOpenSaintInHeritage(saint.id)
+                                    : onOpenSaintProfile(saint.id)
+                                }
+                                className="inline-flex items-center gap-1 underline underline-offset-2 font-semibold hover:opacity-80"
+                                style={{ color: 'var(--v-accent)' }}
+                              >
+                                <span>
+                                  {lang === 'vi' ? 'Xem hồ sơ Di Sản' : 'View in Heritage'}
+                                </span>
+                                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
               {/* Quick biography trigger button for Vincentian Saints/Blesseds */}
               {linkedSaints.length > 0 && (
@@ -1560,6 +1645,122 @@ export function LiturgyWorkspace({
                 </p>
               )}
             </header>
+
+            {/* 2-Way Heritage Link: Daily Saint Summary Box at top of Hour Reading Canvas */}
+            {linkedSaints.length > 0 && (
+              <section
+                data-testid="daily-saint-summary-card"
+                aria-label={lang === 'vi' ? 'Tiểu sử tóm tắt trong ngày' : 'Daily Saint Biography Summary'}
+                className="rounded-xl border p-4 sm:p-5 space-y-3"
+                style={{
+                  borderColor: 'color-mix(in srgb, var(--v-accent) 32%, var(--v-border))',
+                  backgroundColor: 'color-mix(in srgb, var(--v-accent-soft) 55%, var(--v-bg-secondary))',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                    <span
+                      className="text-xs font-bold uppercase tracking-wider"
+                      style={{ color: 'var(--v-accent)' }}
+                    >
+                      {lang === 'vi' ? 'Tiểu sử tóm tắt trong ngày' : 'Daily Saint Summary'}
+                    </span>
+                  </div>
+                  <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                    {lang === 'vi' ? 'Liên thông Di Sản Gia Đình Vinh Sơn' : 'Vincentian Heritage Link'}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {linkedSaints.slice(0, 2).map((saint) => {
+                    const tr = pickLocalized(saint.translations, lang);
+                    const rankText =
+                      saint.canonizationRank === 'SAINT'
+                        ? lang === 'vi'
+                          ? 'Thánh'
+                          : 'Saint'
+                        : lang === 'vi'
+                          ? 'Chân phước'
+                          : 'Blessed';
+                    const lifeSpan =
+                      saint.birthYear || saint.deathYear
+                        ? `${saint.birthYear ?? '?'} – ${saint.deathYear ?? '?'}`
+                        : null;
+                    return (
+                      <div
+                        key={saint.id}
+                        className="rounded-lg border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3.5"
+                        style={{
+                          borderColor: 'var(--v-border)',
+                          backgroundColor: 'var(--v-bg-elevated)',
+                        }}
+                      >
+                        <div className="space-y-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
+                              style={{
+                                backgroundColor: 'var(--v-accent-soft)',
+                                color: 'var(--v-accent)',
+                              }}
+                            >
+                              {rankText}
+                            </span>
+                            <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
+                              {tr?.fullName ?? saint.id}
+                            </h3>
+                            {lifeSpan && (
+                              <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                                ({lifeSpan})
+                              </span>
+                            )}
+                          </div>
+                          {tr?.religiousTitle && (
+                            <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--v-text-muted)' }}>
+                              {tr.religiousTitle}
+                              {tr.countryName ? ` · ${tr.countryName}` : ''}
+                            </p>
+                          )}
+                          {tr?.shortBio && (
+                            <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
+                              {tr.shortBio}
+                            </p>
+                          )}
+                          {tr?.famousQuote && (
+                            <p className="text-xs sm:text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
+                              {tr.famousQuote}
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          data-testid="open-saint-in-heritage-btn"
+                          onClick={() =>
+                            onOpenSaintInHeritage
+                              ? onOpenSaintInHeritage(saint.id)
+                              : onOpenSaintProfile(saint.id)
+                          }
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 min-h-[42px] transition-opacity hover:opacity-90"
+                          style={{
+                            backgroundColor: 'var(--v-accent)',
+                            color: 'var(--v-accent-contrast)',
+                          }}
+                        >
+                          <span>
+                            {lang === 'vi'
+                              ? 'Xem hồ sơ chi tiết trong Di Sản'
+                              : 'View Full Profile in Heritage'}
+                          </span>
+                          <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             <div className="space-y-9">
               {displayedHourSections.map((section) => {

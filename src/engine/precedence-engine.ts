@@ -1,10 +1,16 @@
 import {
   addDaysUTC,
+  calculateEasterSundayUTC,
   computeSeasonalContext,
+  diffDaysUTC,
   parseISODateUTC,
   toISODateUTC,
 } from './easter-calendar';
 import { getLocalClockSnapshot } from './timezone-clock';
+import {
+  mergeCanonicalCelebrations,
+  mergeCanonicalRanks,
+} from '../data/roman-vietnam-sanctorale';
 import type {
   BranchOverrideRecord,
   CelebrationRecord,
@@ -23,6 +29,8 @@ export interface PrecedenceEngineInput {
   branchOverrides: BranchOverrideRecord[];
   ranks: Record<string, RankRuleRecord>;
   languageCode: string;
+  /** Defaults to true: merges built-in 365-day General Roman & Vietnam Proper catalog under CMS celebrations */
+  includeBuiltInSanctorale?: boolean;
 }
 
 interface CandidateCelebration {
@@ -31,6 +39,11 @@ interface CandidateCelebration {
   effectiveColor: LiturgicalColor;
   effectiveWeight: number;
   isCongregationProper: boolean;
+  isVietnamProper: boolean;
+  isCommemoration: boolean;
+  transferredFromISO?: string;
+  sourceMonth?: number;
+  sourceDay?: number;
 }
 
 const SEASON_LABELS: Record<LiturgicalSeasonCode, Record<string, string>> = {
@@ -51,7 +64,17 @@ const WEEKDAY_NAMES: Record<string, string[]> = {
   it: ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'],
 };
 
-function getLocalizedTitle(cel: CelebrationRecord, lang: string): { title: string; subtitle?: string } {
+const ROMAN_WEEKS = [
+  '', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X',
+  'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX',
+  'XXI', 'XXII', 'XXIII', 'XXIV', 'XXV', 'XXVI', 'XXVII', 'XXVIII', 'XXIX', 'XXX',
+  'XXXI', 'XXXII', 'XXXIII', 'XXXIV',
+];
+
+function getLocalizedTitle(
+  cel: CelebrationRecord,
+  lang: string
+): { title: string; subtitle?: string } {
   const t =
     cel.translations[lang] ??
     (lang === 'vi' ? cel.translations['vi'] : cel.translations['en']) ??
@@ -70,6 +93,204 @@ function getRankLabel(rank: RankRuleRecord, lang: string): string {
   );
 }
 
+function getCalendarSourceLabel(
+  cand: CandidateCelebration,
+  lang: string
+): string | undefined {
+  if (cand.celebration.celebrationType === 'WEEKDAY_SEASONAL') return undefined;
+  if (cand.isCongregationProper) {
+    return lang === 'vi'
+      ? 'Lịch Riêng Gia Đình Vinh Sơn'
+      : lang === 'fr'
+        ? 'Propre de la Famille Vincentienne'
+        : lang === 'es'
+          ? 'Propio de la Familia Vicenciana'
+          : lang === 'it'
+            ? 'Proprio della Famiglia Vincenziana'
+            : 'Vincentian Family Proper Calendar';
+  }
+  if (cand.isVietnamProper || cand.celebration.calendarScope === 'LOCAL') {
+    return lang === 'vi'
+      ? 'Lịch Riêng Giáo Hội Việt Nam'
+      : lang === 'fr'
+        ? 'Calendrier Propre du Vietnam'
+        : lang === 'es'
+          ? 'Calendario Propio de Vietnam'
+          : lang === 'it'
+            ? 'Calendario Proprio del Vietnam'
+            : 'Proper Calendar of Vietnam';
+  }
+  return lang === 'vi'
+    ? 'Lịch Phụng Vụ Rôma Chung'
+    : lang === 'fr'
+      ? 'Calendrier Romain Général'
+      : lang === 'es'
+        ? 'Calendario Romano General'
+        : lang === 'it'
+          ? 'Calendario Romano Generale'
+          : 'General Roman Calendar';
+}
+
+function formatSeasonalTitle(
+  dateISO: string,
+  lang: string
+): { title: string; subtitle: string } {
+  const seasonal = computeSeasonalContext(dateISO);
+  const dayNames = WEEKDAY_NAMES[lang] ?? WEEKDAY_NAMES['vi'];
+  const seasonLabel = SEASON_LABELS[seasonal.season][lang] ?? SEASON_LABELS[seasonal.season]['vi'];
+
+  // Special seasonal weekday labels: days after Ash Wednesday (seasonWeek === 0)
+  if (seasonal.season === 'LENT' && seasonal.seasonWeek === 0 && !seasonal.isSunday) {
+    const afterAsh =
+      lang === 'vi'
+        ? `${dayNames[seasonal.dayOfWeek]} sau Lễ Tro`
+        : lang === 'fr'
+          ? `${dayNames[seasonal.dayOfWeek]} après les Cendres`
+          : lang === 'es'
+            ? `${dayNames[seasonal.dayOfWeek]} después de Ceniza`
+            : lang === 'it'
+              ? `${dayNames[seasonal.dayOfWeek]} dopo le Ceneri`
+              : `${dayNames[seasonal.dayOfWeek]} after Ash Wednesday`;
+    return { title: afterAsh, subtitle: seasonLabel };
+  }
+
+  // Special seasonal labels: Advent Dec 17–24 ("O" Antiphons / Tuần Cửu Nhật Giáng Sinh)
+  const month = Number(dateISO.slice(5, 7));
+  const day = Number(dateISO.slice(8, 10));
+  if (seasonal.isPrivilegedAdventWeekday) {
+    const title =
+      lang === 'vi'
+        ? `Ngày ${day} tháng 12 · ${dayNames[seasonal.dayOfWeek]} Tuần ${ROMAN_WEEKS[seasonal.seasonWeek] ?? seasonal.seasonWeek} Mùa Vọng`
+        : `${dayNames[seasonal.dayOfWeek]}, December ${day} · Advent Week ${seasonal.seasonWeek}`;
+    const sub =
+      lang === 'vi'
+        ? 'Tuần Cửu Nhật Giáng Sinh (Điệp ca O)'
+        : 'Late Advent Privileged Weekday (O Antiphons)';
+    return { title, subtitle: sub };
+  }
+
+  // Special seasonal labels: Christmas Octave weekdays Dec 29–31
+  if (seasonal.isChristmasOctaveWeekday) {
+    const octaveDayNum = day - 24;
+    const title =
+      lang === 'vi'
+        ? `Ngày thứ ${octaveDayNum} trong Tuần Bát Nhật Giáng Sinh`
+        : `Day ${octaveDayNum} within the Octave of the Nativity`;
+    return { title, subtitle: seasonLabel };
+  }
+
+  // Regular Sundays & Weekdays
+  const weekWord =
+    lang === 'en'
+      ? 'Week'
+      : lang === 'fr'
+        ? 'Semaine'
+        : lang === 'es'
+          ? 'Semana'
+          : lang === 'it'
+            ? 'Settimana'
+            : 'Tuần';
+  const weekDisplay =
+    lang === 'vi'
+      ? ROMAN_WEEKS[seasonal.seasonWeek] || String(seasonal.seasonWeek)
+      : String(seasonal.seasonWeek);
+
+  const title = seasonal.isSunday
+    ? lang === 'vi'
+      ? `${dayNames[0]} ${weekWord} ${weekDisplay} ${seasonLabel}`
+      : `${dayNames[0]} · ${weekWord} ${weekDisplay} of ${seasonLabel}`
+    : lang === 'vi'
+      ? `${dayNames[seasonal.dayOfWeek]} ${weekWord} ${weekDisplay} ${seasonLabel}`
+      : `${dayNames[seasonal.dayOfWeek]} · ${weekWord} ${weekDisplay} of ${seasonLabel}`;
+
+  return { title, subtitle: seasonLabel };
+}
+
+/**
+ * Canonical Solemnity transfer resolver (GNLYC #5 & #60):
+ * Computes the actual date ISO on which a fixed-date celebration is observed in a given calendar year.
+ * Returns `{ observedDateISO, transferredFromISO }`.
+ */
+export function resolveFixedCelebrationDateForYear(
+  cel: CelebrationRecord,
+  year: number,
+  effectiveRankCode: string
+): { observedDateISO: string; transferredFromISO?: string } | null {
+  if (cel.celebrationType !== 'FIXED_DATE' || !cel.fixedMonth || !cel.fixedDay) {
+    return null;
+  }
+
+  const originalDate = new Date(Date.UTC(year, cel.fixedMonth - 1, cel.fixedDay));
+  const originalISO = toISODateUTC(originalDate);
+
+  const isSolemnity =
+    effectiveRankCode === 'SOLEMNITY_LORD' ||
+    effectiveRankCode === 'SOLEMNITY_GENERAL' ||
+    effectiveRankCode === 'SOLEMNITY_PROPER';
+
+  if (!isSolemnity || cel.transferRule === 'NONE') {
+    return { observedDateISO: originalISO };
+  }
+
+  const easter = calculateEasterSundayUTC(year);
+  const easterOffset = diffDaysUTC(originalDate, easter);
+  const origSeasonal = computeSeasonalContext(originalISO);
+
+  // Rule 1: St. Joseph (Mar 19)
+  if (cel.transferRule === 'ST_JOSEPH' || cel.slug === 'st-joseph') {
+    // If Mar 19 falls during Holy Week (Palm Sunday to Easter Sunday): Saturday before Palm Sunday
+    if (easterOffset >= -7 && easterOffset <= 0) {
+      return {
+        observedDateISO: toISODateUTC(addDaysUTC(easter, -8)),
+        transferredFromISO: originalISO,
+      };
+    }
+    // If Mar 19 falls on a Sunday of Lent: transferred to Monday Mar 20
+    if (origSeasonal.isSunday && origSeasonal.season === 'LENT') {
+      return {
+        observedDateISO: toISODateUTC(addDaysUTC(originalDate, 1)),
+        transferredFromISO: originalISO,
+      };
+    }
+    return { observedDateISO: originalISO };
+  }
+
+  // Rule 2: Annunciation (Mar 25)
+  if (cel.transferRule === 'ANNUNCIATION' || cel.slug === 'annunciation') {
+    // If Mar 25 falls during Holy Week or Easter Octave (Palm Sunday .. 2nd Sunday of Easter): Monday after 2nd Sunday of Easter
+    if (easterOffset >= -7 && easterOffset <= 7) {
+      return {
+        observedDateISO: toISODateUTC(addDaysUTC(easter, 8)),
+        transferredFromISO: originalISO,
+      };
+    }
+    // If Mar 25 falls on a Sunday of Lent: transferred to Monday Mar 26
+    if (origSeasonal.isSunday && origSeasonal.season === 'LENT') {
+      return {
+        observedDateISO: toISODateUTC(addDaysUTC(originalDate, 1)),
+        transferredFromISO: originalISO,
+      };
+    }
+    return { observedDateISO: originalISO };
+  }
+
+  // Rule 3: Standard Solemnities falling on a Sunday of Advent, Lent, or Easter (precedence weight 3)
+  // are transferred to the following Monday (GNLYC #5).
+  if (
+    origSeasonal.isSunday &&
+    (origSeasonal.season === 'ADVENT' ||
+      origSeasonal.season === 'LENT' ||
+      origSeasonal.season === 'EASTER')
+  ) {
+    return {
+      observedDateISO: toISODateUTC(addDaysUTC(originalDate, 1)),
+      transferredFromISO: originalISO,
+    };
+  }
+
+  return { observedDateISO: originalISO };
+}
+
 function evaluateCandidatesForDate(
   dateISO: string,
   branchCode: string,
@@ -77,11 +298,12 @@ function evaluateCandidatesForDate(
   branchOverrides: BranchOverrideRecord[],
   ranks: Record<string, RankRuleRecord>,
   lang: string
-): CandidateCelebration[] {
+): {
+  candidates: CandidateCelebration[];
+  seasonalContextTitle: string;
+} {
   const seasonal = computeSeasonalContext(dateISO);
-  const [, monthStr, dayStr] = dateISO.split('-');
-  const month = Number(monthStr);
-  const day = Number(dayStr);
+  const year = Number(dateISO.slice(0, 4));
 
   const overrideMap = new Map<string, BranchOverrideRecord>();
   for (const ov of branchOverrides) {
@@ -90,6 +312,9 @@ function evaluateCandidatesForDate(
 
   const candidates: CandidateCelebration[] = [];
   const includeVincentianScope = branchCode !== 'DIOCESAN';
+
+  const isPrivilegedSeasonForMemorials =
+    seasonal.isLentWeekday || seasonal.isPrivilegedAdventWeekday;
 
   for (const cel of celebrations) {
     const ov = overrideMap.get(cel.id);
@@ -104,17 +329,40 @@ function evaluateCandidatesForDate(
       continue;
     }
 
+    const baseEffectiveRankCode = ov?.overrideRankCode ?? cel.baseRankCode;
     let matches = false;
+    let transferredFromISO: string | undefined;
+
     if (cel.celebrationType === 'FIXED_DATE') {
-      matches = cel.fixedMonth === month && cel.fixedDay === day;
-    } else if (cel.celebrationType === 'MOVEABLE' && seasonal.moveableFeastKey) {
-      matches = cel.moveableFormula === seasonal.moveableFeastKey;
+      const resolvedFixed = resolveFixedCelebrationDateForYear(cel, year, baseEffectiveRankCode);
+      if (resolvedFixed && resolvedFixed.observedDateISO === dateISO) {
+        matches = true;
+        transferredFromISO = resolvedFixed.transferredFromISO;
+      }
+    } else if (cel.celebrationType === 'MOVEABLE' && cel.moveableFormula) {
+      matches = seasonal.moveableFeastKeys.includes(cel.moveableFormula);
     }
+
     if (!matches) continue;
 
-    const effectiveRankCode = ov?.overrideRankCode ?? cel.baseRankCode;
-    const effectiveRank = ranks[effectiveRankCode] ?? ranks['WEEKDAY'];
-    const effectiveColor = ov?.overrideColor ?? cel.liturgicalColor;
+    let effectiveRankCode = baseEffectiveRankCode;
+    let effectiveRank = ranks[effectiveRankCode] ?? ranks['WEEKDAY'];
+    let effectiveColor: LiturgicalColor = ov?.overrideColor ?? cel.liturgicalColor;
+    let isCommemoration = false;
+
+    // Canonical GNLYC rule: During Lent weekdays & Advent Dec 17-24,
+    // Obligatory & Optional Memorials (weight 10..11) are reduced to Commemorations (weight 12),
+    // and do NOT replace the seasonal Violet weekday color!
+    if (
+      isPrivilegedSeasonForMemorials &&
+      (effectiveRankCode === 'MEMORIAL_OBLIGATORY' || effectiveRankCode === 'MEMORIAL_OPTIONAL')
+    ) {
+      effectiveRankCode = 'MEMORIAL_COMMEMORATION';
+      effectiveRank = ranks['MEMORIAL_COMMEMORATION'] ?? effectiveRank;
+      effectiveColor = seasonal.seasonColor; // Violet
+      isCommemoration = true;
+    }
+
     const effectiveWeight = effectiveRank.precedenceWeight - (ov?.customPrecedenceBoost ?? 0);
 
     const isCongregationProper =
@@ -128,23 +376,32 @@ function evaluateCandidatesForDate(
       effectiveColor,
       effectiveWeight,
       isCongregationProper,
+      isVietnamProper: Boolean(cel.isVietnamProper || cel.calendarScope === 'LOCAL'),
+      isCommemoration,
+      transferredFromISO,
+      sourceMonth: cel.fixedMonth,
+      sourceDay: cel.fixedDay,
     });
   }
 
   // Seasonal Sunday or Weekday fallback candidate
-  const weekdayRankCode = seasonal.isSunday
-    ? ['ADVENT', 'LENT', 'EASTER'].includes(seasonal.season)
+  let weekdayRankCode: string;
+  if (seasonal.isSunday) {
+    weekdayRankCode = ['ADVENT', 'LENT', 'EASTER'].includes(seasonal.season)
       ? 'SUNDAY_ADVENT_LENT_EASTER'
-      : 'SUNDAY_ORDINARY'
-    : 'WEEKDAY';
+      : 'SUNDAY_ORDINARY';
+  } else if (
+    seasonal.isLentWeekday ||
+    seasonal.isPrivilegedAdventWeekday ||
+    seasonal.isChristmasOctaveWeekday
+  ) {
+    weekdayRankCode = 'PRIVILEGED_WEEKDAY';
+  } else {
+    weekdayRankCode = 'WEEKDAY';
+  }
 
   const seasonalRank = ranks[weekdayRankCode] ?? ranks['WEEKDAY'];
-  const dayNames = WEEKDAY_NAMES[lang] ?? WEEKDAY_NAMES['vi'];
-  const seasonLabel = SEASON_LABELS[seasonal.season][lang] ?? SEASON_LABELS[seasonal.season]['vi'];
-  const weekWord = lang === 'en' ? 'Week' : lang === 'fr' ? 'Semaine' : lang === 'es' ? 'Semana' : lang === 'it' ? 'Settimana' : 'Tuần';
-  const seasonalTitle = seasonal.isSunday
-    ? `${dayNames[0]} ${weekWord} ${seasonal.seasonWeek} ${seasonLabel}`
-    : `${dayNames[seasonal.dayOfWeek]} ${weekWord} ${seasonal.seasonWeek} ${seasonLabel}`;
+  const { title: seasonalTitle, subtitle: seasonalSubtitle } = formatSeasonalTitle(dateISO, lang);
 
   candidates.push({
     celebration: {
@@ -156,17 +413,40 @@ function evaluateCandidatesForDate(
       liturgicalColor: seasonal.seasonColor,
       linkedSaintIds: [],
       translations: {
-        [lang]: { title: seasonalTitle, subtitle: seasonLabel },
-        vi: { title: seasonalTitle, subtitle: SEASON_LABELS[seasonal.season]['vi'] },
+        [lang]: { title: seasonalTitle, subtitle: seasonalSubtitle },
+        vi: { title: formatSeasonalTitle(dateISO, 'vi').title, subtitle: SEASON_LABELS[seasonal.season]['vi'] },
+        en: { title: formatSeasonalTitle(dateISO, 'en').title, subtitle: SEASON_LABELS[seasonal.season]['en'] },
       },
     },
     effectiveRank: seasonalRank,
     effectiveColor: seasonal.seasonColor,
     effectiveWeight: seasonalRank.precedenceWeight,
     isCongregationProper: false,
+    isVietnamProper: false,
+    isCommemoration: false,
   });
 
-  return candidates.sort((a, b) => a.effectiveWeight - b.effectiveWeight);
+  // Deterministic canonical tie-breaker:
+  // 1. Lower precedenceWeight wins (Solemnity < Feast < Privileged Weekday < Obligatory Memorial < Optional Memorial < Weekday)
+  // 2. On equal weight on Vincentian branches: Congregation Proper > Vietnam Proper > General Roman
+  // 3. On equal weight on Diocesan branch: Vietnam Proper > General Roman
+  candidates.sort((a, b) => {
+    if (a.effectiveWeight !== b.effectiveWeight) {
+      return a.effectiveWeight - b.effectiveWeight;
+    }
+    if (includeVincentianScope && a.isCongregationProper !== b.isCongregationProper) {
+      return a.isCongregationProper ? -1 : 1;
+    }
+    if (a.isVietnamProper !== b.isVietnamProper) {
+      return a.isVietnamProper ? -1 : 1;
+    }
+    return 0;
+  });
+
+  return {
+    candidates,
+    seasonalContextTitle: seasonalTitle,
+  };
 }
 
 export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLiturgicalDay {
@@ -174,12 +454,18 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
   const clockInit = getLocalClockSnapshot(input.instant, input.ianaTimezone, false);
   const seasonalToday = computeSeasonalContext(clockInit.localDateISO);
 
-  const todayCandidates = evaluateCandidatesForDate(
+  const effectiveCelebrations =
+    input.includeBuiltInSanctorale === false
+      ? input.celebrations
+      : mergeCanonicalCelebrations(input.celebrations);
+  const effectiveRanks = mergeCanonicalRanks(input.ranks);
+
+  const { candidates: todayCandidates, seasonalContextTitle } = evaluateCandidatesForDate(
     clockInit.localDateISO,
     input.branchCode,
-    input.celebrations,
+    effectiveCelebrations,
     input.branchOverrides,
-    input.ranks,
+    effectiveRanks,
     lang
   );
 
@@ -189,12 +475,12 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
 
   if (clockInit.hourDecimal >= 16.0) {
     const tomorrowISO = toISODateUTC(addDaysUTC(parseISODateUTC(clockInit.localDateISO), 1));
-    const tomorrowCandidates = evaluateCandidatesForDate(
+    const { candidates: tomorrowCandidates } = evaluateCandidatesForDate(
       tomorrowISO,
       input.branchCode,
-      input.celebrations,
+      effectiveCelebrations,
       input.branchOverrides,
-      input.ranks,
+      effectiveRanks,
       lang
     );
     tomorrowWinner = tomorrowCandidates[0];
@@ -224,108 +510,122 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
 
   const primaryLoc = getLocalizedTitle(primary.celebration, lang);
 
-  // Build In-day Option Tabs whenever a Memorial or multiple feasts coincide
+  // Build In-Day Option Tabs:
+  // - Never shown on Triduum, Solemnities, Sundays, Ash Wednesday, Holy Week, Easter Octave, All Souls (weight <= 7)
+  // - Shown on Memorials (Obligatory / Optional), Privileged Weekdays with commemorations,
+  //   or when multiple Feasts/Memorials coincide on the same day.
   const availableOptions: InDayLiturgicalOption[] = [];
-  const topIsMemorial =
-    primary.effectiveRank.code === 'MEMORIAL_OBLIGATORY' ||
-    primary.effectiveRank.code === 'MEMORIAL_OPTIONAL';
-
-  const nonSeasonalCount = todayCandidates.filter(
+  const topWeight = primary.effectiveRank.precedenceWeight;
+  const nonSeasonalCands = todayCandidates.filter(
     (c) => c.celebration.celebrationType !== 'WEEKDAY_SEASONAL'
-  ).length;
+  );
+  const seasonalCand = todayCandidates.find(
+    (c) => c.celebration.celebrationType === 'WEEKDAY_SEASONAL'
+  );
 
-  if (topIsMemorial || (nonSeasonalCount >= 2 && primary.effectiveRank.precedenceWeight >= 8)) {
-    const properCand = todayCandidates.find((c) => c.isCongregationProper);
-    const seasonalCand = todayCandidates.find(
-      (c) => c.celebration.celebrationType === 'WEEKDAY_SEASONAL'
-    );
-    const generalMemorial = todayCandidates.find(
-      (c) =>
-        !c.isCongregationProper &&
-        c.celebration.celebrationType !== 'WEEKDAY_SEASONAL' &&
-        c.celebration.id !== properCand?.celebration.id
-    );
+  const shouldOfferOptions =
+    !isFirstVespersActive &&
+    topWeight >= 8 &&
+    nonSeasonalCands.length >= 1 &&
+    (topWeight >= 9 || nonSeasonalCands.length >= 2);
 
-    const opt1Prefix =
-      lang === 'vi'
-        ? 'Phương án 1 · Lễ riêng:'
-        : lang === 'fr'
-          ? 'Option 1 · Propre :'
-          : lang === 'es'
-            ? 'Opción 1 · Propio:'
-            : lang === 'it'
-              ? 'Opzione 1 · Proprio:'
-              : 'Option 1 · Proper:';
-    const opt2Label =
-      lang === 'vi'
-        ? 'Phương án 2 · Kinh thường & Bài đọc trong mùa'
-        : lang === 'fr'
-          ? 'Option 2 · Office et Lectures de la Férie'
-          : lang === 'es'
-            ? 'Opción 2 · Oficio y Lecturas Feriales'
-            : lang === 'it'
-              ? 'Opzione 2 · Ufficio e Letture Feriali'
-              : 'Option 2 · Seasonal Weekday Office & Readings';
-    const opt3Prefix =
-      lang === 'vi'
-        ? 'Phương án 3 · Lịch chung:'
-        : lang === 'fr'
-          ? 'Option 3 · Calendrier Général :'
-          : lang === 'es'
-            ? 'Opción 3 · Calendario General:'
-            : lang === 'it'
-              ? 'Opzione 3 · Calendario Generale:'
-              : 'Option 3 · General Calendar:';
+  if (shouldOfferOptions) {
+    const properCands = nonSeasonalCands.filter((c) => c.isCongregationProper);
+    const generalCands = nonSeasonalCands.filter((c) => !c.isCongregationProper);
 
-    if (properCand) {
-      const loc = getLocalizedTitle(properCand.celebration, lang);
-      availableOptions.push({
-        optionId: `opt-proper-${properCand.celebration.id}`,
-        optionType: 'PROPER_CONGREGATION',
-        label: `${opt1Prefix} ${loc.title}`,
-        celebrationId: properCand.celebration.id,
-        celebrationSlug: properCand.celebration.slug,
+    const optProperPrefix =
+      lang === 'vi'
+        ? 'Lễ riêng GĐVS:'
+        : lang === 'fr'
+          ? 'Propre :'
+          : lang === 'es'
+            ? 'Propio:'
+            : lang === 'it'
+              ? 'Proprio:'
+              : 'Vincentian Proper:';
+    const optSeasonalLabel =
+      lang === 'vi'
+        ? `Ngày thường trong mùa (${seasonalContextTitle})`
+        : lang === 'fr'
+          ? `Férie du temps (${seasonalContextTitle})`
+          : lang === 'es'
+            ? `Feria del tiempo (${seasonalContextTitle})`
+            : lang === 'it'
+              ? `Feria del tempo (${seasonalContextTitle})`
+              : `Seasonal Weekday (${seasonalContextTitle})`;
+    const optGeneralPrefix =
+      lang === 'vi'
+        ? 'Lịch chung:'
+        : lang === 'fr'
+          ? 'Calendrier Général :'
+          : lang === 'es'
+            ? 'Calendario General:'
+            : lang === 'it'
+              ? 'Calendario Generale:'
+              : 'General Calendar:';
+
+    const toOption = (
+      cand: CandidateCelebration,
+      optionType: InDayLiturgicalOption['optionType'],
+      prefix?: string
+    ): InDayLiturgicalOption => {
+      const loc = getLocalizedTitle(cand.celebration, lang);
+      return {
+        optionId:
+          optionType === 'PROPER_CONGREGATION'
+            ? `opt-proper-${cand.celebration.id}`
+            : optionType === 'SEASONAL_WEEKDAY'
+              ? `opt-seasonal-${cand.celebration.id}`
+              : `opt-general-${cand.celebration.id}`,
+        optionType,
+        label:
+          optionType === 'SEASONAL_WEEKDAY'
+            ? optSeasonalLabel
+            : prefix
+              ? `${prefix} ${loc.title}`
+              : loc.title,
+        celebrationId: cand.celebration.id,
+        celebrationSlug: cand.celebration.slug,
         title: loc.title,
         subtitle: loc.subtitle,
-        rankCode: properCand.effectiveRank.code,
-        rankLabel: getRankLabel(properCand.effectiveRank, lang),
-        liturgicalColor: properCand.effectiveColor,
-        linkedSaintIds: properCand.celebration.linkedSaintIds,
-      });
-    }
+        rankCode: cand.effectiveRank.code,
+        rankLabel: getRankLabel(cand.effectiveRank, lang),
+        liturgicalColor: cand.effectiveColor,
+        linkedSaintIds: cand.celebration.linkedSaintIds,
+        isCommemoration: cand.isCommemoration,
+        sourceMonth: cand.sourceMonth,
+        sourceDay: cand.sourceDay,
+      };
+    };
 
-    if (seasonalCand) {
-      const loc = getLocalizedTitle(seasonalCand.celebration, lang);
-      availableOptions.push({
-        optionId: `opt-seasonal-${seasonalCand.celebration.id}`,
-        optionType: 'SEASONAL_WEEKDAY',
-        label: opt2Label,
-        celebrationId: seasonalCand.celebration.id,
-        celebrationSlug: seasonalCand.celebration.slug,
-        title: loc.title,
-        subtitle: loc.subtitle,
-        rankCode: seasonalCand.effectiveRank.code,
-        rankLabel: getRankLabel(seasonalCand.effectiveRank, lang),
-        liturgicalColor: seasonalCand.effectiveColor,
-        linkedSaintIds: [],
-      });
-    }
-
-    if (generalMemorial) {
-      const loc = getLocalizedTitle(generalMemorial.celebration, lang);
-      availableOptions.push({
-        optionId: `opt-general-${generalMemorial.celebration.id}`,
-        optionType: 'GENERAL_MEMORIAL',
-        label: `${opt3Prefix} ${loc.title}`,
-        celebrationId: generalMemorial.celebration.id,
-        celebrationSlug: generalMemorial.celebration.slug,
-        title: loc.title,
-        subtitle: loc.subtitle,
-        rankCode: generalMemorial.effectiveRank.code,
-        rankLabel: getRankLabel(generalMemorial.effectiveRank, lang),
-        liturgicalColor: generalMemorial.effectiveColor,
-        linkedSaintIds: generalMemorial.celebration.linkedSaintIds,
-      });
+    if (primary.celebration.celebrationType === 'WEEKDAY_SEASONAL' && seasonalCand) {
+      // Privileged weekday (Lent / Dec 17-24 / Christmas Octave) wins primary; memorials are secondary commemorations
+      availableOptions.push(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+      for (const p of properCands) {
+        availableOptions.push(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+      }
+      for (const g of generalCands) {
+        availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+      }
+    } else if (properCands.length > 0) {
+      // Keep canonical & tested ordering: Proper Congregation -> Seasonal Weekday -> General Roman Memorial(s)
+      for (const p of properCands) {
+        availableOptions.push(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+      }
+      if (seasonalCand && topWeight >= 10) {
+        availableOptions.push(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+      }
+      for (const g of generalCands) {
+        availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+      }
+    } else {
+      // General Roman / Vietnam Memorial(s) on a regular weekday: Memorial(s) first, then Seasonal Weekday
+      for (const g of generalCands) {
+        availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+      }
+      if (seasonalCand && topWeight >= 10) {
+        availableOptions.push(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+      }
     }
   }
 
@@ -342,6 +642,16 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     weekdayCycle: seasonalToday.weekdayCycle,
     alleluiaEnabled: seasonalToday.alleluiaEnabled,
     hasSecondReading: primary.effectiveRank.hasSecondReading,
+    hasGloria: primary.effectiveRank.hasGloria,
+    hasCredo: primary.effectiveRank.hasCredo,
+    seasonalContextTitle:
+      primary.celebration.celebrationType === 'WEEKDAY_SEASONAL'
+        ? undefined
+        : seasonalContextTitle,
+    transferredFromISO: primary.transferredFromISO,
+    calendarSourceLabel: getCalendarSourceLabel(primary, lang),
+    sourceMonth: primary.sourceMonth,
+    sourceDay: primary.sourceDay,
     primaryCelebration: {
       id: primary.celebration.id,
       slug: primary.celebration.slug,

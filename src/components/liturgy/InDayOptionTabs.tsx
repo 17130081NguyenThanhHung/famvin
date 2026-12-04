@@ -1,7 +1,7 @@
 import React from 'react';
 import { useStudio } from '../../context/StudioContext';
-import { uiLabel } from '../../lib/i18n';
-import type { InDayLiturgicalOption } from '../../types/liturgy';
+import { getLiturgicalColorLabel, uiLabel } from '../../lib/i18n';
+import type { InDayLiturgicalOption, LiturgicalColor } from '../../types/liturgy';
 
 interface InDayOptionTabsProps {
   title: string;
@@ -9,6 +9,15 @@ interface InDayOptionTabsProps {
   selectedOptionId: string | null;
   onSelect: (option: InDayLiturgicalOption) => void;
 }
+
+const VESTMENT_DOT_STYLES: Record<LiturgicalColor, { bg: string; border: string }> = {
+  WHITE: { bg: '#FFFDF7', border: '#B48222' },
+  RED: { bg: '#B91C1C', border: '#991B1B' },
+  VIOLET: { bg: '#6D28D9', border: '#5B21B6' },
+  GREEN: { bg: '#15803D', border: '#166534' },
+  ROSE: { bg: '#DB2777', border: '#9D174D' },
+  BLACK: { bg: '#1F2937', border: '#4B5563' },
+};
 
 export function InDayOptionTabs({
   title,
@@ -19,9 +28,15 @@ export function InDayOptionTabs({
   const { prefs } = useStudio();
   if (options.length <= 1) return null;
 
+  const gridCols =
+    options.length === 2
+      ? 'grid-cols-1 sm:grid-cols-2'
+      : 'grid-cols-1 md:grid-cols-3';
+
   return (
     <section
       aria-label={title}
+      data-testid="in-day-option-tabs"
       className="rounded-xl border p-3.5 sm:p-4"
       style={{
         backgroundColor: 'var(--v-bg-secondary)',
@@ -40,9 +55,10 @@ export function InDayOptionTabs({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div className={`grid ${gridCols} gap-2`}>
         {options.map((opt) => {
           const active = opt.optionId === selectedOptionId;
+          const swatch = VESTMENT_DOT_STYLES[opt.liturgicalColor] ?? VESTMENT_DOT_STYLES.GREEN;
           return (
             <button
               key={opt.optionId}
@@ -64,10 +80,20 @@ export function InDayOptionTabs({
                 {opt.label}
               </div>
               <div
-                className="text-[11px] mt-1 truncate"
+                className="text-[11px] mt-1.5 flex items-center gap-1.5 truncate"
                 style={{ color: 'var(--v-text-muted)' }}
               >
-                {opt.rankLabel}
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-2.5 h-2.5 rounded-full shrink-0 border"
+                  style={{
+                    backgroundColor: swatch.bg,
+                    borderColor: swatch.border,
+                  }}
+                />
+                <span className="truncate">
+                  {opt.rankLabel} · {getLiturgicalColorLabel(opt.liturgicalColor, prefs.primaryLanguage)}
+                </span>
               </div>
             </button>
           );

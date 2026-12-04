@@ -68,6 +68,9 @@ export interface CelebrationRecord {
   baseRankCode: string;
   liturgicalColor: LiturgicalColor;
   linkedSaintIds: string[];
+  /** Optional canonical metadata for Vietnam Proper & transfer rules */
+  isVietnamProper?: boolean;
+  transferRule?: 'SOLEMNITY_STANDARD' | 'ST_JOSEPH' | 'ANNUNCIATION' | 'NONE';
   translations: Record<
     string,
     {
@@ -101,6 +104,9 @@ export interface InDayLiturgicalOption {
   rankLabel: string;
   liturgicalColor: LiturgicalColor;
   linkedSaintIds: string[];
+  isCommemoration?: boolean;
+  sourceMonth?: number;
+  sourceDay?: number;
 }
 
 export interface ResolvedLiturgicalDay {
@@ -116,6 +122,17 @@ export interface ResolvedLiturgicalDay {
   weekdayCycle: 'ODD' | 'EVEN';
   alleluiaEnabled: boolean;
   hasSecondReading: boolean;
+  hasGloria?: boolean;
+  hasCredo?: boolean;
+  /** Underlying seasonal day description (e.g., "Thứ Năm Tuần I Mùa Vọng") when a Feast/Memorial overrides a weekday */
+  seasonalContextTitle?: string;
+  /** ISO date YYYY-MM-DD from which a Solemnity was canonically transferred, if applicable */
+  transferredFromISO?: string;
+  /** Calendar provenance badge (e.g., "Lịch Riêng Việt Nam", "Lịch Riêng Gia Đình Vinh Sơn", "Lịch Chung Rôma") */
+  calendarSourceLabel?: string;
+  /** Original fixed month/day for KPV Sanctorale lookup (especially when canonically transferred) */
+  sourceMonth?: number;
+  sourceDay?: number;
   primaryCelebration: {
     id: string;
     slug: string;

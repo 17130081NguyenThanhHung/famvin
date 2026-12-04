@@ -1,4 +1,5 @@
 import type { LiturgicalColor, LiturgicalSeasonCode } from '../types/liturgy';
+import { getVietnameseTetDay } from './lunar-tet';
 
 export interface SeasonalCalendarContext {
   localDateISO: string;
@@ -12,7 +13,16 @@ export interface SeasonalCalendarContext {
   isSunday: boolean;
   alleluiaEnabled: boolean;
   seasonColor: LiturgicalColor;
+  /** Primary moveable celebration key (Easter cycle, Epiphany, Baptism, Holy Family, Christ the King) */
   moveableFeastKey?: string;
+  /** All matching moveable keys for this date (supports e.g. Ash Wednesday coinciding with Mùng 2 Tết in 2026) */
+  moveableFeastKeys: string[];
+  /** Canonical privilege flags per GNLYC Table of Liturgical Days */
+  isLentWeekday: boolean;
+  isPrivilegedAdventWeekday: boolean; // Dec 17 – Dec 24
+  isChristmasOctaveWeekday: boolean; // Dec 29 – Dec 31
+  isHolyWeek: boolean; // Palm Sunday – Holy Saturday
+  isEasterOctave: boolean; // Easter Monday – Easter Saturday
 }
 
 function makeUTCDate(year: number, month: number, day: number): Date {
@@ -25,7 +35,7 @@ export function addDaysUTC(date: Date, days: number): Date {
   return d;
 }
 
-function diffDaysUTC(a: Date, b: Date): number {
+export function diffDaysUTC(a: Date, b: Date): number {
   return Math.round((a.getTime() - b.getTime()) / 86_400_000);
 }
 
@@ -57,7 +67,7 @@ export function calculateEasterSundayUTC(year: number): Date {
   return makeUTCDate(year, month, day);
 }
 
-/** First Sunday of Advent: Sunday nearest to November 30 */
+/** First Sunday of Advent: Sunday nearest to November 30 (Nov 27 – Dec 3) */
 export function calculateFirstAdventSundayUTC(year: number): Date {
   const nov30 = makeUTCDate(year, 11, 30);
   const dow = nov30.getUTCDay();
@@ -65,17 +75,51 @@ export function calculateFirstAdventSundayUTC(year: number): Date {
   return addDaysUTC(nov30, offset);
 }
 
-/** Baptism of the Lord: Sunday after January 6 */
+/**
+ * Epiphany of the Lord (Vietnam HĐGMVN norm):
+ * Celebrated on the Sunday occurring between January 2 and January 8 inclusive.
+ */
+export function calculateEpiphanyVietnamUTC(year: number): Date {
+  for (let day = 2; day <= 8; day++) {
+    const dt = makeUTCDate(year, 1, day);
+    if (dt.getUTCDay() === 0) return dt;
+  }
+  return makeUTCDate(year, 1, 6);
+}
+
+/**
+ * Baptism of the Lord (GNLYC #38 + Vietnam Epiphany-on-Sunday norm):
+ * - Normally the Sunday after Epiphany.
+ * - If Epiphany falls on January 7 or January 8, Baptism of the Lord is celebrated on the following Monday.
+ */
 export function calculateBaptismOfLordUTC(year: number): Date {
-  const jan6 = makeUTCDate(year, 1, 6);
-  const dow = jan6.getUTCDay();
-  const daysToSunday = dow === 0 ? 7 : 7 - dow;
-  return addDaysUTC(jan6, daysToSunday);
+  const epiphany = calculateEpiphanyVietnamUTC(year);
+  const epiphanyDay = epiphany.getUTCDate();
+  if (epiphanyDay === 7 || epiphanyDay === 8) {
+    return addDaysUTC(epiphany, 1);
+  }
+  return addDaysUTC(epiphany, 7);
+}
+
+/**
+ * Feast of the Holy Family (GNLYC):
+ * - Sunday within the Octave of Christmas (Dec 26 – Dec 31).
+ * - If Christmas (Dec 25) falls on a Sunday, Holy Family is celebrated on Friday, December 30.
+ */
+export function calculateHolyFamilyUTC(year: number): Date {
+  const christmas = makeUTCDate(year, 12, 25);
+  if (christmas.getUTCDay() === 0) {
+    return makeUTCDate(year, 12, 30);
+  }
+  const daysToSunday = 7 - christmas.getUTCDay();
+  return addDaysUTC(christmas, daysToSunday);
 }
 
 export function computeSeasonalContext(localDateISO: string): SeasonalCalendarContext {
   const date = parseISODateUTC(localDateISO);
   const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  const day = date.getUTCDate();
   const dayOfWeek = date.getUTCDay();
   const isSunday = dayOfWeek === 0;
 
@@ -89,9 +133,12 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
 
   const easter = calculateEasterSundayUTC(year);
   const ashWednesday = addDaysUTC(easter, -46);
+  const palmSunday = addDaysUTC(easter, -7);
   const holyThursday = addDaysUTC(easter, -3);
   const pentecost = addDaysUTC(easter, 49);
+  const epiphany = calculateEpiphanyVietnamUTC(year);
   const baptismOfLord = calculateBaptismOfLordUTC(year);
+  const holyFamily = calculateHolyFamilyUTC(year);
   const christKing = addDaysUTC(adventThisYear, -7);
 
   let season: LiturgicalSeasonCode = 'ORDINARY_1';
@@ -113,11 +160,11 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     seasonColor = 'WHITE';
   } else if (date > baptismOfLord && date < ashWednesday) {
     season = 'ORDINARY_1';
-    const mondayAfterBaptism = addDaysUTC(baptismOfLord, 1);
-    seasonWeek =
-      date < mondayAfterBaptism
-        ? 1
-        : Math.floor(diffDaysUTC(date, mondayAfterBaptism) / 7) + 1;
+    // Ordinary Time Week 1 begins on the day after Baptism of the Lord.
+    // Find the Sunday that anchors Week 1 (if Baptism is Sunday, that Sunday; if Monday, the day before).
+    const week1Sunday =
+      baptismOfLord.getUTCDay() === 0 ? baptismOfLord : addDaysUTC(baptismOfLord, -1);
+    seasonWeek = Math.floor(diffDaysUTC(date, week1Sunday) / 7) + 1;
     psalterWeek = (((seasonWeek - 1) % 4) + 1) as 1 | 2 | 3 | 4;
     seasonColor = 'GREEN';
   } else if (date >= ashWednesday && date < holyThursday) {
@@ -130,12 +177,17 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
       seasonWeek = Math.floor(diffDaysUTC(date, lent1) / 7) + 1;
       psalterWeek = (((seasonWeek - 1) % 4) + 1) as 1 | 2 | 3 | 4;
     }
-    seasonColor = seasonWeek === 4 && isSunday ? 'ROSE' : 'VIOLET';
+    if (date.getTime() === palmSunday.getTime()) {
+      seasonColor = 'RED';
+    } else {
+      seasonColor = seasonWeek === 4 && isSunday ? 'ROSE' : 'VIOLET';
+    }
   } else if (date >= holyThursday && date < easter) {
     season = 'TRIDUUM';
     seasonWeek = 1;
     psalterWeek = 1;
-    seasonColor = diffDaysUTC(date, easter) === -2 ? 'RED' : 'WHITE';
+    const offset = diffDaysUTC(date, easter);
+    seasonColor = offset === -2 ? 'RED' : offset === -1 ? 'VIOLET' : 'WHITE';
   } else if (date >= easter && date <= pentecost) {
     season = 'EASTER';
     seasonWeek = Math.floor(diffDaysUTC(date, easter) / 7) + 1;
@@ -152,14 +204,60 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
   }
 
   const easterOffset = diffDaysUTC(date, easter);
-  let moveableFeastKey: string | undefined;
-  if ([0, -46, -7, -3, -2, -1, 39, 49, 56, 60, 68].includes(easterOffset)) {
-    moveableFeastKey = `EASTER${easterOffset >= 0 ? '+' : ''}${easterOffset}`;
-  } else if (date.getTime() === baptismOfLord.getTime()) {
-    moveableFeastKey = 'BAPTISM_OF_LORD';
-  } else if (date.getTime() === christKing.getTime()) {
-    moveableFeastKey = 'CHRIST_THE_KING';
+  const moveableFeastKeys: string[] = [];
+
+  // Easter cycle moveable feasts (includes Vietnam transferred Ascension +42 and Corpus Christi +63)
+  const EASTER_CYCLE_OFFSETS = new Set([
+    -46, // Ash Wednesday
+    -7,  // Palm Sunday
+    -6,  // Monday of Holy Week
+    -5,  // Tuesday of Holy Week
+    -4,  // Wednesday of Holy Week
+    -3,  // Holy Thursday
+    -2,  // Good Friday
+    -1,  // Holy Saturday
+    0,   // Easter Sunday
+    1, 2, 3, 4, 5, 6, // Easter Octave Mon-Sat
+    7,   // Divine Mercy Sunday (2nd Sunday of Easter)
+    42,  // Ascension of the Lord (Vietnam: 7th Sunday of Easter)
+    49,  // Pentecost Sunday
+    50,  // Blessed Virgin Mary, Mother of the Church
+    56,  // Most Holy Trinity
+    63,  // Most Holy Body and Blood of Christ (Corpus Christi — Vietnam Sunday)
+    68,  // Most Sacred Heart of Jesus
+    69,  // Immaculate Heart of Mary
+  ]);
+
+  if (EASTER_CYCLE_OFFSETS.has(easterOffset)) {
+    moveableFeastKeys.push(`EASTER${easterOffset >= 0 ? '+' : ''}${easterOffset}`);
   }
+  if (date.getTime() === epiphany.getTime()) {
+    moveableFeastKeys.push('EPIPHANY');
+  }
+  if (date.getTime() === baptismOfLord.getTime()) {
+    moveableFeastKeys.push('BAPTISM_OF_LORD');
+  }
+  if (date.getTime() === holyFamily.getTime()) {
+    moveableFeastKeys.push('HOLY_FAMILY');
+  }
+  if (date.getTime() === christKing.getTime()) {
+    moveableFeastKeys.push('CHRIST_THE_KING');
+  }
+
+  // Vietnamese Lunar New Year (Tết Nguyên Đán: Mùng 1, Mùng 2, Mùng 3)
+  const tetMatch = getVietnameseTetDay(localDateISO);
+  if (tetMatch) {
+    moveableFeastKeys.push(`TET_DAY_${tetMatch.dayNumber}`);
+  }
+
+  const isHolyWeek = easterOffset >= -7 && easterOffset <= -1;
+  const isEasterOctave = easterOffset >= 1 && easterOffset <= 6;
+  const isLentWeekday =
+    season === 'LENT' && !isSunday && easterOffset > -46 && easterOffset < -7;
+  const isPrivilegedAdventWeekday =
+    season === 'ADVENT' && !isSunday && month === 12 && day >= 17 && day <= 24;
+  const isChristmasOctaveWeekday =
+    season === 'CHRISTMAS' && !isSunday && month === 12 && day >= 29 && day <= 31;
 
   return {
     localDateISO,
@@ -173,6 +271,12 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     isSunday,
     alleluiaEnabled: season !== 'LENT' && season !== 'TRIDUUM',
     seasonColor,
-    moveableFeastKey,
+    moveableFeastKey: moveableFeastKeys[0],
+    moveableFeastKeys,
+    isLentWeekday,
+    isPrivilegedAdventWeekday,
+    isChristmasOctaveWeekday,
+    isHolyWeek,
+    isEasterOctave,
   };
 }

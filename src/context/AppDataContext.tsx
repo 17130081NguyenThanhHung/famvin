@@ -89,6 +89,7 @@ import {
 import { setRuntimeUiOverrides } from '../lib/i18n';
 import { resolveGlobalContentText } from '../services/global-content-cms';
 import { mergeSuperiorsWithEnrichedDefaults } from '../services/superiors-profile';
+import { mergeCanonicalRanks } from '../data/roman-vietnam-sanctorale';
 
 export interface CmsDataState {
   version: number;
@@ -189,10 +190,24 @@ function mergeByIdPreservingOrder<T extends { id: string }>(defaults: T[], incom
   return customExtras.length > 0 ? [...mergedDefaults, ...customExtras] : mergedDefaults;
 }
 
+function mergeBranchesByCode<T extends { code: string; sortOrder: number }>(
+  defaults: T[],
+  incoming?: T[]
+): T[] {
+  if (!Array.isArray(incoming) || incoming.length === 0) return defaults;
+  const seen = new Set(incoming.map((item) => item.code));
+  const additions = defaults.filter((item) => !seen.has(item.code));
+  if (additions.length === 0) return incoming;
+  return [...incoming, ...additions].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
 function mergeCmsSnapshot(prev: CmsDataState, snap: Partial<CmsDataState>): CmsDataState {
   return {
     ...prev,
     ...snap,
+    ranks: mergeCanonicalRanks(snap.ranks ?? prev.ranks),
+    branches: mergeBranchesByCode(DEFAULT_CMS_STATE.branches, snap.branches),
+    overrides: mergeById(DEFAULT_CMS_STATE.overrides, snap.overrides),
     uiTranslations: mergeUiTranslationsWithBrandMigration(
       DEFAULT_CMS_STATE.uiTranslations,
       snap.uiTranslations

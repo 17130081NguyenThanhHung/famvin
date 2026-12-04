@@ -320,6 +320,44 @@ export interface VerbatimHourResolution {
   sourceLabel: string;
 }
 
+function normalizeDiacritics(input: string): string {
+  return input
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+function pickBestSanctoraleCandidate(
+  candidates: KpvSanctoraleEntry[],
+  displayedTitle?: string,
+  displayedSlug?: string
+): KpvSanctoraleEntry | undefined {
+  if (candidates.length <= 1) return candidates[0];
+  const targetTokens = normalizeDiacritics(`${displayedTitle ?? ''} ${displayedSlug ?? ''}`)
+    .split(/[^a-z0-9]+/)
+    .filter((tok) => tok.length >= 3 && !['thanh', 'le', 'linh', 'muc', 'giam', 'tu', 'dao', 'trinh', 'nu', 'saint'].includes(tok));
+
+  if (targetTokens.length === 0) return candidates[0];
+
+  let bestEntry = candidates[0];
+  let bestScore = -1;
+
+  for (const cand of candidates) {
+    const normTitle = normalizeDiacritics(cand.title);
+    let score = 0;
+    for (const tok of targetTokens) {
+      if (normTitle.includes(tok)) score += 1;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestEntry = cand;
+    }
+  }
+  return bestEntry;
+}
+
 /**
  * Resolves the exact verbatim Vietnamese Liturgy of the Hours sections
  * from the extracted PDF book for the given liturgical day, hour, and active option.
@@ -328,11 +366,30 @@ export async function resolveVerbatimPdfHourSections(params: {
   resolvedDay: ResolvedLiturgicalDay;
   activeHour: LiturgicalHourType;
   displayedSlug: string;
+  displayedTitle?: string;
   displayedRankCode: string;
   isSeasonalOption: boolean;
+  sourceMonth?: number;
+  sourceDay?: number;
 }): Promise<VerbatimHourResolution | null> {
-  const { resolvedDay, activeHour, displayedSlug, displayedRankCode, isSeasonalOption } = params;
+  const {
+    resolvedDay,
+    activeHour,
+    displayedSlug,
+    displayedTitle,
+    displayedRankCode,
+    isSeasonalOption,
+    sourceMonth,
+    sourceDay,
+  } = params;
   const { month, mmdd, dayOfWeek } = parseLocalDateParts(resolvedDay.localDateISO);
+
+  // If a Solemnity was canonically transferred (e.g., Dec 8 -> Dec 9), look up its original Sanctorale date
+  const lookupMonth = sourceMonth ?? month;
+  const lookupMmdd =
+    sourceMonth && sourceDay
+      ? `${String(sourceMonth).padStart(2, '0')}-${String(sourceDay).padStart(2, '0')}`
+      : mmdd;
 
   try {
     // 1. Night Prayer (Compline) — 7 verbatim days from compline.json
@@ -369,16 +426,16 @@ export async function resolveVerbatimPdfHourSections(params: {
       }
     }
 
-    // 3. Sanctorale (12 months of fixed feasts/memorials in PDF, e.g. 09-27 St. Vincent de Paul)
+    // 3. Sanctorale (12 months of fixed feasts/memorials in PDF, e.g. 12-03 St. Francis Xavier, 09-27 St. Vincent de Paul)
     if (!isSeasonalOption) {
       const index = await loadKpvIndex();
-      const mmKey = String(month).padStart(2, '0');
-      const hasSanctoraleDate = Boolean(index.sanctoraleMonths[mmKey]?.dates[mmdd]?.length);
+      const mmKey = String(lookupMonth).padStart(2, '0');
+      const hasSanctoraleDate = Boolean(index.sanctoraleMonths[mmKey]?.dates[lookupMmdd]?.length);
 
       if (hasSanctoraleDate) {
-        const monthData = await loadSanctoraleMonth(month);
-        const candidates = monthData.entriesByDate[mmdd] ?? [];
-        const entry = candidates[0];
+        const monthData = await loadSanctoraleMonth(lookupMonth);
+        const candidates = monthData.entriesByDate[lookupMmdd] ?? [];
+        const entry = pickBestSanctoraleCandidate(candidates, displayedTitle, displayedSlug);
 
         if (entry) {
           const lookupHour: LiturgicalHourType =
@@ -395,7 +452,7 @@ export async function resolveVerbatimPdfHourSections(params: {
             };
           }
 
-          // Memorial or upgraded Solemnity/Feast referencing a Common (e.g., 27/9 Thánh Vinhsơn Phaolô -> Phần Chung Các Thánh Mục Tử)
+          // Memorial or upgraded Solemnity/Feast referencing a Common (e.g., 3/12 Thánh Phanxicô Xaviê -> Phần Chung Các Thánh Mục Tử)
           const isHighRank =
             displayedRankCode.includes('SOLEMNITY') || displayedRankCode.includes('FEAST');
           const commonSlug = resolveCommonSlugFromRef(entry.commonRef || entry.rankNote);

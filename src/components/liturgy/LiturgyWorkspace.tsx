@@ -8,6 +8,8 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Globe2,
   Maximize2,
@@ -139,6 +141,15 @@ const LENT_ACCLAMATION_BY_LANG: Record<string, string> = {
   fr: 'Louange à toi, Seigneur Jésus-Christ, Roi d’éternelle gloire !',
   es: '¡Honor y gloria a ti, Señor Jesús, Rey de eterna gloria!',
   it: 'Lode e onore a te, Signore Gesù, Re di eterna gloria!',
+};
+
+const HERO_VESTMENT_SWATCH: Record<string, { bg: string; border: string }> = {
+  WHITE: { bg: '#FFFDF7', border: '#B48222' },
+  RED: { bg: '#B91C1C', border: '#991B1B' },
+  VIOLET: { bg: '#6D28D9', border: '#5B21B6' },
+  GREEN: { bg: '#15803D', border: '#166534' },
+  ROSE: { bg: '#DB2777', border: '#9D174D' },
+  BLACK: { bg: '#1F2937', border: '#4B5563' },
 };
 
 export function LiturgyWorkspace({
@@ -382,6 +393,8 @@ export function LiturgyWorkspace({
         rankLabel: activeOption.rankLabel,
         color: activeOption.liturgicalColor,
         linkedSaintIds: activeOption.linkedSaintIds,
+        sourceMonth: activeOption.sourceMonth,
+        sourceDay: activeOption.sourceDay,
       };
     }
     return {
@@ -392,8 +405,10 @@ export function LiturgyWorkspace({
       rankLabel: resolvedDay.primaryCelebration.rankLabel,
       color: resolvedDay.primaryCelebration.color,
       linkedSaintIds: resolvedDay.primaryCelebration.linkedSaintIds,
+      sourceMonth: resolvedDay.sourceMonth,
+      sourceDay: resolvedDay.sourceDay,
     };
-  }, [activeOption, resolvedDay.primaryCelebration]);
+  }, [activeOption, resolvedDay.primaryCelebration, resolvedDay.sourceMonth, resolvedDay.sourceDay]);
 
   // Sync dynamic liturgical accent color with active celebration
   useEffect(() => {
@@ -485,8 +500,11 @@ export function LiturgyWorkspace({
       resolvedDay,
       activeHour: currentHour,
       displayedSlug: displayedCelebration.slug,
+      displayedTitle: displayedCelebration.title,
       displayedRankCode: displayedCelebration.rankCode,
       isSeasonalOption,
+      sourceMonth: displayedCelebration.sourceMonth,
+      sourceDay: displayedCelebration.sourceDay,
     }).then((result) => {
       if (active) {
         setVerbatimPdfHour(result);
@@ -500,7 +518,10 @@ export function LiturgyWorkspace({
     resolvedDay,
     currentHour,
     displayedCelebration.slug,
+    displayedCelebration.title,
     displayedCelebration.rankCode,
+    displayedCelebration.sourceMonth,
+    displayedCelebration.sourceDay,
     activeOption?.optionType,
     dataSyncNonce,
   ]);
@@ -857,13 +878,24 @@ export function LiturgyWorkspace({
             <div className="space-y-2.5 sm:space-y-3">
               {/* Unboxed clean liturgical metadata line (Zero-Pill discipline) */}
               <div
+                data-testid="liturgical-hero-meta"
                 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium uppercase tracking-wider"
                 style={{ color: 'var(--v-text-muted)' }}
               >
                 <span style={{ color: 'var(--v-accent)' }}>{displayedCelebration.rankLabel}</span>
                 <span aria-hidden="true">·</span>
-                <span>
-                  {getLiturgicalColorLabel(displayedCelebration.color, lang)}
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-2.5 h-2.5 rounded-full border shrink-0"
+                    style={{
+                      backgroundColor:
+                        (HERO_VESTMENT_SWATCH[displayedCelebration.color] ?? HERO_VESTMENT_SWATCH.GREEN).bg,
+                      borderColor:
+                        (HERO_VESTMENT_SWATCH[displayedCelebration.color] ?? HERO_VESTMENT_SWATCH.GREEN).border,
+                    }}
+                  />
+                  <span>{getLiturgicalColorLabel(displayedCelebration.color, lang)}</span>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -878,6 +910,35 @@ export function LiturgyWorkspace({
               {displayedCelebration.subtitle && (
                 <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
                   {displayedCelebration.subtitle}
+                </p>
+              )}
+
+              {(resolvedDay.seasonalContextTitle || resolvedDay.calendarSourceLabel) &&
+                displayedCelebration.slug !== 'seasonal-default' && (
+                  <p
+                    className="text-xs sm:text-sm flex flex-wrap items-center gap-x-2 gap-y-0.5"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    {resolvedDay.seasonalContextTitle && (
+                      <span>{resolvedDay.seasonalContextTitle}</span>
+                    )}
+                    {resolvedDay.seasonalContextTitle && resolvedDay.calendarSourceLabel && (
+                      <span aria-hidden="true">·</span>
+                    )}
+                    {resolvedDay.calendarSourceLabel && (
+                      <span className="italic">{resolvedDay.calendarSourceLabel}</span>
+                    )}
+                  </p>
+                )}
+
+              {resolvedDay.transferredFromISO && !activeOption && (
+                <p
+                  className="text-xs italic"
+                  style={{ color: 'var(--v-rubric)' }}
+                >
+                  {lang === 'vi'
+                    ? `Dời lễ từ ngày ${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)} theo Quy chế Năm Phụng Vụ (GNLYC)`
+                    : `Canonically transferred from ${resolvedDay.transferredFromISO} per GNLYC`}
                 </p>
               )}
 
@@ -921,11 +982,60 @@ export function LiturgyWorkspace({
               className="pt-4 border-t flex flex-wrap items-center justify-between gap-3"
               style={{ borderColor: 'var(--v-border)' }}
             >
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs sm:text-sm">
-                <span className="inline-flex items-center gap-1.5 font-medium capitalize">
-                  <Calendar className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
-                  <span>{formattedDate}</span>
-                </span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:text-sm">
+                <div className="inline-flex items-center gap-1">
+                  {onJumpToDateISO && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
+                        const prev = new Date(Date.UTC(y, m - 1, d - 1));
+                        onJumpToDateISO(prev.toISOString().slice(0, 10));
+                      }}
+                      aria-label={lang === 'vi' ? 'Ngày trước' : 'Previous day'}
+                      className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
+                      style={{ color: 'var(--v-text-muted)' }}
+                    >
+                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                  <label
+                    className="relative inline-flex items-center gap-1.5 font-medium capitalize cursor-pointer rounded-md px-1.5 py-1 hover:opacity-85 transition-opacity"
+                    title={lang === 'vi' ? 'Chọn ngày trên Lịch Phụng Vụ' : 'Choose liturgical date'}
+                  >
+                    <Calendar className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                    <span>{formattedDate}</span>
+                    {onJumpToDateISO && (
+                      <input
+                        type="date"
+                        data-testid="liturgy-date-picker"
+                        aria-label={lang === 'vi' ? 'Chọn ngày trên Lịch Phụng Vụ' : 'Select liturgical date'}
+                        value={resolvedDay.localDateISO}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            onJumpToDateISO(e.target.value);
+                          }
+                        }}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      />
+                    )}
+                  </label>
+                  {onJumpToDateISO && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
+                        const next = new Date(Date.UTC(y, m - 1, d + 1));
+                        onJumpToDateISO(next.toISOString().slice(0, 10));
+                      }}
+                      aria-label={lang === 'vi' ? 'Ngày kế tiếp' : 'Next day'}
+                      className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
+                      style={{ color: 'var(--v-text-muted)' }}
+                    >
+                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
                 <span className="inline-flex items-center gap-1.5 tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
                   <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{resolvedDay.localTimeDisplay}</span>

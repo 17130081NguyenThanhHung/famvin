@@ -24,6 +24,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDay } from '../../engine/precedence-engine';
 import { buildInstantForLocalDateTime } from '../../engine/timezone-clock';
+import { mergeCanonicalCelebrations } from '../../data/roman-vietnam-sanctorale';
 import {
   canonicalizeCitation,
   transformToLiturgySectionTranslations,
@@ -1300,7 +1301,8 @@ export function AdminCmsWorkspace({
             </h2>
             <div className="max-h-72 overflow-y-auto divide-y" style={{ borderColor: 'var(--v-border)' }}>
               {cms.overrides.map((ov) => {
-                const cel = cms.celebrations.find((c) => c.id === ov.celebrationId);
+                const allCels = mergeCanonicalCelebrations(cms.celebrations);
+                const cel = allCels.find((c) => c.id === ov.celebrationId);
                 return (
                   <div key={ov.id} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                     <div>
@@ -1357,7 +1359,7 @@ export function AdminCmsWorkspace({
                   className="rounded-lg border px-2.5 py-2 text-xs"
                   style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
                 >
-                  {cms.celebrations.map((c) => (
+                  {mergeCanonicalCelebrations(cms.celebrations).map((c) => (
                     <option key={c.id} value={c.id}>
                       {pickLocalized(c.translations, lang)?.title ?? c.slug}
                     </option>

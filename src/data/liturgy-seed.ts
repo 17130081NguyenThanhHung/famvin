@@ -9,6 +9,7 @@ import type {
   RankRuleRecord,
   VincentianBranch,
 } from '../types/liturgy';
+import { CANONICAL_RANKS } from './roman-vietnam-sanctorale';
 
 export const INITIAL_LANGUAGES: LanguageItem[] = [
   { code: 'vi', name: 'Vietnamese', nativeName: 'Tiếng Việt', isActive: true },
@@ -289,9 +290,32 @@ export const INITIAL_BRANCHES: VincentianBranch[] = [
     },
   },
   {
+    code: 'JMV',
+    accentHex: '#0284C7',
+    sortOrder: 4,
+    isActive: true,
+    translations: {
+      vi: {
+        name: 'Thanh Niên Vinh Sơn (JMV)',
+        shortName: 'Thanh Niên JMV',
+        description: 'Nâng lễ Đức Mẹ Ảnh Phép Lạ (27/11), Thánh Catherine Labouré (28/11), Thánh Vinh Sơn (27/9) & Thánh Louise (9/5).',
+      },
+      en: {
+        name: 'Vincentian Marian Youth (JMV)',
+        shortName: 'JMV Youth',
+        description: 'Elevates Our Lady of the Miraculous Medal (Nov 27), St. Catherine Labouré (Nov 28), and St. Vincent (Sep 27).',
+      },
+      fr: {
+        name: 'Jeunesse Mariale Vincentienne (JMV)',
+        shortName: 'JMV',
+        description: 'Solennités de la Médaille Miraculeuse (27 nov.), sainte Catherine Labouré et saint Vincent de Paul.',
+      },
+    },
+  },
+  {
     code: 'OTHER_VINCENTIAN',
     accentHex: '#6D28D9',
-    sortOrder: 4,
+    sortOrder: 5,
     isActive: true,
     translations: {
       vi: {
@@ -302,7 +326,7 @@ export const INITIAL_BRANCHES: VincentianBranch[] = [
       en: {
         name: 'Other Vincentian Branches',
         shortName: 'Other Branches',
-        description: 'Includes Sisters of Charity, AIC, JMV, AMM, and affiliated Vincentian congregations.',
+        description: 'Includes Sisters of Charity, AIC, AMM, and affiliated Vincentian congregations.',
       },
     },
   },
@@ -344,107 +368,7 @@ export const INITIAL_BRANCHES: VincentianBranch[] = [
   },
 ];
 
-export const INITIAL_RANKS: Record<string, RankRuleRecord> = {
-  TRIDUUM: {
-    code: 'TRIDUUM',
-    precedenceWeight: 1,
-    hasFirstVespers: false,
-    hasSecondReading: true,
-    hasGloria: true,
-    hasCredo: false,
-    labels: { vi: 'Tam Nhật Vượt Qua', en: 'Paschal Triduum', fr: 'Triduum Pascal' },
-  },
-  SOLEMNITY_LORD: {
-    code: 'SOLEMNITY_LORD',
-    precedenceWeight: 2,
-    hasFirstVespers: true,
-    hasSecondReading: true,
-    hasGloria: true,
-    hasCredo: true,
-    labels: { vi: 'Lễ Trọng của Chúa', en: 'Solemnity of the Lord', fr: 'Solennité du Seigneur' },
-  },
-  SUNDAY_ADVENT_LENT_EASTER: {
-    code: 'SUNDAY_ADVENT_LENT_EASTER',
-    precedenceWeight: 3,
-    hasFirstVespers: true,
-    hasSecondReading: true,
-    hasGloria: false,
-    hasCredo: true,
-    labels: { vi: 'Chúa Nhật (Mùa Vọng/Chay/Phục Sinh)', en: 'Privileged Sunday', fr: 'Dimanche Privilégié' },
-  },
-  SOLEMNITY_GENERAL: {
-    code: 'SOLEMNITY_GENERAL',
-    precedenceWeight: 4,
-    hasFirstVespers: true,
-    hasSecondReading: true,
-    hasGloria: true,
-    hasCredo: true,
-    labels: { vi: 'Lễ Trọng (Lịch Chung)', en: 'Solemnity', fr: 'Solennité' },
-  },
-  SOLEMNITY_PROPER: {
-    code: 'SOLEMNITY_PROPER',
-    precedenceWeight: 5,
-    hasFirstVespers: true,
-    hasSecondReading: true,
-    hasGloria: true,
-    hasCredo: true,
-    labels: { vi: 'Đại Lễ / Lễ Trọng Riêng Hội Dòng', en: 'Proper Solemnity', fr: 'Solennité Propre' },
-  },
-  FEAST_LORD: {
-    code: 'FEAST_LORD',
-    precedenceWeight: 6,
-    hasFirstVespers: false,
-    hasSecondReading: false,
-    hasGloria: true,
-    hasCredo: false,
-    labels: { vi: 'Lễ Kính của Chúa', en: 'Feast of the Lord', fr: 'Fête du Seigneur' },
-  },
-  SUNDAY_ORDINARY: {
-    code: 'SUNDAY_ORDINARY',
-    precedenceWeight: 7,
-    hasFirstVespers: true,
-    hasSecondReading: true,
-    hasGloria: true,
-    hasCredo: true,
-    labels: { vi: 'Chúa Nhật Thường Niên', en: 'Sunday in Ordinary Time', fr: 'Dimanche Ordinaire' },
-  },
-  FEAST: {
-    code: 'FEAST',
-    precedenceWeight: 8,
-    hasFirstVespers: false,
-    hasSecondReading: false,
-    hasGloria: true,
-    hasCredo: false,
-    labels: { vi: 'Lễ Kính', en: 'Feast', fr: 'Fête' },
-  },
-  MEMORIAL_OBLIGATORY: {
-    code: 'MEMORIAL_OBLIGATORY',
-    precedenceWeight: 10,
-    hasFirstVespers: false,
-    hasSecondReading: false,
-    hasGloria: false,
-    hasCredo: false,
-    labels: { vi: 'Lễ Nhớ Bắt Buộc', en: 'Obligatory Memorial', fr: 'Mémoire Obligatoire' },
-  },
-  MEMORIAL_OPTIONAL: {
-    code: 'MEMORIAL_OPTIONAL',
-    precedenceWeight: 11,
-    hasFirstVespers: false,
-    hasSecondReading: false,
-    hasGloria: false,
-    hasCredo: false,
-    labels: { vi: 'Lễ Nhớ Tự Do', en: 'Optional Memorial', fr: 'Mémoire Facultative' },
-  },
-  WEEKDAY: {
-    code: 'WEEKDAY',
-    precedenceWeight: 12,
-    hasFirstVespers: false,
-    hasSecondReading: false,
-    hasGloria: false,
-    hasCredo: false,
-    labels: { vi: 'Ngày Thường', en: 'Weekday', fr: 'Férie' },
-  },
-};
+export const INITIAL_RANKS: Record<string, RankRuleRecord> = CANONICAL_RANKS;
 
 export const INITIAL_CELEBRATIONS: CelebrationRecord[] = [
   {
@@ -1049,6 +973,81 @@ export const INITIAL_CELEBRATIONS: CelebrationRecord[] = [
     },
   },
   {
+    id: 'cel-louise-mar15',
+    slug: 'st-louise-de-marillac-mar15',
+    calendarScope: 'VINCENTIAN_FAMILY',
+    celebrationType: 'FIXED_DATE',
+    fixedMonth: 3,
+    fixedDay: 15,
+    baseRankCode: 'MEMORIAL_OPTIONAL',
+    liturgicalColor: 'WHITE',
+    linkedSaintIds: ['saint-louise-de-marillac'],
+    translations: {
+      vi: {
+        title: 'Thánh nữ Louise de Marillac (Ngày Giỗ 15/03/1660)',
+        subtitle: 'Đồng Sáng Lập Tu Hội Nữ Tử Bác Ái · Đại Lễ chính thức cử hành ngày 09/05',
+      },
+      en: {
+        title: 'Saint Louise de Marillac (Traditional Anniversary, Mar 15)',
+        subtitle: 'Co-Foundress of the Daughters of Charity · Proper Solemnity celebrated May 9',
+      },
+      fr: {
+        title: 'Sainte Louise de Marillac (Dies Natalis, 15 mars 1660)',
+        subtitle: 'Cofondatrice des Filles de la Charité · Solennité propre le 9 mai',
+      },
+    },
+  },
+  {
+    id: 'cel-may4-moye',
+    slug: 'bl-jean-martin-moye',
+    calendarScope: 'VINCENTIAN_FAMILY',
+    celebrationType: 'FIXED_DATE',
+    fixedMonth: 5,
+    fixedDay: 4,
+    baseRankCode: 'MEMORIAL_OPTIONAL',
+    liturgicalColor: 'WHITE',
+    linkedSaintIds: [],
+    translations: {
+      vi: {
+        title: 'Chân phước Gioan Máctinô Moyë, Linh mục Thừa sai',
+        subtitle: 'Tông đồ giáo dục người nghèo và truyền giáo Á châu theo tinh thần bác ái',
+      },
+      en: {
+        title: 'Blessed Jean-Martin Moyë, Priest and Missionary',
+        subtitle: 'Apostle of education for the poor and Asian missions',
+      },
+      fr: {
+        title: 'Bienheureux Jean-Martin Moyë, Prêtre',
+        subtitle: 'Missionnaire et apôtre de l’éducation des pauvres',
+      },
+    },
+  },
+  {
+    id: 'cel-rosario-livatino',
+    slug: 'bl-rosario-livatino',
+    calendarScope: 'VINCENTIAN_FAMILY',
+    celebrationType: 'FIXED_DATE',
+    fixedMonth: 10,
+    fixedDay: 29,
+    baseRankCode: 'MEMORIAL_OPTIONAL',
+    liturgicalColor: 'RED',
+    linkedSaintIds: ['blessed-rosario-livatino'],
+    translations: {
+      vi: {
+        title: 'Chân phước Rosario Livatino, Tử đạo',
+        subtitle: 'Thẩm phán công lý · Chứng nhân bác ái Gia đình Vinh Sơn',
+      },
+      en: {
+        title: 'Blessed Rosario Livatino, Martyr',
+        subtitle: 'Judge and Martyr for Justice · Vincentian Lay Witness',
+      },
+      fr: {
+        title: 'Bienheureux Rosario Livatino, Martyr',
+        subtitle: 'Magistrat et témoin de justice',
+      },
+    },
+  },
+  {
     id: 'cel-giulia-nemesia-valle',
     slug: 'bl-giulia-nemesia-valle',
     calendarScope: 'VINCENTIAN_FAMILY',
@@ -1074,8 +1073,13 @@ export const INITIAL_OVERRIDES: BranchOverrideRecord[] = [
   { id: 'ov-dc-vincent', branchCode: 'DC', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-dc-louise', branchCode: 'DC', celebrationId: 'cel-louise', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-dc-medal', branchCode: 'DC', celebrationId: 'cel-miraculous-medal', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+  { id: 'ov-dc-catherine', branchCode: 'DC', celebrationId: 'cel-catherine-laboure', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-ssvp-vincent', branchCode: 'SSVP', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-ssvp-ozanam', branchCode: 'SSVP', celebrationId: 'cel-ozanam', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+  { id: 'ov-jmv-medal', branchCode: 'JMV', celebrationId: 'cel-miraculous-medal', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+  { id: 'ov-jmv-vincent', branchCode: 'JMV', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+  { id: 'ov-jmv-catherine', branchCode: 'JMV', celebrationId: 'cel-catherine-laboure', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+  { id: 'ov-jmv-louise', branchCode: 'JMV', celebrationId: 'cel-louise', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-vf-vincent', branchCode: 'VINCENTIAN_FAMILY', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-vf-medal', branchCode: 'VINCENTIAN_FAMILY', celebrationId: 'cel-miraculous-medal', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
 ];

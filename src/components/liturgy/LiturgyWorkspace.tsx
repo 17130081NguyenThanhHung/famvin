@@ -54,10 +54,11 @@ import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
 import { stripOuterQuotes } from '../../services/saints-enrichment';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { resolveLiturgicalDay } from '../../engine/precedence-engine';
+import { resolveLiturgicalDaySafe } from '../../engine/precedence-engine';
 import {
   buildInstantForLocalDateTime,
   detectDeviceTimezone,
+  isValidLocalDateISO,
 } from '../../engine/timezone-clock';
 import type {
   HourSectionItem,
@@ -301,19 +302,29 @@ export function LiturgyWorkspace({
   }, []);
 
   const effectiveTimezone = simulation.enabled ? simulation.ianaTimezone : deviceTz;
+  const simulationDateInvalid =
+    simulation.enabled && !isValidLocalDateISO(simulation.dateISO);
+
   const effectiveInstant = useMemo(() => {
     if (simulation.enabled) {
-      return buildInstantForLocalDateTime(
-        simulation.dateISO,
-        simulation.timeHHMM,
-        simulation.ianaTimezone
-      );
+      if (!isValidLocalDateISO(simulation.dateISO)) {
+        return nowInstant;
+      }
+      try {
+        return buildInstantForLocalDateTime(
+          simulation.dateISO,
+          simulation.timeHHMM,
+          simulation.ianaTimezone
+        );
+      } catch {
+        return nowInstant;
+      }
     }
     return nowInstant;
   }, [simulation, nowInstant]);
 
-  const resolvedDay = useMemo(() => {
-    return resolveLiturgicalDay({
+  const dayResolution = useMemo(() => {
+    return resolveLiturgicalDaySafe({
       instant: effectiveInstant,
       ianaTimezone: effectiveTimezone,
       branchCode: prefs.branchCode,
@@ -331,6 +342,16 @@ export function LiturgyWorkspace({
     cms.overrides,
     cms.ranks,
   ]);
+
+  const resolvedDay = dayResolution.day;
+  const hasDayResolutionFallback = dayResolution.usedFallback || simulationDateInvalid;
+  const dayResolutionFallbackMessage =
+    dayResolution.error ??
+    (simulationDateInvalid
+      ? prefs.primaryLanguage === 'vi'
+        ? `Ngày mô phỏng "${simulation.dateISO}" không hợp lệ; hệ thống đang hiển thị Lịch Phụng Vụ hôm nay.`
+        : `Simulated date "${simulation.dateISO}" is invalid; displaying today's liturgical calendar instead.`
+      : null);
 
   // Reset selected option when day or branch changes (without wiping deep-linked or bookmarked hour)
   useEffect(() => {
@@ -441,10 +462,10 @@ export function LiturgyWorkspace({
     void refreshSevenDayCache(prefs.branchCode, prefs.primaryLanguage);
   }, [prefs.branchCode, prefs.primaryLanguage, refreshSevenDayCache]);
 
-  const currentBranch = useMemo(
-    () => cms.branches.find((b) => b.code === prefs.branchCode) ?? cms.branches[0],
-    [cms.branches, prefs.branchCode]
-  );
+  const currentBranch = useMemo(() => {
+    const branchesList = Array.isArray(cms.branches) ? cms.branches : [];
+    return branchesList.find((b) => b.code === prefs.branchCode) ?? branchesList[0];
+  }, [cms.branches, prefs.branchCode]);
 
   const lang = prefs.primaryLanguage;
 
@@ -726,29 +747,38 @@ export function LiturgyWorkspace({
       (currentHour === 'MORNING_PRAYER' || currentHour === 'OFFICE_OF_READINGS');
     const isNightWithVi = hasVietnameseHour && currentHour === 'NIGHT_PRAYER';
 
-    const withMidday = applyMiddaySupplementsToHourItems(hourSections, currentHour);
-    const withInvitatory = applyInvitatoryPsalmSelectionToHourItems(
-      withMidday,
-      invitatoryPsalm,
-      isMorningOrReadings
-    );
-    const withCompline = applyComplineHymnSelectionToHourItems(
-      withInvitatory.sections,
-      effectiveComplineHymn,
-      isNightWithVi
-    );
-    const withMarianAndResponsory = applyComplineMarianAndResponsoryToHourItems(
-      withCompline.sections,
-      effectiveComplineMarian,
-      isNightWithVi,
-      resolvedDay.season === 'EASTER'
-    );
-    return {
-      sections: ensureUniqueHourSectionIds(withMarianAndResponsory.sections),
-      invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
-      complineHymnSectionId: withCompline.complineHymnSectionId,
-      complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
-    };
+    try {
+      const withMidday = applyMiddaySupplementsToHourItems(hourSections, currentHour);
+      const withInvitatory = applyInvitatoryPsalmSelectionToHourItems(
+        withMidday,
+        invitatoryPsalm,
+        isMorningOrReadings
+      );
+      const withCompline = applyComplineHymnSelectionToHourItems(
+        withInvitatory.sections,
+        effectiveComplineHymn,
+        isNightWithVi
+      );
+      const withMarianAndResponsory = applyComplineMarianAndResponsoryToHourItems(
+        withCompline.sections,
+        effectiveComplineMarian,
+        isNightWithVi,
+        resolvedDay.season === 'EASTER'
+      );
+      return {
+        sections: ensureUniqueHourSectionIds(withMarianAndResponsory.sections),
+        invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
+        complineHymnSectionId: withCompline.complineHymnSectionId,
+        complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
+      };
+    } catch {
+      return {
+        sections: ensureUniqueHourSectionIds(Array.isArray(hourSections) ? hourSections : []),
+        invitatoryPsalmSectionId: null,
+        complineHymnSectionId: null,
+        complineMarianSectionId: null,
+      };
+    }
   }, [
     hourSections,
     invitatoryPsalm,
@@ -776,9 +806,10 @@ export function LiturgyWorkspace({
   }, [missalArchive, resolvedDay.localDateISO, activeOption?.optionType, displayedCelebration.slug]);
 
   // Resolve Mass readings (Proper vs Seasonal Weekday toggle, plus Second Reading & Lent Alleluia rules)
+  const safeMassContent = cms.massContent && typeof cms.massContent === 'object' ? cms.massContent : {};
   const hasProperMassReadings =
     (displayedCelebration.slug !== 'seasonal-default' &&
-      Boolean(cms.massContent[displayedCelebration.slug] ?? cms.massContent['PROPER_SAINT_DEFAULT'])) ||
+      Boolean(safeMassContent[displayedCelebration.slug] ?? safeMassContent['PROPER_SAINT_DEFAULT'])) ||
     Boolean(activeMissalFeast);
 
   const useVerbatimMissalMass =
@@ -786,50 +817,58 @@ export function LiturgyWorkspace({
 
   const massReadings: MassReadingItem[] = useMemo(() => {
     const useProper = massReadingMode === 'PROPER' && hasProperMassReadings;
-    const cmsRaw = useProper
-      ? cms.massContent[displayedCelebration.slug] ??
-        cms.massContent['PROPER_SAINT_DEFAULT'] ??
+    const rawCandidate = useProper
+      ? safeMassContent[displayedCelebration.slug] ??
+        safeMassContent['PROPER_SAINT_DEFAULT'] ??
         []
-      : cms.massContent['SEASONAL_DEFAULT'] ?? [];
+      : safeMassContent['SEASONAL_DEFAULT'] ?? [];
+    const cmsRaw = Array.isArray(rawCandidate)
+      ? rawCandidate.filter((item): item is MassReadingItem => Boolean(item && typeof item === 'object'))
+      : [];
 
     if (useVerbatimMissalMass && activeMissalFeast) {
-      const pdfReadings = missalFeastToMassReadings(activeMissalFeast);
-      if (!prefs.bilingualEnabled) {
-        return pdfReadings;
+      try {
+        const pdfReadings = missalFeastToMassReadings(activeMissalFeast);
+        if (!prefs.bilingualEnabled) {
+          return pdfReadings;
+        }
+        return pdfReadings.map((pdfItem) => {
+          const pairedCms = cmsRaw.find((c) => c.partType === pdfItem.partType);
+          return pairedCms
+            ? {
+                ...pdfItem,
+                labelByLang: { ...pairedCms.labelByLang, ...pdfItem.labelByLang },
+                citationByLang: { ...pairedCms.citationByLang, ...pdfItem.citationByLang },
+                rubricIntroByLang: {
+                  ...(pairedCms.rubricIntroByLang ?? {}),
+                  ...(pdfItem.rubricIntroByLang ?? {}),
+                },
+                psalmResponseByLang: {
+                  ...(pairedCms.psalmResponseByLang ?? {}),
+                  ...(pdfItem.psalmResponseByLang ?? {}),
+                },
+                acclamationVerseByLang: {
+                  ...(pairedCms.acclamationVerseByLang ?? {}),
+                  ...(pdfItem.acclamationVerseByLang ?? {}),
+                },
+                blocksByLang: { ...pairedCms.blocksByLang, ...pdfItem.blocksByLang },
+              }
+            : pdfItem;
+        });
+      } catch {
+        // Fall through to CMS Mass readings if PDF reading conversion throws unexpectedly
       }
-      return pdfReadings.map((pdfItem) => {
-        const pairedCms = cmsRaw.find((c) => c.partType === pdfItem.partType);
-        return pairedCms
-          ? {
-              ...pdfItem,
-              labelByLang: { ...pairedCms.labelByLang, ...pdfItem.labelByLang },
-              citationByLang: { ...pairedCms.citationByLang, ...pdfItem.citationByLang },
-              rubricIntroByLang: {
-                ...(pairedCms.rubricIntroByLang ?? {}),
-                ...(pdfItem.rubricIntroByLang ?? {}),
-              },
-              psalmResponseByLang: {
-                ...(pairedCms.psalmResponseByLang ?? {}),
-                ...(pdfItem.psalmResponseByLang ?? {}),
-              },
-              acclamationVerseByLang: {
-                ...(pairedCms.acclamationVerseByLang ?? {}),
-                ...(pdfItem.acclamationVerseByLang ?? {}),
-              },
-              blocksByLang: { ...pairedCms.blocksByLang, ...pdfItem.blocksByLang },
-            }
-          : pdfItem;
-      });
     }
 
+    const rankCodeText = typeof displayedCelebration.rankCode === 'string' ? displayedCelebration.rankCode : '';
     return cmsRaw.filter((item) => {
       if (item.partType === 'SECOND_READING') {
-        return resolvedDay.hasSecondReading || displayedCelebration.rankCode.includes('SOLEMNITY');
+        return resolvedDay.hasSecondReading || rankCodeText.includes('SOLEMNITY');
       }
       return true;
     });
   }, [
-    cms.massContent,
+    safeMassContent,
     displayedCelebration.slug,
     displayedCelebration.rankCode,
     hasProperMassReadings,
@@ -873,10 +912,11 @@ export function LiturgyWorkspace({
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
   }, [displayedCelebration.linkedSaintIds, cms.saints]);
 
+  const safeLanguages = Array.isArray(cms.languages) ? cms.languages : [];
   const primaryLangLabel =
-    cms.languages.find((l) => l.code === prefs.primaryLanguage)?.nativeName ?? prefs.primaryLanguage;
+    safeLanguages.find((l) => l.code === prefs.primaryLanguage)?.nativeName ?? prefs.primaryLanguage;
   const secondaryLangLabel =
-    cms.languages.find((l) => l.code === prefs.secondaryLanguage)?.nativeName ??
+    safeLanguages.find((l) => l.code === prefs.secondaryLanguage)?.nativeName ??
     prefs.secondaryLanguage;
 
   const formattedDate = useMemo(() => {
@@ -972,6 +1012,65 @@ export function LiturgyWorkspace({
           >
             {uiLabel(lang, 'backToRealTime')}
           </button>
+        </div>
+      )}
+
+      {/* Non-blocking Recovery Banner when liturgical day resolution fell back to safe defaults */}
+      {!distractionFree && hasDayResolutionFallback && (
+        <div
+          role="alert"
+          data-testid="liturgy-resolution-fallback-banner"
+          className="rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+          style={{
+            backgroundColor: 'var(--v-bg-elevated)',
+            borderColor: 'var(--v-rubric)',
+          }}
+        >
+          <div className="flex items-start gap-2.5 text-sm min-w-0">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--v-rubric)' }} />
+            <div className="space-y-0.5">
+              <p className="font-semibold" style={{ color: 'var(--v-text-primary)' }}>
+                {lang === 'vi'
+                  ? 'Đang sử dụng chế độ lịch dự phòng an toàn'
+                  : 'Using safe fallback liturgical calendar'}
+              </p>
+              {dayResolutionFallbackMessage && (
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
+                  {dayResolutionFallbackMessage}
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {simulation.enabled && (
+              <button
+                type="button"
+                onClick={onResetSimulation}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-opacity hover:opacity-85 min-h-[36px]"
+                style={{
+                  backgroundColor: 'var(--v-accent-soft)',
+                  borderColor: 'var(--v-accent)',
+                  color: 'var(--v-accent)',
+                }}
+              >
+                {uiLabel(lang, 'backToRealTime')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleManualDataSync()}
+              disabled={syncingData}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-opacity hover:opacity-85 min-h-[36px] disabled:opacity-60"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                borderColor: 'var(--v-border)',
+                color: 'var(--v-text-primary)',
+              }}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncingData ? 'animate-spin' : ''}`} />
+              <span>{lang === 'vi' ? 'Đồng bộ lại' : 'Retry Sync'}</span>
+            </button>
+          </div>
         </div>
       )}
 

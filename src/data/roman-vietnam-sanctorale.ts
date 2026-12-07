@@ -645,16 +645,23 @@ export const ROMAN_VIETNAM_CELEBRATIONS: CelebrationRecord[] = [
 export function mergeCanonicalCelebrations(
   cmsCelebrations: CelebrationRecord[]
 ): CelebrationRecord[] {
+  const validCmsCelebrations = Array.isArray(cmsCelebrations)
+    ? cmsCelebrations.filter(
+        (cel): cel is CelebrationRecord =>
+          Boolean(cel && typeof cel === 'object' && typeof cel.id === 'string' && cel.id.trim() && typeof cel.slug === 'string' && cel.slug.trim())
+      )
+    : [];
+
   const customIds = new Set<string>();
   const customSlugs = new Set<string>();
-  for (const cel of cmsCelebrations) {
+  for (const cel of validCmsCelebrations) {
     customIds.add(cel.id);
     customSlugs.add(cel.slug);
   }
   const builtInFiltered = ROMAN_VIETNAM_CELEBRATIONS.filter(
     (cel) => !customIds.has(cel.id) && !customSlugs.has(cel.slug)
   );
-  return [...cmsCelebrations, ...builtInFiltered];
+  return [...validCmsCelebrations, ...builtInFiltered];
 }
 
 /**
@@ -664,8 +671,20 @@ export function mergeCanonicalCelebrations(
 export function mergeCanonicalRanks(
   cmsRanks: Record<string, RankRuleRecord>
 ): Record<string, RankRuleRecord> {
-  return {
-    ...CANONICAL_RANKS,
-    ...cmsRanks,
-  };
+  const merged: Record<string, RankRuleRecord> = { ...CANONICAL_RANKS };
+  if (!cmsRanks || typeof cmsRanks !== 'object') {
+    return merged;
+  }
+  for (const [key, value] of Object.entries(cmsRanks)) {
+    if (
+      value &&
+      typeof value === 'object' &&
+      typeof value.code === 'string' &&
+      typeof value.precedenceWeight === 'number' &&
+      Number.isFinite(value.precedenceWeight)
+    ) {
+      merged[key] = value;
+    }
+  }
+  return merged;
 }

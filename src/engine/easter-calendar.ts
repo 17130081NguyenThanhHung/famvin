@@ -29,9 +29,16 @@ function makeUTCDate(year: number, month: number, day: number): Date {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
+function getTodayMidnightUTC(): Date {
+  const now = new Date();
+  return makeUTCDate(now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate());
+}
+
 export function addDaysUTC(date: Date, days: number): Date {
-  const d = new Date(date.getTime());
-  d.setUTCDate(d.getUTCDate() + days);
+  const safeDate =
+    date instanceof Date && !Number.isNaN(date.getTime()) ? date : getTodayMidnightUTC();
+  const d = new Date(safeDate.getTime());
+  d.setUTCDate(d.getUTCDate() + (Number.isFinite(days) ? days : 0));
   return d;
 }
 
@@ -40,12 +47,31 @@ export function diffDaysUTC(a: Date, b: Date): number {
 }
 
 export function toISODateUTC(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  const safeDate =
+    date instanceof Date && !Number.isNaN(date.getTime()) ? date : getTodayMidnightUTC();
+  return safeDate.toISOString().slice(0, 10);
 }
 
 export function parseISODateUTC(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return makeUTCDate(y, m, d);
+  if (typeof iso !== 'string') return getTodayMidnightUTC();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!match) return getTodayMidnightUTC();
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (y < 1583 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) {
+    return getTodayMidnightUTC();
+  }
+  const parsed = makeUTCDate(y, m, d);
+  if (
+    Number.isNaN(parsed.getTime()) ||
+    parsed.getUTCFullYear() !== y ||
+    parsed.getUTCMonth() + 1 !== m ||
+    parsed.getUTCDate() !== d
+  ) {
+    return getTodayMidnightUTC();
+  }
+  return parsed;
 }
 
 /** Butcher-Meeus Gregorian Easter Sunday calculation */
@@ -117,6 +143,7 @@ export function calculateHolyFamilyUTC(year: number): Date {
 
 export function computeSeasonalContext(localDateISO: string): SeasonalCalendarContext {
   const date = parseISODateUTC(localDateISO);
+  const normalizedDateISO = toISODateUTC(date);
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth() + 1;
   const day = date.getUTCDate();
@@ -128,8 +155,8 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
 
   const liturgicalYear = date >= adventThisYear ? year + 1 : year;
   const sundayCycleMap: Record<number, 'A' | 'B' | 'C'> = { 1: 'A', 2: 'B', 0: 'C' };
-  const sundayCycle = sundayCycleMap[liturgicalYear % 3];
-  const weekdayCycle = liturgicalYear % 2 === 1 ? 'ODD' : 'EVEN';
+  const sundayCycle = sundayCycleMap[((liturgicalYear % 3) + 3) % 3] ?? 'A';
+  const weekdayCycle = Math.abs(liturgicalYear) % 2 === 1 ? 'ODD' : 'EVEN';
 
   const easter = calculateEasterSundayUTC(year);
   const ashWednesday = addDaysUTC(easter, -46);
@@ -245,9 +272,13 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
   }
 
   // Vietnamese Lunar New Year (Tết Nguyên Đán: Mùng 1, Mùng 2, Mùng 3)
-  const tetMatch = getVietnameseTetDay(localDateISO);
-  if (tetMatch) {
-    moveableFeastKeys.push(`TET_DAY_${tetMatch.dayNumber}`);
+  try {
+    const tetMatch = getVietnameseTetDay(normalizedDateISO);
+    if (tetMatch) {
+      moveableFeastKeys.push(`TET_DAY_${tetMatch.dayNumber}`);
+    }
+  } catch {
+    // Ignore lunar lookup errors so seasonal resolution remains resilient
   }
 
   const isHolyWeek = easterOffset >= -7 && easterOffset <= -1;
@@ -260,7 +291,7 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     season === 'CHRISTMAS' && !isSunday && month === 12 && day >= 29 && day <= 31;
 
   return {
-    localDateISO,
+    localDateISO: normalizedDateISO,
     liturgicalYear,
     sundayCycle,
     weekdayCycle,

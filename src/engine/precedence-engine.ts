@@ -71,25 +71,46 @@ const ROMAN_WEEKS = [
   'XXXI', 'XXXII', 'XXXIII', 'XXXIV',
 ];
 
+const SAFE_FALLBACK_WEEKDAY_RANK: RankRuleRecord = {
+  code: 'WEEKDAY',
+  precedenceWeight: 13,
+  hasFirstVespers: false,
+  hasSecondReading: false,
+  hasGloria: false,
+  hasCredo: false,
+  labels: {
+    vi: 'Ngày Thường',
+    en: 'Weekday',
+    fr: 'Férie',
+    es: 'Feria',
+    it: 'Feria',
+  },
+};
+
 function getLocalizedTitle(
   cel: CelebrationRecord,
   lang: string
 ): { title: string; subtitle?: string } {
+  const translations =
+    cel && cel.translations && typeof cel.translations === 'object' ? cel.translations : {};
   const t =
-    cel.translations[lang] ??
-    (lang === 'vi' ? cel.translations['vi'] : cel.translations['en']) ??
-    cel.translations['en'] ??
-    cel.translations['vi'];
-  return { title: t?.title ?? cel.slug, subtitle: t?.subtitle };
+    translations[lang] ??
+    (lang === 'vi' ? translations['vi'] : translations['en']) ??
+    translations['en'] ??
+    translations['vi'];
+  return { title: t?.title ?? cel?.slug ?? 'Ngày Phụng Vụ', subtitle: t?.subtitle };
 }
 
-function getRankLabel(rank: RankRuleRecord, lang: string): string {
+function getRankLabel(rank: RankRuleRecord | undefined, lang: string): string {
+  const safeRank = rank ?? SAFE_FALLBACK_WEEKDAY_RANK;
+  const labels =
+    safeRank.labels && typeof safeRank.labels === 'object' ? safeRank.labels : {};
   return (
-    rank.labels[lang] ??
-    (lang === 'vi' ? rank.labels['vi'] : rank.labels['en']) ??
-    rank.labels['en'] ??
-    rank.labels['vi'] ??
-    rank.code
+    labels[lang] ??
+    (lang === 'vi' ? labels['vi'] : labels['en']) ??
+    labels['en'] ??
+    labels['vi'] ??
+    safeRank.code
   );
 }
 
@@ -306,8 +327,12 @@ function evaluateCandidatesForDate(
   const year = Number(dateISO.slice(0, 4));
 
   const overrideMap = new Map<string, BranchOverrideRecord>();
-  for (const ov of branchOverrides) {
-    if (ov.branchCode === branchCode) overrideMap.set(ov.celebrationId, ov);
+  if (Array.isArray(branchOverrides)) {
+    for (const ov of branchOverrides) {
+      if (ov && typeof ov === 'object' && ov.branchCode === branchCode && typeof ov.celebrationId === 'string') {
+        overrideMap.set(ov.celebrationId, ov);
+      }
+    }
   }
 
   const candidates: CandidateCelebration[] = [];
@@ -316,7 +341,13 @@ function evaluateCandidatesForDate(
   const isPrivilegedSeasonForMemorials =
     seasonal.isLentWeekday || seasonal.isPrivilegedAdventWeekday;
 
-  for (const cel of celebrations) {
+  const safeCelebrations = Array.isArray(celebrations) ? celebrations : [];
+  const safeRanks = ranks && typeof ranks === 'object' ? ranks : {};
+
+  for (const cel of safeCelebrations) {
+    if (!cel || typeof cel !== 'object' || typeof cel.id !== 'string' || typeof cel.slug !== 'string') {
+      continue;
+    }
     const ov = overrideMap.get(cel.id);
     if (ov?.isSuppressed) continue;
 
@@ -329,7 +360,7 @@ function evaluateCandidatesForDate(
       continue;
     }
 
-    const baseEffectiveRankCode = ov?.overrideRankCode ?? cel.baseRankCode;
+    const baseEffectiveRankCode = ov?.overrideRankCode ?? cel.baseRankCode ?? 'WEEKDAY';
     let matches = false;
     let transferredFromISO: string | undefined;
 
@@ -346,8 +377,10 @@ function evaluateCandidatesForDate(
     if (!matches) continue;
 
     let effectiveRankCode = baseEffectiveRankCode;
-    let effectiveRank = ranks[effectiveRankCode] ?? ranks['WEEKDAY'];
-    let effectiveColor: LiturgicalColor = ov?.overrideColor ?? cel.liturgicalColor;
+    let effectiveRank =
+      safeRanks[effectiveRankCode] ?? safeRanks['WEEKDAY'] ?? SAFE_FALLBACK_WEEKDAY_RANK;
+    let effectiveColor: LiturgicalColor =
+      ov?.overrideColor ?? cel.liturgicalColor ?? seasonal.seasonColor ?? 'GREEN';
     let isCommemoration = false;
 
     // Canonical GNLYC rule: During Lent weekdays & Advent Dec 17-24,
@@ -358,12 +391,15 @@ function evaluateCandidatesForDate(
       (effectiveRankCode === 'MEMORIAL_OBLIGATORY' || effectiveRankCode === 'MEMORIAL_OPTIONAL')
     ) {
       effectiveRankCode = 'MEMORIAL_COMMEMORATION';
-      effectiveRank = ranks['MEMORIAL_COMMEMORATION'] ?? effectiveRank;
+      effectiveRank = safeRanks['MEMORIAL_COMMEMORATION'] ?? effectiveRank;
       effectiveColor = seasonal.seasonColor; // Violet
       isCommemoration = true;
     }
 
-    const effectiveWeight = effectiveRank.precedenceWeight - (ov?.customPrecedenceBoost ?? 0);
+    const boost = typeof ov?.customPrecedenceBoost === 'number' && Number.isFinite(ov.customPrecedenceBoost)
+      ? ov.customPrecedenceBoost
+      : 0;
+    const effectiveWeight = effectiveRank.precedenceWeight - boost;
 
     const isCongregationProper =
       cel.calendarScope === 'VINCENTIAN_FAMILY' ||
@@ -371,7 +407,10 @@ function evaluateCandidatesForDate(
       Boolean(ov && ov.overrideRankCode !== cel.baseRankCode);
 
     candidates.push({
-      celebration: cel,
+      celebration: {
+        ...cel,
+        linkedSaintIds: Array.isArray(cel.linkedSaintIds) ? cel.linkedSaintIds : [],
+      },
       effectiveRank,
       effectiveColor,
       effectiveWeight,
@@ -400,8 +439,10 @@ function evaluateCandidatesForDate(
     weekdayRankCode = 'WEEKDAY';
   }
 
-  const seasonalRank = ranks[weekdayRankCode] ?? ranks['WEEKDAY'];
+  const seasonalRank =
+    safeRanks[weekdayRankCode] ?? safeRanks['WEEKDAY'] ?? SAFE_FALLBACK_WEEKDAY_RANK;
   const { title: seasonalTitle, subtitle: seasonalSubtitle } = formatSeasonalTitle(dateISO, lang);
+  const seasonLabelEntry = SEASON_LABELS[seasonal.season] ?? SEASON_LABELS.ORDINARY_1;
 
   candidates.push({
     celebration: {
@@ -414,8 +455,8 @@ function evaluateCandidatesForDate(
       linkedSaintIds: [],
       translations: {
         [lang]: { title: seasonalTitle, subtitle: seasonalSubtitle },
-        vi: { title: formatSeasonalTitle(dateISO, 'vi').title, subtitle: SEASON_LABELS[seasonal.season]['vi'] },
-        en: { title: formatSeasonalTitle(dateISO, 'en').title, subtitle: SEASON_LABELS[seasonal.season]['en'] },
+        vi: { title: formatSeasonalTitle(dateISO, 'vi').title, subtitle: seasonLabelEntry['vi'] },
+        en: { title: formatSeasonalTitle(dateISO, 'en').title, subtitle: seasonLabelEntry['en'] },
       },
     },
     effectiveRank: seasonalRank,
@@ -701,10 +742,105 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
       rankCode: primary.effectiveRank.code,
       rankLabel: getRankLabel(primary.effectiveRank, lang),
       color: primary.effectiveColor,
-      linkedSaintIds: primary.celebration.linkedSaintIds,
+      linkedSaintIds: Array.isArray(primary.celebration.linkedSaintIds)
+        ? primary.celebration.linkedSaintIds
+        : [],
     },
     availableOptions,
     coincidingCommemorations:
       coincidingCommemorations.length > 0 ? coincidingCommemorations : undefined,
   };
+}
+
+export interface LiturgicalDayResolutionResult {
+  day: ResolvedLiturgicalDay;
+  usedFallback: boolean;
+  error: string | null;
+}
+
+/**
+ * Guaranteed-safe emergency fallback ResolvedLiturgicalDay when liturgical engine resolution
+ * fails unexpectedly (e.g., corrupted storage snapshot or invalid date/timezone state).
+ */
+export function buildFallbackLiturgicalDay(options?: {
+  ianaTimezone?: string;
+  languageCode?: string;
+}): ResolvedLiturgicalDay {
+  const lang = options?.languageCode || 'vi';
+  const clock = getLocalClockSnapshot(new Date(), options?.ianaTimezone || 'Asia/Ho_Chi_Minh', false);
+  const seasonal = computeSeasonalContext(clock.localDateISO);
+  const seasonalTitle = formatSeasonalTitle(clock.localDateISO, lang);
+
+  return {
+    localDateISO: clock.localDateISO,
+    localTimeDisplay: clock.localTimeDisplay,
+    ianaTimezone: clock.ianaTimezone,
+    activeHour: clock.detectedHour,
+    isFirstVespersActive: false,
+    season: seasonal.season,
+    seasonWeek: seasonal.seasonWeek,
+    psalterWeek: seasonal.psalterWeek,
+    sundayCycle: seasonal.sundayCycle,
+    weekdayCycle: seasonal.weekdayCycle,
+    alleluiaEnabled: seasonal.alleluiaEnabled,
+    hasSecondReading: seasonal.isSunday,
+    hasGloria: seasonal.isSunday && seasonal.season !== 'ADVENT' && seasonal.season !== 'LENT',
+    hasCredo: seasonal.isSunday,
+    primaryCelebration: {
+      id: `fallback-${clock.localDateISO}`,
+      slug: 'seasonal-default',
+      title: seasonalTitle.title,
+      subtitle: seasonalTitle.subtitle,
+      rankCode: seasonal.isSunday ? 'SUNDAY_ORDINARY' : 'WEEKDAY',
+      rankLabel: getRankLabel(SAFE_FALLBACK_WEEKDAY_RANK, lang),
+      color: seasonal.seasonColor,
+      linkedSaintIds: [],
+    },
+    availableOptions: [],
+  };
+}
+
+/**
+ * Crash-proof wrapper around `resolveLiturgicalDay` for UI components and background services.
+ * Detects invalid instants and catches any unexpected runtime error, returning a complete
+ * fallback `ResolvedLiturgicalDay` together with diagnostic state so the UI can show a
+ * non-blocking recovery banner instead of crashing.
+ */
+export function resolveLiturgicalDaySafe(
+  input: PrecedenceEngineInput
+): LiturgicalDayResolutionResult {
+  const hasInvalidInstant =
+    !(input?.instant instanceof Date) || Number.isNaN(input.instant.getTime());
+
+  try {
+    const resolved = resolveLiturgicalDay({
+      ...input,
+      instant: hasInvalidInstant ? new Date() : input.instant,
+    });
+    if (!resolved?.primaryCelebration?.title || !resolved.localDateISO) {
+      throw new Error('Incomplete liturgical day resolution result.');
+    }
+    if (hasInvalidInstant) {
+      return {
+        day: resolved,
+        usedFallback: true,
+        error: 'Ngày hoặc giờ mô phỏng không hợp lệ; hệ thống đã tự động chuyển về ngày hôm nay.',
+      };
+    }
+    return {
+      day: resolved,
+      usedFallback: false,
+      error: null,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      day: buildFallbackLiturgicalDay({
+        ianaTimezone: input?.ianaTimezone,
+        languageCode: input?.languageCode,
+      }),
+      usedFallback: true,
+      error: message || 'Không thể phân giải dữ liệu lịch phụng vụ.',
+    };
+  }
 }

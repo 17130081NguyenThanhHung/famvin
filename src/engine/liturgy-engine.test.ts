@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildInstantForLocalDateTime,
   getLocalClockSnapshot,
+  isValidLocalDateISO,
   resolveLiturgicalHourFromTime,
 } from './timezone-clock';
 import {
@@ -12,10 +13,15 @@ import {
   calculateFirstAdventSundayUTC,
   calculateHolyFamilyUTC,
   computeSeasonalContext,
+  parseISODateUTC,
   toISODateUTC,
 } from './easter-calendar';
 import { getVietnameseTetDay } from './lunar-tet';
-import { resolveLiturgicalDay } from './precedence-engine';
+import {
+  buildFallbackLiturgicalDay,
+  resolveLiturgicalDay,
+  resolveLiturgicalDaySafe,
+} from './precedence-engine';
 import { INITIAL_CELEBRATIONS, INITIAL_OVERRIDES, INITIAL_RANKS } from '../data/liturgy-seed';
 import { INITIAL_SAINTS } from '../data/saints-seed';
 import type {
@@ -488,4 +494,118 @@ test('Special Precedence & Branch Overrides: Mar 19 St. Joseph + Bl. Matilde, Ma
       oct17Custom.availableOptions.some((o) => o.celebrationSlug === 'bl-contardo-ferrini'),
     'Admin switching Bl. Contardo Ferrini to Oct 17 must immediately take effect in the Liturgical Engine'
   );
+});
+
+test('Timezone clock & Easter calendar never throw on Invalid Date, malformed ISO/time strings, or bad timezones', () => {
+  assert.equal(isValidLocalDateISO('2026-09-27'), true);
+  assert.equal(isValidLocalDateISO('2026-02-31'), false);
+  assert.equal(isValidLocalDateISO('not-a-date'), false);
+  assert.equal(isValidLocalDateISO(''), false);
+
+  const snapInvalid = getLocalClockSnapshot(new Date(NaN), 'Mars/Olympus_Mons');
+  assert.match(snapInvalid.localDateISO, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(snapInvalid.ianaTimezone, 'Asia/Ho_Chi_Minh');
+  assert.ok(Number.isFinite(snapInvalid.hourDecimal));
+
+  const builtBadDate = buildInstantForLocalDateTime('2026-99-99', 'xx:yy', 'Invalid/Zone');
+  assert.equal(Number.isNaN(builtBadDate.getTime()), false);
+
+  const builtBadTime = buildInstantForLocalDateTime('2026-09-27', '99:99', 'Asia/Ho_Chi_Minh');
+  assert.equal(Number.isNaN(builtBadTime.getTime()), false);
+  const snapBadTime = getLocalClockSnapshot(builtBadTime, 'Asia/Ho_Chi_Minh');
+  assert.equal(snapBadTime.localDateISO, '2026-09-27');
+  assert.equal(snapBadTime.localTimeDisplay, '08:00');
+
+  assert.match(toISODateUTC(new Date(NaN)), /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(Number.isNaN(parseISODateUTC('not-a-date').getTime()), false);
+  assert.equal(Number.isNaN(parseISODateUTC('2026-02-31').getTime()), false);
+
+  const seasonalBad = computeSeasonalContext('2026-02-31');
+  assert.match(seasonalBad.localDateISO, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(['A', 'B', 'C'].includes(seasonalBad.sundayCycle));
+  assert.ok([1, 2, 3, 4].includes(seasonalBad.psalterWeek));
+});
+
+test('Precedence engine tolerates corrupt CMS celebrations, overrides, and ranks without throwing', () => {
+  const corruptCelebrations = [
+    null,
+    undefined,
+    { id: 'broken-no-slug' },
+    {
+      id: 'cel-corrupt-no-translations',
+      slug: 'corrupt-saint',
+      calendarScope: 'VINCENTIAN_FAMILY',
+      celebrationType: 'FIXED_DATE',
+      fixedMonth: 9,
+      fixedDay: 27,
+      baseRankCode: 'UNKNOWN_RANK',
+      liturgicalColor: 'WHITE',
+      linkedSaintIds: undefined,
+      translations: undefined,
+    },
+  ] as unknown as CelebrationRecord[];
+
+  const corruptOverrides = [
+    null,
+    { branchCode: 'CM', celebrationId: 'cel-corrupt-no-translations', isSuppressed: false },
+  ] as unknown as BranchOverrideRecord[];
+
+  const corruptRanks = {
+    WEEKDAY: null,
+    BROKEN: { code: 'BROKEN' },
+  } as unknown as Record<string, RankRuleRecord>;
+
+  const resolved = resolveLiturgicalDay({
+    instant: buildInstantForLocalDateTime('2026-09-27', '08:00', 'Asia/Ho_Chi_Minh'),
+    ianaTimezone: 'Asia/Ho_Chi_Minh',
+    branchCode: 'CM',
+    celebrations: corruptCelebrations,
+    branchOverrides: corruptOverrides,
+    ranks: corruptRanks,
+    languageCode: 'vi',
+    includeBuiltInSanctorale: false,
+  });
+
+  assert.equal(resolved.localDateISO, '2026-09-27');
+  assert.ok(resolved.primaryCelebration.title.length > 0);
+  assert.ok(Array.isArray(resolved.primaryCelebration.linkedSaintIds));
+  assert.ok(Array.isArray(resolved.availableOptions));
+});
+
+test('resolveLiturgicalDaySafe reports fallback state on Invalid Date or unexpected runtime throw', () => {
+  const invalidInstantResult = resolveLiturgicalDaySafe({
+    instant: new Date(NaN),
+    ianaTimezone: 'Invalid/Timezone',
+    branchCode: 'CM',
+    celebrations: INITIAL_CELEBRATIONS,
+    branchOverrides: INITIAL_OVERRIDES,
+    ranks: INITIAL_RANKS,
+    languageCode: 'vi',
+  });
+  assert.equal(invalidInstantResult.usedFallback, true);
+  assert.ok(invalidInstantResult.error && invalidInstantResult.error.length > 0);
+  assert.match(invalidInstantResult.day.localDateISO, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(invalidInstantResult.day.primaryCelebration.title.length > 0);
+
+  // Force an unexpected getter throw inside resolveLiturgicalDay to verify catch-branch emergency fallback
+  const hostileInput = {
+    instant: new Date('2026-09-27T08:00:00Z'),
+    ianaTimezone: 'Asia/Ho_Chi_Minh',
+    branchCode: 'CM',
+    get celebrations(): CelebrationRecord[] {
+      throw new Error('Simulated corrupted CMS state');
+    },
+    branchOverrides: [],
+    ranks: {},
+    languageCode: 'vi',
+  };
+  const crashRecovered = resolveLiturgicalDaySafe(hostileInput);
+  assert.equal(crashRecovered.usedFallback, true);
+  assert.match(crashRecovered.error ?? '', /Simulated corrupted CMS state/);
+  assert.equal(crashRecovered.day.primaryCelebration.slug, 'seasonal-default');
+  assert.ok(crashRecovered.day.primaryCelebration.title.length > 0);
+
+  const directFallback = buildFallbackLiturgicalDay({ languageCode: 'en' });
+  assert.match(directFallback.localDateISO, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(directFallback.primaryCelebration.title.length > 0);
 });

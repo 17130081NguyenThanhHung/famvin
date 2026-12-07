@@ -27,8 +27,12 @@ import {
   registerSecretLogoTap,
   resolveAdminPathIntent,
 } from './services/admin-route-guard';
-import { detectDeviceTimezone, getLocalClockSnapshot } from './engine/timezone-clock';
-import { resolveLiturgicalDay } from './engine/precedence-engine';
+import {
+  detectDeviceTimezone,
+  getLocalClockSnapshot,
+  isValidLocalDateISO,
+} from './engine/timezone-clock';
+import { resolveLiturgicalDaySafe } from './engine/precedence-engine';
 import type { NotificationTargetKind } from './services/daily-notification-scheduler';
 import {
   parseShareDeepLink,
@@ -300,7 +304,7 @@ function VincentianShell() {
       getLanguage: () => latestStateRef.current.prefs.primaryLanguage,
       getTodayCelebration: () => {
         const { cms: curCms, prefs: curPrefs } = latestStateRef.current;
-        const resolved = resolveLiturgicalDay({
+        const { day: resolved } = resolveLiturgicalDaySafe({
           instant: new Date(),
           ianaTimezone: detectDeviceTimezone(),
           branchCode: curPrefs.branchCode,
@@ -336,6 +340,7 @@ function VincentianShell() {
       initialDeepLink &&
       (initialDeepLink.kind === 'HOUR' || initialDeepLink.kind === 'MASS') &&
       initialDeepLink.dateISO &&
+      isValidLocalDateISO(initialDeepLink.dateISO) &&
       initialDeepLink.dateISO !== initialSnap.localDateISO
     ) {
       return {
@@ -558,17 +563,33 @@ function VincentianShell() {
         )}
 
         {activeRoute === 'LITURGY' && (
-          <LiturgyWorkspace
-            simulation={simulation}
-            onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
-            onOpenSaintProfile={handleOpenSaintById}
-            onOpenSaintInHeritage={handleOpenSaintInHeritage}
-            onOpenSimulator={adminAccess.canEditCms ? () => navigateRoute('ADMIN') : undefined}
-            onJumpToDateISO={handleJumpToDateISO}
-            deepLinkRequest={deepLinkRequest}
-            distractionFree={isDistractionFreeActive}
-            onToggleDistractionFree={() => setDistractionFree((prev) => !prev)}
-          />
+          <ErrorBoundary
+            scope="section"
+            title={
+              prefs.primaryLanguage === 'vi'
+                ? 'Không thể hiển thị Phụng Vụ hôm nay'
+                : 'Unable to display Liturgy view'
+            }
+            resetLabel={
+              prefs.primaryLanguage === 'vi'
+                ? 'Khôi phục về Phụng Vụ hôm nay'
+                : 'Reset to Today’s Liturgy'
+            }
+            resetKey={`${activeRoute}|${simulation.enabled}|${simulation.dateISO}|${prefs.branchCode}|${prefs.primaryLanguage}`}
+            onReset={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
+          >
+            <LiturgyWorkspace
+              simulation={simulation}
+              onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
+              onOpenSaintProfile={handleOpenSaintById}
+              onOpenSaintInHeritage={handleOpenSaintInHeritage}
+              onOpenSimulator={adminAccess.canEditCms ? () => navigateRoute('ADMIN') : undefined}
+              onJumpToDateISO={handleJumpToDateISO}
+              deepLinkRequest={deepLinkRequest}
+              distractionFree={isDistractionFreeActive}
+              onToggleDistractionFree={() => setDistractionFree((prev) => !prev)}
+            />
+          </ErrorBoundary>
         )}
 
         {activeRoute === 'HERITAGE' && (

@@ -239,51 +239,55 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     });
 
     (async () => {
-      const localSnap = await loadLocalCmsSnapshot<Partial<CmsDataState>>('core_state');
-      let hydratedLocal: CmsDataState | null = null;
-      if (active && localSnap) {
-        hydratedLocal = hydrateCmsSnapshot(DEFAULT_CMS_STATE, localSnap);
-        cmsRef.current = hydratedLocal;
-        setCms(hydratedLocal);
-      }
-      const savedBookmarks = await getAllLocalBookmarks();
-      if (active) setBookmarks(savedBookmarks);
-
-      const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
-      if (active && serverResult.status === 'ok') {
-        const localVersion = hydratedLocal?.version ?? 0;
-        const shouldApply = shouldApplyCloudSnapshotOnBoot({
-          hasLocalSnapshot: Boolean(localSnap),
-          localVersion,
-          cloudVersion: serverResult.version,
-          cloudUpdatedAtIso: serverResult.updatedAtIso,
-          lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
-        });
-        if (shouldApply) {
-          const mergedPayload: Partial<CmsDataState> = {
-            ...serverResult.payload,
-            version: serverResult.version,
-            isInitialized: true,
-          };
-          const hydratedCloud = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
-            fromCloud: true,
-          });
-          cmsRef.current = hydratedCloud;
-          setCms(hydratedCloud);
-          await saveLocalCmsSnapshot(
-            'core_state',
-            serializeCmsPayload(hydratedCloud),
-            hydratedCloud.version
-          );
-          lastCloudUpdatedAtRef.current = serverResult.updatedAtIso;
-          const nowIso = new Date().toISOString();
-          setLastSyncedAtIso(nowIso);
-          saveStoredSyncMeta({
-            lastSyncedAtIso: nowIso,
-            lastCloudUpdatedAtIso: serverResult.updatedAtIso,
-            lastSyncedVersion: hydratedCloud.version,
-          });
+      try {
+        const localSnap = await loadLocalCmsSnapshot<Partial<CmsDataState>>('core_state');
+        let hydratedLocal: CmsDataState | null = null;
+        if (active && localSnap) {
+          hydratedLocal = hydrateCmsSnapshot(DEFAULT_CMS_STATE, localSnap);
+          cmsRef.current = hydratedLocal;
+          setCms(hydratedLocal);
         }
+        const savedBookmarks = await getAllLocalBookmarks();
+        if (active) setBookmarks(savedBookmarks);
+
+        const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+        if (active && serverResult.status === 'ok') {
+          const localVersion = hydratedLocal?.version ?? 0;
+          const shouldApply = shouldApplyCloudSnapshotOnBoot({
+            hasLocalSnapshot: Boolean(localSnap),
+            localVersion,
+            cloudVersion: serverResult.version,
+            cloudUpdatedAtIso: serverResult.updatedAtIso,
+            lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          });
+          if (shouldApply) {
+            const mergedPayload: Partial<CmsDataState> = {
+              ...serverResult.payload,
+              version: serverResult.version,
+              isInitialized: true,
+            };
+            const hydratedCloud = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
+              fromCloud: true,
+            });
+            cmsRef.current = hydratedCloud;
+            setCms(hydratedCloud);
+            await saveLocalCmsSnapshot(
+              'core_state',
+              serializeCmsPayload(hydratedCloud),
+              hydratedCloud.version
+            );
+            lastCloudUpdatedAtRef.current = serverResult.updatedAtIso;
+            const nowIso = new Date().toISOString();
+            setLastSyncedAtIso(nowIso);
+            saveStoredSyncMeta({
+              lastSyncedAtIso: nowIso,
+              lastCloudUpdatedAtIso: serverResult.updatedAtIso,
+              lastSyncedVersion: hydratedCloud.version,
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('[AppDataContext] Boot hydration fallback to local defaults:', err);
       }
     })();
 
@@ -634,7 +638,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setUserSyncStatus('syncing');
       }
 
-      const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+      let serverResult: Awaited<ReturnType<typeof fetchCmsBundleFromServer<Partial<CmsDataState>>>>;
+      try {
+        serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+      } catch (err) {
+        serverResult = {
+          status: 'error',
+          errorMessage: err instanceof Error ? err.message : String(err),
+        };
+      }
       const decision = evaluateCloudSyncDecision({
         serverResult,
         localVersion: previousVersion,

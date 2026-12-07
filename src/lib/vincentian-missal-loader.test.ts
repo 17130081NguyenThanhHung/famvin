@@ -128,3 +128,75 @@ test('findMissalFeastBySaint maps cross-date saints and searchMissalFeasts suppo
   assert.equal(byDate.length, 1);
   assert.equal(byDate[0].mmdd, '09-27');
 });
+
+test('loadVincentianMissal evicts failed/malformed fetches from cache and recovers on retry', async () => {
+  const {
+    clearVincentianMissalMemoryCache,
+    loadVincentianMissal,
+  } = await import('./vincentian-missal-loader');
+
+  const originalFetch = globalThis.fetch;
+  try {
+    clearVincentianMissalMemoryCache();
+    let attempt = 0;
+
+    globalThis.fetch = (async () => {
+      attempt += 1;
+      if (attempt === 1) throw new Error('Network offline');
+      if (attempt === 2) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'text/html' }),
+          json: async () => ({ feasts: [] }),
+        } as unknown as Response;
+      }
+      if (attempt === 3) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ broken: true }),
+        } as unknown as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => archive,
+      } as unknown as Response;
+    }) as typeof fetch;
+
+    assert.equal(await loadVincentianMissal(), null);
+    assert.equal(await loadVincentianMissal(), null);
+    assert.equal(await loadVincentianMissal(), null);
+
+    const loaded = await loadVincentianMissal();
+    assert.ok(loaded);
+    assert.equal(loaded.feasts.length, 32);
+    assert.equal(attempt, 4);
+
+    // Cached on subsequent call
+    const again = await loadVincentianMissal();
+    assert.ok(again);
+    assert.equal(attempt, 4);
+  } finally {
+    clearVincentianMissalMemoryCache();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Vincentian Missal helpers safely handle malformed archives and feasts without throwing', () => {
+  const malformedArchive = { feasts: null } as unknown as VincentianMissalArchive;
+  assert.equal(findMissalFeastByDate(malformedArchive, '2026-09-27'), null);
+  assert.equal(
+    findMissalFeastBySaint(malformedArchive, { id: 'saint-vincent-de-paul', feastMonth: 9, feastDay: 27 }),
+    null
+  );
+  assert.deepEqual(searchMissalFeasts(malformedArchive, 'vinh son'), []);
+
+  const malformedFeast = { id: 'broken', mmdd: '09-27', massParts: null } as unknown as VincentianMissalArchive['feasts'][number];
+  assert.deepEqual(missalFeastToMassReadings(malformedFeast), []);
+  assert.deepEqual(getMissalFeastPrayers(malformedFeast), []);
+});
+

@@ -21,6 +21,7 @@ import { mergeCanonicalRanks } from '../data/roman-vietnam-sanctorale';
 import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
 import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
 import { mergeSuperiorsWithEnrichedDefaults } from './superiors-profile';
+import { mergeSaintsWithEnrichedDefaults } from './saints-enrichment';
 
 export const CURRENT_CATALOG_REVISION = 2;
 
@@ -234,6 +235,46 @@ function resolveEntityArray<T extends { id: string }>(
   return additions.length > 0 ? [...filteredIncoming, ...additions] : filteredIncoming;
 }
 
+function sanitizeHourSectionsList(rawSections: unknown): HoursContentBundle[string][LiturgicalHourType] {
+  if (!Array.isArray(rawSections)) return [];
+  return rawSections
+    .filter((sec): sec is Record<string, unknown> => Boolean(sec && typeof sec === 'object'))
+    .map((sec, idx) => ({
+      ...(sec as unknown as NonNullable<HoursContentBundle[string][LiturgicalHourType]>[number]),
+      id: typeof sec.id === 'string' && sec.id.trim() ? sec.id : `cms-sec-${idx + 1}`,
+      titleByLang:
+        sec.titleByLang && typeof sec.titleByLang === 'object' && !Array.isArray(sec.titleByLang)
+          ? (sec.titleByLang as Record<string, string>)
+          : {},
+      blocksByLang:
+        sec.blocksByLang && typeof sec.blocksByLang === 'object' && !Array.isArray(sec.blocksByLang)
+          ? (sec.blocksByLang as NonNullable<HoursContentBundle[string][LiturgicalHourType]>[number]['blocksByLang'])
+          : {},
+    }));
+}
+
+function sanitizeMassReadingsList(rawReadings: unknown): MassContentBundle[string] {
+  if (!Array.isArray(rawReadings)) return [];
+  return rawReadings
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => ({
+      ...(item as unknown as MassContentBundle[string][number]),
+      id: typeof item.id === 'string' && item.id.trim() ? item.id : `cms-mass-${idx + 1}`,
+      labelByLang:
+        item.labelByLang && typeof item.labelByLang === 'object' && !Array.isArray(item.labelByLang)
+          ? (item.labelByLang as Record<string, string>)
+          : {},
+      citationByLang:
+        item.citationByLang && typeof item.citationByLang === 'object' && !Array.isArray(item.citationByLang)
+          ? (item.citationByLang as Record<string, string>)
+          : {},
+      blocksByLang:
+        item.blocksByLang && typeof item.blocksByLang === 'object' && !Array.isArray(item.blocksByLang)
+          ? (item.blocksByLang as MassContentBundle[string][number]['blocksByLang'])
+          : {},
+    }));
+}
+
 function applyHourDeletions(
   source: HoursContentBundle | undefined,
   fallback: HoursContentBundle,
@@ -255,7 +296,10 @@ function applyHourDeletions(
       if (deletedSet.has(makeHourDeletionId(slug, hourType))) {
         continue;
       }
-      nextHourMap[hourType as LiturgicalHourType] = sections;
+      if (!Array.isArray(sections)) {
+        continue;
+      }
+      nextHourMap[hourType as LiturgicalHourType] = sanitizeHourSectionsList(sections);
     }
     if (Object.keys(nextHourMap).length > 0 || slug === 'DEFAULT_PSALTER') {
       cleaned[slug] = nextHourMap as HoursContentBundle[string];
@@ -282,7 +326,10 @@ function applyMassDeletions(
     if (deletedSet.has(makeMassDeletionId(slug))) {
       continue;
     }
-    cleaned[slug] = readings;
+    if (!Array.isArray(readings)) {
+      continue;
+    }
+    cleaned[slug] = sanitizeMassReadingsList(readings);
   }
   return cleaned;
 }
@@ -380,14 +427,12 @@ export function hydrateCmsSnapshot(
       false,
       shouldUpgradeVincentianCatalog
     ),
-    saints: resolveEntityArray(
-      defaults.saints,
-      snap.saints,
-      deletedSet,
-      isInitialized,
-      false,
-      shouldUpgradeVincentianCatalog
-    ),
+    saints: mergeSaintsWithEnrichedDefaults(defaults.saints, snap.saints, {
+      deletedIds: deletedSet,
+      preserveDeletions: isInitialized,
+      upgradeNewCatalogEntries: shouldUpgradeVincentianCatalog,
+      newCatalogIds: V2_NEW_CATALOG_IDS,
+    }),
     books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized, false, false),
     provinces: resolveEntityArray(defaults.provinces, snap.provinces, deletedSet, isInitialized, false, false),
     superiors: hydratedSuperiors,

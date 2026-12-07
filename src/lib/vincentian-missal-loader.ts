@@ -77,11 +77,53 @@ export interface VincentianMissalArchive {
 
 let cachedMissalPromise: Promise<VincentianMissalArchive | null> | null = null;
 
+function normalizeMissalArchive(raw: unknown): VincentianMissalArchive | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const obj = raw as Partial<VincentianMissalArchive>;
+  if (!Array.isArray(obj.feasts)) {
+    return null;
+  }
+  return {
+    title: typeof obj.title === 'string' ? obj.title : '',
+    subtitle: typeof obj.subtitle === 'string' ? obj.subtitle : '',
+    sourcePdf: typeof obj.sourcePdf === 'string' ? obj.sourcePdf : VINCENTIAN_MISSAL_PDF_URL,
+    totalPages: typeof obj.totalPages === 'number' ? obj.totalPages : 0,
+    ordinaryRites: Array.isArray(obj.ordinaryRites) ? obj.ordinaryRites : [],
+    feasts: obj.feasts.filter(
+      (f): f is VincentianMissalFeast =>
+        Boolean(f && typeof f === 'object' && typeof f.mmdd === 'string')
+    ),
+  };
+}
+
 export function loadVincentianMissal(): Promise<VincentianMissalArchive | null> {
   if (!cachedMissalPromise) {
-    cachedMissalPromise = fetch('/data/vincentian-missal/missal.json')
-      .then((res) => (res.ok ? (res.json() as Promise<VincentianMissalArchive>) : null))
-      .catch(() => null);
+    cachedMissalPromise = (async () => {
+      try {
+        const res = await fetch('/data/vincentian-missal/missal.json');
+        if (!res.ok) {
+          cachedMissalPromise = null;
+          return null;
+        }
+        const contentType = res.headers?.get?.('content-type') ?? '';
+        if (contentType && /text\/html/i.test(contentType)) {
+          cachedMissalPromise = null;
+          return null;
+        }
+        const parsed: unknown = await res.json();
+        const normalized = normalizeMissalArchive(parsed);
+        if (!normalized) {
+          cachedMissalPromise = null;
+          return null;
+        }
+        return normalized;
+      } catch {
+        cachedMissalPromise = null;
+        return null;
+      }
+    })();
   }
   return cachedMissalPromise;
 }
@@ -91,10 +133,14 @@ export function clearVincentianMissalMemoryCache(): void {
 }
 
 export function extractMmddFromDateISO(localDateISO: string): string {
+  if (typeof localDateISO !== 'string') return '';
   const parts = localDateISO.split('-');
   if (parts.length !== 3) return '';
-  const m = String(Number(parts[1])).padStart(2, '0');
-  const d = String(Number(parts[2])).padStart(2, '0');
+  const monthNum = Number(parts[1]);
+  const dayNum = Number(parts[2]);
+  if (!Number.isFinite(monthNum) || !Number.isFinite(dayNum)) return '';
+  const m = String(monthNum).padStart(2, '0');
+  const d = String(dayNum).padStart(2, '0');
   return `${m}-${d}`;
 }
 
@@ -102,7 +148,7 @@ export function findMissalFeastByDate(
   archive: VincentianMissalArchive | null | undefined,
   localDateISO: string
 ): VincentianMissalFeast | null {
-  if (!archive) return null;
+  if (!archive || !Array.isArray(archive.feasts)) return null;
   const mmdd = extractMmddFromDateISO(localDateISO);
   if (!mmdd) return null;
   return archive.feasts.find((f) => f.mmdd === mmdd) ?? null;
@@ -164,7 +210,7 @@ export function findMissalFeastBySaint(
   archive: VincentianMissalArchive | null | undefined,
   saint: { id: string; feastMonth: number; feastDay: number }
 ): VincentianMissalFeast | null {
-  if (!archive) return null;
+  if (!archive || !Array.isArray(archive.feasts)) return null;
   const mappedMmdd = SAINT_ID_TO_MISSAL_MMDD[saint.id];
   if (mappedMmdd) {
     return archive.feasts.find((f) => f.mmdd === mappedMmdd) ?? null;
@@ -189,10 +235,11 @@ const READING_PART_TYPES = new Set<MissalMassPartType>([
  */
 export function missalFeastToMassReadings(feast: VincentianMissalFeast): MassReadingItem[] {
   const results: MassReadingItem[] = [];
+  if (!feast || !Array.isArray(feast.massParts)) return results;
   let seq = 0;
 
   for (const part of feast.massParts) {
-    if (!READING_PART_TYPES.has(part.partType)) continue;
+    if (!part || !READING_PART_TYPES.has(part.partType)) continue;
     seq += 1;
 
     const blocks: StructuredLiturgyBlock[] = [];
@@ -263,11 +310,12 @@ const PRAYER_PART_TYPES = new Set<MissalMassPartType>([
 ]);
 
 export function getMissalFeastPrayers(feast: VincentianMissalFeast): VincentianMissalMassPart[] {
-  return feast.massParts.filter((p) => PRAYER_PART_TYPES.has(p.partType));
+  if (!feast || !Array.isArray(feast.massParts)) return [];
+  return feast.massParts.filter((p) => p && PRAYER_PART_TYPES.has(p.partType));
 }
 
 function foldVietnamese(input: string): string {
-  return input
+  return (input ?? '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -281,11 +329,14 @@ export function searchMissalFeasts(
   archive: VincentianMissalArchive | null | undefined,
   query: string
 ): VincentianMissalFeast[] {
-  if (!archive) return [];
+  if (!archive || !Array.isArray(archive.feasts)) return [];
   const q = foldVietnamese(query);
   if (!q) return archive.feasts;
 
   return archive.feasts.filter((feast) => {
+    const bioPreview = Array.isArray(feast.biographyParagraphs)
+      ? feast.biographyParagraphs.slice(0, 3).join(' ')
+      : '';
     const dateVariants = `${feast.day}/${feast.month} ${String(feast.day).padStart(2, '0')}/${String(feast.month).padStart(2, '0')} ${feast.mmdd} ngay ${feast.day} thang ${feast.month}`;
     const haystack = foldVietnamese(
       [
@@ -294,7 +345,7 @@ export function searchMissalFeasts(
         feast.roleSubtitle,
         feast.rankLabel,
         dateVariants,
-        feast.biographyParagraphs.slice(0, 3).join(' '),
+        bioPreview,
       ].join(' ')
     );
     return haystack.includes(q);

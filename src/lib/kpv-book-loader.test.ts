@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  deduplicatePdfSectionIds,
+  ensureUniqueHourSectionIds,
+  extractPrimarySeasonalHourSections,
   inferCommonSlugForCelebration,
   mergeCmsProperOverridesIntoBaseSections,
   mergeMemorialWithBaseHour,
@@ -11,9 +14,12 @@ import {
   resolveCommonSlugFromRef,
   resolveSeasonLookup,
   type KpvBookIndex,
+  type KpvCollectionData,
   type KpvComplineData,
   type KpvPsalterWeekData,
   type KpvSanctoraleMonthData,
+  type KpvSeasonData,
+  type PdfHourSection,
 } from './kpv-book-loader';
 import type { HourSectionItem } from '../types/liturgy';
 
@@ -228,3 +234,365 @@ test('Seasonal lookup, Common of Saints inference, and Proper-over-Psalter mergi
     'Lạy Chúa, nhờ lời chuyển cầu của Chân phước Contardo Ferrini...'
   );
 });
+
+test('extractPrimarySeasonalHourSections isolates a single coherent hour for Advent II Evening Prayer II (2026-12-06) and all multi-day seasonal chapters', () => {
+  const adventData = JSON.parse(
+    fs.readFileSync(path.join(DATA_DIR, 'season-advent-christmas.json'), 'utf8')
+  ) as KpvSeasonData;
+  const advent2 = adventData.entries.find((e) => e.id === 'advent-2');
+  assert.ok(advent2, 'advent-2 entry must exist');
+
+  const rawEp2 = advent2.hours.EVENING_PRAYER_2 ?? [];
+  assert.ok(rawEp2.length > 20, 'raw advent-2 EVENING_PRAYER_2 contains multi-day sections');
+
+  const cleanEp2 = extractPrimarySeasonalHourSections(rawEp2);
+  assert.equal(cleanEp2.length, 10, 'Advent II Sunday Evening Prayer II must have exactly 10 sections');
+  assert.match(cleanEp2[0].title, /^Thánh thi/i);
+  assert.match(cleanEp2[cleanEp2.length - 1].title, /^Lời Nguyện/i);
+
+  const items = pdfSectionsToHourItems(cleanEp2, 'season-advent-2-EVENING_PRAYER_2');
+  const uniqueIds = new Set(items.map((item) => item.id));
+  assert.equal(uniqueIds.size, items.length, 'Advent II Evening Prayer II must have 0 duplicate IDs');
+
+  // Verify Lent IV and Easter IV/VI multi-day chapters also cleanly slice to a single hour
+  for (const fileName of ['season-advent-christmas.json', 'season-lent.json', 'season-easter.json']) {
+    const seasonData = JSON.parse(
+      fs.readFileSync(path.join(DATA_DIR, fileName), 'utf8')
+    ) as KpvSeasonData;
+    for (const entry of seasonData.entries) {
+      for (const [hourKey, secs] of Object.entries(entry.hours)) {
+        if (!secs || secs.length === 0) continue;
+        const sliced = extractPrimarySeasonalHourSections(secs);
+        assert.ok(sliced.length >= 1 && sliced.length <= 20, `${fileName} ${entry.id} ${hourKey} should slice to a single hour (got ${sliced.length})`);
+        const idSet = new Set(sliced.map((s) => s.id));
+        assert.equal(idSet.size, sliced.length, `${fileName} ${entry.id} ${hourKey} must have unique IDs after slicing`);
+      }
+    }
+  }
+});
+
+test('pdfSectionsToHourItems, deduplicatePdfSectionIds, and ensureUniqueHourSectionIds guarantee 100% unique React keys across every KPV JSON archive', () => {
+  const verifyUnique = (label: string, rawSections: PdfHourSection[]) => {
+    const hourItems = pdfSectionsToHourItems(rawSections, label);
+    assert.equal(
+      new Set(hourItems.map((s) => s.id)).size,
+      hourItems.length,
+      `pdfSectionsToHourItems must emit unique IDs for ${label}`
+    );
+
+    const dedupRaw = deduplicatePdfSectionIds(rawSections);
+    assert.equal(
+      new Set(dedupRaw.map((s) => s.id)).size,
+      dedupRaw.length,
+      `deduplicatePdfSectionIds must emit unique IDs for ${label}`
+    );
+  };
+
+  for (const file of fs.readdirSync(DATA_DIR)) {
+    if (!file.endsWith('.json') || file === 'index.json') continue;
+    const raw = JSON.parse(fs.readFileSync(path.join(DATA_DIR, file), 'utf8')) as
+      | KpvPsalterWeekData
+      | KpvComplineData
+      | KpvCollectionData
+      | KpvSeasonData
+      | KpvSanctoraleMonthData;
+
+    if ('days' in raw && raw.days) {
+      for (const [dk, d] of Object.entries(raw.days)) {
+        if ('sections' in d && Array.isArray(d.sections)) {
+          verifyUnique(`${file}-d${dk}`, d.sections);
+        }
+        if ('hours' in d && d.hours) {
+          for (const [h, arr] of Object.entries(d.hours)) {
+            if (Array.isArray(arr)) verifyUnique(`${file}-d${dk}-${h}`, arr as PdfHourSection[]);
+          }
+        }
+      }
+    }
+    if ('items' in raw && raw.items) {
+      for (const [slug, item] of Object.entries(raw.items)) {
+        for (const [h, arr] of Object.entries(item.hours)) {
+          if (arr) verifyUnique(`${file}-${slug}-${h}`, arr);
+        }
+      }
+    }
+    if ('entries' in raw && Array.isArray(raw.entries)) {
+      for (const entry of raw.entries) {
+        for (const [h, arr] of Object.entries(entry.hours)) {
+          if (arr) verifyUnique(`${file}-${entry.id}-${h}`, arr);
+        }
+      }
+    }
+    if ('entriesByDate' in raw && raw.entriesByDate) {
+      for (const [mmdd, list] of Object.entries(raw.entriesByDate)) {
+        for (const entry of list) {
+          for (const [h, arr] of Object.entries(entry.hours)) {
+            if (arr) verifyUnique(`${file}-${mmdd}-${entry.id}-${h}`, arr);
+          }
+        }
+      }
+    }
+  }
+
+  // Also verify ensureUniqueHourSectionIds deduplicates colliding CMS/custom section IDs
+  const dupItems: HourSectionItem[] = [
+    { id: 'dup', titleByLang: { vi: 'A' }, blocksByLang: { vi: [] } },
+    { id: 'dup', titleByLang: { vi: 'B' }, blocksByLang: { vi: [] } },
+    { id: 'dup', titleByLang: { vi: 'C' }, blocksByLang: { vi: [] } },
+  ];
+  const uniqueItems = ensureUniqueHourSectionIds(dupItems);
+  assert.deepEqual(
+    uniqueItems.map((i) => i.id),
+    ['dup', 'dup--2', 'dup--3']
+  );
+});
+
+test('resolveVerbatimPdfHourSections resolves liturgically accurate hours across Advent, Christmas, Epiphany, Lent, Easter, First Vespers, Midday, and Compline', async () => {
+  const { resolveLiturgicalDay } = await import('../engine/precedence-engine');
+  const { resolveVerbatimPdfHourSections } = await import('./kpv-book-loader');
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const cleanUrl = String(url).replace(/^\//, '');
+    const fullPath = path.resolve(process.cwd(), 'public', cleanUrl);
+    if (!fs.existsSync(fullPath)) {
+      return { ok: false, status: 404, json: async () => null } as Response;
+    }
+    const data = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    return { ok: true, status: 200, json: async () => data } as Response;
+  }) as typeof fetch;
+
+  const resolveFor = async (date: string, time: string, activeHour: Parameters<typeof resolveVerbatimPdfHourSections>[0]['activeHour']) => {
+    const day = resolveLiturgicalDay({
+      instant: new Date(`${date}T${time}:00+07:00`),
+      ianaTimezone: 'Asia/Ho_Chi_Minh',
+      branchCode: 'CM',
+      celebrations: [],
+      branchOverrides: [],
+      ranks: {},
+      languageCode: 'vi',
+    });
+    const res = await resolveVerbatimPdfHourSections({ resolvedDay: day, activeHour });
+    return { day, res };
+  };
+
+  try {
+    // 1. Dec 6, 2026 (2nd Sunday of Advent): clean EP2 with Giáo đầu, full Magnificat heading, clean Midday without Saturday spillover
+    const dec6Ep2 = await resolveFor('2026-12-06', '16:30', 'EVENING_PRAYER_2');
+    assert.ok(dec6Ep2.res);
+    assert.equal(dec6Ep2.res.sections.length, 11);
+    assert.equal(dec6Ep2.res.sections[0].titleByLang.vi, 'Giáo đầu');
+    assert.ok(
+      dec6Ep2.res.sections.some((s) => s.titleByLang.vi === 'Thánh ca Tin Mừng "Linh hồn tôi ngợi khen Đức Chúa"'),
+      'Magnificat title must be repaired completely'
+    );
+    assert.equal(dec6Ep2.res.sourceLabel.includes('Kinh Chiều I'), false);
+
+    const dec6Sext = await resolveFor('2026-12-06', '12:00', 'MIDDAY_SEXT');
+    assert.ok(dec6Sext.res);
+    assert.ok(dec6Sext.res.sections.length <= 7, 'Advent Sunday Midday must not contain 11 mashed Saturday sections');
+    const dec6CollectIdx = dec6Sext.res.sections.findIndex((s) => /lời nguyện/i.test(s.titleByLang.vi));
+    const dec6KetThucIdx = dec6Sext.res.sections.findIndex((s) => /^kết thúc/i.test(s.titleByLang.vi));
+    assert.ok(dec6CollectIdx >= 0 && (dec6KetThucIdx < 0 || dec6CollectIdx < dec6KetThucIdx), 'Midday Lời nguyện must precede Kết thúc');
+
+    // 2. Dec 7, 2026 08:00 (St. Ambrose Memorial in Advent): keeps Advent weekday base + Ambrose collect + clean source label
+    const dec7Mp = await resolveFor('2026-12-07', '08:00', 'MORNING_PRAYER');
+    assert.ok(dec7Mp.res);
+    assert.match(dec7Mp.res.sourceLabel, /Thánh Ambrôsiô.*\(Thứ Hai Tuần II Mùa Vọng\)/i);
+    assert.ok(
+      dec7Mp.res.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /Amrôxiô|Ambrôsiô/i.test(b.text ?? ''))
+      ),
+      'St. Ambrose Memorial must apply St. Ambrose proper collect'
+    );
+
+    // 3. Dec 7, 2026 18:30 (First Vespers Eve of Dec 8 Immaculate Conception): advances lookup to 12-08 (NOT 12-07 St. Ambrose!)
+    const dec7Ep1 = await resolveFor('2026-12-07', '18:30', 'EVENING_PRAYER_1');
+    assert.ok(dec7Ep1.res);
+    assert.equal(dec7Ep1.day.isFirstVespersActive, true);
+    assert.match(dec7Ep1.res.sourceLabel, /Vô Nhiễm.*\(8\/12\)/i);
+    assert.ok(
+      dec7Ep1.res.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /cung điện xứng đáng/i.test(b.text ?? ''))
+      ),
+      'Dec 7 evening First Vespers must render Dec 8 Immaculate Conception collect'
+    );
+
+    // 4. Dec 8, 2026 (Immaculate Conception): Midday Sext & None inherit 3 Gradual Psalms + Collect
+    for (const h of ['MIDDAY_SEXT', 'MIDDAY_NONE'] as const) {
+      const dec8Mid = await resolveFor('2026-12-08', '12:00', h);
+      assert.ok(dec8Mid.res);
+      assert.ok(dec8Mid.res.sections.some((s) => /Tv 119/i.test(s.titleByLang.vi)), `Dec 8 ${h} must include Tv 119`);
+      assert.ok(dec8Mid.res.sections.some((s) => /Lời nguyện/i.test(s.titleByLang.vi)), `Dec 8 ${h} must include Lời nguyện`);
+    }
+
+    // 5. Dec 17, 2026 (O-Antiphon weekday): complete 12-section Morning Prayer without duplicated psalms
+    const dec17Mp = await resolveFor('2026-12-17', '08:00', 'MORNING_PRAYER');
+    assert.ok(dec17Mp.res);
+    assert.equal(dec17Mp.res.sections.length, 12);
+    assert.ok(dec17Mp.res.sections.some((s) => /Lời nguyện/i.test(s.titleByLang.vi)));
+
+    // 6. Dec 25, 2026 (Christmas Day): maps to advent-44 with verbatim Christmas collect and 3 distinct Midday readings
+    const dec25Mp = await resolveFor('2026-12-25', '09:00', 'MORNING_PRAYER');
+    assert.ok(dec25Mp.res);
+    assert.ok(
+      dec25Mp.res.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /Ngôi Lời nhập thể/i.test(b.text ?? ''))
+      ),
+      'Christmas Day must resolve advent-44 verbatim Christmas text'
+    );
+    const dec25Terce = await resolveFor('2026-12-25', '09:00', 'MIDDAY_TERCE');
+    const dec25Sext = await resolveFor('2026-12-25', '12:00', 'MIDDAY_SEXT');
+    const dec25None = await resolveFor('2026-12-25', '15:00', 'MIDDAY_NONE');
+    assert.ok(dec25Terce.res && dec25Sext.res && dec25None.res);
+    assert.ok(dec25Terce.res.sections.some((s) => /Tt 2,11-12/i.test(s.titleByLang.vi)));
+    assert.ok(dec25Sext.res.sections.some((s) => /1Ga 4,9/i.test(s.titleByLang.vi)));
+    assert.ok(dec25None.res.sections.some((s) => /Cv 10,36/i.test(s.titleByLang.vi)));
+
+    // 7. Jan 4, 2026 (Epiphany): maps to advent-46 with Epiphany collect & clean EP2 without Monday spillover
+    const jan4Ep2 = await resolveFor('2026-01-04', '18:00', 'EVENING_PRAYER_2');
+    assert.ok(jan4Ep2.res);
+    assert.equal(jan4Ep2.res.sections.some((s) => /Tv 30 \(31\)/i.test(s.titleByLang.vi)), false);
+    assert.ok(
+      jan4Ep2.res.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /ngôi sao chỉ đường/i.test(b.text ?? ''))
+      )
+    );
+
+    // 8. Feb 18, 2026 (Ash Wednesday) & Feb 22, 2026 (1st Sunday of Lent): omit Halêluia in Giáo đầu & include Lent Collect
+    const ashWed = await resolveFor('2026-02-18', '09:00', 'MORNING_PRAYER');
+    assert.ok(ashWed.res);
+    assert.ok(
+      ashWed.res.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /ăn chay hãm mình/i.test(b.text ?? ''))
+      ),
+      'Ash Wednesday must resolve lent-1 verbatim collect'
+    );
+
+    const lent1Ep2 = await resolveFor('2026-02-22', '18:00', 'EVENING_PRAYER_2');
+    assert.ok(lent1Ep2.res);
+    const lentOpeningText = lent1Ep2.res.sections[0].blocksByLang.vi
+      .map((b) => `${b.leader ?? ''} ${b.people ?? ''} ${b.text ?? ''}`)
+      .join(' ');
+    assert.equal(/halêluia/i.test(lentOpeningText), false, 'Lent Giáo đầu must omit Halêluia');
+    assert.ok(
+      lent1Ep2.res.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /bốn mươi ngày chay tịnh/i.test(b.text ?? ''))
+      ),
+      '1st Sunday of Lent Evening Prayer II must inherit Lent Sunday proper collect'
+    );
+
+    // 9. Friday Night Prayer (Compline): clean sourceLabel (no double "Kinh Tối") & no trailing Thánh thi after Kết thúc
+    const friCompline = await resolveFor('2026-05-15', '21:00', 'NIGHT_PRAYER');
+    assert.ok(friCompline.res);
+    assert.equal(/Kinh Tối\s+Kinh Tối/i.test(friCompline.res.sourceLabel), false);
+    assert.match(friCompline.res.sections[friCompline.res.sections.length - 1].titleByLang.vi, /^Kết thúc/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('KPV book loader evicts failed, HTML-fallback, and schema-invalid fetches so retries recover cleanly', async () => {
+  const { clearKpvBookMemoryCache, loadCompline, loadSeason } = await import('./kpv-book-loader');
+  const originalFetch = globalThis.fetch;
+
+  try {
+    clearKpvBookMemoryCache();
+
+    // 1. Transient network rejection must NOT poison cache
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls === 1) throw new Error('Simulated offline network failure');
+      if (calls === 2) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+          json: async () => ({ days: {} }),
+        } as unknown as Response;
+      }
+      if (calls === 3) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ invalid: true }),
+        } as unknown as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          title: 'Kinh Tối',
+          days: { '0': { dayOfWeek: 0, dayName: 'Chúa Nhật', sections: [] } },
+        }),
+      } as unknown as Response;
+    }) as typeof fetch;
+
+    await assert.rejects(() => loadCompline(), /Simulated offline/);
+    await assert.rejects(() => loadCompline(), /Unexpected HTML/);
+    await assert.rejects(() => loadCompline(), /Invalid KPV book schema/);
+
+    const recovered = await loadCompline();
+    assert.equal(recovered.title, 'Kinh Tối');
+    assert.equal(calls, 4);
+
+    // 2. Subsequent call hits cache (no extra fetch)
+    const cached = await loadCompline();
+    assert.equal(cached.title, 'Kinh Tối');
+    assert.equal(calls, 4);
+
+    // 3. Invalid season schema is rejected and evicted
+    globalThis.fetch = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ season: 'ADVENT', entries: 'not-an-array' }),
+      }) as unknown as Response) as typeof fetch;
+    await assert.rejects(() => loadSeason('ADVENT'), /Invalid KPV book schema/);
+  } finally {
+    clearKpvBookMemoryCache();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Liturgy supplement and override helpers safely tolerate malformed CMS sections without throwing', async () => {
+  const { mergeCmsProperOverridesIntoBaseSections } = await import('./kpv-book-loader');
+  const {
+    applyMiddaySupplementsToHourItems,
+    applyComplineHymnSelectionToHourItems,
+    applyComplineMarianAndResponsoryToHourItems,
+  } = await import('../data/hour-supplements');
+  const { applyInvitatoryPsalmSelectionToHourItems } = await import('../data/invitatory-psalms');
+
+  const malformed: HourSectionItem[] = [
+    null as unknown as HourSectionItem,
+    { id: 'bad-1' } as unknown as HourSectionItem,
+    { id: 'gd', titleByLang: { vi: 'Giáo đầu' }, blocksByLang: {} },
+    { id: 'hymn', titleByLang: { vi: 'Thánh thi' } } as unknown as HourSectionItem,
+    { id: 'kt', titleByLang: { vi: 'Kết thúc' }, blocksByLang: { vi: [{ type: 'paragraph', text: 'Amen.' }] } },
+  ];
+
+  const merged = mergeCmsProperOverridesIntoBaseSections(malformed, [
+    { id: 'bad-proper' } as unknown as HourSectionItem,
+  ]);
+  assert.ok(Array.isArray(merged) && merged.length > 0);
+
+  const midday = applyMiddaySupplementsToHourItems(malformed, 'MIDDAY_TERCE');
+  assert.ok(midday.some((s) => /Thánh Thi/i.test(s.titleByLang.vi ?? '')));
+
+  const inv = applyInvitatoryPsalmSelectionToHourItems(malformed, '94', true);
+  assert.ok(inv.invitatoryPsalmSectionId);
+
+  const complineHymn = applyComplineHymnSelectionToHourItems(malformed, '1', true);
+  assert.ok(complineHymn.complineHymnSectionId);
+
+  const complineMarian = applyComplineMarianAndResponsoryToHourItems(malformed, 'salve', true, false);
+  assert.ok(complineMarian.complineMarianSectionId);
+});
+
+
+

@@ -139,6 +139,8 @@ export function VincentianMissalModal({
 }: VincentianMissalModalProps) {
   const [archive, setArchive] = useState<VincentianMissalArchive | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [activeTab, setActiveTab] = useState<ModalTab>('FEASTS');
   const [query, setQuery] = useState('');
   const [selectedMmdd, setSelectedMmdd] = useState<string>('09-27');
@@ -149,23 +151,32 @@ export function VincentianMissalModal({
     if (!open) return;
     let mounted = true;
     setLoading(true);
-    loadVincentianMissal().then((data) => {
-      if (!mounted) return;
-      setArchive(data);
-      setLoading(false);
-      if (data && data.feasts.length > 0) {
-        if (initialMmdd && data.feasts.some((f) => f.mmdd === initialMmdd)) {
-          setSelectedMmdd(initialMmdd);
-          setActiveTab('FEASTS');
-        } else if (!data.feasts.some((f) => f.mmdd === selectedMmdd)) {
-          setSelectedMmdd(data.feasts[0].mmdd);
+    setLoadFailed(false);
+    loadVincentianMissal()
+      .then((data) => {
+        if (!mounted) return;
+        setArchive(data);
+        setLoadFailed(!data);
+        setLoading(false);
+        if (data && Array.isArray(data.feasts) && data.feasts.length > 0) {
+          if (initialMmdd && data.feasts.some((f) => f.mmdd === initialMmdd)) {
+            setSelectedMmdd(initialMmdd);
+            setActiveTab('FEASTS');
+          } else if (!data.feasts.some((f) => f.mmdd === selectedMmdd)) {
+            setSelectedMmdd(data.feasts[0].mmdd);
+          }
         }
-      }
-    });
+      })
+      .catch(() => {
+        if (!mounted) return;
+        setArchive(null);
+        setLoadFailed(true);
+        setLoading(false);
+      });
     return () => {
       mounted = false;
     };
-  }, [open, initialMmdd]);
+  }, [open, initialMmdd, retryNonce]);
 
   useEffect(() => {
     setFeastPane('ALL');
@@ -196,7 +207,7 @@ export function VincentianMissalModal({
   }, [archive, filteredFeasts, selectedMmdd]);
 
   const selectedRite = useMemo(() => {
-    if (!archive) return null;
+    if (!archive || !Array.isArray(archive.ordinaryRites)) return null;
     return archive.ordinaryRites.find((r) => r.id === selectedRiteId) ?? archive.ordinaryRites[0] ?? null;
   }, [archive, selectedRiteId]);
 
@@ -306,9 +317,26 @@ export function VincentianMissalModal({
         </div>
 
         {/* Main Split Content */}
-        {loading || !archive ? (
+        {loading ? (
           <div className="flex-1 flex items-center justify-center p-8 text-sm" style={{ color: 'var(--v-text-muted)' }}>
             {uiLabel(lang, 'missalLoading')}
+          </div>
+        ) : loadFailed || !archive ? (
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 p-8 text-center">
+            <p className="text-sm font-medium" style={{ color: 'var(--v-rubric)' }}>
+              Không thể nạp Sách Lễ Gia Đình Vinh Sơn. Vui lòng thử lại.
+            </p>
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="px-4 py-2 rounded-lg text-xs font-semibold"
+              style={{
+                backgroundColor: 'var(--v-accent)',
+                color: 'var(--v-accent-contrast)',
+              }}
+            >
+              Thử tải lại
+            </button>
           </div>
         ) : activeTab === 'FEASTS' ? (
           <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 overflow-hidden">

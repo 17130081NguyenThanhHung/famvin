@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Calendar, MapPin, Search, Sparkles } from 'lucide-react';
+import { BookOpen, Calendar, MapPin, Search } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { getCanonizationRankLabel, pickLocalized, uiLabel } from '../../lib/i18n';
@@ -8,8 +8,10 @@ import {
   loadVincentianMissal,
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
+import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
 import type { CanonizationRank, SaintProfile } from '../../types/heritage';
 import { VincentianMissalModal } from '../liturgy/VincentianMissalModal';
+import { SaintPortraitFrame } from './SaintPortraitFrame';
 
 interface HeritageSaintsViewProps {
   onSelectSaint: (saint: SaintProfile) => void;
@@ -89,11 +91,13 @@ export function HeritageSaintsView({
   const activeRankLabel = activeSaint
     ? getCanonizationRankLabel(activeSaint.canonizationRank, lang)
     : '';
-  const showVerbatimViBio =
-    lang === 'vi' &&
-    Boolean(activeMissalFeast && activeMissalFeast.biographyParagraphs.length > 0);
-  const effectiveFeastMonth = activeMissalFeast?.month ?? activeSaint?.feastMonth ?? 1;
-  const effectiveFeastDay = activeMissalFeast?.day ?? activeSaint?.feastDay ?? 1;
+  const activeBioParagraphs = useMemo(
+    () => splitBiographyParagraphs(activeSaintLoc?.fullBiography),
+    [activeSaintLoc?.fullBiography]
+  );
+  const activeCleanQuote = stripOuterQuotes(activeSaintLoc?.famousQuote);
+  const effectiveFeastMonth = activeSaint?.feastMonth ?? activeMissalFeast?.month ?? 1;
+  const effectiveFeastDay = activeSaint?.feastDay ?? activeMissalFeast?.day ?? 1;
 
   return (
     <div className="space-y-6">
@@ -292,22 +296,29 @@ export function HeritageSaintsView({
                 borderColor: 'var(--v-border)',
               }}
             >
-              <div className="space-y-1">
-                <div
-                  className="text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--v-accent)' }}
-                >
-                  {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
+              <div className="flex items-start gap-3.5">
+                <SaintPortraitFrame
+                  portraitUrl={saint.portraitUrl}
+                  fullName={loc.fullName}
+                  size="sm"
+                />
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div
+                    className="text-[11px] font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
+                  </div>
+                  <h3 className="text-lg font-semibold leading-snug font-editorial">
+                    {loc.fullName}
+                  </h3>
+                  <p className="text-xs font-medium" style={{ color: 'var(--v-text-muted)' }}>
+                    {loc.religiousTitle}
+                  </p>
+                  <p className="text-xs leading-relaxed line-clamp-2 pt-0.5" style={{ color: 'var(--v-text-muted)' }}>
+                    {loc.shortBio}
+                  </p>
                 </div>
-                <h3 className="text-lg font-semibold leading-snug font-editorial">
-                  {loc.fullName}
-                </h3>
-                <p className="text-xs font-medium" style={{ color: 'var(--v-text-muted)' }}>
-                  {loc.religiousTitle}
-                </p>
-                <p className="text-xs leading-relaxed line-clamp-2 pt-0.5" style={{ color: 'var(--v-text-muted)' }}>
-                  {loc.shortBio}
-                </p>
               </div>
 
               <div
@@ -351,24 +362,31 @@ export function HeritageSaintsView({
                 key={saint.id}
                 type="button"
                 onClick={() => setSelectedSaintId(saint.id)}
-                className="w-full text-left px-4 py-3.5 transition-colors min-h-[64px]"
+                className="w-full text-left px-3.5 py-3 transition-colors min-h-[72px] flex items-center gap-3"
                 style={{
                   backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
                 }}
               >
-                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider">
-                  <span style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}>
-                    {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
-                  </span>
-                  <span className="tabular-nums shrink-0" style={{ color: 'var(--v-text-muted)' }}>
-                    {String(saint.feastDay).padStart(2, '0')}/{String(saint.feastMonth).padStart(2, '0')}
-                  </span>
-                </div>
-                <div className="text-base font-semibold font-editorial mt-0.5 leading-snug">
-                  {loc.fullName}
-                </div>
-                <div className="text-xs truncate mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
-                  {loc.countryName}
+                <SaintPortraitFrame
+                  portraitUrl={saint.portraitUrl}
+                  fullName={loc.fullName}
+                  size="xs"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider">
+                    <span className="truncate" style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}>
+                      {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
+                    </span>
+                    <span className="tabular-nums shrink-0" style={{ color: 'var(--v-text-muted)' }}>
+                      {String(saint.feastDay).padStart(2, '0')}/{String(saint.feastMonth).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <div className="text-base font-semibold font-editorial mt-0.5 leading-snug truncate">
+                    {loc.fullName}
+                  </div>
+                  <div className="text-xs truncate mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
+                    {loc.countryName}
+                  </div>
                 </div>
               </button>
             );
@@ -386,29 +404,18 @@ export function HeritageSaintsView({
             }}
           >
             <div className="flex flex-col sm:flex-row gap-5 items-start">
-              <div
-                className="w-24 h-32 lg:w-28 lg:h-36 rounded-xl overflow-hidden border shrink-0 flex items-center justify-center"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                {activeSaint.portraitUrl ? (
-                  <img
-                    src={activeSaint.portraitUrl}
-                    alt={activeSaintLoc.fullName}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="text-center px-3">
-                    <Sparkles className="w-6 h-6 mx-auto mb-1" style={{ color: 'var(--v-accent)' }} />
-                    <span className="font-editorial text-2xl font-semibold block">
-                      {activeSaintLoc.fullName.charAt(0)}
-                    </span>
-                  </div>
-                )}
-              </div>
+              <SaintPortraitFrame
+                portraitUrl={activeSaint.portraitUrl}
+                fullName={activeSaintLoc.fullName}
+                subtitle={activeSaintLoc.religiousTitle}
+                lifeSpan={
+                  activeSaint.birthYear || activeSaint.deathYear
+                    ? `${activeSaint.birthYear ?? '?'} – ${activeSaint.deathYear ?? '?'}`
+                    : null
+                }
+                size="lg"
+                zoomable
+              />
 
               <div className="space-y-2 flex-1 min-w-0">
                 <div
@@ -451,37 +458,72 @@ export function HeritageSaintsView({
               </div>
             </div>
 
-            {activeSaintLoc.famousQuote && (
+            {activeCleanQuote && (
               <blockquote
-                className="rounded-xl border p-4 lg:p-5 font-editorial text-lg italic leading-relaxed"
+                className="rounded-xl border-l-4 border p-4 lg:p-5 font-editorial text-lg italic leading-relaxed"
                 style={{
                   backgroundColor: 'var(--v-bg-secondary)',
                   borderColor: 'var(--v-border)',
+                  borderLeftColor: 'var(--v-accent)',
                   color: 'var(--v-text-primary)',
                 }}
               >
-                “{activeSaintLoc.famousQuote}”
+                “{activeCleanQuote}”
               </blockquote>
             )}
 
-            <div className="space-y-3">
+            <div className="space-y-3.5">
               <h4
                 className="text-xs font-semibold uppercase tracking-wider"
                 style={{ color: 'var(--v-rubric)' }}
               >
-                {showVerbatimViBio && activeMissalFeast
-                  ? `${activeMissalFeast.biographyHeading} — ${activeMissalFeast.vietnameseTitle}`
-                  : uiLabel(lang, 'saintBioHeading')}
+                {uiLabel(lang, 'saintBioHeading')}
               </h4>
 
-              {showVerbatimViBio && activeMissalFeast ? (
-                <div className="space-y-3 font-reader leading-relaxed">
-                  {activeMissalFeast.biographyParagraphs.map((para, idx) => (
-                    <p key={idx}>{para}</p>
-                  ))}
-                </div>
-              ) : (
-                <p className="font-reader leading-relaxed">{activeSaintLoc.fullBiography}</p>
+              <div className="space-y-3.5 font-reader leading-relaxed">
+                {activeBioParagraphs.map((para, idx) => {
+                  const isPrayer = /^(Lời nguyện|Prayer):/i.test(para);
+                  if (isPrayer) {
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded-xl border p-4 italic text-sm sm:text-base leading-relaxed"
+                        style={{
+                          backgroundColor: 'color-mix(in srgb, var(--v-accent-soft) 55%, var(--v-bg-secondary))',
+                          borderColor: 'color-mix(in srgb, var(--v-accent) 30%, var(--v-border))',
+                        }}
+                      >
+                        <span className="font-semibold not-italic" style={{ color: 'var(--v-rubric)' }}>
+                          {para.slice(0, para.indexOf(':') + 1)}
+                        </span>
+                        {para.slice(para.indexOf(':') + 1)}
+                      </div>
+                    );
+                  }
+                  return <p key={idx}>{para}</p>;
+                })}
+              </div>
+
+              {lang === 'vi' && activeMissalFeast && activeMissalFeast.biographyParagraphs.length > 0 && (
+                <details
+                  className="mt-4 rounded-xl border p-4"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                  }}
+                >
+                  <summary
+                    className="text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {activeMissalFeast.biographyHeading} — {activeMissalFeast.vietnameseTitle} (Sách Lễ Riêng Vinh Sơn)
+                  </summary>
+                  <div className="mt-3 space-y-3 font-reader text-sm leading-relaxed">
+                    {activeMissalFeast.biographyParagraphs.map((para, idx) => (
+                      <p key={idx}>{para}</p>
+                    ))}
+                  </div>
+                </details>
               )}
             </div>
 

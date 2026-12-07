@@ -35,16 +35,16 @@ import type {
   LiturgicalHourType,
   ModuleVisibilityConfig,
 } from '../../types/liturgy';
-import type { CanonizationRank, ConferenceCode } from '../../types/heritage';
+import type { ConferenceCode } from '../../types/heritage';
 import type { SimulatedContext } from '../liturgy/LiturgyWorkspace';
 import {
-  CANONIZATION_RANK_NAMES,
   CONFERENCE_REGIONS,
   HOUR_LABELS,
   LITURGICAL_COLOR_NAMES,
   pickLocalized,
   uiLabel,
 } from '../../lib/i18n';
+import { AdminSaintsEditor } from './AdminSaintsEditor';
 import { AdminSuperiorsEditor } from './AdminSuperiorsEditor';
 import {
   ADMIN_ROLE_LABELS,
@@ -227,13 +227,7 @@ export function AdminCmsWorkspace({
   const [editLang, setEditLang] = useState('vi');
   const [parsedLiturgyJson, setParsedLiturgyJson] = useState('');
 
-  // 4. Heritage CRUD state
-  const [newSaintName, setNewSaintName] = useState('');
-  const [newSaintRank, setNewSaintRank] = useState<CanonizationRank>('BLESSED');
-  const [newSaintBranch, setNewSaintBranch] = useState('CM');
-  const [newSaintMonth, setNewSaintMonth] = useState(9);
-  const [newSaintDay, setNewSaintDay] = useState(27);
-  const [newSaintCountry, setNewSaintCountry] = useState('Việt Nam');
+  // 4. Heritage CRUD state (Library Books & Global Provinces)
 
   const [newBookTitle, setNewBookTitle] = useState('');
   const [newBookAuthor, setNewBookAuthor] = useState('Thánh Vinh Sơn Phaolô');
@@ -462,47 +456,6 @@ export function AdminCmsWorkspace({
       ],
     }));
     showToast('Đã lưu quy tắc nâng bậc lễ riêng cho nhánh.');
-  };
-
-  const handleAddSaint = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSaintName.trim()) return;
-    const slug = `custom-saint-${Date.now()}`;
-    updateCms((prev) => ({
-      ...prev,
-      saints: [
-        {
-          id: slug,
-          slug,
-          canonizationRank: newSaintRank,
-          branchCode: newSaintBranch,
-          countryCode: 'VN',
-          feastMonth: newSaintMonth,
-          feastDay: newSaintDay,
-          translations: {
-            vi: {
-              fullName: newSaintName.trim(),
-              religiousTitle: `Thành viên Gia đình Vinh Sơn (${newSaintBranch})`,
-              countryName: newSaintCountry.trim() || 'Việt Nam',
-              famousQuote: 'Yêu mến Thiên Chúa bằng sức lực cánh tay và mồ hôi trên trán.',
-              shortBio: 'Hồ sơ được biên tập trực tiếp từ hệ thống Quản trị CMS.',
-              fullBiography: 'Hồ sơ tiểu sử được khởi tạo qua Admin CMS và sẵn sàng đồng bộ ngoại tuyến.',
-            },
-            en: {
-              fullName: newSaintName.trim(),
-              religiousTitle: `Vincentian Family (${newSaintBranch})`,
-              countryName: newSaintCountry.trim() || 'Vietnam',
-              famousQuote: 'Let us love God with the strength of our arms and the sweat of our brows.',
-              shortBio: 'Profile created directly in Admin CMS.',
-              fullBiography: 'Biography profile managed via Admin CMS.',
-            },
-          },
-        },
-        ...prev.saints,
-      ],
-    }));
-    setNewSaintName('');
-    showToast('Đã thêm hồ sơ Thánh / Chân phước mới vào danh mục.');
   };
 
   const handleAddBook = (e: React.FormEvent) => {
@@ -1532,123 +1485,10 @@ export function AdminCmsWorkspace({
       {/* TAB 4: HERITAGE CRUD */}
       {adminAccess.canEditCms && safeActiveTab === 'HERITAGE_CRUD' && (
         <div className="space-y-6">
+          <AdminSaintsEditor lang={lang} onNotify={showToast} />
           <AdminSuperiorsEditor lang={lang} onNotify={showToast} />
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Add Saint */}
-          <form
-            onSubmit={handleAddSaint}
-            className="rounded-2xl border p-5 space-y-3"
-            style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
-          >
-            <h3 className="text-lg font-semibold">
-              {bi(`Thêm Thánh / Chân phước (${cms.saints.length})`, `Add Saint / Blessed (${cms.saints.length})`)}
-            </h3>
-            <input
-              type="text"
-              value={newSaintName}
-              onChange={(e) => setNewSaintName(e.target.value)}
-              placeholder={bi('Họ và tên vị Thánh / Chân phước...', 'Full name...')}
-              className="w-full rounded-lg border px-3 py-2 text-sm"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <select
-                value={newSaintRank}
-                onChange={(e) => setNewSaintRank(e.target.value as CanonizationRank)}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              >
-                {(['SAINT', 'BLESSED', 'VENERABLE', 'SERVANT_OF_GOD'] as CanonizationRank[]).map((r) => (
-                  <option key={r} value={r}>
-                    {pickLocalized(CANONIZATION_RANK_NAMES[r], lang) ?? r}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                value={newSaintBranch}
-                onChange={(e) => setNewSaintBranch(e.target.value)}
-                placeholder={bi('Nhánh (CM/DC/SSVP)', 'Branch (CM/DC/SSVP)')}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                type="number"
-                min={1}
-                max={31}
-                value={newSaintDay}
-                onChange={(e) => setNewSaintDay(Number(e.target.value))}
-                placeholder={bi('Ngày', 'Day')}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              />
-              <input
-                type="number"
-                min={1}
-                max={12}
-                value={newSaintMonth}
-                onChange={(e) => setNewSaintMonth(Number(e.target.value))}
-                placeholder={bi('Tháng', 'Month')}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              />
-              <input
-                type="text"
-                value={newSaintCountry}
-                onChange={(e) => setNewSaintCountry(e.target.value)}
-                placeholder={bi('Quốc gia', 'Country')}
-                className="rounded-lg border px-2.5 py-2 text-xs"
-                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-lg text-sm font-semibold min-h-[42px]"
-              style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-contrast)' }}
-            >
-              {bi('Thêm vào Sổ Bộ Các Thánh', 'Add to Saints Catalog')}
-            </button>
-            {cms.saints.length > 0 && (
-              <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--v-border)' }}>
-                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
-                  {bi('Danh sách hiện có (Xóa vĩnh viễn)', 'Existing entries (Permanent Delete)')}
-                </p>
-                <div className="max-h-40 overflow-y-auto divide-y" style={{ borderColor: 'var(--v-border)' }}>
-                  {cms.saints.map((st) => {
-                    const name = pickLocalized(st.translations, lang)?.fullName ?? st.id;
-                    return (
-                      <div key={st.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                        <span className="truncate">{name}</span>
-                        <button
-                          type="button"
-                          aria-label={`${bi('Xóa', 'Delete')} ${name}`}
-                          onClick={() =>
-                            setPendingDeleteTarget({
-                              collection: 'saints',
-                              id: st.id,
-                              label: name,
-                              description: bi(
-                                'Xóa vĩnh viễn vị Thánh / Chân phước này khỏi Sổ Bộ Các Thánh (IndexedDB & Firestore Cloud).',
-                                'Permanently delete this Saint / Blessed from the catalog (IndexedDB & Firestore Cloud).'
-                              ),
-                            })
-                          }
-                          className="p-1.5 rounded-md hover:opacity-75 shrink-0"
-                          style={{ color: 'var(--v-rubric)' }}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </form>
-
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Add Library Book */}
           <form
             onSubmit={handleAddBook}

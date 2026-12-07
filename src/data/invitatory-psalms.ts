@@ -345,7 +345,9 @@ const HYMN_TITLE_RE = /^thánh\s+thi\b|^hymn\b/i;
 export function findGiaoDauIndex(sections: Array<{ title?: string; titleByLang?: Record<string, string> }>): number {
   const limit = Math.min(sections.length, 3);
   for (let i = 0; i < limit; i++) {
-    const title = sections[i].title ?? sections[i].titleByLang?.vi ?? sections[i].titleByLang?.en ?? '';
+    const item = sections[i];
+    if (!item || typeof item !== 'object') continue;
+    const title = item.title ?? item.titleByLang?.vi ?? item.titleByLang?.en ?? '';
     if (GIAO_DAU_RE.test(title.trim())) return i;
   }
   return -1;
@@ -362,17 +364,21 @@ export function findInvitatoryPsalmIndex(
   if (gdIdx >= 0) {
     const nextIdx = gdIdx + 1;
     if (nextIdx >= sections.length) return -1;
+    const item = sections[nextIdx];
+    if (!item || typeof item !== 'object') return -1;
     const title =
-      sections[nextIdx].title ??
-      sections[nextIdx].titleByLang?.vi ??
-      sections[nextIdx].titleByLang?.en ??
+      item.title ??
+      item.titleByLang?.vi ??
+      item.titleByLang?.en ??
       '';
     if (HYMN_TITLE_RE.test(title.trim())) return -1;
     return INVITATORY_PSALM_TITLE_RE.test(title.trim()) ? nextIdx : -1;
   }
   const end = Math.min(sections.length, 2);
   for (let i = 0; i < end; i++) {
-    const title = sections[i].title ?? sections[i].titleByLang?.vi ?? sections[i].titleByLang?.en ?? '';
+    const item = sections[i];
+    if (!item || typeof item !== 'object') continue;
+    const title = item.title ?? item.titleByLang?.vi ?? item.titleByLang?.en ?? '';
     if (HYMN_TITLE_RE.test(title.trim())) return -1;
     if (INVITATORY_PSALM_TITLE_RE.test(title.trim())) return i;
   }
@@ -417,11 +423,19 @@ export function applyInvitatoryPsalmSelectionToHourItems(
     return { sections, invitatoryPsalmSectionId: null };
   }
 
-  const gdIdx = findGiaoDauIndex(sections);
-  const psalmIdx = findInvitatoryPsalmIndex(sections);
+  const cloned = sections
+    .filter((s): s is HourSectionItem => Boolean(s && typeof s === 'object'))
+    .map((s) => ({
+      ...s,
+      titleByLang: s.titleByLang ?? {},
+      blocksByLang: s.blocksByLang ?? {},
+    }));
+
+  const gdIdx = findGiaoDauIndex(cloned);
+  const psalmIdx = findInvitatoryPsalmIndex(cloned);
 
   if (gdIdx < 0 && psalmIdx < 0) {
-    return { sections, invitatoryPsalmSectionId: null };
+    return { sections: cloned, invitatoryPsalmSectionId: null };
   }
 
   const def = INVITATORY_PSALMS[selectedId];
@@ -430,16 +444,14 @@ export function applyInvitatoryPsalmSelectionToHourItems(
     ...def.versesVi,
   ];
 
-  const cloned = sections.map((s) => ({ ...s }));
-
-  if (psalmIdx >= 0) {
+  if (psalmIdx >= 0 && cloned[psalmIdx]) {
     const existing = cloned[psalmIdx];
     const id = existing.id || `invitatory-tv-${def.id}`;
     cloned[psalmIdx] = {
       ...existing,
       id,
       titleByLang: {
-        ...existing.titleByLang,
+        ...(existing.titleByLang ?? {}),
         vi: def.titleByLang.vi,
         en: def.titleByLang.en,
         fr: def.titleByLang.fr,
@@ -448,7 +460,7 @@ export function applyInvitatoryPsalmSelectionToHourItems(
       },
       citation: def.citation,
       blocksByLang: {
-        ...existing.blocksByLang,
+        ...(existing.blocksByLang ?? {}),
         vi: psalmBlocks,
       },
     };
@@ -457,16 +469,20 @@ export function applyInvitatoryPsalmSelectionToHourItems(
 
   // Case: Giáo đầu exists without a separate Invitatory Psalm section (e.g., Sunday Week 1 Morning Prayer)
   const gdSec = cloned[gdIdx];
-  const cleanedVi = sanitizeInlineInvitatoryGiaoDauBlocks(gdSec.blocksByLang.vi ?? []);
+  if (!gdSec) {
+    return { sections: cloned, invitatoryPsalmSectionId: null };
+  }
+  const existingViBlocks = Array.isArray(gdSec.blocksByLang?.vi) ? gdSec.blocksByLang.vi : [];
+  const cleanedVi = sanitizeInlineInvitatoryGiaoDauBlocks(existingViBlocks);
   cloned[gdIdx] = {
     ...gdSec,
     blocksByLang: {
-      ...gdSec.blocksByLang,
+      ...(gdSec.blocksByLang ?? {}),
       vi: cleanedVi,
     },
   };
 
-  const insertedId = `${gdSec.id}-invitatory-tv-${def.id}`;
+  const insertedId = `${gdSec.id || 'gd'}-invitatory-tv-${def.id}`;
   const insertedSection: HourSectionItem = {
     id: insertedId,
     titleByLang: def.titleByLang,

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Calendar, MapPin, Sparkles, X } from 'lucide-react';
+import { Calendar, MapPin, X } from 'lucide-react';
 import type { SaintProfile } from '../../types/heritage';
 import { useStudio } from '../../context/StudioContext';
 import { CANONIZATION_RANK_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
@@ -8,6 +8,8 @@ import {
   loadVincentianMissal,
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
+import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
+import { SaintPortraitFrame } from './SaintPortraitFrame';
 
 interface SaintProfileModalProps {
   saint: SaintProfile | null;
@@ -38,6 +40,17 @@ export function SaintProfileModal({
     };
   }, [saint]);
 
+  useEffect(() => {
+    if (!saint) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [saint, onClose]);
+
   if (!saint) return null;
 
   const lang = prefs.primaryLanguage;
@@ -47,10 +60,14 @@ export function SaintProfileModal({
   const rankLabel =
     pickLocalized(CANONIZATION_RANK_NAMES[saint.canonizationRank], lang) ?? saint.canonizationRank;
 
-  const showVerbatimViBio =
-    lang === 'vi' && Boolean(missalFeast && missalFeast.biographyParagraphs.length > 0);
-  const effectiveFeastMonth = missalFeast?.month ?? saint.feastMonth;
-  const effectiveFeastDay = missalFeast?.day ?? saint.feastDay;
+  const bioParagraphs = splitBiographyParagraphs(loc.fullBiography);
+  const cleanQuote = stripOuterQuotes(loc.famousQuote);
+  const effectiveFeastMonth = saint.feastMonth ?? missalFeast?.month ?? 1;
+  const effectiveFeastDay = saint.feastDay ?? missalFeast?.day ?? 1;
+  const lifeSpan =
+    saint.birthYear || saint.deathYear
+      ? `${saint.birthYear ?? '?'} – ${saint.deathYear ?? '?'}`
+      : null;
 
   return (
     <div
@@ -58,8 +75,10 @@ export function SaintProfileModal({
       role="dialog"
       aria-modal="true"
       aria-label={loc.fullName}
+      onClick={onClose}
     >
       <div
+        onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border shadow-2xl"
         style={{
           backgroundColor: 'var(--v-bg-elevated)',
@@ -88,32 +107,17 @@ export function SaintProfileModal({
 
         <div className="p-6 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row gap-6 items-start">
-            <div
-              className="w-28 h-36 sm:w-32 sm:h-40 rounded-xl overflow-hidden border shrink-0 flex items-center justify-center"
-              style={{
-                borderColor: 'var(--v-border)',
-                backgroundColor: 'var(--v-bg-secondary)',
-              }}
-            >
-              {saint.portraitUrl ? (
-                <img
-                  src={saint.portraitUrl}
-                  alt={loc.fullName}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <div className="text-center px-3">
-                  <Sparkles className="w-6 h-6 mx-auto mb-1.5" style={{ color: 'var(--v-accent)' }} />
-                  <span className="font-editorial text-2xl font-semibold block">
-                    {loc.fullName.charAt(0)}
-                  </span>
-                </div>
-              )}
-            </div>
+            <SaintPortraitFrame
+              portraitUrl={saint.portraitUrl}
+              fullName={loc.fullName}
+              subtitle={loc.religiousTitle}
+              lifeSpan={lifeSpan}
+              size="lg"
+              zoomable
+            />
 
-            <div className="space-y-2.5 flex-1">
-              <h2 className="text-2xl sm:text-3xl font-semibold leading-tight">
+            <div className="space-y-2.5 flex-1 min-w-0">
+              <h2 className="text-2xl sm:text-3xl font-semibold leading-tight font-editorial">
                 {loc.fullName}
               </h2>
               <p className="text-sm font-medium" style={{ color: 'var(--v-text-muted)' }}>
@@ -124,7 +128,7 @@ export function SaintProfileModal({
                 className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs pt-1"
                 style={{ color: 'var(--v-text-muted)' }}
               >
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 tabular-nums">
                   <Calendar className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} />
                   {uiLabel(lang, 'saintFeastLabel')} {String(effectiveFeastDay).padStart(2, '0')}/
                   {String(effectiveFeastMonth).padStart(2, '0')}
@@ -133,11 +137,7 @@ export function SaintProfileModal({
                   <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} />
                   {loc.countryName}
                 </span>
-                {saint.birthYear && saint.deathYear && (
-                  <span className="tabular-nums">
-                    {saint.birthYear} – {saint.deathYear}
-                  </span>
-                )}
+                {lifeSpan && <span className="tabular-nums">{lifeSpan}</span>}
                 {saint.canonizationOrBeatificationYear && (
                   <span className="tabular-nums">
                     {uiLabel(lang, 'saintCanonizedLabel')} {saint.canonizationOrBeatificationYear}
@@ -147,44 +147,77 @@ export function SaintProfileModal({
             </div>
           </div>
 
-          {loc.famousQuote && (
+          {cleanQuote && (
             <blockquote
-              className="rounded-xl border p-5 font-editorial text-lg sm:text-xl italic leading-relaxed"
+              className="rounded-xl border border-l-4 p-5 font-editorial text-lg sm:text-xl italic leading-relaxed"
               style={{
                 backgroundColor: 'var(--v-bg-secondary)',
                 borderColor: 'var(--v-border)',
+                borderLeftColor: 'var(--v-accent)',
                 color: 'var(--v-text-primary)',
               }}
             >
-              “{loc.famousQuote}”
+              “{cleanQuote}”
             </blockquote>
           )}
 
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3
-                className="text-xs font-semibold uppercase tracking-wider"
-                style={{ color: 'var(--v-rubric)' }}
-              >
-                {showVerbatimViBio && missalFeast
-                  ? `${missalFeast.biographyHeading} — ${missalFeast.vietnameseTitle}`
-                  : uiLabel(lang, 'saintBioHeading')}
-              </h3>
+          <div className="space-y-3.5">
+            <h3
+              className="text-xs font-semibold uppercase tracking-wider"
+              style={{ color: 'var(--v-rubric)' }}
+            >
+              {uiLabel(lang, 'saintBioHeading')}
+            </h3>
+
+            <div className="space-y-3.5 font-reader leading-relaxed">
+              {bioParagraphs.map((para, idx) => {
+                const isPrayer = /^(Lời nguyện|Prayer):/i.test(para);
+                if (isPrayer) {
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl border p-4 italic text-sm sm:text-base leading-relaxed"
+                      style={{
+                        backgroundColor: 'color-mix(in srgb, var(--v-accent-soft) 55%, var(--v-bg-secondary))',
+                        borderColor: 'color-mix(in srgb, var(--v-accent) 30%, var(--v-border))',
+                      }}
+                    >
+                      <span className="font-semibold not-italic" style={{ color: 'var(--v-rubric)' }}>
+                        {para.slice(0, para.indexOf(':') + 1)}
+                      </span>
+                      {para.slice(para.indexOf(':') + 1)}
+                    </div>
+                  );
+                }
+                return <p key={idx}>{para}</p>;
+              })}
             </div>
 
-            {showVerbatimViBio && missalFeast ? (
-              <div className="space-y-3 font-reader leading-relaxed">
-                {missalFeast.biographyParagraphs.map((para, idx) => (
-                  <p key={idx}>{para}</p>
-                ))}
-              </div>
-            ) : (
-              <p className="font-reader leading-relaxed">{loc.fullBiography}</p>
-            )}
-
-            {showVerbatimViBio && missalFeast?.appendix && (
+            {lang === 'vi' && missalFeast && missalFeast.biographyParagraphs.length > 0 && (
               <details
                 className="mt-4 rounded-xl border p-4"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <summary
+                  className="text-xs font-semibold uppercase tracking-wider cursor-pointer"
+                  style={{ color: 'var(--v-accent)' }}
+                >
+                  {missalFeast.biographyHeading} — {missalFeast.vietnameseTitle} (Sách Lễ Riêng Vinh Sơn)
+                </summary>
+                <div className="mt-3 space-y-3 font-reader text-sm leading-relaxed">
+                  {missalFeast.biographyParagraphs.map((para, idx) => (
+                    <p key={idx}>{para}</p>
+                  ))}
+                </div>
+              </details>
+            )}
+
+            {lang === 'vi' && missalFeast?.appendix && (
+              <details
+                className="mt-3 rounded-xl border p-4"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-secondary)',

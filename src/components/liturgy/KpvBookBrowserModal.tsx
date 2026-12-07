@@ -6,6 +6,8 @@ import {
   X,
 } from 'lucide-react';
 import {
+  deduplicatePdfSectionIds,
+  extractPrimarySeasonalHourSections,
   loadCommons,
   loadCompline,
   loadKpvIndex,
@@ -13,6 +15,7 @@ import {
   loadSanctoraleMonth,
   loadSeason,
   loadSolemnities,
+  polishKpvPdfSections,
   resolveCommonSlugFromRef,
   type KpvBookIndex,
   type KpvCollectionData,
@@ -78,6 +81,8 @@ export function KpvBookBrowserModal({
   const [index, setIndex] = useState<KpvBookIndex | null>(null);
   const [activeTab, setActiveTab] = useState<BookTab>('PSALTER');
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
 
   // Psalter state
   const [psalterWeek, setPsalterWeek] = useState<1 | 2 | 3 | 4>(initialPsalterWeek);
@@ -135,9 +140,15 @@ export function KpvBookBrowserModal({
     if (!open || index) return;
     let active = true;
     setLoading(true);
+    setLoadError(null);
     loadKpvIndex()
       .then((idx) => {
         if (active) setIndex(idx);
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err instanceof Error ? err.message : 'Không thể tải mục lục sách kinh.');
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -145,19 +156,27 @@ export function KpvBookBrowserModal({
     return () => {
       active = false;
     };
-  }, [open, index]);
+  }, [open, index, retryNonce]);
 
   // Load active tab data on demand
   useEffect(() => {
     if (!open) return;
     let active = true;
     setLoading(true);
+    setLoadError(null);
+
+    const onErr = (err: unknown) => {
+      if (active) {
+        setLoadError(err instanceof Error ? err.message : 'Không thể nạp dữ liệu sách kinh.');
+      }
+    };
 
     if (activeTab === 'PSALTER') {
       loadPsalterWeek(psalterWeek)
         .then((d) => {
           if (active) setPsalterData(d);
         })
+        .catch(onErr)
         .finally(() => {
           if (active) setLoading(false);
         });
@@ -166,6 +185,7 @@ export function KpvBookBrowserModal({
         .then((d) => {
           if (active) setComplineData(d);
         })
+        .catch(onErr)
         .finally(() => {
           if (active) setLoading(false);
         });
@@ -174,6 +194,7 @@ export function KpvBookBrowserModal({
         .then((d) => {
           if (active) setCommonsData(d);
         })
+        .catch(onErr)
         .finally(() => {
           if (active) setLoading(false);
         });
@@ -182,6 +203,7 @@ export function KpvBookBrowserModal({
         .then((d) => {
           if (active) setSolemnitiesData(d);
         })
+        .catch(onErr)
         .finally(() => {
           if (active) setLoading(false);
         });
@@ -190,14 +212,15 @@ export function KpvBookBrowserModal({
         .then((d) => {
           if (!active) return;
           setSeasonData(d);
-          if (d.entries.length > 0) {
+          if (Array.isArray(d.entries) && d.entries.length > 0) {
             setSelectedSeasonEntryId(d.entries[0].id);
-            const firstHour = Object.keys(d.entries[0].hours)[0] as
+            const firstHour = Object.keys(d.entries[0].hours ?? {})[0] as
               | LiturgicalHourType
               | undefined;
             if (firstHour) setSeasonHour(firstHour);
           }
         })
+        .catch(onErr)
         .finally(() => {
           if (active) setLoading(false);
         });
@@ -205,19 +228,20 @@ export function KpvBookBrowserModal({
       loadSanctoraleMonth(selectedSancRef.month)
         .then((d) => {
           if (!active) return;
-          const list = d.entriesByDate[selectedSancRef.mmdd] ?? [];
+          const list = d.entriesByDate?.[selectedSancRef.mmdd] ?? [];
           const found =
             list.find((item) => item.id === selectedSancRef.id) ?? list[0] ?? null;
           setSelectedSancEntry(found);
           if (found) {
-            const availHours = Object.keys(found.hours) as LiturgicalHourType[];
-            if (found.properSections.length > 0) {
+            const availHours = Object.keys(found.hours ?? {}) as LiturgicalHourType[];
+            if (Array.isArray(found.properSections) && found.properSections.length > 0) {
               setSancHour('PROPER');
             } else if (availHours.length > 0) {
               setSancHour(availHours[0]);
             }
           }
         })
+        .catch(onErr)
         .finally(() => {
           if (active) setLoading(false);
         });
@@ -226,7 +250,7 @@ export function KpvBookBrowserModal({
     return () => {
       active = false;
     };
-  }, [open, activeTab, psalterWeek, seasonKey, selectedSancRef]);
+  }, [open, activeTab, psalterWeek, seasonKey, selectedSancRef, retryNonce]);
 
   // Flat list of Sanctorale entries for instant full-year search or month browsing
   const sanctoraleList = useMemo(() => {
@@ -390,7 +414,9 @@ export function KpvBookBrowserModal({
         onSelectHour: (h) => {
           if (h !== 'PROPER') setSeasonHour(h);
         },
-        sections: entry?.hours[effectiveHour] ?? entry?.properSections ?? [],
+        sections: extractPrimarySeasonalHourSections(
+          entry?.hours[effectiveHour] ?? entry?.properSections ?? []
+        ),
       };
     }
 
@@ -447,8 +473,18 @@ export function KpvBookBrowserModal({
       isCompline,
       complineHymn === 'easter'
     );
+    const effectiveHourForPolish: LiturgicalHourType =
+      activeTab === 'COMPLINE'
+        ? 'NIGHT_PRAYER'
+        : activeReading.currentHour && activeReading.currentHour !== 'PROPER'
+          ? activeReading.currentHour
+          : 'MORNING_PRAYER';
+    const polished = polishKpvPdfSections(
+      withMarianAndResponsory.sections,
+      effectiveHourForPolish
+    );
     return {
-      sections: withMarianAndResponsory.sections,
+      sections: deduplicatePdfSectionIds(polished),
       invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
       complineHymnSectionId: withCompline.complineHymnSectionId,
       complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
@@ -838,6 +874,23 @@ export function KpvBookBrowserModal({
                 <span style={{ color: 'var(--v-text-muted)' }}>
                   {uiLabel(lang, 'kpvLoading')}
                 </span>
+              </div>
+            ) : loadError ? (
+              <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+                <p className="text-sm font-medium" style={{ color: 'var(--v-rubric)' }}>
+                  Không thể nạp văn bản từ sách kinh. Vui lòng kiểm tra kết nối và thử lại.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setRetryNonce((n) => n + 1)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'var(--v-accent)',
+                    color: 'var(--v-accent-contrast)',
+                  }}
+                >
+                  Thử tải lại
+                </button>
               </div>
             ) : (
               <>

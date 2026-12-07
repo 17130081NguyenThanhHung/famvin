@@ -1,6 +1,13 @@
 import type { CanonizationRank, SaintProfile } from '../types/heritage';
+import { SAINTS_BIOGRAPHIES_PART1 } from './saints-biographies-part1';
+import { SAINTS_BIOGRAPHIES_PART2 } from './saints-biographies-part2';
 
 const HERO_PORTRAIT = '/src/assets/images/st_vincent_heritage_1795740438995.jpg';
+
+const FULL_BIOGRAPHIES = {
+  ...SAINTS_BIOGRAPHIES_PART1,
+  ...SAINTS_BIOGRAPHIES_PART2,
+};
 
 interface RawSaintSeed {
   id: string;
@@ -1847,35 +1854,38 @@ const RAW_52_SAINTS: RawSaintSeed[] = [
   },
 ];
 
-export const INITIAL_SAINTS: SaintProfile[] = RAW_52_SAINTS.map((item) => ({
-  id: item.id,
-  slug: item.slug,
-  canonizationRank: item.rank,
-  branchCode: item.branch,
-  countryCode: item.country,
-  feastMonth: item.month,
-  feastDay: item.day,
-  birthYear: item.birth,
-  deathYear: item.death,
-  canonizationOrBeatificationYear: item.year,
-  celebrationSlug: item.celSlug,
-  portraitUrl: item.id === 'saint-vincent-de-paul' ? HERO_PORTRAIT : undefined,
-  translations: {
-    vi: {
-      fullName: item.viName,
-      religiousTitle: item.viTitle,
-      countryName: item.viCountry,
-      famousQuote: item.viQuote,
-      shortBio: item.viBio,
-      fullBiography: `${item.viBio} Cuộc đời ngài chiếu tỏa linh đạo Gia đình Vinh Sơn qua năm nhân đức đặc thù: đơn sơ, khiêm nhường, hiền hậu, hãm mình và lòng nhiệt thành cứu các linh hồn.`,
+export const INITIAL_SAINTS: SaintProfile[] = RAW_52_SAINTS.map((item) => {
+  const enriched = FULL_BIOGRAPHIES[item.id];
+  return {
+    id: item.id,
+    slug: item.slug,
+    canonizationRank: item.rank,
+    branchCode: item.branch,
+    countryCode: item.country,
+    feastMonth: item.month,
+    feastDay: item.day,
+    birthYear: item.birth,
+    deathYear: item.death,
+    canonizationOrBeatificationYear: item.year,
+    celebrationSlug: item.celSlug,
+    portraitUrl: item.id === 'saint-vincent-de-paul' ? HERO_PORTRAIT : undefined,
+    translations: {
+      vi: {
+        fullName: item.viName,
+        religiousTitle: item.viTitle,
+        countryName: item.viCountry,
+        famousQuote: item.viQuote,
+        shortBio: item.viBio,
+        fullBiography: enriched?.vi ?? `${item.viBio}\n\n${item.viTitle}.`,
+      },
+      en: {
+        fullName: item.enName,
+        religiousTitle: item.enTitle,
+        countryName: item.enCountry,
+        famousQuote: item.enQuote,
+        shortBio: item.enBio,
+        fullBiography: enriched?.en ?? `${item.enBio}\n\n${item.enTitle}.`,
+      },
     },
-    en: {
-      fullName: item.enName,
-      religiousTitle: item.enTitle,
-      countryName: item.enCountry,
-      famousQuote: item.enQuote,
-      shortBio: item.enBio,
-      fullBiography: `${item.enBio} Their life radiates the Vincentian charism of simplicity, humility, meekness, mortification, and apostolic zeal for the poor.`,
-    },
-  },
-}));
+  };
+});

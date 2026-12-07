@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import liturgyHeroImage from '../../assets/images/vincentian_liturgy_hero_1795740437486.jpg';
 import {
+  AlertCircle,
   ArrowRight,
   ArrowUp,
   Bell,
@@ -13,6 +15,7 @@ import {
   ChevronRight,
   Clock,
   Globe2,
+  Loader2,
   Maximize2,
   Minimize2,
   RefreshCw,
@@ -47,6 +50,8 @@ import {
 import { ShareContentButton } from '../common/ShareContentButton';
 import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
+import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
+import { stripOuterQuotes } from '../../services/saints-enrichment';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDay } from '../../engine/precedence-engine';
@@ -93,6 +98,7 @@ import {
   MIN_PRAYER_FONT_SIZE_PX,
 } from '../../services/typography-preferences';
 import {
+  ensureUniqueHourSectionIds,
   mergeCmsProperOverridesIntoBaseSections,
   parseLocalDateParts,
   resolveVerbatimPdfHourSections,
@@ -198,7 +204,13 @@ export function LiturgyWorkspace({
   const [kpvBookOpen, setKpvBookOpen] = useState(false);
   const [missalBookOpen, setMissalBookOpen] = useState(false);
   const [missalArchive, setMissalArchive] = useState<VincentianMissalArchive | null>(null);
-  const [verbatimPdfHour, setVerbatimPdfHour] = useState<VerbatimHourResolution | null>(null);
+  const [verbatimPdfState, setVerbatimPdfState] = useState<{
+    key: string;
+    data: VerbatimHourResolution | null;
+    loading: boolean;
+    error: string | null;
+  }>({ key: '', data: null, loading: false, error: null });
+  const [verbatimRetryNonce, setVerbatimRetryNonce] = useState(0);
   const [invitatoryPsalm, setInvitatoryPsalm] = useState<InvitatoryPsalmId>('94');
   const [complineHymnOverride, setComplineHymnOverride] = useState<ComplineHymnId | null>(null);
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
@@ -260,9 +272,13 @@ export function LiturgyWorkspace({
 
   useEffect(() => {
     let active = true;
-    loadVincentianMissal().then((data) => {
-      if (active) setMissalArchive(data);
-    });
+    loadVincentianMissal()
+      .then((data) => {
+        if (active) setMissalArchive(data);
+      })
+      .catch(() => {
+        if (active) setMissalArchive(null);
+      });
     return () => {
       active = false;
     };
@@ -494,12 +510,46 @@ export function LiturgyWorkspace({
     }
   };
 
-  // Load verbatim Vietnamese Liturgy of the Hours from the attached PDF book
+  const verbatimRequestKey = useMemo(
+    () =>
+      [
+        resolvedDay.localDateISO,
+        currentHour,
+        displayedCelebration.slug ?? '',
+        displayedCelebration.rankCode ?? '',
+        displayedCelebration.sourceMonth ?? '',
+        displayedCelebration.sourceDay ?? '',
+        activeOption?.optionType ?? '',
+        String(resolvedDay.isFirstVespersActive),
+        String(dataSyncNonce),
+        String(verbatimRetryNonce),
+      ].join('|'),
+    [
+      resolvedDay.localDateISO,
+      resolvedDay.isFirstVespersActive,
+      currentHour,
+      displayedCelebration.slug,
+      displayedCelebration.rankCode,
+      displayedCelebration.sourceMonth,
+      displayedCelebration.sourceDay,
+      activeOption?.optionType,
+      dataSyncNonce,
+      verbatimRetryNonce,
+    ]
+  );
+
+  // Load verbatim Vietnamese Liturgy of the Hours from the KPV JSON book with request-key isolation
   useEffect(() => {
     let active = true;
     const isSeasonalOption =
       activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
       displayedCelebration.slug === 'seasonal-default';
+
+    setVerbatimPdfState((prev) =>
+      prev.key === verbatimRequestKey
+        ? { ...prev, loading: true, error: null }
+        : { key: verbatimRequestKey, data: null, loading: true, error: null }
+    );
 
     resolveVerbatimPdfHourSections({
       resolvedDay,
@@ -510,16 +560,33 @@ export function LiturgyWorkspace({
       isSeasonalOption,
       sourceMonth: displayedCelebration.sourceMonth,
       sourceDay: displayedCelebration.sourceDay,
-    }).then((result) => {
-      if (active) {
-        setVerbatimPdfHour(result);
-      }
-    });
+    })
+      .then((result) => {
+        if (active) {
+          setVerbatimPdfState({
+            key: verbatimRequestKey,
+            data: result,
+            loading: false,
+            error: null,
+          });
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setVerbatimPdfState({
+            key: verbatimRequestKey,
+            data: null,
+            loading: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      });
 
     return () => {
       active = false;
     };
   }, [
+    verbatimRequestKey,
     resolvedDay,
     currentHour,
     displayedCelebration.slug,
@@ -528,51 +595,60 @@ export function LiturgyWorkspace({
     displayedCelebration.sourceMonth,
     displayedCelebration.sourceDay,
     activeOption?.optionType,
-    dataSyncNonce,
   ]);
+
+  // Only consume verbatimPdfHour when it strictly matches the active day/hour/option request key
+  const verbatimPdfHour =
+    verbatimPdfState.key === verbatimRequestKey ? verbatimPdfState.data : null;
+  const isVerbatimHourLoading =
+    verbatimPdfState.key !== verbatimRequestKey || verbatimPdfState.loading;
+  const verbatimHourError =
+    verbatimPdfState.key === verbatimRequestKey ? verbatimPdfState.error : null;
 
   // Check if an Admin explicitly authored a Psalter Week/Weekday/Season hour override in CMS
   const customPsalterHourSections = useMemo(() => {
-    const dow = new Date(`${resolvedDay.localDateISO}T12:00:00Z`).getUTCDay();
+    const dow = parseLocalDateParts(resolvedDay.localDateISO).dayOfWeek;
     const psalterKey = buildPsalterHourKey({
       psalterWeek: resolvedDay.psalterWeek,
       dayOfWeek: dow,
       season: resolvedDay.season,
     });
-    const psalterBundle = cms.hoursContent[psalterKey];
+    const psalterBundle = cms.hoursContent?.[psalterKey];
     const lookupHour: LiturgicalHourType =
       currentHour === 'EVENING_PRAYER_1' && !psalterBundle?.[currentHour]
         ? 'EVENING_PRAYER_2'
         : currentHour;
-    return psalterBundle?.[lookupHour] ?? null;
+    const candidate = psalterBundle?.[lookupHour];
+    return Array.isArray(candidate) ? candidate : null;
   }, [cms.hoursContent, resolvedDay.localDateISO, resolvedDay.psalterWeek, resolvedDay.season, currentHour]);
 
   // Resolve sections for the selected liturgical hour (Verbatim PDF for Vietnamese; CMS for other languages & bilingual pairing)
   const cmsHourSections: HourSectionItem[] = useMemo(() => {
-    const properBundle = cms.hoursContent[displayedCelebration.slug];
-    const defaultBundle = cms.hoursContent['DEFAULT_PSALTER'];
+    const properBundle = cms.hoursContent?.[displayedCelebration.slug];
+    const defaultBundle = cms.hoursContent?.['DEFAULT_PSALTER'];
     const lookupHour: LiturgicalHourType =
       currentHour === 'EVENING_PRAYER_1' && !properBundle?.[currentHour] && !defaultBundle?.[currentHour]
         ? 'EVENING_PRAYER_2'
         : currentHour;
 
-    return (
+    const resolved =
       customPsalterHourSections ??
       properBundle?.[lookupHour] ??
       defaultBundle?.[lookupHour] ??
       defaultBundle?.MORNING_PRAYER ??
-      []
-    );
+      [];
+    return Array.isArray(resolved) ? resolved : [];
   }, [cms.hoursContent, customPsalterHourSections, displayedCelebration.slug, currentHour]);
 
   const cmsProperOverrideSections: HourSectionItem[] | undefined = useMemo(() => {
-    const properBundle = cms.hoursContent[displayedCelebration.slug];
+    const properBundle = cms.hoursContent?.[displayedCelebration.slug];
     if (!properBundle) return undefined;
     const lookupHour: LiturgicalHourType =
       currentHour === 'EVENING_PRAYER_1' && !properBundle[currentHour]
         ? 'EVENING_PRAYER_2'
         : currentHour;
-    return properBundle[lookupHour];
+    const candidate = properBundle[lookupHour];
+    return Array.isArray(candidate) ? candidate : undefined;
   }, [cms.hoursContent, displayedCelebration.slug, currentHour]);
 
   const hourSections: HourSectionItem[] = useMemo(() => {
@@ -668,7 +744,7 @@ export function LiturgyWorkspace({
       resolvedDay.season === 'EASTER'
     );
     return {
-      sections: withMarianAndResponsory.sections,
+      sections: ensureUniqueHourSectionIds(withMarianAndResponsory.sections),
       invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
       complineHymnSectionId: withCompline.complineHymnSectionId,
       complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
@@ -788,8 +864,12 @@ export function LiturgyWorkspace({
   }, [activeSubModule, pendingScrollSectionId, displayedHourSections]);
 
   const linkedSaints = useMemo(() => {
-    return displayedCelebration.linkedSaintIds
-      .map((id) => cms.saints.find((s) => s.id === id))
+    const ids = Array.isArray(displayedCelebration.linkedSaintIds)
+      ? displayedCelebration.linkedSaintIds
+      : [];
+    const saintsList = Array.isArray(cms.saints) ? cms.saints : [];
+    return ids
+      .map((id) => saintsList.find((s) => s.id === id))
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
   }, [displayedCelebration.linkedSaintIds, cms.saints]);
 
@@ -1329,7 +1409,7 @@ export function LiturgyWorkspace({
 
           <div className="order-first lg:order-last lg:col-span-5 relative h-36 sm:h-48 lg:h-auto lg:min-h-full bg-stone-900">
             <img
-              src="/src/assets/images/vincentian_liturgy_hero_1795740437486.jpg"
+              src={liturgyHeroImage}
               alt="Sách Các Giờ Kinh Phụng Vụ mở trên bàn gỗ trong ánh nắng sớm nguyện đường"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
@@ -1644,6 +1724,35 @@ export function LiturgyWorkspace({
                   </button>
                 </p>
               )}
+              {lang === 'vi' && isVerbatimHourLoading && !verbatimPdfHour && !customPsalterHourSections?.length && (
+                <div
+                  className="inline-flex items-center gap-2 text-xs font-medium"
+                  style={{ color: 'var(--v-text-muted)' }}
+                  role="status"
+                  aria-live="polite"
+                >
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  <span>{uiLabel(lang, 'kpvLoading')}</span>
+                </div>
+              )}
+              {lang === 'vi' && verbatimHourError && !isVerbatimHourLoading && (
+                <div
+                  className="inline-flex flex-wrap items-center gap-2 text-xs font-medium"
+                  style={{ color: 'var(--v-rubric)' }}
+                  role="alert"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Không thể nạp đầy đủ bản văn sách kinh. Đang dùng bản dự phòng.</span>
+                  <button
+                    type="button"
+                    onClick={() => setVerbatimRetryNonce((n) => n + 1)}
+                    className="underline underline-offset-2 font-semibold hover:opacity-80"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    Thử tải lại
+                  </button>
+                </div>
+              )}
             </header>
 
             {/* 2-Way Heritage Link: Daily Saint Summary Box at top of Hour Reading Canvas */}
@@ -1690,13 +1799,21 @@ export function LiturgyWorkspace({
                     return (
                       <div
                         key={saint.id}
-                        className="rounded-lg border p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3.5"
+                        className="rounded-lg border p-3.5 sm:p-4 flex items-start gap-3.5 sm:gap-4"
                         style={{
                           borderColor: 'var(--v-border)',
                           backgroundColor: 'var(--v-bg-elevated)',
                         }}
                       >
-                        <div className="space-y-1.5 min-w-0">
+                        <SaintPortraitFrame
+                          portraitUrl={saint.portraitUrl}
+                          fullName={tr?.fullName ?? saint.id}
+                          subtitle={tr?.religiousTitle}
+                          lifeSpan={lifeSpan}
+                          size="md"
+                          zoomable
+                        />
+                        <div className="space-y-2 min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <span
                               className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
@@ -1711,7 +1828,7 @@ export function LiturgyWorkspace({
                               {tr?.fullName ?? saint.id}
                             </h3>
                             {lifeSpan && (
-                              <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                              <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
                                 ({lifeSpan})
                               </span>
                             )}
@@ -1729,32 +1846,33 @@ export function LiturgyWorkspace({
                           )}
                           {tr?.famousQuote && (
                             <p className="text-xs sm:text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
-                              {tr.famousQuote}
+                              “{stripOuterQuotes(tr.famousQuote)}”
                             </p>
                           )}
+                          <div className="pt-1">
+                            <button
+                              type="button"
+                              data-testid="open-saint-in-heritage-btn"
+                              onClick={() =>
+                                onOpenSaintInHeritage
+                                  ? onOpenSaintInHeritage(saint.id)
+                                  : onOpenSaintProfile(saint.id)
+                              }
+                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold min-h-[40px] transition-opacity hover:opacity-90"
+                              style={{
+                                backgroundColor: 'var(--v-accent)',
+                                color: 'var(--v-accent-contrast)',
+                              }}
+                            >
+                              <span>
+                                {lang === 'vi'
+                                  ? 'Xem hồ sơ chi tiết trong Di Sản'
+                                  : 'View Full Profile in Heritage'}
+                              </span>
+                              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
-
-                        <button
-                          type="button"
-                          data-testid="open-saint-in-heritage-btn"
-                          onClick={() =>
-                            onOpenSaintInHeritage
-                              ? onOpenSaintInHeritage(saint.id)
-                              : onOpenSaintProfile(saint.id)
-                          }
-                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 min-h-[42px] transition-opacity hover:opacity-90"
-                          style={{
-                            backgroundColor: 'var(--v-accent)',
-                            color: 'var(--v-accent-contrast)',
-                          }}
-                        >
-                          <span>
-                            {lang === 'vi'
-                              ? 'Xem hồ sơ chi tiết trong Di Sản'
-                              : 'View Full Profile in Heritage'}
-                          </span>
-                          <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        </button>
                       </div>
                     );
                   })}

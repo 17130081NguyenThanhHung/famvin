@@ -1117,7 +1117,10 @@ export function applyMiddaySupplementsToHourItems(
   const cleaned: HourSectionItem[] = [];
   for (let i = 0; i < sections.length; i++) {
     const sec = sections[i];
-    const viTitle = sec.titleByLang.vi ?? sec.titleByLang.en ?? '';
+    if (!sec || typeof sec !== 'object') continue;
+    const titleByLang = sec.titleByLang ?? {};
+    const blocksByLang = sec.blocksByLang ?? {};
+    const viTitle = titleByLang.vi ?? titleByLang.en ?? '';
     if (i > 0 && GIAO_DAU_TITLE_RE.test(viTitle.trim())) {
       // Misplaced trailing Giáo đầu
       continue;
@@ -1127,23 +1130,23 @@ export function applyMiddaySupplementsToHourItems(
       cleaned.push({
         ...sec,
         titleByLang: {
-          ...sec.titleByLang,
+          ...titleByLang,
           vi: nextTitleVi,
         },
         blocksByLang: {
-          ...sec.blocksByLang,
-          ...(sec.blocksByLang.vi
-            ? { vi: stripMiddayHourPrefixFromPrayerBlocks(sec.blocksByLang.vi) }
+          ...blocksByLang,
+          ...(Array.isArray(blocksByLang.vi)
+            ? { vi: stripMiddayHourPrefixFromPrayerBlocks(blocksByLang.vi) }
             : {}),
         },
       });
       continue;
     }
-    cleaned.push({ ...sec });
+    cleaned.push({ ...sec, titleByLang, blocksByLang });
   }
 
   // 2. Ensure Giáo đầu is first
-  const firstTitle = cleaned[0]?.titleByLang.vi ?? cleaned[0]?.titleByLang.en ?? '';
+  const firstTitle = cleaned[0]?.titleByLang?.vi ?? cleaned[0]?.titleByLang?.en ?? '';
   if (!GIAO_DAU_TITLE_RE.test(firstTitle.trim())) {
     cleaned.unshift({
       id: `midday-gd-${activeHour.toLowerCase()}`,
@@ -1154,7 +1157,7 @@ export function applyMiddaySupplementsToHourItems(
 
   // 3. Ensure proper 3-stanza hourly Thánh thi right after Giáo đầu
   const hymnIdx = cleaned.findIndex(
-    (s, idx) => idx > 0 && idx <= 2 && HYMN_TITLE_RE.test((s.titleByLang.vi ?? s.titleByLang.en ?? '').trim())
+    (s, idx) => idx > 0 && idx <= 2 && HYMN_TITLE_RE.test((s?.titleByLang?.vi ?? s?.titleByLang?.en ?? '').trim())
   );
 
   const canonicalHymnSection: HourSectionItem = {
@@ -1173,17 +1176,18 @@ export function applyMiddaySupplementsToHourItems(
     cleaned.splice(1, 0, canonicalHymnSection);
   } else {
     const existing = cleaned[hymnIdx];
-    const viBlocks = existing.blocksByLang.vi ?? [];
+    const existingBlocks = existing.blocksByLang ?? {};
+    const viBlocks = Array.isArray(existingBlocks.vi) ? existingBlocks.vi : [];
     // Replace incomplete/merged 2-stanza or antiphon-only Midday hymn with canonical 3-stanza hourly hymn
     if (!isSubstantialHymnBlocks(viBlocks) || viBlocks.length < 3) {
       const preservedAntiphons = viBlocks.filter((b) => b.type === 'antiphon');
       cleaned[hymnIdx] = {
         ...existing,
-        titleByLang: { ...hymnDef.titleByLang, ...existing.titleByLang, vi: hymnDef.titleByLang.vi },
+        titleByLang: { ...hymnDef.titleByLang, ...(existing.titleByLang ?? {}), vi: hymnDef.titleByLang.vi },
         blocksByLang: {
-          ...existing.blocksByLang,
+          ...existingBlocks,
           vi: hymnDef.blocksVi,
-          en: existing.blocksByLang.en ?? hymnDef.blocksEn,
+          en: existingBlocks.en ?? hymnDef.blocksEn,
         },
       };
       if (preservedAntiphons.length > 0) {
@@ -1283,7 +1287,7 @@ export function applyComplineHymnSelectionToHourItems(
   }
 
   const hymnIdx = sections.findIndex((s) =>
-    HYMN_TITLE_RE.test((s.titleByLang.vi ?? s.titleByLang.en ?? '').trim())
+    HYMN_TITLE_RE.test((s?.titleByLang?.vi ?? s?.titleByLang?.en ?? '').trim())
   );
   if (hymnIdx < 0) {
     return { sections, complineHymnSectionId: null };
@@ -1298,7 +1302,7 @@ export function applyComplineHymnSelectionToHourItems(
     ...existing,
     id,
     blocksByLang: {
-      ...existing.blocksByLang,
+      ...(existing.blocksByLang ?? {}),
       vi: def.blocksVi,
     },
   };
@@ -1399,28 +1403,31 @@ export function applyComplineMarianAndResponsoryToHourItems(
   }
 
   const def = COMPLINE_MARIAN_ANTIPHONS[selectedMarianId];
-  const cloned = sections.map((s) => ({
-    ...s,
-    blocksByLang: { ...s.blocksByLang },
-  }));
+  const cloned = sections
+    .filter((s): s is HourSectionItem => Boolean(s && typeof s === 'object'))
+    .map((s) => ({
+      ...s,
+      titleByLang: s.titleByLang ?? {},
+      blocksByLang: { ...(s.blocksByLang ?? {}) },
+    }));
 
   // 1. Format Compline Xướng đáp cleanly line-by-line
   const xdIdx = cloned.findIndex((s) =>
-    XUONG_DAP_TITLE_RE.test((s.titleByLang.vi ?? '').trim())
+    XUONG_DAP_TITLE_RE.test((s.titleByLang?.vi ?? '').trim())
   );
-  if (xdIdx >= 0 && cloned[xdIdx].blocksByLang.vi) {
+  if (xdIdx >= 0 && Array.isArray(cloned[xdIdx].blocksByLang?.vi)) {
     cloned[xdIdx] = {
       ...cloned[xdIdx],
       blocksByLang: {
         ...cloned[xdIdx].blocksByLang,
-        vi: buildComplineResponsoryBlocksVi(isEasterSeason, cloned[xdIdx].blocksByLang.vi),
+        vi: buildComplineResponsoryBlocksVi(isEasterSeason, cloned[xdIdx].blocksByLang.vi!),
       },
     };
   }
 
   // 2. Replace existing Ca vãn kính Đức Mẹ section if present
   const existingMarianIdx = cloned.findIndex((s) =>
-    MARIAN_SECTION_TITLE_RE.test((s.titleByLang.vi ?? s.titleByLang.en ?? '').trim())
+    MARIAN_SECTION_TITLE_RE.test((s.titleByLang?.vi ?? s.titleByLang?.en ?? '').trim())
   );
   if (existingMarianIdx >= 0) {
     const id = cloned[existingMarianIdx].id || 'compline-marian-antiphon';
@@ -1429,11 +1436,11 @@ export function applyComplineMarianAndResponsoryToHourItems(
       id,
       titleByLang: {
         ...COMPLINE_MARIAN_SECTION_TITLE_BY_LANG,
-        ...cloned[existingMarianIdx].titleByLang,
+        ...(cloned[existingMarianIdx].titleByLang ?? {}),
         vi: COMPLINE_MARIAN_SECTION_TITLE_BY_LANG.vi,
       },
       blocksByLang: {
-        ...cloned[existingMarianIdx].blocksByLang,
+        ...(cloned[existingMarianIdx].blocksByLang ?? {}),
         vi: def.blocksVi,
       },
     };
@@ -1442,10 +1449,10 @@ export function applyComplineMarianAndResponsoryToHourItems(
 
   // 3. Otherwise strip the dumped 5 Marian antiphons out of "Kết thúc" and append dedicated section
   const ketThucIdx = cloned.findIndex((s) =>
-    KET_THUC_TITLE_RE.test((s.titleByLang.vi ?? s.titleByLang.en ?? '').trim())
+    KET_THUC_TITLE_RE.test((s.titleByLang?.vi ?? s.titleByLang?.en ?? '').trim())
   );
-  if (ketThucIdx >= 0 && cloned[ketThucIdx].blocksByLang.vi) {
-    const { cleaned } = stripMarianDumpFromKetThuc(cloned[ketThucIdx].blocksByLang.vi);
+  if (ketThucIdx >= 0 && Array.isArray(cloned[ketThucIdx].blocksByLang?.vi)) {
+    const { cleaned } = stripMarianDumpFromKetThuc(cloned[ketThucIdx].blocksByLang.vi!);
     cloned[ketThucIdx] = {
       ...cloned[ketThucIdx],
       blocksByLang: {

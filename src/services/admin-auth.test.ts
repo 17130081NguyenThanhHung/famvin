@@ -6,8 +6,11 @@ import {
   getVisibleAdminTabs,
   isBootstrappedSuperAdminUser,
   isValidAdminRoleCode,
+  mergeAdminRoster,
+  normalizeAdminEmail,
   parseAdminPathIntent,
   resolveAdminAccessState,
+  sanitizeAdminDisplayName,
   shouldRedirectFromAdminRoute,
   validateAdminUid,
 } from './admin-auth';
@@ -108,6 +111,133 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
   assert.equal(deactivated.status, 'unauthorized');
   assert.equal(deactivated.canEditCms, false);
   assert.deepEqual(getVisibleAdminTabs(deactivated), []);
+});
+
+test('resolveAdminAccessState grants role via active verified email invite and rejects suspended or unverified invites', () => {
+  const emailInvited = resolveAdminAccessState(
+    { uid: 'new-uid-1', email: 'CongTacVien@gmail.com', emailVerified: true },
+    null,
+    true,
+    {
+      email: 'congtacvien@gmail.com',
+      displayName: 'Cha Phêrô',
+      role: 'LITURGY_EDITOR',
+      active: true,
+      linkedUid: '',
+    }
+  );
+  assert.equal(emailInvited.status, 'authorized');
+  assert.equal(emailInvited.role, 'LITURGY_EDITOR');
+  assert.equal(emailInvited.canEditCms, true);
+  assert.equal(emailInvited.canManageAdmins, false);
+
+  // Delegated SUPER_ADMIN via email invite gets full management rights
+  const delegatedSuper = resolveAdminAccessState(
+    { uid: 'super-2', email: 'delegate@gmail.com', emailVerified: true },
+    null,
+    true,
+    {
+      email: 'delegate@gmail.com',
+      displayName: 'Quản trị phụ',
+      role: 'SUPER_ADMIN',
+      active: true,
+      linkedUid: 'super-2',
+    }
+  );
+  assert.equal(delegatedSuper.status, 'authorized');
+  assert.equal(delegatedSuper.isSuperAdmin, true);
+  assert.equal(delegatedSuper.canManageAdmins, true);
+
+  // Suspended email invite is denied
+  const suspendedInvite = resolveAdminAccessState(
+    { uid: 'new-uid-1', email: 'congtacvien@gmail.com', emailVerified: true },
+    null,
+    true,
+    {
+      email: 'congtacvien@gmail.com',
+      displayName: 'Cha Phêrô',
+      role: 'LITURGY_EDITOR',
+      active: false,
+      linkedUid: 'new-uid-1',
+    }
+  );
+  assert.equal(suspendedInvite.status, 'unauthorized');
+  assert.equal(suspendedInvite.canEditCms, false);
+
+  // Unverified email spoof must be denied even if invite exists
+  const unverifiedSpoof = resolveAdminAccessState(
+    { uid: 'spoof-1', email: 'congtacvien@gmail.com', emailVerified: false },
+    null,
+    true,
+    {
+      email: 'congtacvien@gmail.com',
+      displayName: 'Cha Phêrô',
+      role: 'SUPER_ADMIN',
+      active: true,
+      linkedUid: '',
+    }
+  );
+  assert.equal(unverifiedSpoof.status, 'unauthorized');
+  assert.equal(unverifiedSpoof.canEditCms, false);
+});
+
+test('normalizeAdminEmail, sanitizeAdminDisplayName, and mergeAdminRoster deduplicate linked records cleanly', () => {
+  assert.equal(normalizeAdminEmail('  TenCongTacVien@Gmail.COM  '), 'tencongtacvien@gmail.com');
+  assert.equal(normalizeAdminEmail('not-an-email'), null);
+  assert.equal(normalizeAdminEmail('../evil@gmail.com'), null);
+  assert.equal(normalizeAdminEmail(''), null);
+
+  assert.equal(sanitizeAdminDisplayName('  Sr.   Maria  '), 'Sr. Maria');
+  assert.equal(sanitizeAdminDisplayName('a'.repeat(120)).length, 100);
+
+  const roster = mergeAdminRoster(
+    [
+      {
+        email: 'linked@gmail.com',
+        displayName: 'Biên tập Phụng vụ',
+        role: 'LITURGY_EDITOR',
+        active: true,
+        linkedUid: 'uid-100',
+      },
+      {
+        email: 'pending@gmail.com',
+        displayName: 'Cộng tác viên mới',
+        role: 'HERITAGE_EDITOR',
+        active: true,
+        linkedUid: '',
+      },
+    ],
+    [
+      {
+        uid: 'uid-100',
+        email: 'linked@gmail.com',
+        displayName: 'Biên tập Phụng vụ',
+        role: 'LITURGY_EDITOR',
+        active: true,
+      },
+      {
+        uid: 'uid-legacy-200',
+        role: 'TRANSLATOR',
+        active: true,
+      },
+    ]
+  );
+
+  assert.equal(roster.length, 3);
+  const linked = roster.find((r) => r.email === 'linked@gmail.com');
+  assert.ok(linked);
+  assert.equal(linked.linkStatus, 'LINKED');
+  assert.equal(linked.uid, 'uid-100');
+
+  const pending = roster.find((r) => r.email === 'pending@gmail.com');
+  assert.ok(pending);
+  assert.equal(pending.linkStatus, 'PENDING_FIRST_LOGIN');
+  assert.equal(pending.uid, null);
+
+  const legacy = roster.find((r) => r.uid === 'uid-legacy-200');
+  assert.ok(legacy);
+  assert.equal(legacy.linkStatus, 'LINKED');
+  assert.equal(legacy.source, 'UID_ONLY');
 });
 
 test('parseAdminPathIntent and shouldRedirectFromAdminRoute protect /admin', () => {

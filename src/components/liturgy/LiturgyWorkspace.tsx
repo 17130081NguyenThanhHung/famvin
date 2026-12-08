@@ -41,6 +41,22 @@ import {
 } from '../../services/liturgical-bookmarks';
 import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
 import {
+  applyResolvedSlotsToHourSections,
+  COMMON_OF_SAINTS_LABEL_MAP,
+  DAY_OF_WEEK_LABELS_VI,
+  getSeasonLayerLabelVi,
+  inferDefaultCommonOfSaints,
+  makeCommonLayerKey,
+  makeFeastLayerKey,
+  makePsalterLayerKey,
+  makeSeasonLayerKey,
+  makeVincentianLayerKey,
+  normalizeSeasonLayerCode,
+  PSALTER_WEEK_ROMAN,
+  resolveHourSlotsWithInheritance,
+  type InheritanceLayerInput,
+} from '../../services/liturgical-slot-inheritance';
+import {
   computeReadingCanvasScrollTop,
   DESKTOP_BREAKPOINT_PX,
   DESKTOP_HEADER_HEIGHT_PX,
@@ -62,8 +78,10 @@ import {
 } from '../../engine/timezone-clock';
 import type {
   HourSectionItem,
+  HourSlotsOverrideMap,
   InDayLiturgicalOption,
   LiturgicalHourType,
+  LiturgicalSlotId,
   MassReadingItem,
 } from '../../types/liturgy';
 import { StructuredLiturgyRenderer } from './StructuredLiturgyRenderer';
@@ -213,6 +231,7 @@ export function LiturgyWorkspace({
   }>({ key: '', data: null, loading: false, error: null });
   const [verbatimRetryNonce, setVerbatimRetryNonce] = useState(0);
   const [invitatoryPsalm, setInvitatoryPsalm] = useState<InvitatoryPsalmId>('94');
+  const [invitatoryManualChoice, setInvitatoryManualChoice] = useState<InvitatoryPsalmId | null>(null);
   const [complineHymnOverride, setComplineHymnOverride] = useState<ComplineHymnId | null>(null);
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
   const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
@@ -729,6 +748,143 @@ export function LiturgyWorkspace({
     customPsalterHourSections,
   ]);
 
+  // 4-Layer Slot-Based Liturgical Inheritance Resolver (Layer 4 Vincentian -> Layer 3 General Church -> Common Buffer -> Layer 2 Season -> Layer 1 Psalter Base)
+  const slotInheritanceResult = useMemo(() => {
+    const overridesBundle = cms.hourSlotOverrides;
+    if (!overridesBundle || Object.keys(overridesBundle).length === 0) {
+      return {
+        sections: hourSections,
+        preferredInvitatoryPsalmId: undefined as InvitatoryPsalmId | undefined,
+      };
+    }
+
+    const dow = parseLocalDateParts(resolvedDay.localDateISO).dayOfWeek;
+    const seasonLayerCode = normalizeSeasonLayerCode(resolvedDay.season);
+    const psalterKey = makePsalterLayerKey(resolvedDay.psalterWeek, dow);
+    const seasonKey = makeSeasonLayerKey(seasonLayerCode);
+
+    const pickHourSlots = (layerKey: string): HourSlotsOverrideMap | undefined => {
+      const layer = overridesBundle[layerKey];
+      if (!layer) return undefined;
+      return (
+        layer[currentHour] ??
+        (currentHour === 'EVENING_PRAYER_1' ? layer.EVENING_PRAYER_2 : undefined)
+      );
+    };
+
+    const isFeastDay = displayedCelebration.slug !== 'seasonal-default';
+    const celebrationRecord = isFeastDay
+      ? cms.celebrations.find((c) => c.slug === displayedCelebration.slug)
+      : undefined;
+    const isVincentianSelected =
+      isFeastDay &&
+      (activeOption?.optionType === 'PROPER_CONGREGATION' ||
+        celebrationRecord?.calendarScope === 'VINCENTIAN_FAMILY' ||
+        celebrationRecord?.calendarScope === 'BRANCH_SPECIFIC');
+
+    const layersTopToBottom: InheritanceLayerInput[] = [];
+
+    if (isVincentianSelected) {
+      const vKey = makeVincentianLayerKey(displayedCelebration.slug);
+      layersTopToBottom.push({
+        kind: 'VINCENTIAN_FEAST',
+        layerKey: vKey,
+        labelVi: displayedCelebration.title,
+        cmsSlots: pickHourSlots(vKey),
+      });
+    }
+
+    if (isFeastDay) {
+      const fKey = makeFeastLayerKey(displayedCelebration.slug);
+      layersTopToBottom.push({
+        kind: 'GENERAL_FEAST',
+        layerKey: fKey,
+        labelVi: displayedCelebration.title,
+        cmsSlots: pickHourSlots(fKey),
+      });
+
+      const commonCode =
+        cms.celebrationCommonRefs?.[displayedCelebration.slug] ??
+        inferDefaultCommonOfSaints(celebrationRecord, cms.saints);
+      if (commonCode) {
+        const cKey = makeCommonLayerKey(commonCode);
+        layersTopToBottom.push({
+          kind: 'COMMON_OF_SAINTS',
+          layerKey: cKey,
+          labelVi: COMMON_OF_SAINTS_LABEL_MAP[commonCode],
+          cmsSlots: pickHourSlots(cKey),
+        });
+      }
+    }
+
+    layersTopToBottom.push({
+      kind: 'SEASONAL',
+      layerKey: seasonKey,
+      labelVi: `Phần Riêng ${getSeasonLayerLabelVi(seasonLayerCode)}`,
+      cmsSlots: pickHourSlots(seasonKey),
+    });
+
+    layersTopToBottom.push({
+      kind: 'PSALTER_BASE',
+      layerKey: psalterKey,
+      labelVi: `Ca vịnh ${PSALTER_WEEK_ROMAN[resolvedDay.psalterWeek]} · ${DAY_OF_WEEK_LABELS_VI[dow]}`,
+      cmsSlots: pickHourSlots(psalterKey),
+    });
+
+    const cmsActiveSlotIds = new Set<LiturgicalSlotId>();
+    for (const layer of layersTopToBottom) {
+      if (!layer.cmsSlots) continue;
+      for (const slotKey of Object.keys(layer.cmsSlots) as LiturgicalSlotId[]) {
+        cmsActiveSlotIds.add(slotKey);
+      }
+    }
+
+    if (cmsActiveSlotIds.size === 0) {
+      return {
+        sections: hourSections,
+        preferredInvitatoryPsalmId: undefined as InvitatoryPsalmId | undefined,
+      };
+    }
+
+    const defaultTeDeumEnabled =
+      displayedCelebration.rankCode.includes('SOLEMNITY') ||
+      displayedCelebration.rankCode.includes('FEAST') ||
+      (dow === 0 && resolvedDay.season !== 'LENT');
+
+    const resolvedSlots = resolveHourSlotsWithInheritance({
+      hourType: currentHour,
+      lang,
+      layersTopToBottom,
+      defaultTeDeumEnabled,
+    });
+
+    return applyResolvedSlotsToHourSections({
+      baseSections: hourSections,
+      resolvedSlots,
+      cmsActiveSlotIds,
+      hourType: currentHour,
+      lang,
+    });
+  }, [
+    cms.hourSlotOverrides,
+    cms.celebrationCommonRefs,
+    cms.celebrations,
+    cms.saints,
+    hourSections,
+    resolvedDay.localDateISO,
+    resolvedDay.psalterWeek,
+    resolvedDay.season,
+    displayedCelebration.slug,
+    displayedCelebration.title,
+    displayedCelebration.rankCode,
+    activeOption?.optionType,
+    currentHour,
+    lang,
+  ]);
+
+  const effectiveInvitatoryPsalm: InvitatoryPsalmId =
+    invitatoryManualChoice ?? slotInheritanceResult.preferredInvitatoryPsalmId ?? invitatoryPsalm;
+
   const effectiveComplineHymn: ComplineHymnId =
     complineHymnOverride ?? (resolvedDay.season === 'EASTER' ? 'easter' : '1');
   const effectiveComplineMarian: ComplineMarianId =
@@ -748,10 +904,13 @@ export function LiturgyWorkspace({
     const isNightWithVi = hasVietnameseHour && currentHour === 'NIGHT_PRAYER';
 
     try {
-      const withMidday = applyMiddaySupplementsToHourItems(hourSections, currentHour);
+      const withMidday = applyMiddaySupplementsToHourItems(
+        slotInheritanceResult.sections,
+        currentHour
+      );
       const withInvitatory = applyInvitatoryPsalmSelectionToHourItems(
         withMidday,
-        invitatoryPsalm,
+        effectiveInvitatoryPsalm,
         isMorningOrReadings
       );
       const withCompline = applyComplineHymnSelectionToHourItems(
@@ -773,15 +932,17 @@ export function LiturgyWorkspace({
       };
     } catch {
       return {
-        sections: ensureUniqueHourSectionIds(Array.isArray(hourSections) ? hourSections : []),
+        sections: ensureUniqueHourSectionIds(
+          Array.isArray(slotInheritanceResult.sections) ? slotInheritanceResult.sections : []
+        ),
         invitatoryPsalmSectionId: null,
         complineHymnSectionId: null,
         complineMarianSectionId: null,
       };
     }
   }, [
-    hourSections,
-    invitatoryPsalm,
+    slotInheritanceResult.sections,
+    effectiveInvitatoryPsalm,
     effectiveComplineHymn,
     effectiveComplineMarian,
     resolvedDay.season,
@@ -2015,8 +2176,11 @@ export function LiturgyWorkspace({
                   >
                     {isInvitatoryPsalmSection && (
                       <InvitatoryPsalmSelector
-                        selectedId={invitatoryPsalm}
-                        onSelect={setInvitatoryPsalm}
+                        selectedId={effectiveInvitatoryPsalm}
+                        onSelect={(id) => {
+                          setInvitatoryPsalm(id);
+                          setInvitatoryManualChoice(id);
+                        }}
                         lang={lang}
                       />
                     )}

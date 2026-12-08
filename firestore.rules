@@ -20,6 +20,13 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(emailId) {
+      return emailId is string
+        && emailId.size() >= 3
+        && emailId.size() <= 128
+        && emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
     function isValidDateKey(dateKey) {
       return dateKey is string && dateKey.size() == 10 && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
     }
@@ -32,16 +39,42 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function authEmailLower() {
+      return request.auth.token.email is string ? request.auth.token.email.lower() : '';
+    }
+
+    function isVerifiedEmail(emailKey) {
+      return isVerifiedUser() && isValidEmailId(emailKey) && authEmailLower() == emailKey;
+    }
+
     function isBootstrappedSuperAdmin() {
       return isVerifiedUser()
-        && request.auth.token.email == 'nguyenthanhhungb6@gmail.com';
+        && authEmailLower() == 'nguyenthanhhungb6@gmail.com';
+    }
+
+    function isUidAdmin() {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true;
+    }
+
+    function isEmailInviteAdmin() {
+      return isVerifiedUser()
+        && isValidEmailId(authEmailLower())
+        && exists(/databases/$(database)/documents/admin_invites/$(authEmailLower()))
+        && get(/databases/$(database)/documents/admin_invites/$(authEmailLower())).data.active == true;
     }
 
     function isAdmin() {
+      return isBootstrappedSuperAdmin() || isUidAdmin() || isEmailInviteAdmin();
+    }
+
+    function isSuperAdmin() {
       return isBootstrappedSuperAdmin()
-        || (isVerifiedUser()
-          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true);
+        || (isUidAdmin()
+          && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'SUPER_ADMIN')
+        || (isEmailInviteAdmin()
+          && get(/databases/$(database)/documents/admin_invites/$(authEmailLower())).data.role == 'SUPER_ADMIN');
     }
 
     function isOwner(userId) {
@@ -77,10 +110,24 @@ service cloud.firestore {
 
     function isValidAdminRole(data, adminUid) {
       return data.keys().hasAll(['uid', 'role', 'active', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'role', 'active', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'active', 'createdAt', 'email', 'displayName'])
         && data.uid is string && data.uid == adminUid && isValidId(data.uid)
         && data.role is string && data.role in ['SUPER_ADMIN', 'LITURGY_EDITOR', 'HERITAGE_EDITOR', 'TRANSLATOR']
-        && data.active is bool;
+        && data.active is bool
+        && (!('email' in data) || (data.email is string && (data.email == '' || isValidEmailId(data.email))))
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100));
+    }
+
+    function isValidAdminInvite(data, emailKey) {
+      return data.keys().hasAll(['email', 'displayName', 'role', 'active', 'linkedUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'active', 'linkedUid', 'createdAt', 'updatedAt', 'linkedAt'])
+        && data.email is string && data.email == emailKey && isValidEmailId(data.email)
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.role is string && data.role in ['SUPER_ADMIN', 'LITURGY_EDITOR', 'HERITAGE_EDITOR', 'TRANSLATOR']
+        && data.active is bool
+        && data.linkedUid is string && (data.linkedUid == '' || isValidId(data.linkedUid))
+        && data.updatedAt == request.time
+        && (!('linkedAt' in data) || data.linkedAt is timestamp);
     }
 
     function isValidDailyAnalytics(data, dateKey) {
@@ -98,10 +145,10 @@ service cloud.firestore {
 
     // 4. Collection Rules
 
-    // Public liturgical & heritage CMS bundles (Admin-write only)
+    // Public liturgical & heritage CMS bundles (Admin-write only: owner, UID admin, or email-invited admin)
     match /cms_bundles/{bundleId} {
       allow get: if isValidId(bundleId);
-      allow list: if resource.data.bundleKey is string;
+      allow list: if isAdmin();
       allow create: if isVerifiedUser()
         && isValidId(bundleId)
         && isValidCmsBundle(incoming())
@@ -141,27 +188,71 @@ service cloud.firestore {
       allow delete: if isValidId(userId) && isValidId(itemId) && (isOwner(userId) || isAdmin());
     }
 
-    // Admin RBAC collection (PII / Role isolated)
+    // Email-based Admin invitations & role registry (PII isolated; Super Admin list only)
+    match /admin_invites/{emailKey} {
+      allow get: if isValidEmailId(emailKey) && (isVerifiedEmail(emailKey) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isVerifiedUser()
+        && isValidEmailId(emailKey)
+        && isValidAdminInvite(incoming(), emailKey)
+        && incoming().createdAt == request.time
+        && incoming().linkedUid == ''
+        && isSuperAdmin();
+      allow update: if isVerifiedUser()
+        && isValidEmailId(emailKey)
+        && isValidAdminInvite(incoming(), emailKey)
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isSuperAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'active', 'linkedUid', 'updatedAt', 'linkedAt']))
+          || (isVerifiedEmail(emailKey)
+            && existing().active == true
+            && incoming().linkedUid == request.auth.uid
+            && incoming().linkedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'linkedAt', 'updatedAt']))
+        );
+      allow delete: if isValidEmailId(emailKey) && isSuperAdmin();
+    }
+
+    // Admin RBAC collection keyed by Firebase UID (PII / Role isolated; Super Admin list only)
     match /admins/{adminUid} {
-      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
-      allow list: if isAdmin();
-      allow create: if isValidId(adminUid)
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isSuperAdmin());
+      allow list: if isSuperAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(adminUid)
         && isValidAdminRole(incoming(), adminUid)
         && incoming().createdAt == request.time
-        && isBootstrappedSuperAdmin();
-      allow update: if isValidId(adminUid)
+        && (
+          isSuperAdmin()
+          || (isOwner(adminUid)
+            && isEmailInviteAdmin()
+            && incoming().active == true
+            && incoming().email == authEmailLower()
+            && incoming().role == get(/databases/$(database)/documents/admin_invites/$(authEmailLower())).data.role)
+        );
+      allow update: if isVerifiedUser()
+        && isValidId(adminUid)
         && isValidAdminRole(incoming(), adminUid)
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active'])
-        && isBootstrappedSuperAdmin();
-      allow delete: if isValidId(adminUid) && isBootstrappedSuperAdmin();
+        && (
+          (isSuperAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'email', 'displayName']))
+          || (isOwner(adminUid)
+            && isEmailInviteAdmin()
+            && incoming().active == true
+            && incoming().email == authEmailLower()
+            && incoming().role == get(/databases/$(database)/documents/admin_invites/$(authEmailLower())).data.role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'email', 'displayName']))
+        );
+      allow delete: if isValidId(adminUid) && isSuperAdmin();
     }
 
     // Admin-only daily user activity, data entry & cloud publication analytics
     match /analytics_daily/{dateKey} {
       allow get: if isValidDateKey(dateKey) && isAdmin();
-      allow list: if resource.data.dateKey is string && isAdmin();
+      allow list: if isAdmin();
       allow create: if isVerifiedUser()
         && isValidDateKey(dateKey)
         && isValidDailyAnalytics(incoming(), dateKey)
@@ -179,7 +270,7 @@ service cloud.firestore {
           'updatedAt'
         ])
         && isAdmin();
-      allow delete: if isValidDateKey(dateKey) && isBootstrappedSuperAdmin();
+      allow delete: if isValidDateKey(dateKey) && isSuperAdmin();
     }
   }
 }

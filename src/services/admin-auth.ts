@@ -19,6 +19,33 @@ export interface AdminRoleRecord {
   uid: string;
   role: AdminRoleCode;
   active: boolean;
+  email?: string | null;
+  displayName?: string | null;
+  createdAt?: string | null;
+}
+
+export interface AdminInviteRecord {
+  email: string;
+  displayName?: string;
+  role: AdminRoleCode;
+  active: boolean;
+  linkedUid?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  linkedAt?: string | null;
+}
+
+export type AdminLinkStatus = 'LINKED' | 'PENDING_FIRST_LOGIN';
+
+export interface AdminRosterEntry {
+  entryKey: string;
+  source: 'EMAIL_INVITE' | 'UID_ONLY';
+  email: string | null;
+  displayName: string;
+  uid: string | null;
+  role: AdminRoleCode;
+  active: boolean;
+  linkStatus: AdminLinkStatus;
   createdAt?: string | null;
 }
 
@@ -55,6 +82,7 @@ export const ADMIN_ROLE_CODES: readonly AdminRoleCode[] = [
 ];
 
 const VALID_ADMIN_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const VALID_ADMIN_EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
 export const ADMIN_ROLE_LABELS: Record<AdminRoleCode, Record<string, string>> = {
   SUPER_ADMIN: {
@@ -88,9 +116,23 @@ export const ADMIN_ROLE_LABELS: Record<AdminRoleCode, Record<string, string>> = 
 };
 
 export function validateAdminUid(rawUid: string): string | null {
+  if (typeof rawUid !== 'string') return null;
   const trimmed = rawUid.trim();
   if (!VALID_ADMIN_UID_RE.test(trimmed)) return null;
   return trimmed;
+}
+
+export function normalizeAdminEmail(rawEmail: string): string | null {
+  if (typeof rawEmail !== 'string') return null;
+  const normalized = rawEmail.trim().toLowerCase();
+  if (normalized.length < 3 || normalized.length > 128) return null;
+  if (!VALID_ADMIN_EMAIL_RE.test(normalized)) return null;
+  return normalized;
+}
+
+export function sanitizeAdminDisplayName(rawName: string): string {
+  if (typeof rawName !== 'string') return '';
+  return rawName.trim().replace(/\s+/g, ' ').slice(0, 100);
 }
 
 export function isValidAdminRoleCode(value: unknown): value is AdminRoleCode {
@@ -142,14 +184,16 @@ export function isBootstrappedSuperAdminUser(user: AuthUserSnapshot | null): boo
 
 /**
  * Pure RBAC resolver mirroring firestore.rules:
- * - Only verified Firebase Auth users matching the bootstrapped Super Admin email
- *   or an active record in /admins/{uid} are granted CMS access.
+ * - Only verified Firebase Auth users matching the bootstrapped Super Admin email,
+ *   an active record in /admins/{uid}, or an active email invite in /admin_invites/{email}
+ *   are granted CMS access.
  * - Unauthenticated guests and regular signed-in users are strictly denied Admin access.
  */
 export function resolveAdminAccessState(
   user: AuthUserSnapshot | null,
   firestoreRoleDoc: Partial<AdminRoleRecord> | null,
-  authReady: boolean = true
+  authReady: boolean = true,
+  firestoreInviteDoc: Partial<AdminInviteRecord> | null = null
 ): AdminAccessState {
   if (!authReady) {
     return {
@@ -190,19 +234,44 @@ export function resolveAdminAccessState(
     };
   }
 
+  const normalizedUserEmail = normalizeAdminEmail(user.email ?? '');
+
+  // Check active email invite first (source of truth for email-delegated admins)
+  if (
+    user.emailVerified &&
+    firestoreInviteDoc &&
+    firestoreInviteDoc.active === true &&
+    isValidAdminRoleCode(firestoreInviteDoc.role) &&
+    normalizedUserEmail &&
+    normalizeAdminEmail(firestoreInviteDoc.email ?? '') === normalizedUserEmail
+  ) {
+    const isSuper = firestoreInviteDoc.role === 'SUPER_ADMIN';
+    return {
+      status: 'authorized',
+      isAdmin: true,
+      isSuperAdmin: isSuper,
+      role: firestoreInviteDoc.role,
+      canEditCms: true,
+      canManageAdmins: isSuper,
+      email: user.email,
+      uid: user.uid,
+    };
+  }
+
   if (
     user.emailVerified &&
     firestoreRoleDoc &&
     firestoreRoleDoc.active === true &&
     isValidAdminRoleCode(firestoreRoleDoc.role)
   ) {
+    const isSuper = firestoreRoleDoc.role === 'SUPER_ADMIN';
     return {
       status: 'authorized',
       isAdmin: true,
-      isSuperAdmin: false,
+      isSuperAdmin: isSuper,
       role: firestoreRoleDoc.role,
       canEditCms: true,
-      canManageAdmins: false,
+      canManageAdmins: isSuper,
       email: user.email,
       uid: user.uid,
     };
@@ -218,6 +287,80 @@ export function resolveAdminAccessState(
     email: user.email,
     uid: user.uid,
   };
+}
+
+/**
+ * Merges `/admin_invites` (email grants, pending or linked) with `/admins` (UID grants)
+ * into a deduplicated roster for AdminTeamPanel.
+ */
+export function mergeAdminRoster(
+  invites: AdminInviteRecord[],
+  uidRoles: AdminRoleRecord[]
+): AdminRosterEntry[] {
+  const uidById = new Map<string, AdminRoleRecord>();
+  const uidByEmail = new Map<string, AdminRoleRecord>();
+  const consumedUids = new Set<string>();
+
+  for (const roleDoc of Array.isArray(uidRoles) ? uidRoles : []) {
+    if (!roleDoc || !roleDoc.uid) continue;
+    uidById.set(roleDoc.uid, roleDoc);
+    const normEmail = normalizeAdminEmail(roleDoc.email ?? '');
+    if (normEmail) {
+      uidByEmail.set(normEmail, roleDoc);
+    }
+  }
+
+  const entries: AdminRosterEntry[] = [];
+
+  for (const invite of Array.isArray(invites) ? invites : []) {
+    const normEmail = normalizeAdminEmail(invite?.email ?? '');
+    if (!normEmail || !isValidAdminRoleCode(invite?.role)) continue;
+
+    const linkedDoc =
+      (invite.linkedUid ? uidById.get(invite.linkedUid) : undefined) ??
+      uidByEmail.get(normEmail);
+    const resolvedUid = invite.linkedUid?.trim() || linkedDoc?.uid || null;
+    if (resolvedUid) {
+      consumedUids.add(resolvedUid);
+    }
+
+    entries.push({
+      entryKey: `email:${normEmail}`,
+      source: 'EMAIL_INVITE',
+      email: normEmail,
+      displayName: sanitizeAdminDisplayName(
+        invite.displayName || linkedDoc?.displayName || ''
+      ),
+      uid: resolvedUid,
+      role: invite.role,
+      active: Boolean(invite.active),
+      linkStatus: resolvedUid ? 'LINKED' : 'PENDING_FIRST_LOGIN',
+      createdAt: invite.createdAt ?? linkedDoc?.createdAt ?? null,
+    });
+  }
+
+  for (const roleDoc of Array.isArray(uidRoles) ? uidRoles : []) {
+    if (!roleDoc || !roleDoc.uid || consumedUids.has(roleDoc.uid)) continue;
+    if (!isValidAdminRoleCode(roleDoc.role)) continue;
+    const normEmail = normalizeAdminEmail(roleDoc.email ?? '');
+    entries.push({
+      entryKey: `uid:${roleDoc.uid}`,
+      source: 'UID_ONLY',
+      email: normEmail,
+      displayName: sanitizeAdminDisplayName(roleDoc.displayName || ''),
+      uid: roleDoc.uid,
+      role: roleDoc.role,
+      active: Boolean(roleDoc.active),
+      linkStatus: 'LINKED',
+      createdAt: roleDoc.createdAt ?? null,
+    });
+  }
+
+  return entries.sort((a, b) => {
+    const labelA = (a.email ?? a.uid ?? '').toLowerCase();
+    const labelB = (b.email ?? b.uid ?? '').toLowerCase();
+    return labelA.localeCompare(labelB);
+  });
 }
 
 /**

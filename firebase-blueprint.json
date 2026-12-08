@@ -72,7 +72,7 @@
     },
     "AdminRole": {
       "title": "AdminRole",
-      "description": "Authorized CMS administrator profile.",
+      "description": "Authorized CMS administrator profile keyed by Firebase UID.",
       "type": "object",
       "properties": {
         "uid": {
@@ -80,6 +80,14 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
         },
         "role": {
           "type": "string",
@@ -94,6 +102,47 @@
         }
       },
       "required": ["uid", "role", "active", "createdAt"]
+    },
+    "AdminInvite": {
+      "title": "AdminInvite",
+      "description": "Email-based CMS administrator invitation and role assignment keyed by normalized lowercase Google email, auto-linked to Firebase UID on first sign-in.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["SUPER_ADMIN", "LITURGY_EDITOR", "HERITAGE_EDITOR", "TRANSLATOR"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "linkedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "linkedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "role", "active", "linkedUid", "createdAt", "updatedAt"]
     },
     "DailyAnalytics": {
       "title": "DailyAnalytics",
@@ -150,7 +199,11 @@
     },
     "/admins/{adminUid}": {
       "schema": { "$ref": "#/entities/AdminRole" },
-      "description": "CMS admin RBAC registry isolated from public reads."
+      "description": "CMS admin RBAC registry keyed by Firebase UID, isolated from public reads."
+    },
+    "/admin_invites/{emailKey}": {
+      "schema": { "$ref": "#/entities/AdminInvite" },
+      "description": "Email-based CMS admin invitations keyed by lowercase Google email; auto-links Firebase UID on first verified Google sign-in."
     },
     "/analytics_daily/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyAnalytics" },

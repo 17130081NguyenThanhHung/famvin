@@ -41,9 +41,9 @@ import type {
 } from '../types/heritage';
 import {
   auth,
-  fetchAdminRoleDoc,
   fetchCmsBundleFromServer,
   fetchRecentDailyAnalytics,
+  resolveAndAutoLinkAdminRole,
   saveCmsBundle,
   signInWithGoogle,
   signOutAccount,
@@ -54,6 +54,7 @@ import {
   isBootstrappedSuperAdminUser,
   resolveAdminAccessState,
   type AdminAccessState,
+  type AdminInviteRecord,
   type AdminRoleRecord,
 } from '../services/admin-auth';
 import {
@@ -115,6 +116,8 @@ const DEFAULT_CMS_STATE: CmsDataState = {
   celebrations: INITIAL_CELEBRATIONS,
   overrides: INITIAL_OVERRIDES,
   hoursContent: INITIAL_HOURS_CONTENT,
+  hourSlotOverrides: {},
+  celebrationCommonRefs: {},
   massContent: INITIAL_MASS_CONTENT,
   saints: INITIAL_SAINTS,
   books: INITIAL_BOOKS,
@@ -192,6 +195,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [adminRoleDoc, setAdminRoleDoc] = useState<AdminRoleRecord | null>(null);
+  const [adminInviteDoc, setAdminInviteDoc] = useState<AdminInviteRecord | null>(null);
   const [roleChecked, setRoleChecked] = useState(false);
   const [unsavedChangesCount, setUnsavedChangesCount] = useState(0);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'saved' | 'error'>('idle');
@@ -297,16 +301,17 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Resolve Firestore /admins/{uid} role whenever the authenticated user changes
+  // Resolve Firestore /admins/{uid} and /admin_invites/{email} (auto-linking UID on first Google sign-in)
   useEffect(() => {
     if (!authReady) return;
     if (!user) {
       setAdminRoleDoc(null);
+      setAdminInviteDoc(null);
       setRoleChecked(true);
       return;
     }
     // Bootstrapped Super Admin is authenticated directly by verified Google email
-    // and does not require a Firestore /admins/{uid} lookup (works cleanly even offline).
+    // and does not require a Firestore lookup (works cleanly even offline).
     if (
       isBootstrappedSuperAdminUser({
         uid: user.uid,
@@ -315,20 +320,28 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       })
     ) {
       setAdminRoleDoc(null);
+      setAdminInviteDoc(null);
       setRoleChecked(true);
       return;
     }
     let active = true;
     setRoleChecked(false);
-    fetchAdminRoleDoc(user.uid)
-      .then((docRecord) => {
+    resolveAndAutoLinkAdminRole({
+      uid: user.uid,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      displayName: user.displayName,
+    })
+      .then(({ roleDoc, inviteDoc }) => {
         if (!active) return;
-        setAdminRoleDoc(docRecord);
+        setAdminRoleDoc(roleDoc);
+        setAdminInviteDoc(inviteDoc);
         setRoleChecked(true);
       })
       .catch(() => {
         if (!active) return;
         setAdminRoleDoc(null);
+        setAdminInviteDoc(null);
         setRoleChecked(true);
       });
     return () => {
@@ -344,8 +357,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           emailVerified: user.emailVerified,
         }
       : null;
-    return resolveAdminAccessState(authUserSnapshot, adminRoleDoc, authReady && roleChecked);
-  }, [user, adminRoleDoc, authReady, roleChecked]);
+    return resolveAdminAccessState(
+      authUserSnapshot,
+      adminRoleDoc,
+      authReady && roleChecked,
+      adminInviteDoc
+    );
+  }, [user, adminRoleDoc, adminInviteDoc, authReady, roleChecked]);
 
   const refreshAnalytics = useCallback(async () => {
     if (!adminAccess.canEditCms || !user) return;

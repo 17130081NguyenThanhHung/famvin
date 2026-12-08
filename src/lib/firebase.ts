@@ -20,8 +20,12 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { sanitizeForFirestore } from './firestore-sanitize';
 import {
+  BOOTSTRAPPED_SUPER_ADMIN_EMAIL,
   isValidAdminRoleCode,
+  normalizeAdminEmail,
+  sanitizeAdminDisplayName,
   validateAdminUid,
+  type AdminInviteRecord,
   type AdminRoleCode,
   type AdminRoleRecord,
 } from '../services/admin-auth';
@@ -272,6 +276,8 @@ export async function fetchAdminRoleDoc(uid: string): Promise<AdminRoleRecord | 
       uid: safeUid,
       role: data.role,
       active: data.active,
+      email: typeof data?.email === 'string' && data.email ? data.email : null,
+      displayName: typeof data?.displayName === 'string' ? data.displayName : null,
       createdAt:
         typeof data?.createdAt?.toDate === 'function'
           ? data.createdAt.toDate().toISOString()
@@ -289,11 +295,161 @@ export async function fetchAdminRoleDoc(uid: string): Promise<AdminRoleRecord | 
   }
 }
 
+export async function fetchAdminInviteDoc(email: string): Promise<AdminInviteRecord | null> {
+  const safeEmail = normalizeAdminEmail(email);
+  if (!safeEmail || !auth.currentUser) return null;
+  const path = `admin_invites/${safeEmail}`;
+  try {
+    const snap = await getDoc(doc(db, 'admin_invites', safeEmail));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    if (!isValidAdminRoleCode(data?.role) || typeof data?.active !== 'boolean') {
+      return null;
+    }
+    return {
+      email: safeEmail,
+      displayName: typeof data?.displayName === 'string' ? data.displayName : '',
+      role: data.role,
+      active: data.active,
+      linkedUid: typeof data?.linkedUid === 'string' && data.linkedUid ? data.linkedUid : null,
+      createdAt:
+        typeof data?.createdAt?.toDate === 'function'
+          ? data.createdAt.toDate().toISOString()
+          : null,
+      updatedAt:
+        typeof data?.updatedAt?.toDate === 'function'
+          ? data.updatedAt.toDate().toISOString()
+          : null,
+      linkedAt:
+        typeof data?.linkedAt?.toDate === 'function'
+          ? data.linkedAt.toDate().toISOString()
+          : null,
+    };
+  } catch (error) {
+    if (
+      isOfflineOrUnavailableError(error) ||
+      (error instanceof Error && /permission|denied/i.test(error.message))
+    ) {
+      return null;
+    }
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+/**
+ * Resolves a signed-in Google user's admin access from both `/admins/{uid}` and
+ * `/admin_invites/{email}`. When an active email invite matches a verified user,
+ * automatically links their Firebase UID to `/admin_invites/{email}` and creates/syncs
+ * their `/admins/{uid}` profile so both email-based and UID-based rules stay in sync.
+ */
+export async function resolveAndAutoLinkAdminRole(user: {
+  uid: string;
+  email: string | null;
+  emailVerified: boolean;
+  displayName?: string | null;
+}): Promise<{
+  roleDoc: AdminRoleRecord | null;
+  inviteDoc: AdminInviteRecord | null;
+  autoLinked: boolean;
+}> {
+  const safeUid = validateAdminUid(user.uid);
+  const safeEmail = user.emailVerified ? normalizeAdminEmail(user.email ?? '') : null;
+
+  const [roleDoc, inviteDoc] = await Promise.all([
+    safeUid ? fetchAdminRoleDoc(safeUid) : Promise.resolve(null),
+    safeEmail ? fetchAdminInviteDoc(safeEmail) : Promise.resolve(null),
+  ]);
+
+  let resolvedRoleDoc = roleDoc;
+  let resolvedInviteDoc = inviteDoc;
+  let autoLinked = false;
+
+  if (safeUid && safeEmail && inviteDoc && inviteDoc.active) {
+    const desiredDisplayName = sanitizeAdminDisplayName(
+      inviteDoc.displayName || user.displayName || ''
+    );
+    const needsInviteLink = inviteDoc.linkedUid !== safeUid;
+    const needsUidCreate = !roleDoc;
+    const needsUidSync =
+      Boolean(roleDoc) &&
+      (roleDoc?.role !== inviteDoc.role ||
+        roleDoc?.active !== inviteDoc.active ||
+        (roleDoc?.email ?? '') !== safeEmail);
+
+    if (needsInviteLink) {
+      try {
+        await updateDoc(doc(db, 'admin_invites', safeEmail), {
+          linkedUid: safeUid,
+          linkedAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        resolvedInviteDoc = {
+          ...inviteDoc,
+          linkedUid: safeUid,
+          linkedAt: new Date().toISOString(),
+        };
+        autoLinked = true;
+      } catch (err) {
+        console.warn('[admin-auth] Auto-link invite update skipped:', err);
+      }
+    }
+
+    if (needsUidCreate) {
+      try {
+        await setDoc(doc(db, 'admins', safeUid), {
+          uid: safeUid,
+          email: safeEmail,
+          displayName: desiredDisplayName,
+          role: inviteDoc.role,
+          active: true,
+          createdAt: serverTimestamp(),
+        });
+        resolvedRoleDoc = {
+          uid: safeUid,
+          email: safeEmail,
+          displayName: desiredDisplayName,
+          role: inviteDoc.role,
+          active: true,
+          createdAt: new Date().toISOString(),
+        };
+        autoLinked = true;
+      } catch (err) {
+        console.warn('[admin-auth] Auto-link /admins/{uid} creation skipped:', err);
+      }
+    } else if (needsUidSync) {
+      try {
+        await updateDoc(doc(db, 'admins', safeUid), {
+          role: inviteDoc.role,
+          active: inviteDoc.active,
+          email: safeEmail,
+          displayName: desiredDisplayName,
+        });
+        resolvedRoleDoc = {
+          ...(roleDoc as AdminRoleRecord),
+          role: inviteDoc.role,
+          active: inviteDoc.active,
+          email: safeEmail,
+          displayName: desiredDisplayName,
+        };
+        autoLinked = true;
+      } catch (err) {
+        console.warn('[admin-auth] Auto-link /admins/{uid} sync skipped:', err);
+      }
+    }
+  }
+
+  return {
+    roleDoc: resolvedRoleDoc,
+    inviteDoc: resolvedInviteDoc,
+    autoLinked,
+  };
+}
+
 export async function listAdminRoles(): Promise<AdminRoleRecord[]> {
   if (!auth.currentUser) return [];
   const path = 'admins';
   try {
-    const snap = await getDocs(collection(db, 'admins'));
+    const snap = await getDocs(query(collection(db, 'admins'), limit(200)));
     const rows: AdminRoleRecord[] = [];
     snap.forEach((docSnap) => {
       const data = docSnap.data();
@@ -302,6 +458,8 @@ export async function listAdminRoles(): Promise<AdminRoleRecord[]> {
           uid: docSnap.id,
           role: data.role,
           active: data.active,
+          email: typeof data?.email === 'string' && data.email ? data.email : null,
+          displayName: typeof data?.displayName === 'string' ? data.displayName : null,
           createdAt:
             typeof data?.createdAt?.toDate === 'function'
               ? data.createdAt.toDate().toISOString()
@@ -318,10 +476,150 @@ export async function listAdminRoles(): Promise<AdminRoleRecord[]> {
   }
 }
 
+export async function listAdminInvites(): Promise<AdminInviteRecord[]> {
+  if (!auth.currentUser) return [];
+  const path = 'admin_invites';
+  try {
+    const snap = await getDocs(query(collection(db, 'admin_invites'), limit(200)));
+    const rows: AdminInviteRecord[] = [];
+    snap.forEach((docSnap) => {
+      const data = docSnap.data();
+      const email = normalizeAdminEmail(typeof data?.email === 'string' ? data.email : docSnap.id);
+      if (email && isValidAdminRoleCode(data?.role) && typeof data?.active === 'boolean') {
+        rows.push({
+          email,
+          displayName: typeof data?.displayName === 'string' ? data.displayName : '',
+          role: data.role,
+          active: data.active,
+          linkedUid: typeof data?.linkedUid === 'string' && data.linkedUid ? data.linkedUid : null,
+          createdAt:
+            typeof data?.createdAt?.toDate === 'function'
+              ? data.createdAt.toDate().toISOString()
+              : null,
+          updatedAt:
+            typeof data?.updatedAt?.toDate === 'function'
+              ? data.updatedAt.toDate().toISOString()
+              : null,
+          linkedAt:
+            typeof data?.linkedAt?.toDate === 'function'
+              ? data.linkedAt.toDate().toISOString()
+              : null,
+        });
+      }
+    });
+    return rows.sort((a, b) => a.email.localeCompare(b.email));
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      throw new Error('Không thể tải danh sách Email quản trị do mất kết nối Firestore Cloud.');
+    }
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function upsertAdminEmailInvite(
+  rawEmail: string,
+  role: AdminRoleCode,
+  options?: { displayName?: string; active?: boolean }
+): Promise<AdminInviteRecord> {
+  const safeEmail = normalizeAdminEmail(rawEmail);
+  if (!safeEmail) {
+    throw new Error('Địa chỉ Email Google không hợp lệ (ví dụ: tencongtacvien@gmail.com).');
+  }
+  if (safeEmail === BOOTSTRAPPED_SUPER_ADMIN_EMAIL) {
+    throw new Error('Tài khoản Quản trị viên gốc đã được bảo vệ mặc định trong hệ thống.');
+  }
+  if (!isValidAdminRoleCode(role)) {
+    throw new Error('Vai trò Quản trị viên không hợp lệ.');
+  }
+  if (!auth.currentUser) {
+    throw new Error('Vui lòng đăng nhập tài khoản Quản trị viên Cấp cao.');
+  }
+
+  const safeDisplayName = sanitizeAdminDisplayName(options?.displayName ?? '');
+  const activeFlag = options?.active ?? true;
+  const path = `admin_invites/${safeEmail}`;
+  const ref = doc(db, 'admin_invites', safeEmail);
+
+  try {
+    const existing = await getDoc(ref);
+    let linkedUid: string | null = null;
+
+    if (existing.exists()) {
+      const existingData = existing.data();
+      linkedUid =
+        typeof existingData?.linkedUid === 'string' && existingData.linkedUid
+          ? existingData.linkedUid
+          : null;
+      const nextDisplayName =
+        options?.displayName !== undefined
+          ? safeDisplayName
+          : sanitizeAdminDisplayName(
+              typeof existingData?.displayName === 'string' ? existingData.displayName : ''
+            );
+
+      await updateDoc(ref, {
+        displayName: nextDisplayName,
+        role,
+        active: Boolean(activeFlag),
+        updatedAt: serverTimestamp(),
+      });
+
+      // Keep linked /admins/{uid} synchronized immediately if already linked
+      if (linkedUid && validateAdminUid(linkedUid)) {
+        const uidRef = doc(db, 'admins', linkedUid);
+        const uidSnap = await getDoc(uidRef);
+        if (uidSnap.exists()) {
+          await updateDoc(uidRef, {
+            role,
+            active: Boolean(activeFlag),
+            email: safeEmail,
+            displayName: nextDisplayName,
+          });
+        }
+      }
+
+      return {
+        email: safeEmail,
+        displayName: nextDisplayName,
+        role,
+        active: Boolean(activeFlag),
+        linkedUid,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    await setDoc(ref, {
+      email: safeEmail,
+      displayName: safeDisplayName,
+      role,
+      active: Boolean(activeFlag),
+      linkedUid: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      email: safeEmail,
+      displayName: safeDisplayName,
+      role,
+      active: Boolean(activeFlag),
+      linkedUid: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      throw new Error('Không thể lưu phân quyền Email do mất kết nối Firestore Cloud.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
 export async function upsertAdminRole(
   rawUid: string,
   role: AdminRoleCode,
-  active: boolean
+  active: boolean,
+  options?: { email?: string | null; displayName?: string }
 ): Promise<void> {
   const safeUid = validateAdminUid(rawUid);
   if (!safeUid) {
@@ -333,22 +631,46 @@ export async function upsertAdminRole(
   if (!auth.currentUser) {
     throw new Error('Vui lòng đăng nhập tài khoản Quản trị viên Cấp cao.');
   }
+  const safeEmail = options?.email ? normalizeAdminEmail(options.email) : null;
+  const safeDisplayName =
+    options?.displayName !== undefined ? sanitizeAdminDisplayName(options.displayName) : undefined;
+
   const path = `admins/${safeUid}`;
   const ref = doc(db, 'admins', safeUid);
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
-      await updateDoc(ref, {
+      const updatePayload: Record<string, unknown> = {
         role,
         active: Boolean(active),
-      });
+      };
+      if (safeEmail !== null) updatePayload.email = safeEmail;
+      if (safeDisplayName !== undefined) updatePayload.displayName = safeDisplayName;
+      await updateDoc(ref, updatePayload);
     } else {
-      await setDoc(ref, {
+      const createPayload: Record<string, unknown> = {
         uid: safeUid,
         role,
         active: Boolean(active),
         createdAt: serverTimestamp(),
-      });
+      };
+      if (safeEmail) createPayload.email = safeEmail;
+      if (safeDisplayName) createPayload.displayName = safeDisplayName;
+      await setDoc(ref, createPayload);
+    }
+
+    // Also sync matching email invite if present
+    if (safeEmail && safeEmail !== BOOTSTRAPPED_SUPER_ADMIN_EMAIL) {
+      const inviteRef = doc(db, 'admin_invites', safeEmail);
+      const inviteSnap = await getDoc(inviteRef);
+      if (inviteSnap.exists()) {
+        await updateDoc(inviteRef, {
+          role,
+          active: Boolean(active),
+          ...(safeDisplayName !== undefined ? { displayName: safeDisplayName } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      }
     }
   } catch (error) {
     if (isOfflineOrUnavailableError(error)) {
@@ -371,6 +693,45 @@ export async function deleteAdminRole(rawUid: string): Promise<void> {
       throw new Error('Không thể xóa quyền Quản trị viên do mất kết nối Firestore Cloud.');
     }
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function revokeAdminAccess(entry: {
+  email?: string | null;
+  uid?: string | null;
+}): Promise<void> {
+  if (!auth.currentUser) {
+    throw new Error('Vui lòng đăng nhập tài khoản Quản trị viên Cấp cao.');
+  }
+  const safeEmail = entry.email ? normalizeAdminEmail(entry.email) : null;
+  const safeUid = entry.uid ? validateAdminUid(entry.uid) : null;
+  if (!safeEmail && !safeUid) {
+    throw new Error('Không xác định được Email hoặc UID cần thu hồi quyền.');
+  }
+
+  let resolvedUid = safeUid;
+
+  if (safeEmail) {
+    const invitePath = `admin_invites/${safeEmail}`;
+    try {
+      if (!resolvedUid) {
+        const snap = await getDoc(doc(db, 'admin_invites', safeEmail));
+        const linked = snap.exists() ? snap.data()?.linkedUid : null;
+        if (typeof linked === 'string' && validateAdminUid(linked)) {
+          resolvedUid = linked;
+        }
+      }
+      await deleteDoc(doc(db, 'admin_invites', safeEmail));
+    } catch (error) {
+      if (isOfflineOrUnavailableError(error)) {
+        throw new Error('Không thể thu hồi quyền Email do mất kết nối Firestore Cloud.');
+      }
+      handleFirestoreError(error, OperationType.DELETE, invitePath);
+    }
+  }
+
+  if (resolvedUid) {
+    await deleteAdminRole(resolvedUid);
   }
 }
 

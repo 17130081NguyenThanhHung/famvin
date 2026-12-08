@@ -57,6 +57,7 @@ import { AdminGlobalContentPanel } from './AdminGlobalContentPanel';
 import { AdminTeamPanel } from './AdminTeamPanel';
 import { AdminVincentianFeastEditor } from './AdminVincentianFeastEditor';
 import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
+import { SlotBasedLiturgyEditor } from './SlotBasedLiturgyEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import type { DeletableCollectionKey } from '../../services/cms-persistence';
 import {
@@ -1381,14 +1382,33 @@ export function AdminCmsWorkspace({
         </div>
       )}
 
-      {/* TAB 3: SPLIT-SCREEN LITURGY OF THE HOURS STUDIO */}
+      {/* TAB 3: SLOT-BASED 4-LAYER LITURGY OF THE HOURS STUDIO */}
       {adminAccess.canEditCms && safeActiveTab === 'LITURGY_EDITOR' && (
         <div className="space-y-5">
-          <LiturgicalVisualEditor mode="HOURS" lang={lang} onNotify={showToast} />
+          <SlotBasedLiturgyEditor lang={lang} onNotify={showToast} />
+
+          {/* Optional Collapsible Full-Hour Legacy Editor for pasting full non-Vietnamese hours */}
+          <details
+            className="rounded-xl border p-4"
+            style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+          >
+            <summary
+              className="text-xs font-semibold uppercase tracking-wider cursor-pointer select-none"
+              style={{ color: 'var(--v-text-muted)' }}
+            >
+              {bi(
+                'Trình dán toàn văn Giờ Kinh (phiên bản cũ — dùng khi cần dán nguyên bài đa ngữ)',
+                'Legacy Full-Hour Paste Editor (Optional)'
+              )}
+            </summary>
+            <div className="pt-4">
+              <LiturgicalVisualEditor mode="HOURS" lang={lang} onNotify={showToast} />
+            </div>
+          </details>
 
           {/* Optional Collapsible Script JSON Importer for advanced batch imports */}
           <details
-            className="rounded-2xl border p-5"
+            className="rounded-xl border p-4"
             style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
           >
             <summary

@@ -162,6 +162,75 @@ export type HoursContentBundle = Record<
   Partial<Record<LiturgicalHourType, HourSectionItem[]>>
 >;
 
+/**
+ * 11 canonical independent liturgical slots for Slot-Based Inheritance Architecture.
+ */
+export type LiturgicalSlotId =
+  | 'slot_invitatory'
+  | 'slot_hymn'
+  | 'slot_psalmody'
+  | 'slot_reading_1'
+  | 'slot_responsory_1'
+  | 'slot_reading_2'
+  | 'slot_responsory_2'
+  | 'slot_te_deum'
+  | 'slot_gospel_canticle'
+  | 'slot_intercessions'
+  | 'slot_prayer';
+
+/**
+ * 9 canonical Common of Saints slugs matching public/data/kpv-book/commons.json.
+ */
+export type CommonOfSaintsCode =
+  | 'THANH_TU_DAO'
+  | 'THANH_MUC_TU'
+  | 'THANH_TIEN_SI'
+  | 'THANH_TRINH_NU'
+  | 'THANH_NAM'
+  | 'THANH_NU'
+  | 'DUC_MARIA'
+  | 'THANH_TONG_DO'
+  | 'CUNG_HIEN';
+
+/**
+ * 4-Layer Inheritance Hierarchy + Common of Saints Buffer.
+ */
+export type LiturgicalLayerKind =
+  | 'PSALTER_BASE'
+  | 'SEASONAL'
+  | 'COMMON_OF_SAINTS'
+  | 'GENERAL_FEAST'
+  | 'VINCENTIAN_FEAST';
+
+/**
+ * Sparse override value for a single liturgical slot.
+ * Only non-empty fields are persisted so Firestore payloads stay minimal.
+ */
+export interface SlotContentOverride {
+  /** Editable liturgical markup text per language (vi, en, fr, es, it, la) */
+  textByLang?: Record<string, string>;
+  /** Optional scripture or patristic citation (e.g., "Rm 12,1-2" or "Thư thánh Vinh Sơn...") */
+  citation?: string;
+  /** Invitatory Psalm preference for slot_invitatory ('94' | '99' | '66' | '23') */
+  invitatoryPsalmId?: '94' | '99' | '66' | '23';
+  /** Explicit Te Deum toggle for slot_te_deum (Office of Readings); undefined = inherit */
+  teDeumEnabled?: boolean;
+}
+
+export type HourSlotsOverrideMap = Partial<Record<LiturgicalSlotId, SlotContentOverride>>;
+
+export type LayerHoursSlotMap = Partial<Record<LiturgicalHourType, HourSlotsOverrideMap>>;
+
+/**
+ * Sparse map keyed by canonical layer key:
+ * - Layer 1 (Psalter Base):   `psalter:w1-d0` .. `psalter:w4-d6` (d0=Sun..d6=Sat)
+ * - Layer 2 (Seasonal):       `season:ADVENT` | `season:CHRISTMAS` | `season:LENT` | `season:TRIDUUM` | `season:EASTER` | `season:ORDINARY`
+ * - Buffer  (Common Saints):  `common:THANH_MUC_TU` .. etc.
+ * - Layer 3 (Church Feast):   `feast:<celebrationSlug>`
+ * - Layer 4 (Vincentian):     `vincentian:<celebrationSlug>`
+ */
+export type HourSlotOverridesBundle = Record<string, LayerHoursSlotMap>;
+
 export interface MassReadingItem {
   id: string;
   partType:

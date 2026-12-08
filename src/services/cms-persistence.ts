@@ -1,8 +1,10 @@
 import type {
   BranchOverrideRecord,
   CelebrationRecord,
+  CommonOfSaintsCode,
   CustomFontConfig,
   HoursContentBundle,
+  HourSlotOverridesBundle,
   LanguageItem,
   LiturgicalHourType,
   MassContentBundle,
@@ -22,6 +24,10 @@ import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
 import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
 import { mergeSuperiorsWithEnrichedDefaults } from './superiors-profile';
 import { mergeSaintsWithEnrichedDefaults } from './saints-enrichment';
+import {
+  sanitizeCelebrationCommonRefs,
+  sanitizeHourSlotOverrides,
+} from './liturgical-slot-inheritance';
 
 export const CURRENT_CATALOG_REVISION = 2;
 
@@ -97,6 +103,10 @@ export interface PersistentCmsState {
   celebrations: CelebrationRecord[];
   overrides: BranchOverrideRecord[];
   hoursContent: HoursContentBundle;
+  /** Sparse 4-layer slot overrides for the Liturgy of the Hours */
+  hourSlotOverrides?: HourSlotOverridesBundle;
+  /** Optional Common of Saints mapping per celebration slug */
+  celebrationCommonRefs?: Record<string, CommonOfSaintsCode>;
   massContent: MassContentBundle;
   saints: SaintProfile[];
   books: LibraryBook[];
@@ -438,6 +448,10 @@ export function hydrateCmsSnapshot(
     superiors: hydratedSuperiors,
     prayers: hydratedPrayers,
     hoursContent: applyHourDeletions(snap.hoursContent, defaults.hoursContent, deletedSet, isInitialized),
+    hourSlotOverrides: sanitizeHourSlotOverrides(snap.hourSlotOverrides ?? defaults.hourSlotOverrides),
+    celebrationCommonRefs: sanitizeCelebrationCommonRefs(
+      snap.celebrationCommonRefs ?? defaults.celebrationCommonRefs
+    ),
     massContent: applyMassDeletions(snap.massContent, defaults.massContent, deletedSet, isInitialized),
     uiTranslations: mergeUiTranslationsWithBrandMigration(
       defaults.uiTranslations,
@@ -464,6 +478,8 @@ export function serializeCmsPayload(state: PersistentCmsState): Record<string, u
     celebrations: state.celebrations,
     overrides: state.overrides,
     hoursContent: state.hoursContent,
+    hourSlotOverrides: sanitizeHourSlotOverrides(state.hourSlotOverrides),
+    celebrationCommonRefs: sanitizeCelebrationCommonRefs(state.celebrationCommonRefs),
     massContent: state.massContent,
     saints: state.saints,
     books: state.books,

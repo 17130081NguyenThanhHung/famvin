@@ -266,3 +266,44 @@ test('catalogRevision v1 -> v2 upgrade seeds newly shipped Vincentian celebratio
   // Deleted prayer stays permanently deleted!
   assert.equal(hydrated.prayers.some((p) => p.id === deletedPrayer.id), false);
 });
+
+test('sparse hourSlotOverrides and celebrationCommonRefs round-trip cleanly through serializeCmsPayload and hydrateCmsSnapshot', () => {
+  const defaults = createDefaults();
+  const stateWithSlots: PersistentCmsState = {
+    ...defaults,
+    version: 5,
+    hourSlotOverrides: {
+      'vincentian:st-vincent-de-paul': {
+        MORNING_PRAYER: {
+          slot_prayer: { textByLang: { vi: 'Lời nguyện riêng kính thánh Vinh Sơn.' } },
+        },
+        OFFICE_OF_READINGS: {
+          slot_te_deum: { teDeumEnabled: true },
+        },
+      },
+      'empty:layer': {},
+    },
+    celebrationCommonRefs: {
+      'st-vincent-de-paul': 'THANH_MUC_TU',
+    },
+  };
+
+  const payload = serializeCmsPayload(stateWithSlots);
+  const hydrated = hydrateCmsSnapshot(defaults, payload as Partial<PersistentCmsState>, {
+    fromCloud: true,
+  });
+
+  assert.equal(
+    hydrated.hourSlotOverrides?.['vincentian:st-vincent-de-paul']?.MORNING_PRAYER?.slot_prayer
+      ?.textByLang?.vi,
+    'Lời nguyện riêng kính thánh Vinh Sơn.'
+  );
+  assert.equal(
+    hydrated.hourSlotOverrides?.['vincentian:st-vincent-de-paul']?.OFFICE_OF_READINGS?.slot_te_deum
+      ?.teDeumEnabled,
+    true
+  );
+  assert.equal(hydrated.hourSlotOverrides?.['empty:layer'], undefined);
+  assert.equal(hydrated.celebrationCommonRefs?.['st-vincent-de-paul'], 'THANH_MUC_TU');
+});
+

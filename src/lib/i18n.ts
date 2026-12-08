@@ -374,7 +374,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     invitatorySelectNote: 'Kinh Sáng có thể chọn 1 trong 4 Thánh vịnh: Tv 94, Tv 99, Tv 66 hoặc Tv 23',
     complineHymnSelectLabel: 'Chọn Thánh thi Kinh Tối:',
     complineHymnSelectNote: 'Chọn 1 trong 2 bài Thánh thi (hoặc bài Mùa Phục Sinh)',
-    complineMarianSelectLabel: 'Chọn Ca vãn kính Đức Mẹ:',
+    complineMarianSelectLabel: 'Ca vãn kính Đức Mẹ:',
     complineMarianSelectNote: 'Chọn 1 trong 5 bài Ca vãn kính Đức Mẹ để đọc cuối Kinh Tối',
     missalModalSubtitle: 'Phụng vụ Thánh Lễ và Tiểu sử 32 ngày lễ các Thánh & Chân phước Gia đình Vinh Sơn',
     missalTabFeasts: '32 Lễ Các Thánh & Chân Phước',

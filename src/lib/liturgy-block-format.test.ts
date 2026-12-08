@@ -1184,6 +1184,24 @@ test('Inline trailing numbered antiphons glued to previous psalm verses (09/08) 
   assert.equal(tcKhEnr[tcKhEnr.length - 1].text, tcKhEnr[0].text);
 });
 
+test('Compline Marian Antiphon compact labels match exact Vietnamese + Latin specifications', async () => {
+  const { COMPLINE_MARIAN_ANTIPHONS, COMPLINE_MARIAN_ORDER } = await import(
+    '../data/hour-supplements'
+  );
+  const rendered = COMPLINE_MARIAN_ORDER.map((id) => {
+    const def = COMPLINE_MARIAN_ANTIPHONS[id];
+    return `${def.shortLabelByLang.vi} · ${def.latinTitle}`;
+  });
+  assert.deepEqual(rendered, [
+    '1. Kính chào Đức Nữ Vương · Salve Regina',
+    '2. Lạy Mẫu Nghi cao cả · Alma Redemptoris',
+    '3. Kính lạy Bà, Vị Nữ Hoàng · Ave Regina Caelorum',
+    '4. Lạy Đức Mẹ Chúa Trời · Sub tuum praesidium',
+    '5. Mừng vui lên (Mùa Phục Sinh) · Regina Caeli',
+  ]);
+});
+
+
 
 
 

@@ -649,11 +649,11 @@ export const COMPLINE_MARIAN_ANTIPHONS: Record<ComplineMarianId, ComplineMarianD
       it: '1. Salve Regina',
     },
     seasonHintByLang: {
-      vi: 'Salve Regina · Thường Niên',
-      en: 'Hail, Holy Queen · Ordinary Time',
-      fr: 'Salve Regina · Temps Ordinaire',
-      es: 'Salve Regina · Tiempo Ordinario',
-      it: 'Salve Regina · Tempo Ordinario',
+      vi: 'Salve Regina',
+      en: 'Hail, Holy Queen',
+      fr: 'Salve Regina',
+      es: 'Salve Regina',
+      it: 'Salve Regina',
     },
     blocksVi: [
       {
@@ -722,7 +722,7 @@ export const COMPLINE_MARIAN_ANTIPHONS: Record<ComplineMarianId, ComplineMarianD
   },
   alma: {
     id: 'alma',
-    latinTitle: 'Alma Redemptoris Mater',
+    latinTitle: 'Alma Redemptoris',
     shortLabelByLang: {
       vi: '2. Lạy Mẫu Nghi cao cả',
       en: '2. Alma Redemptoris',
@@ -731,11 +731,11 @@ export const COMPLINE_MARIAN_ANTIPHONS: Record<ComplineMarianId, ComplineMarianD
       it: '2. Alma Redemptoris',
     },
     seasonHintByLang: {
-      vi: 'Alma Redemptoris · Mùa Vọng & Giáng Sinh',
-      en: 'Advent & Christmas',
-      fr: 'Avent & Noël',
-      es: 'Adviento y Navidad',
-      it: 'Avvento e Natale',
+      vi: 'Alma Redemptoris',
+      en: 'Alma Redemptoris',
+      fr: 'Alma Redemptoris',
+      es: 'Alma Redemptoris',
+      it: 'Alma Redemptoris',
     },
     blocksVi: [
       {
@@ -800,11 +800,11 @@ export const COMPLINE_MARIAN_ANTIPHONS: Record<ComplineMarianId, ComplineMarianD
       it: '3. Ave Regina Caelorum',
     },
     seasonHintByLang: {
-      vi: 'Ave Regina Caelorum · Mùa Chay',
-      en: 'Lent',
-      fr: 'Carême',
-      es: 'Cuaresma',
-      it: 'Quaresima',
+      vi: 'Ave Regina Caelorum',
+      en: 'Ave Regina Caelorum',
+      fr: 'Ave Regina Caelorum',
+      es: 'Ave Regina Caelorum',
+      it: 'Ave Regina Caelorum',
     },
     blocksVi: [
       {
@@ -847,11 +847,11 @@ export const COMPLINE_MARIAN_ANTIPHONS: Record<ComplineMarianId, ComplineMarianD
       it: '4. Sub tuum praesidium',
     },
     seasonHintByLang: {
-      vi: 'Sub tuum praesidium · Quanh năm',
-      en: 'Year-round',
-      fr: 'Toute l’année',
-      es: 'Todo el año',
-      it: 'Tutto l’anno',
+      vi: 'Sub tuum praesidium',
+      en: 'Sub tuum praesidium',
+      fr: 'Sub tuum praesidium',
+      es: 'Sub tuum praesidium',
+      it: 'Sub tuum praesidium',
     },
     blocksVi: [
       {
@@ -905,11 +905,11 @@ export const COMPLINE_MARIAN_ANTIPHONS: Record<ComplineMarianId, ComplineMarianD
       it: '5. Regina Caeli (Pasqua)',
     },
     seasonHintByLang: {
-      vi: 'Regina Caeli · Mùa Phục Sinh',
-      en: 'Easter Season',
-      fr: 'Temps Pascal',
-      es: 'Tiempo Pascual',
-      it: 'Tempo di Pasqua',
+      vi: 'Regina Caeli',
+      en: 'Regina Caeli',
+      fr: 'Regina Caeli',
+      es: 'Regina Caeli',
+      it: 'Regina Caeli',
     },
     blocksVi: [
       {

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {
+  appendCommemorationToHourItems,
+  appendCommemorationToSeasonalHour,
   deduplicatePdfSectionIds,
   ensureUniqueHourSectionIds,
   extractPrimarySeasonalHourSections,
@@ -592,6 +594,182 @@ test('Liturgy supplement and override helpers safely tolerate malformed CMS sect
 
   const complineMarian = applyComplineMarianAndResponsoryToHourItems(malformed, 'salve', true, false);
   assert.ok(complineMarian.complineMarianSectionId);
+});
+
+test('Commemoration Mode preserves 100% of seasonal hour and only appends Saint Collect (plus Reading II in Office of Readings)', async () => {
+  // 1. Unit test for appendCommemorationToSeasonalHour (Morning Prayer)
+  const seasonalMorning: PdfHourSection[] = [
+    { id: 'gd', title: 'Giáo đầu', blocks: [{ type: 'paragraph', text: 'Lạy Chúa trời...' }] },
+    { id: 'hymn', title: 'Thánh thi', blocks: [{ type: 'verse', lines: ['Mùa Vọng câu 1', 'Mùa Vọng câu 2'] }] },
+    { id: 'ps1', title: 'Ca vịnh · Tv 50', blocks: [{ type: 'paragraph', text: 'Nội dung Tv 50' }] },
+    { id: 'collect', title: 'Lời nguyện', blocks: [{ type: 'paragraph', text: 'Lời nguyện chính của ngày thường Mùa Vọng.' }] },
+    { id: 'end', title: 'Kết thúc', blocks: [{ type: 'paragraph', text: 'Xin Chúa chúc lành.' }] },
+  ];
+  const saintCollect: PdfHourSection = {
+    id: 'st-collect',
+    title: 'Lời nguyện',
+    blocks: [{ type: 'paragraph', text: 'Lạy Chúa, Chúa đã ban cho thánh Phêrô Canisiô...' }],
+  };
+
+  const mergedMorning = appendCommemorationToSeasonalHour({
+    seasonalSections: seasonalMorning,
+    activeHour: 'MORNING_PRAYER',
+    saintTitle: 'Thánh Phêrô Canisiô',
+    commemorationCollect: saintCollect,
+  });
+
+  // Original seasonal sections remain completely intact
+  assert.equal(mergedMorning.length, seasonalMorning.length + 1);
+  assert.equal(mergedMorning[1].title, 'Thánh thi');
+  assert.equal(mergedMorning[3].title, 'Lời nguyện');
+  assert.equal(mergedMorning[3].blocks[0]?.text, 'Lời nguyện chính của ngày thường Mùa Vọng.');
+  // Commemoration Collect is inserted right after seasonal Lời nguyện and before Kết thúc
+  assert.equal(mergedMorning[4].title, 'Lời nguyện Kỷ niệm · Thánh Phêrô Canisiô');
+  assert.ok(
+    mergedMorning[4].blocks.some((b) => (b.text ?? '').includes('thánh Phêrô Canisiô')),
+    'Commemoration collect text must be appended'
+  );
+  assert.equal(mergedMorning[5].title, 'Kết thúc');
+
+  // 2. NIGHT_PRAYER is never altered by Commemoration Mode
+  const unchangedCompline = appendCommemorationToSeasonalHour({
+    seasonalSections: seasonalMorning,
+    activeHour: 'NIGHT_PRAYER',
+    saintTitle: 'Thánh Phêrô Canisiô',
+    commemorationCollect: saintCollect,
+  });
+  assert.equal(unchangedCompline.length, seasonalMorning.length);
+
+  // 3. OFFICE_OF_READINGS appends Reading II (+ Responsory II) before Lời nguyện AND Commemoration Collect after Lời nguyện
+  const seasonalOor: PdfHourSection[] = [
+    { id: 'r1', title: 'Bài đọc I', blocks: [{ type: 'paragraph', text: 'Bài đọc I Mùa Chay' }] },
+    { id: 'col', title: 'Lời nguyện', blocks: [{ type: 'paragraph', text: 'Lời nguyện Mùa Chay.' }] },
+  ];
+  const saintR2: PdfHourSection = {
+    id: 'st-r2',
+    title: 'Bài đọc II',
+    blocks: [{ type: 'paragraph', text: 'Trích thư thánh Phêrô Canisiô.' }],
+  };
+  const saintResp2: PdfHourSection = {
+    id: 'st-resp2',
+    title: 'Xướng đáp',
+    blocks: [{ type: 'response', leader: 'X. ...', people: 'Đ. ...' }],
+  };
+  const mergedOor = appendCommemorationToSeasonalHour({
+    seasonalSections: seasonalOor,
+    activeHour: 'OFFICE_OF_READINGS',
+    saintTitle: 'Thánh Phêrô Canisiô',
+    commemorationCollect: saintCollect,
+    commemorationReading2: saintR2,
+    commemorationResponsory2: saintResp2,
+  });
+  assert.equal(mergedOor.map((s) => s.title).join(' | '), [
+    'Bài đọc I',
+    'Bài đọc II · Kỷ niệm Thánh Phêrô Canisiô',
+    'Xướng đáp · Kỷ niệm Thánh Phêrô Canisiô',
+    'Lời nguyện',
+    'Lời nguyện Kỷ niệm · Thánh Phêrô Canisiô',
+  ].join(' | '));
+
+  // 4. appendCommemorationToHourItems upgrades an existing Commemoration Collect without duplication
+  const baseItems = pdfSectionsToHourItems(mergedMorning, 'comm-test');
+  const upgradedItems = appendCommemorationToHourItems({
+    sections: baseItems,
+    activeHour: 'MORNING_PRAYER',
+    saintTitle: 'Thánh Phêrô Canisiô',
+    lang: 'vi',
+    collectBlocks: [{ type: 'paragraph', text: 'Lời nguyện từ Sách Lễ Vinh Sơn.' }],
+  });
+  const commCollects = upgradedItems.filter((s) => /Lời nguyện Kỷ niệm/i.test(s.titleByLang.vi));
+  assert.equal(commCollects.length, 1, 'Upgrading commemoration collect must not duplicate section');
+  assert.ok(
+    commCollects[0].blocksByLang.vi.some((b) => (b.text ?? '').includes('Sách Lễ Vinh Sơn')),
+    'Upgraded commemoration collect must use the new proper text'
+  );
+
+  // 5. Integration test with real KPV JSON files on Dec 21, 2026 (Advent + St. Peter Canisius) & Mar 7, 2026 (Lent + Sts. Perpetua & Felicity)
+  const { resolveLiturgicalDay } = await import('../engine/precedence-engine');
+  const { resolveVerbatimPdfHourSections } = await import('./kpv-book-loader');
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    const cleanUrl = String(url).replace(/^\//, '');
+    const fullPath = path.resolve(process.cwd(), 'public', cleanUrl);
+    if (!fs.existsSync(fullPath)) {
+      return { ok: false, status: 404, json: async () => null } as Response;
+    }
+    const data = JSON.parse(fs.readFileSync(fullPath, 'utf8'));
+    return { ok: true, status: 200, json: async () => data } as Response;
+  }) as typeof fetch;
+
+  try {
+    const dec21 = resolveLiturgicalDay({
+      instant: new Date('2026-12-21T08:00:00+07:00'),
+      ianaTimezone: 'Asia/Ho_Chi_Minh',
+      branchCode: 'CM',
+      celebrations: [],
+      branchOverrides: [],
+      ranks: {},
+      languageCode: 'vi',
+    });
+    const seasonalRes = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec21,
+      activeHour: 'MORNING_PRAYER',
+      isSeasonalOption: true,
+    });
+    const commRes = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec21,
+      activeHour: 'MORNING_PRAYER',
+      isCommemorationOption: true,
+      commemorationSlug: 'st-peter-canisius',
+      commemorationTitle: 'Thánh Phêrô Canisiô',
+    });
+    assert.ok(seasonalRes && commRes);
+    assert.equal(
+      commRes.sections.length,
+      seasonalRes.sections.length + 1,
+      'Dec 21 Commemoration Morning Prayer must preserve all seasonal sections and add exactly 1 Commemoration Collect'
+    );
+    assert.ok(
+      commRes.sections.some((s) => /^Lời nguyện Kỷ niệm · Thánh Phêrô Canisiô$/i.test(s.titleByLang.vi)),
+      'Dec 21 Commemoration Morning Prayer must append Lời nguyện Kỷ niệm · Thánh Phêrô Canisiô'
+    );
+    assert.ok(
+      commRes.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /Phêrô Canixiô|Phêrô Canisiô/i.test(b.text ?? ''))
+      ),
+      'Dec 21 Commemoration Collect must contain St. Peter Canisius prayer from sanctorale-12.json'
+    );
+
+    const mar7 = resolveLiturgicalDay({
+      instant: new Date('2026-03-07T08:00:00+07:00'),
+      ianaTimezone: 'Asia/Ho_Chi_Minh',
+      branchCode: 'CM',
+      celebrations: [],
+      branchOverrides: [],
+      ranks: {},
+      languageCode: 'vi',
+    });
+    const mar7Comm = await resolveVerbatimPdfHourSections({
+      resolvedDay: mar7,
+      activeHour: 'MORNING_PRAYER',
+      isCommemorationOption: true,
+      commemorationSlug: 'sts-perpetua-and-felicity',
+      commemorationTitle: 'Thánh nữ Pêpêtua và Thánh nữ Phêlixita',
+    });
+    assert.ok(mar7Comm);
+    assert.ok(
+      mar7Comm.sections.some((s) => /Lời nguyện Kỷ niệm/i.test(s.titleByLang.vi)),
+      'Mar 7 Lent Commemoration must append Lời nguyện Kỷ niệm'
+    );
+    assert.ok(
+      mar7Comm.sections.some((s) =>
+        s.blocksByLang.vi.some((b) => /Pêpêtua|Phêlixita/i.test(b.text ?? ''))
+      ),
+      'Mar 7 Lent Commemoration must include verbatim Sts. Perpetua & Felicity collect'
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 

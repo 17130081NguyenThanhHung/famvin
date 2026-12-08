@@ -58,6 +58,7 @@ export function InDayOptionTabs({
       <div className={`grid ${gridCols} gap-2`}>
         {options.map((opt) => {
           const active = opt.optionId === selectedOptionId;
+          const isComm = Boolean(opt.isCommemoration);
           const swatch = VESTMENT_DOT_STYLES[opt.liturgicalColor] ?? VESTMENT_DOT_STYLES.GREEN;
           return (
             <button
@@ -65,9 +66,15 @@ export function InDayOptionTabs({
               type="button"
               onClick={() => onSelect(opt)}
               aria-pressed={active}
-              className="text-left px-3.5 py-2.5 rounded-lg border transition-all min-h-[48px]"
+              data-option-type={opt.optionType}
+              data-commemoration={isComm ? 'true' : undefined}
+              className="text-left px-3.5 py-2.5 rounded-lg border transition-all min-h-[48px] cursor-pointer"
               style={{
-                borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                borderColor: active
+                  ? isComm
+                    ? 'var(--v-rubric)'
+                    : 'var(--v-accent)'
+                  : 'var(--v-border)',
                 backgroundColor: active ? 'var(--v-bg-elevated)' : 'transparent',
                 color: 'var(--v-text-primary)',
                 boxShadow: active ? '0 1px 4px rgba(0,0,0,0.06)' : undefined,
@@ -75,7 +82,13 @@ export function InDayOptionTabs({
             >
               <div
                 className="text-xs font-semibold leading-snug"
-                style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-primary)' }}
+                style={{
+                  color: active
+                    ? isComm
+                      ? 'var(--v-rubric)'
+                      : 'var(--v-accent)'
+                    : 'var(--v-text-primary)',
+                }}
               >
                 {opt.label}
               </div>

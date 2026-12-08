@@ -306,7 +306,7 @@ test('Branch overlay upgrades St. Vincent (Sept 27, Sunday 2026) to Solemnity fo
   assert.equal(cmEve.primaryCelebration.slug, 'st-vincent-de-paul');
 });
 
-test('In-day Option Tabs provide 3 options when a Vincentian memorial coincides with a General Roman memorial', () => {
+test('In-day Option Tabs default to Seasonal Weekday when only Optional Memorials coincide, placing Vincentian and General optional memorials beside it', () => {
   const sept9Morning = buildInstantForLocalDateTime('2026-09-09', '07:30', 'Asia/Ho_Chi_Minh');
   const resolved = resolveLiturgicalDay({
     instant: sept9Morning,
@@ -317,9 +317,10 @@ test('In-day Option Tabs provide 3 options when a Vincentian memorial coincides 
     ranks: TEST_RANKS,
     languageCode: 'vi',
   });
+  assert.equal(resolved.primaryCelebration.slug, 'seasonal-default');
   assert.equal(resolved.availableOptions.length, 3);
-  assert.equal(resolved.availableOptions[0].optionType, 'PROPER_CONGREGATION');
-  assert.equal(resolved.availableOptions[1].optionType, 'SEASONAL_WEEKDAY');
+  assert.equal(resolved.availableOptions[0].optionType, 'SEASONAL_WEEKDAY');
+  assert.equal(resolved.availableOptions[1].optionType, 'PROPER_CONGREGATION');
   assert.equal(resolved.availableOptions[2].optionType, 'GENERAL_MEMORIAL');
 });
 
@@ -473,9 +474,15 @@ test('Special Precedence & Branch Overrides: Mar 19 St. Joseph + Bl. Matilde, Ma
     'Sep 9 SSVP must surface Bl. Maria Euthymia Üffing as coinciding commemoration'
   );
 
-  // 5. Oct 20, 2026: Bl. Contardo Ferrini defaults to 20/10, and Admin changing date to 17/10 dynamically moves it
+  // 5. Oct 20, 2026: Bl. Contardo Ferrini is an Optional Memorial so Seasonal Weekday is default, with Contardo Ferrini selectable beside it; Admin moving date to 17/10 dynamically moves it
   const oct20 = resolveProductionDay('2026-10-20', 'SSVP', 'vi');
-  assert.equal(oct20.primaryCelebration.slug, 'bl-contardo-ferrini');
+  assert.equal(oct20.primaryCelebration.slug, 'seasonal-default');
+  assert.equal(oct20.availableOptions[0].optionType, 'SEASONAL_WEEKDAY');
+  assert.ok(
+    oct20.availableOptions.some(
+      (o) => o.celebrationSlug === 'bl-contardo-ferrini' && o.optionType === 'PROPER_CONGREGATION'
+    )
+  );
 
   const customizedCelebrations = INITIAL_CELEBRATIONS.map((c) =>
     c.id === 'cel-contardo-ferrini' ? { ...c, fixedMonth: 10, fixedDay: 17 } : c
@@ -609,3 +616,76 @@ test('resolveLiturgicalDaySafe reports fallback state on Invalid Date or unexpec
   assert.match(directFallback.localDateISO, /^\d{4}-\d{2}-\d{2}$/);
   assert.ok(directFallback.primaryCelebration.title.length > 0);
 });
+
+test('Catholic Liturgical Default Selection: Optional Memorials default to Seasonal Weekday across all seasons, Obligatory/Feast/Solemnity keep priority, and Lent/Dec 17-24 format Commemoration tabs', () => {
+  // 1. Optional Memorials across Advent, Easter, and Ordinary Time MUST default to Seasonal Weekday
+  const optionalDates: Array<[string, string]> = [
+    ['2026-12-04', 'CM'], // Advent W1 Fri + St. John Damascene
+    ['2026-12-09', 'CM'], // Advent W2 Wed + St. Juan Diego
+    ['2026-04-28', 'CM'], // Easter W4 Tue + St. Gianna / St. Peter Chanel / St. Louis de Montfort
+    ['2026-09-09', 'CM'], // Ordinary W23 Wed + Bl. Ozanam / Bl. Uffing / St. Peter Claver
+  ];
+  for (const [dateISO, branch] of optionalDates) {
+    const day = resolveProductionDay(dateISO, branch, 'vi');
+    assert.equal(
+      day.primaryCelebration.slug,
+      'seasonal-default',
+      `${dateISO} (${branch}) with only Optional Memorial(s) must default to Seasonal Weekday`
+    );
+    assert.equal(day.availableOptions[0]?.optionType, 'SEASONAL_WEEKDAY');
+    assert.ok(
+      day.availableOptions.length >= 2,
+      `${dateISO} (${branch}) must still offer Optional Memorial option(s) beside Seasonal Weekday`
+    );
+    assert.ok(
+      day.availableOptions.slice(1).every((opt) => opt.rankCode === 'MEMORIAL_OPTIONAL'),
+      `${dateISO} (${branch}) secondary options should be Optional Memorials`
+    );
+  }
+
+  // 2. Obligatory Memorials, Feasts, and Solemnities MUST keep automatic priority as default
+  const jan4 = resolveProductionDay('2027-01-04', 'CM', 'vi');
+  assert.equal(jan4.primaryCelebration.slug, 'st-elizabeth-ann-seton');
+  assert.equal(jan4.primaryCelebration.rankCode, 'MEMORIAL_OBLIGATORY');
+  assert.equal(jan4.availableOptions[0]?.celebrationSlug, 'st-elizabeth-ann-seton');
+
+  const dec3 = resolveProductionDay('2026-12-03', 'CM', 'vi');
+  assert.equal(dec3.primaryCelebration.slug, 'st-francis-xavier');
+  assert.equal(dec3.primaryCelebration.rankCode, 'FEAST');
+
+  const may9 = resolveProductionDay('2026-05-09', 'CM', 'vi');
+  assert.equal(may9.primaryCelebration.slug, 'st-louise-de-marillac');
+  assert.equal(may9.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
+
+  const sep27 = resolveProductionDay('2026-09-27', 'CM', 'vi');
+  assert.equal(sep27.primaryCelebration.slug, 'st-vincent-de-paul');
+  assert.equal(sep27.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
+
+  const sep9Ssvp = resolveProductionDay('2026-09-09', 'SSVP', 'vi');
+  assert.equal(sep9Ssvp.primaryCelebration.slug, 'bl-frederic-ozanam');
+  assert.equal(sep9Ssvp.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
+
+  // 3. Lent & Dec 17-24 Commemoration Mode: Seasonal Violet Weekday locked as default + exact "+ Kỷ niệm [Tên Thánh] (Thêm lời nguyện)" label
+  const commemorationDates: Array<[string, string]> = [
+    ['2026-03-07', 'sts-perpetua-and-felicity'],
+    ['2026-03-14', 'bl-giacomo-cusmano'],
+    ['2026-12-18', 'bl-giulia-nemesia-valle'],
+    ['2026-12-21', 'st-peter-canisius'],
+  ];
+  for (const [dateISO, expectedSlug] of commemorationDates) {
+    const day = resolveProductionDay(dateISO, 'CM', 'vi');
+    assert.equal(day.primaryCelebration.slug, 'seasonal-default');
+    assert.equal(day.primaryCelebration.rankCode, 'PRIVILEGED_WEEKDAY');
+    assert.equal(day.primaryCelebration.color, 'VIOLET');
+    assert.equal(day.availableOptions[0]?.optionType, 'SEASONAL_WEEKDAY');
+    const commOpt = day.availableOptions.find((o) => o.celebrationSlug === expectedSlug);
+    assert.ok(commOpt, `${dateISO} must expose commemoration option for ${expectedSlug}`);
+    assert.equal(commOpt.isCommemoration, true);
+    assert.match(
+      commOpt.label,
+      /^\+ Kỷ niệm .+ \(Thêm lời nguyện\)$/,
+      `${dateISO} commemoration tab label must match "+ Kỷ niệm [Tên Thánh] (Thêm lời nguyện)", got: ${commOpt.label}`
+    );
+  }
+});
+

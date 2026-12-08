@@ -1122,6 +1122,234 @@ export function mergeMemorialWithBaseHour(
   return merged;
 }
 
+const READING_2_SECTION_TITLE_RE = /^(?:bài\s+đọc\s+(?:2|ii)|second\s+reading)\b/i;
+const RESPONSORY_2_SECTION_TITLE_RE = /^(?:xướng\s+đáp\s+(?:2|ii)|second\s+responsory)\b/i;
+
+/**
+ * Non-destructively appends a Commemoration Saint's optional Reading II (in Office of Readings)
+ * and Closing Collect ("Lời nguyện Kỷ niệm") onto an intact Lent / Dec 17–24 Seasonal Weekday hour.
+ * Never removes or alters any seasonal hymn, psalm, antiphon, O-antiphon, intercession, or seasonal Collect.
+ */
+export function appendCommemorationToSeasonalHour(params: {
+  seasonalSections: PdfHourSection[];
+  activeHour: LiturgicalHourType;
+  saintTitle: string;
+  commemorationCollect?: PdfHourSection | null;
+  commemorationReading2?: PdfHourSection | null;
+  commemorationResponsory2?: PdfHourSection | null;
+}): PdfHourSection[] {
+  const {
+    seasonalSections,
+    activeHour,
+    saintTitle,
+    commemorationCollect,
+    commemorationReading2,
+    commemorationResponsory2,
+  } = params;
+
+  if (activeHour === 'NIGHT_PRAYER') {
+    return seasonalSections;
+  }
+
+  const out: PdfHourSection[] = [...seasonalSections];
+  const safeTitle = saintTitle.trim() || 'Vị Thánh';
+
+  // 1. In Office of Readings (Kinh Sách): insert Saint's Reading II (+ Responsory II) right before Lời nguyện
+  if (
+    activeHour === 'OFFICE_OF_READINGS' &&
+    commemorationReading2 &&
+    Array.isArray(commemorationReading2.blocks) &&
+    commemorationReading2.blocks.length > 0
+  ) {
+    const reading2Sections: PdfHourSection[] = [
+      {
+        id: `comm-reading2-${commemorationReading2.id || 'saint'}`,
+        title: `Bài đọc II · Kỷ niệm ${safeTitle}`,
+        citation: commemorationReading2.citation,
+        blocks: [
+          {
+            type: 'rubric',
+            label: 'NOTE',
+            text: `(Kỷ niệm ${safeTitle}: có thể đọc thêm Bài đọc II về vị Thánh sau Bài đọc II của ngày trong mùa)`,
+          },
+          ...commemorationReading2.blocks,
+        ],
+      },
+    ];
+    if (
+      commemorationResponsory2 &&
+      Array.isArray(commemorationResponsory2.blocks) &&
+      commemorationResponsory2.blocks.length > 0
+    ) {
+      reading2Sections.push({
+        id: `comm-resp2-${commemorationResponsory2.id || 'saint'}`,
+        title: `Xướng đáp · Kỷ niệm ${safeTitle}`,
+        blocks: commemorationResponsory2.blocks,
+      });
+    }
+
+    const collectIdx = out.findIndex((s) => CLOSING_PRAYER_TITLE_RE.test((s.title ?? '').trim()));
+    if (collectIdx >= 0) {
+      out.splice(collectIdx, 0, ...reading2Sections);
+    } else {
+      out.push(...reading2Sections);
+    }
+  }
+
+  // 2. Append Saint's Commemoration Collect right after the seasonal Lời nguyện (and before Kết thúc if present)
+  if (
+    commemorationCollect &&
+    Array.isArray(commemorationCollect.blocks) &&
+    commemorationCollect.blocks.length > 0
+  ) {
+    const commCollectSec: PdfHourSection = {
+      id: `comm-collect-${commemorationCollect.id || 'saint'}`,
+      title: `Lời nguyện Kỷ niệm · ${safeTitle}`,
+      blocks: [
+        {
+          type: 'rubric',
+          label: 'NOTE',
+          text: `(Chế độ Kỷ niệm: giữ nguyên toàn bộ giờ kinh ngày thường trong mùa, đọc thêm lời nguyện kính ${safeTitle} ở phần kết thúc)`,
+        },
+        ...commemorationCollect.blocks,
+      ],
+    };
+
+    const ketThucIdx = out.findIndex((s) => KET_THUC_TITLE_RE.test((s.title ?? '').trim()));
+    if (ketThucIdx >= 0) {
+      out.splice(ketThucIdx, 0, commCollectSec);
+    } else {
+      out.push(commCollectSec);
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Non-destructively appends/replaces Commemoration sections on already-converted HourSectionItem[]
+ * when CMS overrides or the Vincentian Missal supply a proper Collect / Reading II for a commemorated Saint.
+ */
+export function appendCommemorationToHourItems(params: {
+  sections: HourSectionItem[];
+  activeHour: LiturgicalHourType;
+  saintTitle: string;
+  lang: string;
+  collectBlocks?: StructuredLiturgyBlock[] | null;
+  reading2Blocks?: StructuredLiturgyBlock[] | null;
+  responsory2Blocks?: StructuredLiturgyBlock[] | null;
+}): HourSectionItem[] {
+  const {
+    sections,
+    activeHour,
+    saintTitle,
+    lang,
+    collectBlocks,
+    reading2Blocks,
+    responsory2Blocks,
+  } = params;
+
+  if (activeHour === 'NIGHT_PRAYER') return sections;
+  const safeTitle = saintTitle.trim() || 'Saint';
+  const out = [...sections];
+
+  // Insert/replace Reading II in Office of Readings if supplied and not already present
+  if (
+    activeHour === 'OFFICE_OF_READINGS' &&
+    reading2Blocks &&
+    reading2Blocks.length > 0 &&
+    !out.some((s) => s.id.startsWith('comm-reading2-'))
+  ) {
+    const r2Sec: HourSectionItem = {
+      id: 'comm-reading2-cms',
+      titleByLang: {
+        vi: `Bài đọc II · Kỷ niệm ${safeTitle}`,
+        en: `Second Reading · Commemoration of ${safeTitle}`,
+        [lang]:
+          lang === 'vi'
+            ? `Bài đọc II · Kỷ niệm ${safeTitle}`
+            : `Second Reading · Commemoration of ${safeTitle}`,
+      },
+      blocksByLang: {
+        vi: reading2Blocks,
+        [lang]: reading2Blocks,
+      },
+    };
+    const toInsert: HourSectionItem[] = [r2Sec];
+    if (responsory2Blocks && responsory2Blocks.length > 0) {
+      toInsert.push({
+        id: 'comm-resp2-cms',
+        titleByLang: {
+          vi: `Xướng đáp · Kỷ niệm ${safeTitle}`,
+          en: `Responsory · Commemoration of ${safeTitle}`,
+          [lang]:
+            lang === 'vi'
+              ? `Xướng đáp · Kỷ niệm ${safeTitle}`
+              : `Responsory · Commemoration of ${safeTitle}`,
+        },
+        blocksByLang: {
+          vi: responsory2Blocks,
+          [lang]: responsory2Blocks,
+        },
+      });
+    }
+
+    const collectIdx = out.findIndex((s) =>
+      CLOSING_PRAYER_TITLE_RE.test((s.titleByLang[lang] ?? s.titleByLang.vi ?? '').trim())
+    );
+    if (collectIdx >= 0) {
+      out.splice(collectIdx, 0, ...toInsert);
+    } else {
+      out.push(...toInsert);
+    }
+  }
+
+  // Insert or upgrade Commemoration Collect when CMS/Missal provides a proper prayer
+  if (collectBlocks && collectBlocks.length > 0) {
+    const noteBlock: StructuredLiturgyBlock = {
+      type: 'rubric',
+      label: 'NOTE',
+      text:
+        lang === 'vi'
+          ? `(Chế độ Kỷ niệm: giữ nguyên toàn bộ giờ kinh ngày thường trong mùa, đọc thêm lời nguyện kính ${safeTitle} ở phần kết thúc)`
+          : `(Commemoration mode: keep the full seasonal weekday hour and add the Collect of ${safeTitle} at the conclusion)`,
+    };
+    const newCollectSec: HourSectionItem = {
+      id: 'comm-collect-proper',
+      titleByLang: {
+        vi: `Lời nguyện Kỷ niệm · ${safeTitle}`,
+        en: `Commemoration Collect · ${safeTitle}`,
+        [lang]:
+          lang === 'vi'
+            ? `Lời nguyện Kỷ niệm · ${safeTitle}`
+            : `Commemoration Collect · ${safeTitle}`,
+      },
+      blocksByLang: {
+        vi: [noteBlock, ...collectBlocks],
+        [lang]: [noteBlock, ...collectBlocks],
+      },
+    };
+
+    const existingCommIdx = out.findIndex(
+      (s) => s.id.includes('comm-collect-') || /^lời\s+nguyện\s+kỷ\s+niệm/i.test(s.titleByLang.vi ?? '')
+    );
+    if (existingCommIdx >= 0) {
+      out[existingCommIdx] = newCollectSec;
+    } else {
+      const ketThucIdx = out.findIndex((s) =>
+        KET_THUC_TITLE_RE.test((s.titleByLang[lang] ?? s.titleByLang.vi ?? '').trim())
+      );
+      if (ketThucIdx >= 0) {
+        out.splice(ketThucIdx, 0, newCollectSec);
+      } else {
+        out.push(newCollectSec);
+      }
+    }
+  }
+
+  return out;
+}
+
 /**
  * Parses YYYY-MM-DD cleanly into month (1..12), day (1..31), mmdd ("MM-DD"), and dayOfWeek (0=Sun..6=Sat).
  */
@@ -1231,14 +1459,27 @@ export async function resolveVerbatimPdfHourSections(params: {
   displayedTitle?: string;
   displayedRankCode?: string;
   isSeasonalOption?: boolean;
+  isCommemorationOption?: boolean;
+  commemorationSlug?: string;
+  commemorationTitle?: string;
   sourceMonth?: number;
   sourceDay?: number;
 }): Promise<VerbatimHourResolution | null> {
-  const { resolvedDay, activeHour, sourceMonth, sourceDay } = params;
+  const {
+    resolvedDay,
+    activeHour,
+    sourceMonth,
+    sourceDay,
+    isCommemorationOption,
+    commemorationSlug,
+    commemorationTitle,
+  } = params;
   const displayedSlug = params.displayedSlug ?? resolvedDay.primaryCelebration.slug ?? '';
   const displayedTitle = params.displayedTitle ?? resolvedDay.primaryCelebration.title;
   const displayedRankCode = params.displayedRankCode ?? resolvedDay.primaryCelebration.rankCode ?? '';
-  const isSeasonalOption = params.isSeasonalOption ?? displayedSlug === 'seasonal-default';
+  const isSeasonalOption =
+    Boolean(isCommemorationOption) ||
+    (params.isSeasonalOption ?? displayedSlug === 'seasonal-default');
 
   const isMidday =
     activeHour === 'MIDDAY_TERCE' ||
@@ -1513,6 +1754,116 @@ export async function resolveVerbatimPdfHourSections(params: {
           secs,
           `solemnity-${solemnitySlug}-${lookupHour}`,
           `${cleanKpvSourceLabel(item.title, displayedTitle)} — Các Giờ Kinh Phụng Vụ`
+        );
+      }
+    }
+
+    // 2.5 Commemoration Mode (Lent weekdays & Late Advent Dec 17-24):
+    // Keep 100% of the Seasonal Weekday hour intact, and ONLY append the Saint's Collect
+    // (plus Reading II / Responsory II in Office of Readings if available).
+    if (isCommemorationOption) {
+      const seasonalResolved = await resolveSeasonalEntrySections();
+      let baseSections: PdfHourSection[] = seasonalResolved?.sections ?? [];
+      let basePrefix = seasonalResolved?.idPrefix ?? `comm-season-${effectiveDateISO}-${activeHour}`;
+      let baseLabel = seasonalResolved?.sourceLabel ?? '';
+
+      if (baseSections.length === 0) {
+        const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+        baseSections = psalterBase.sections;
+        basePrefix = `comm-psalter-w${effectivePsalterWeek}-d${dayOfWeek}-${activeHour}`;
+        baseLabel = `${psalterBase.label} — Các Giờ Kinh Phụng Vụ`;
+      }
+
+      if (baseSections.length > 0) {
+        const saintTitle = commemorationTitle || displayedTitle || 'Vị Thánh';
+        const saintSlug = commemorationSlug || displayedSlug;
+
+        let commCollect: PdfHourSection | null = null;
+        let commReading2: PdfHourSection | null = null;
+        let commResponsory2: PdfHourSection | null = null;
+
+        // Try exact Sanctorale KPV entry for this date & saint
+        const index = await loadKpvIndex();
+        const mmKey = String(lookupMonth).padStart(2, '0');
+        let matchedEntry: KpvSanctoraleEntry | undefined;
+        if (index.sanctoraleMonths[mmKey]?.dates[lookupMmdd]?.length) {
+          const monthData = await loadSanctoraleMonth(lookupMonth);
+          const candidates = monthData.entriesByDate[lookupMmdd] ?? [];
+          const picked = pickBestSanctoraleCandidate(candidates, saintTitle, saintSlug);
+          // Only accept Sanctorale entry if it actually matches this saint (avoid grabbing an unrelated Roman saint on a Vincentian Blessed's date!)
+          if (picked) {
+            const targetTokens = normalizeDiacritics(`${saintTitle} ${saintSlug}`)
+              .split(/[^a-z0-9]+/)
+              .filter(
+                (tok) =>
+                  tok.length >= 3 &&
+                  !['thanh', 'chan', 'phuoc', 'le', 'linh', 'muc', 'giam', 'tu', 'dao', 'trinh', 'nu', 'saint', 'blessed'].includes(tok)
+              );
+            const normPicked = normalizeDiacritics(picked.title);
+            const hasTokenOverlap =
+              targetTokens.length === 0 || targetTokens.some((tok) => normPicked.includes(tok));
+            if (hasTokenOverlap) {
+              matchedEntry = picked;
+            }
+          }
+        }
+
+        if (matchedEntry) {
+          const propSecs = Array.isArray(matchedEntry.properSections)
+            ? matchedEntry.properSections
+            : [];
+          commCollect =
+            propSecs.find((s) => CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())) ??
+            matchedEntry.hours?.MORNING_PRAYER?.find((s) =>
+              CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
+            ) ??
+            null;
+
+          if (activeHour === 'OFFICE_OF_READINGS') {
+            const oorSecs = matchedEntry.hours?.OFFICE_OF_READINGS ?? [];
+            commReading2 =
+              oorSecs.find((s) => READING_2_SECTION_TITLE_RE.test((s?.title ?? '').trim())) ??
+              propSecs.find((s) => READING_2_SECTION_TITLE_RE.test((s?.title ?? '').trim())) ??
+              null;
+            commResponsory2 =
+              oorSecs.find((s) => RESPONSORY_2_SECTION_TITLE_RE.test((s?.title ?? '').trim())) ??
+              propSecs.find((s) => RESPONSORY_2_SECTION_TITLE_RE.test((s?.title ?? '').trim())) ??
+              null;
+          }
+        }
+
+        // Fallback Collect from Common of Saints if Saint isn't in Roman Sanctorale PDF
+        if (!commCollect) {
+          const inferredCommon =
+            resolveCommonSlugFromRef(matchedEntry?.commonRef || matchedEntry?.rankNote) ??
+            inferCommonSlugForCelebration({
+              title: saintTitle,
+              slug: saintSlug,
+              color: resolvedDay.primaryCelebration.color,
+            });
+          if (inferredCommon) {
+            const commons = await loadCommons();
+            const commonItem = commons.items[inferredCommon];
+            const commonMorning = commonItem?.hours?.MORNING_PRAYER ?? [];
+            commCollect =
+              commonMorning.find((s) => CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())) ??
+              null;
+          }
+        }
+
+        const withCommemoration = appendCommemorationToSeasonalHour({
+          seasonalSections: baseSections,
+          activeHour,
+          saintTitle,
+          commemorationCollect: commCollect,
+          commemorationReading2: commReading2,
+          commemorationResponsory2: commResponsory2,
+        });
+
+        return finalize(
+          withCommemoration,
+          `${basePrefix}-comm-${saintSlug}`,
+          `${baseLabel.replace(/\s*—\s*Các Giờ Kinh Phụng Vụ$/, '')} · Kỷ niệm ${saintTitle} — Các Giờ Kinh Phụng Vụ`
         );
       }
     }

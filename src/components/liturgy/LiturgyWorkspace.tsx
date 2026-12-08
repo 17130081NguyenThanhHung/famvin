@@ -121,6 +121,7 @@ import {
   MIN_PRAYER_FONT_SIZE_PX,
 } from '../../services/typography-preferences';
 import {
+  appendCommemorationToHourItems,
   ensureUniqueHourSectionIds,
   mergeCmsProperOverridesIntoBaseSections,
   parseLocalDateParts,
@@ -448,7 +449,25 @@ export function LiturgyWorkspace({
     return resolvedDay.availableOptions.find((o) => o.optionId === selectedOptionId) ?? null;
   }, [resolvedDay.availableOptions, selectedOptionId]);
 
+  const isCommemorationActive = Boolean(activeOption?.isCommemoration);
+
   const displayedCelebration = useMemo(() => {
+    if (activeOption?.isCommemoration) {
+      return {
+        slug: resolvedDay.primaryCelebration.slug,
+        title: resolvedDay.primaryCelebration.title,
+        subtitle:
+          prefs.primaryLanguage === 'vi'
+            ? `Kỷ niệm ${activeOption.title} (Thêm lời nguyện)`
+            : `Commemoration: ${activeOption.title}`,
+        rankCode: resolvedDay.primaryCelebration.rankCode,
+        rankLabel: resolvedDay.primaryCelebration.rankLabel,
+        color: resolvedDay.primaryCelebration.color,
+        linkedSaintIds: activeOption.linkedSaintIds,
+        sourceMonth: activeOption.sourceMonth,
+        sourceDay: activeOption.sourceDay,
+      };
+    }
     if (activeOption) {
       return {
         slug: activeOption.celebrationSlug,
@@ -473,7 +492,13 @@ export function LiturgyWorkspace({
       sourceMonth: resolvedDay.sourceMonth,
       sourceDay: resolvedDay.sourceDay,
     };
-  }, [activeOption, resolvedDay.primaryCelebration, resolvedDay.sourceMonth, resolvedDay.sourceDay]);
+  }, [
+    activeOption,
+    prefs.primaryLanguage,
+    resolvedDay.primaryCelebration,
+    resolvedDay.sourceMonth,
+    resolvedDay.sourceDay,
+  ]);
 
   // Sync dynamic liturgical accent color with active celebration
   useEffect(() => {
@@ -564,6 +589,8 @@ export function LiturgyWorkspace({
         displayedCelebration.sourceMonth ?? '',
         displayedCelebration.sourceDay ?? '',
         activeOption?.optionType ?? '',
+        String(Boolean(activeOption?.isCommemoration)),
+        activeOption?.isCommemoration ? activeOption.celebrationSlug : '',
         String(resolvedDay.isFirstVespersActive),
         String(dataSyncNonce),
         String(verbatimRetryNonce),
@@ -577,6 +604,8 @@ export function LiturgyWorkspace({
       displayedCelebration.sourceMonth,
       displayedCelebration.sourceDay,
       activeOption?.optionType,
+      activeOption?.isCommemoration,
+      activeOption?.celebrationSlug,
       dataSyncNonce,
       verbatimRetryNonce,
     ]
@@ -586,6 +615,7 @@ export function LiturgyWorkspace({
   useEffect(() => {
     let active = true;
     const isSeasonalOption =
+      Boolean(activeOption?.isCommemoration) ||
       activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
       displayedCelebration.slug === 'seasonal-default';
 
@@ -602,6 +632,9 @@ export function LiturgyWorkspace({
       displayedTitle: displayedCelebration.title,
       displayedRankCode: displayedCelebration.rankCode,
       isSeasonalOption,
+      isCommemorationOption: Boolean(activeOption?.isCommemoration),
+      commemorationSlug: activeOption?.isCommemoration ? activeOption.celebrationSlug : undefined,
+      commemorationTitle: activeOption?.isCommemoration ? activeOption.title : undefined,
       sourceMonth: displayedCelebration.sourceMonth,
       sourceDay: displayedCelebration.sourceDay,
     })
@@ -639,6 +672,9 @@ export function LiturgyWorkspace({
     displayedCelebration.sourceMonth,
     displayedCelebration.sourceDay,
     activeOption?.optionType,
+    activeOption?.isCommemoration,
+    activeOption?.celebrationSlug,
+    activeOption?.title,
   ]);
 
   // Only consume verbatimPdfHour when it strictly matches the active day/hour/option request key
@@ -932,8 +968,93 @@ export function LiturgyWorkspace({
         withMarianAndResponsory.sections,
         lang
       );
+
+      // When a Lent / Dec 17-24 Commemoration is active, enrich with CMS slot overrides or
+      // Vincentian Missal proper Collect / Reading II (if authored/available for that Saint)
+      let finalSections = realigned;
+      if (isCommemorationActive && activeOption && currentHour !== 'NIGHT_PRAYER') {
+        const commSlug = activeOption.celebrationSlug;
+        const vSlots = cms.hourSlotOverrides?.[makeVincentianLayerKey(commSlug)];
+        const gSlots = cms.hourSlotOverrides?.[makeFeastLayerKey(commSlug)];
+        const slotHour =
+          vSlots?.[currentHour] ??
+          vSlots?.MORNING_PRAYER ??
+          gSlots?.[currentHour] ??
+          gSlots?.MORNING_PRAYER;
+        const oorSlots = vSlots?.OFFICE_OF_READINGS ?? gSlots?.OFFICE_OF_READINGS;
+
+        const cmsProperBundle = cms.hoursContent?.[commSlug];
+        const cmsPrayerSec =
+          cmsProperBundle?.[currentHour]?.find((s) =>
+            /lời\s*nguyện|prayer|collect/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
+          ) ??
+          cmsProperBundle?.MORNING_PRAYER?.find((s) =>
+            /lời\s*nguyện|prayer|collect/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
+          );
+        const cmsReading2Sec = cmsProperBundle?.OFFICE_OF_READINGS?.find((s) =>
+          /bài\s+đọc\s+(?:2|ii)|second\s+reading/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
+        );
+        const cmsResp2Sec = cmsProperBundle?.OFFICE_OF_READINGS?.find((s) =>
+          /xướng\s+đáp\s+(?:2|ii)|second\s+responsory/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
+        );
+
+        const missalFeastForComm =
+          activeOption.optionType === 'PROPER_CONGREGATION'
+            ? findMissalFeastByDate(missalArchive, resolvedDay.localDateISO)
+            : null;
+        const missalCollectPart = missalFeastForComm
+          ? getMissalFeastPrayers(missalFeastForComm).find((p) => p.partType === 'COLLECT')
+          : null;
+        const missalCollectBlocks =
+          missalCollectPart &&
+          (missalCollectPart.paragraphs?.length || missalCollectPart.lines?.length)
+            ? (missalCollectPart.paragraphs ?? missalCollectPart.lines ?? []).map((txt) => ({
+                type: 'paragraph' as const,
+                text: txt,
+              }))
+            : null;
+
+        const slotTextToBlocks = (slot?: { textByLang?: Record<string, string> }) => {
+          const raw = (slot?.textByLang?.[lang] ?? slot?.textByLang?.vi ?? '').trim();
+          if (!raw) return null;
+          return raw
+            .split(/\n{2,}/)
+            .map((p) => p.trim())
+            .filter(Boolean)
+            .map((text) => ({ type: 'paragraph' as const, text }));
+        };
+
+        const cmsSlotCollectBlocks =
+          slotTextToBlocks(slotHour?.slot_prayer) ??
+          cmsPrayerSec?.blocksByLang?.[lang] ??
+          cmsPrayerSec?.blocksByLang?.vi ??
+          missalCollectBlocks;
+        const cmsReading2Blocks =
+          slotTextToBlocks(oorSlots?.slot_reading_2) ??
+          cmsReading2Sec?.blocksByLang?.[lang] ??
+          cmsReading2Sec?.blocksByLang?.vi ??
+          null;
+        const cmsResp2Blocks =
+          slotTextToBlocks(oorSlots?.slot_responsory_2) ??
+          cmsResp2Sec?.blocksByLang?.[lang] ??
+          cmsResp2Sec?.blocksByLang?.vi ??
+          null;
+
+        if (cmsSlotCollectBlocks?.length || cmsReading2Blocks?.length) {
+          finalSections = appendCommemorationToHourItems({
+            sections: realigned,
+            activeHour: currentHour,
+            saintTitle: activeOption.title,
+            lang,
+            collectBlocks: cmsSlotCollectBlocks,
+            reading2Blocks: cmsReading2Blocks,
+            responsory2Blocks: cmsResp2Blocks,
+          });
+        }
+      }
+
       return {
-        sections: ensureUniqueHourSectionIds(realigned),
+        sections: ensureUniqueHourSectionIds(finalSections),
         invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
         complineHymnSectionId: withCompline.complineHymnSectionId,
         complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
@@ -954,6 +1075,12 @@ export function LiturgyWorkspace({
     effectiveComplineHymn,
     effectiveComplineMarian,
     resolvedDay.season,
+    resolvedDay.localDateISO,
+    isCommemorationActive,
+    activeOption,
+    cms.hourSlotOverrides,
+    cms.hoursContent,
+    missalArchive,
     lang,
     prefs.bilingualEnabled,
     prefs.secondaryLanguage,

@@ -18,61 +18,58 @@ export function ComplineMarianSelector({
   lang,
 }: ComplineMarianSelectorProps) {
   const label = uiLabel(lang, 'complineMarianSelectLabel');
-  const note = uiLabel(lang, 'complineMarianSelectNote');
 
   return (
     <div
-      className="rounded-xl border p-3 sm:p-3.5 space-y-2.5"
-      style={{
-        backgroundColor: 'var(--v-bg-secondary)',
-        borderColor: 'var(--v-border)',
-      }}
+      className="space-y-2 py-0.5"
       role="group"
       aria-label={label}
+      data-testid="compline-marian-selector"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-1.5">
-        <span
-          className="text-xs font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--v-rubric)' }}
-        >
-          {label}
-        </span>
-        <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
-          {note}
-        </span>
-      </div>
+      <p
+        className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider leading-none"
+        style={{ color: 'var(--v-rubric)' }}
+      >
+        {label}
+      </p>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+      <div className="flex flex-nowrap overflow-x-auto scrollbar-none gap-2 pb-1 -mx-1 px-1 sm:mx-0 sm:px-0 sm:pb-0 sm:flex-wrap sm:overflow-visible">
         {COMPLINE_MARIAN_ORDER.map((id) => {
           const def = COMPLINE_MARIAN_ANTIPHONS[id];
           const active = selectedId === id;
-          const btnLabel =
+          const primaryLabel =
             pickLocalized(def.shortLabelByLang, lang) ?? def.shortLabelByLang.vi;
-          const hint =
-            pickLocalized(def.seasonHintByLang, lang) ?? def.latinTitle;
+          const latinLabel = def.latinTitle;
+          const showLatinSuffix =
+            Boolean(latinLabel) &&
+            !primaryLabel.toLowerCase().includes(latinLabel.toLowerCase());
+
           return (
             <button
               key={id}
               type="button"
               aria-pressed={active}
               onClick={() => onSelect(id)}
-              className="px-3 py-2 rounded-lg border text-left transition-colors min-h-[44px] flex flex-col justify-center"
-              style={{
-                borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
-                backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
-                color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
-              }}
+              className={`h-8 sm:h-9 px-3 rounded-full border text-xs sm:text-[13px] leading-none whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 ${
+                active
+                  ? 'bg-amber-800 border-amber-800 text-white shadow-sm dark:bg-amber-700 dark:border-amber-700'
+                  : 'bg-white/80 border-stone-200 text-stone-700 hover:bg-stone-100 hover:border-stone-300 dark:bg-stone-900/75 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800'
+              }`}
             >
-              <span className="text-xs font-semibold leading-snug">{btnLabel}</span>
-              <span
-                className="text-[11px] leading-tight mt-0.5"
-                style={{
-                  color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-muted)',
-                  opacity: active ? 0.88 : 1,
-                }}
-              >
-                {hint}
-              </span>
+              <span className="font-medium">{primaryLabel}</span>
+              {showLatinSuffix && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className={active ? 'opacity-65' : 'opacity-45'}
+                  >
+                    ·
+                  </span>
+                  <span className="italic opacity-80 font-normal">
+                    {latinLabel}
+                  </span>
+                </>
+              )}
             </button>
           );
         })}

@@ -542,12 +542,32 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     isFirstVespersActive
   );
 
+  const nonSeasonalCands = todayCandidates.filter(
+    (c) => c.celebration.celebrationType !== 'WEEKDAY_SEASONAL'
+  );
+  const seasonalCand = todayCandidates.find(
+    (c) => c.celebration.celebrationType === 'WEEKDAY_SEASONAL'
+  );
+
+  // Canonical Catholic Liturgical Rule (Optional Memorials):
+  // Across all seasons (Advent, Christmas, Easter, Ordinary Time), if a weekday ONLY has
+  // Optional Memorial(s) (MEMORIAL_OPTIONAL, weight 11) and no Solemnity, Sunday, Feast,
+  // Privileged Weekday, or Obligatory Memorial, ALWAYS default to the Seasonal Weekday
+  // while keeping the Optional Memorial(s) selectable right beside it.
+  const isOptionalMemorialOnlyDay =
+    !isFirstVespersActive &&
+    Boolean(seasonalCand) &&
+    todayCandidates.length > 0 &&
+    todayCandidates[0].effectiveRank.code === 'MEMORIAL_OPTIONAL';
+
   const primary =
     isFirstVespersActive &&
     finalClock.detectedHour === 'EVENING_PRAYER_1' &&
     tomorrowWinner
       ? tomorrowWinner
-      : todayCandidates[0];
+      : isOptionalMemorialOnlyDay && seasonalCand
+        ? seasonalCand
+        : todayCandidates[0];
 
   const primaryLoc = getLocalizedTitle(primary.celebration, lang);
 
@@ -557,12 +577,6 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
   //   or when multiple Feasts/Memorials coincide on the same day.
   const availableOptions: InDayLiturgicalOption[] = [];
   const topWeight = primary.effectiveRank.precedenceWeight;
-  const nonSeasonalCands = todayCandidates.filter(
-    (c) => c.celebration.celebrationType !== 'WEEKDAY_SEASONAL'
-  );
-  const seasonalCand = todayCandidates.find(
-    (c) => c.celebration.celebrationType === 'WEEKDAY_SEASONAL'
-  );
 
   const shouldOfferOptions =
     !isFirstVespersActive &&
@@ -605,6 +619,14 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
               ? 'Calendario Generale:'
               : 'General Calendar:';
 
+    const formatCommemorationLabel = (title: string): string => {
+      if (lang === 'vi') return `+ Kỷ niệm ${title} (Thêm lời nguyện)`;
+      if (lang === 'fr') return `+ Mémoire : ${title} (Ajouter l'oraison)`;
+      if (lang === 'es') return `+ Conmemoración: ${title} (Añadir oración)`;
+      if (lang === 'it') return `+ Commemorazione: ${title} (Aggiungi orazione)`;
+      return `+ Commemoration: ${title} (Add Collect)`;
+    };
+
     const toOption = (
       cand: CandidateCelebration,
       optionType: InDayLiturgicalOption['optionType'],
@@ -622,9 +644,11 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
         label:
           optionType === 'SEASONAL_WEEKDAY'
             ? optSeasonalLabel
-            : prefix
-              ? `${prefix} ${loc.title}`
-              : loc.title,
+            : cand.isCommemoration
+              ? formatCommemorationLabel(loc.title)
+              : prefix
+                ? `${prefix} ${loc.title}`
+                : loc.title,
         celebrationId: cand.celebration.id,
         celebrationSlug: cand.celebration.slug,
         title: loc.title,

@@ -5,6 +5,7 @@ import {
   CloudUpload,
   Copy,
   Eye,
+  Filter,
   Layers,
   Loader2,
   PenLine,
@@ -59,6 +60,13 @@ import {
 } from '../../lib/kpv-slot-fallback-loader';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
 import { SlotCloneModal } from './SlotCloneModal';
+import {
+  getWeekFilterOptionsForSeason,
+  matchesAdminSeasonWeekFilter,
+  resolvePsalterWeekFromFilter,
+  type AdminSeasonFilterValue,
+  type AdminWeekFilterValue,
+} from '../../services/admin-liturgy-filter';
 
 type EditorLayerTab = 'PSALTER' | 'SEASON' | 'GENERAL_FEAST' | 'VINCENTIAN_FEAST' | 'COMMON';
 
@@ -106,6 +114,43 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
 
   // Layer 3 & 4 (General & Vincentian celebrations)
   const [feastSearch, setFeastSearch] = useState('');
+
+  // Quick Scope Filter Bar: Liturgical Season + Week + Custom-Only toggle
+  const [seasonFilter, setSeasonFilter] = useState<AdminSeasonFilterValue>('ALL');
+  const [weekFilter, setWeekFilter] = useState<AdminWeekFilterValue>('ALL');
+  const [onlyOverriddenSlots, setOnlyOverriddenSlots] = useState<boolean>(false);
+
+  const weekFilterOptions = useMemo(
+    () => getWeekFilterOptionsForSeason(seasonFilter),
+    [seasonFilter]
+  );
+
+  const hasActiveScopeFilter =
+    seasonFilter !== 'ALL' || weekFilter !== 'ALL' || onlyOverriddenSlots;
+
+  const handleChangeSeasonFilter = (nextSeason: AdminSeasonFilterValue) => {
+    setSeasonFilter(nextSeason);
+    setWeekFilter('ALL');
+    if (nextSeason !== 'ALL') {
+      setSelectedSeason(nextSeason);
+      setPreviewSeason(nextSeason);
+    }
+  };
+
+  const handleChangeWeekFilter = (nextWeek: AdminWeekFilterValue) => {
+    setWeekFilter(nextWeek);
+    const mappedPsalter = resolvePsalterWeekFromFilter(seasonFilter, nextWeek);
+    if (mappedPsalter) {
+      setPsalterWeek(mappedPsalter);
+    }
+  };
+
+  const handleResetScopeFilters = () => {
+    setSeasonFilter('ALL');
+    setWeekFilter('ALL');
+    setOnlyOverriddenSlots(false);
+    setFeastSearch('');
+  };
 
   const vincentianCelebrations = useMemo(
     () =>
@@ -648,13 +693,51 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
   const filteredFeasts = useMemo(() => {
     const list = layerTab === 'VINCENTIAN_FEAST' ? vincentianCelebrations : generalCelebrations;
     const q = feastSearch.trim().toLowerCase();
-    if (!q) return list;
     return list.filter((c) => {
+      if (
+        !matchesAdminSeasonWeekFilter({
+          celebration: c,
+          seasonFilter,
+          weekFilter,
+        })
+      ) {
+        return false;
+      }
+      if (!q) return true;
       const t = (c.translations?.vi?.title ?? '').toLowerCase();
       const d = c.fixedDay && c.fixedMonth ? `${c.fixedDay}/${c.fixedMonth}` : '';
       return t.includes(q) || c.slug.toLowerCase().includes(q) || d.includes(q);
     });
-  }, [layerTab, vincentianCelebrations, generalCelebrations, feastSearch]);
+  }, [
+    layerTab,
+    vincentianCelebrations,
+    generalCelebrations,
+    feastSearch,
+    seasonFilter,
+    weekFilter,
+  ]);
+
+  // Keep selected feast aligned with filtered list when Season/Week filter narrows the scope
+  useEffect(() => {
+    if (layerTab !== 'VINCENTIAN_FEAST' && layerTab !== 'GENERAL_FEAST') return;
+    if (filteredFeasts.length === 0) return;
+    const currentSlug =
+      layerTab === 'VINCENTIAN_FEAST' ? selectedVincentianSlug : selectedGeneralSlug;
+    if (!filteredFeasts.some((c) => c.slug === currentSlug)) {
+      if (layerTab === 'VINCENTIAN_FEAST') {
+        setSelectedVincentianSlug(filteredFeasts[0].slug);
+      } else {
+        setSelectedGeneralSlug(filteredFeasts[0].slug);
+      }
+    }
+  }, [layerTab, filteredFeasts, selectedVincentianSlug, selectedGeneralSlug]);
+
+  const visibleSlots = useMemo(() => {
+    if (!onlyOverriddenSlots) return applicableSlots;
+    return applicableSlots.filter(
+      (def) => resolvedSlots[def.id]?.isOverriddenAtCurrentLayer || editingSlotIds.has(def.id)
+    );
+  }, [onlyOverriddenSlots, applicableSlots, resolvedSlots, editingSlotIds]);
 
   const currentHourLabel = getHourLabel(selectedHour, 'vi');
 
@@ -1006,7 +1089,8 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                   </div>
                   <select
                     id="slot-feast-select"
-                    value={activeCelebration?.slug ?? ''}
+                    value={filteredFeasts.length > 0 ? activeCelebration?.slug ?? '' : ''}
+                    disabled={filteredFeasts.length === 0}
                     onChange={(e) => {
                       if (layerTab === 'VINCENTIAN_FEAST') {
                         setSelectedVincentianSlug(e.target.value);
@@ -1014,32 +1098,50 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                         setSelectedGeneralSlug(e.target.value);
                       }
                     }}
-                    className="flex-1 min-w-0 rounded-lg border px-3 py-2 text-xs font-medium min-h-[40px]"
+                    className="flex-1 min-w-0 rounded-lg border px-3 py-2 text-xs font-medium min-h-[40px] disabled:opacity-60"
                     style={{
                       backgroundColor: 'var(--v-bg-secondary)',
                       borderColor: 'var(--v-border)',
                       color: 'var(--v-text-primary)',
                     }}
                   >
-                    {filteredFeasts.map((c) => {
-                      const d =
-                        c.fixedDay && c.fixedMonth ? `${c.fixedDay}/${c.fixedMonth} · ` : '';
-                      const key =
-                        layerTab === 'VINCENTIAN_FEAST'
-                          ? makeVincentianLayerKey(c.slug)
-                          : makeFeastLayerKey(c.slug);
-                      const customHoursCount = Object.keys(overridesBundle[key] ?? {}).length;
-                      const suffix = customHoursCount > 0 ? ` [${customHoursCount} giờ riêng]` : '';
-                      return (
-                        <option key={c.slug} value={c.slug}>
-                          {d}
-                          {c.translations?.vi?.title ?? c.slug}
-                          {suffix}
-                        </option>
-                      );
-                    })}
+                    {filteredFeasts.length === 0 ? (
+                      <option value="">Không có lễ nào thuộc Mùa / Tuần đang lọc</option>
+                    ) : (
+                      filteredFeasts.map((c) => {
+                        const d =
+                          c.fixedDay && c.fixedMonth ? `${c.fixedDay}/${c.fixedMonth} · ` : '';
+                        const key =
+                          layerTab === 'VINCENTIAN_FEAST'
+                            ? makeVincentianLayerKey(c.slug)
+                            : makeFeastLayerKey(c.slug);
+                        const customHoursCount = Object.keys(overridesBundle[key] ?? {}).length;
+                        const suffix =
+                          customHoursCount > 0 ? ` [${customHoursCount} giờ riêng]` : '';
+                        return (
+                          <option key={c.slug} value={c.slug}>
+                            {d}
+                            {c.translations?.vi?.title ?? c.slug}
+                            {suffix}
+                          </option>
+                        );
+                      })
+                    )}
                   </select>
                 </div>
+                {filteredFeasts.length === 0 && hasActiveScopeFilter && (
+                  <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
+                    <span>Không có lễ phù hợp với Mùa / Tuần đang chọn.</span>
+                    <button
+                      type="button"
+                      onClick={() => setWeekFilter('ALL')}
+                      className="font-semibold underline underline-offset-2"
+                      style={{ color: 'var(--v-accent)' }}
+                    >
+                      Mở rộng tất cả các tuần
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Common of Saints Buffer Selector */}
@@ -1224,6 +1326,134 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
             </div>
           )}
 
+          {/* SEASON & WEEK SCOPE FILTER BAR ABOVE HOURS LIST */}
+          <div
+            className="pt-3 border-t space-y-2.5"
+            aria-label="Bộ lọc phạm vi Mùa phụng vụ và Tuần lễ"
+            style={{ borderColor: 'var(--v-border)' }}
+          >
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex flex-wrap items-end gap-2.5 flex-1 min-w-0">
+                <div
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold pb-2 shrink-0"
+                  style={{ color: 'var(--v-text-primary)' }}
+                >
+                  <Filter className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} />
+                  <span>Lọc nhanh phạm vi:</span>
+                </div>
+
+                {/* Season Filter */}
+                <div className="min-w-[168px] flex-1 sm:flex-none">
+                  <label
+                    htmlFor="admin-liturgy-season-filter"
+                    className="block text-[11px] font-medium mb-1"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    Mùa phụng vụ
+                  </label>
+                  <select
+                    id="admin-liturgy-season-filter"
+                    value={seasonFilter}
+                    onChange={(e) =>
+                      handleChangeSeasonFilter(e.target.value as AdminSeasonFilterValue)
+                    }
+                    className="w-full rounded-lg border px-2.5 py-2 text-xs font-medium min-h-[40px]"
+                    style={{
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      borderColor:
+                        seasonFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <option value="ALL">Tất cả các Mùa</option>
+                    {SEASON_LAYER_OPTIONS.map((s) => (
+                      <option key={s.code} value={s.code}>
+                        {s.labelVi}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Week Filter */}
+                <div className="min-w-[205px] flex-1 sm:flex-none">
+                  <label
+                    htmlFor="admin-liturgy-week-filter"
+                    className="block text-[11px] font-medium mb-1"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    Tuần lễ
+                  </label>
+                  <select
+                    id="admin-liturgy-week-filter"
+                    value={weekFilter}
+                    onChange={(e) => handleChangeWeekFilter(e.target.value)}
+                    className="w-full rounded-lg border px-2.5 py-2 text-xs font-medium min-h-[40px]"
+                    style={{
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      borderColor:
+                        weekFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    {weekFilterOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.labelVi}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Only Overridden Slots Toggle */}
+                <label
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium min-h-[40px] cursor-pointer select-none whitespace-nowrap"
+                  style={{
+                    borderColor: onlyOverriddenSlots ? 'var(--v-accent)' : 'var(--v-border)',
+                    backgroundColor: onlyOverriddenSlots
+                      ? 'color-mix(in srgb, var(--v-accent) 10%, var(--v-bg-secondary))'
+                      : 'var(--v-bg-secondary)',
+                    color: onlyOverriddenSlots ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={onlyOverriddenSlots}
+                    onChange={(e) => setOnlyOverriddenSlots(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded accent-[var(--v-accent)]"
+                  />
+                  <span>Chỉ hiện ô có phần riêng</span>
+                </label>
+              </div>
+
+              {/* Filter Status & Clear Button */}
+              <div className="flex items-center gap-3 shrink-0 pb-1">
+                {hasActiveScopeFilter && (
+                  <>
+                    <span
+                      className="text-xs tabular-nums"
+                      style={{ color: 'var(--v-text-muted)' }}
+                    >
+                      {seasonFilter !== 'ALL' ? getSeasonLayerLabelVi(seasonFilter) : 'Mọi mùa'}
+                      {weekFilter !== 'ALL'
+                        ? ` · ${weekFilterOptions.find((o) => o.value === weekFilter)?.labelVi ?? ''}`
+                        : ''}
+                      {(layerTab === 'GENERAL_FEAST' || layerTab === 'VINCENTIAN_FEAST') &&
+                        ` · ${filteredFeasts.length} lễ`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleResetScopeFilters}
+                      className="inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2 whitespace-nowrap min-h-[32px]"
+                      style={{ color: 'var(--v-accent)' }}
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Đặt lại</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
           {/* Hour Bar + Language Picker */}
           <div
             className="pt-3 border-t flex flex-wrap items-center justify-between gap-3"
@@ -1392,7 +1622,29 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
           </div>
 
           <div className="divide-y" style={{ borderColor: 'var(--v-border)' }}>
-            {applicableSlots.map((def) => {
+            {visibleSlots.length === 0 && (
+              <div className="p-8 text-center space-y-2.5">
+                <p className="text-sm font-medium" style={{ color: 'var(--v-text-primary)' }}>
+                  Giờ kinh này chưa có ô nào được ghi đè phần riêng.
+                </p>
+                <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                  Tất cả {applicableSlots.length} mục hiện đang tự động kế thừa từ lớp mặc định.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setOnlyOverriddenSlots(false)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[38px]"
+                  style={{
+                    borderColor: 'var(--v-accent)',
+                    color: 'var(--v-accent)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                  }}
+                >
+                  Hiển thị tất cả {applicableSlots.length} mục để chọn ghi đè
+                </button>
+              </div>
+            )}
+            {visibleSlots.map((def) => {
               const slotId = def.id;
               const entry = resolvedSlots[slotId];
               const isOverridden = Boolean(entry?.isOverriddenAtCurrentLayer);

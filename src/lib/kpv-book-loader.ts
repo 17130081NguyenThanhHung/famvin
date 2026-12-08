@@ -10,6 +10,7 @@ import type {
   ResolvedLiturgicalDay,
   StructuredLiturgyBlock,
 } from '../types/liturgy';
+import { realignPdfHourSectionAntiphons } from './liturgy-block-format';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -510,6 +511,17 @@ export function polishKpvPdfSections(
       title = 'Thánh ca Tin Mừng "Linh hồn tôi ngợi khen Đức Chúa"';
       if (blocks[0]?.text && /^chúa"?\s*\(?magnificat\)?$/i.test(blocks[0].text.trim())) {
         blocks[0] = { type: 'rubric', text: 'Magnificat' };
+      } else if (
+        blocks[0]?.lines &&
+        blocks[0].lines.length > 0 &&
+        /^chúa"?\s*\(?magnificat\)?$/i.test(blocks[0].lines[0].trim())
+      ) {
+        const restLines = blocks[0].lines.slice(1);
+        blocks = [
+          { type: 'rubric', text: 'Magnificat' },
+          ...(restLines.length > 0 ? [{ ...blocks[0], lines: restLines }] : []),
+          ...blocks.slice(1),
+        ];
       }
     }
 
@@ -557,7 +569,7 @@ export function polishKpvPdfSections(
     cleaned.unshift(buildCanonicalOpeningSection(activeHour, season));
   }
 
-  return cleaned;
+  return realignPdfHourSectionAntiphons(cleaned);
 }
 
 /**

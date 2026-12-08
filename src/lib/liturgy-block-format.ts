@@ -1,4 +1,4 @@
-import type { StructuredLiturgyBlock } from '../types/liturgy';
+import type { HourSectionItem, StructuredLiturgyBlock } from '../types/liturgy';
 
 const RED_HEADING_RE =
   /^(?:Ca\s+[Vv][iị]nh(?:\s*[·•:\-–—/]?\s*.*)?|T[Vv]\s*\d+(?:\s*[A-Za-z])?(?:\s*\(\d+\))?(?:[,.\s\-–—].*)?|Thánh\s+[Vv]ịnh(?:\s+.*)?|Thánh\s+[Tt]hi(?:\s*[·•:\-–—(\s].*)?|Thánh\s+ca(?:\s+.*)?|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ][a-zà-ỹđ]*\s*\d+.*)|(?:Giờ\s+(?:Ba|Sáu|Chín))(?:\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi)?|Mùa\s+(?:Phục\s+Sinh|Chay|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+Phục\s+Sinh|\*?Kết\s+thúc(?:\s*:.*)?|[IVX]{1,4}\.)$/i;
@@ -822,10 +822,10 @@ const NON_PSALM_CONTAINS_RE =
   /\b(?:Te\s+Deum|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli)\b|&\s*(?:Lời\s+Nguyện|Prayer|Oraison)\b/i;
 
 const PSALM_OR_CANTICLE_CLOSURE_TITLE_RE =
-  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9])|Thánh\s+ca|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
+  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ]*)|Thánh\s+ca|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
 
 const PSALM_OR_CANTICLE_CITATION_RE =
-  /^(?:T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Ps(?:alm)?\s*\d+|Đn\s*3\s*[,.:]\s*57|Dn\s*3\s*[,.:]\s*57|Lc\s*1\s*[,.:]\s*(?:46|68)|Lc\s*2\s*[,.:]\s*29)/i;
+  /^(?:T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Ps(?:alm)?\s*\d+|Đn\s*3\s*[,.:]\s*57|Dn\s*3\s*[,.:]\s*57|Lc\s*1\s*[,.:]\s*(?:46|68)|Lc\s*2\s*[,.:]\s*29|(?:Ep|Kh|Pl|Cl|Is|Tb|Xh|Gr|Ed|Kb|Gđt|Kn|Hc|Đnl|1\s*Sm|1\s*Sb|1\s*Pr|1\s*Tm)\s+\d+)/i;
 
 const DANIEL_THREE_YOUNG_MEN_REF_RE =
   /(?:Đn|Dn|Dan(?:iel)?)\s*3\s*[,.:]\s*57\s*[-–—]\s*88|Thánh\s+ca\s+Ba\s+Thanh\s+Niên/i;
@@ -932,6 +932,26 @@ export function isPsalmOrCanticleUnitForClosure(
   const hasSpokenBody = hasVerseBlocks || blocks.some((b) => isSpokenPsalmBodyBlock(b));
   if (!hasSpokenBody) {
     return false;
+  }
+
+  // Defense-in-depth: a bare "Ca vịnh" section with only 1-2 short antiphon blocks (no real psalm verses)
+  // must NEVER receive a Doxology as if it were an independent psalm.
+  if (/^Ca\s+[Vv][iị]nh$/i.test(title)) {
+    const firstAntIdx = blocks.findIndex((b) => b.type === 'antiphon');
+    const bodyAfterAnt =
+      firstAntIdx >= 0
+        ? blocks.slice(firstAntIdx + 1).some((b) => isSpokenPsalmBodyBlock(b))
+        : false;
+    const totalSpokenBlocks = blocks.filter((b) => isSpokenPsalmBodyBlock(b)).length;
+    if (firstAntIdx >= 0 && !bodyAfterAnt) {
+      return false;
+    }
+    if (totalSpokenBlocks <= 1 && blocks.length <= 2) {
+      const onlyText = blockPlainText(blocks[0] ?? { type: 'paragraph' });
+      if (/^(?:ĐC\b|[1-3](?:\.)?\s+[A-ZÀ-ỸĐ“"'])/.test(onlyText) || onlyText.length < 220) {
+        return false;
+      }
+    }
   }
 
   const matchesTitle = Boolean(title && PSALM_OR_CANTICLE_CLOSURE_TITLE_RE.test(title));
@@ -1283,4 +1303,346 @@ export function enrichPsalmCanticleClosingBlocks(
   }
   return out;
 }
+
+const STANDALONE_CA_VINH_RE = /^Ca\s+[Vv][iị]nh$/i;
+const HYMN_REALIGN_TITLE_RE = /^(?:Thánh\s+[Tt]hi|Hymn|Hymne|Himno|Inno)\b/i;
+const PSALM_REALIGN_BODY_TITLE_RE =
+  /^(?:Ca\s+[Vv][iị]nh\s*[·•:\-–—]|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+(?!Tin\s+Mừng(?:\s+ĐC\b.*|\s*$))|Thánh\s+ca\s+(?!Tin\s+Mừng\s*$)|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+)/i;
+
+function joinCleanAntiphonLines(lines: string[]): string {
+  return lines
+    .map((l) => l.trim())
+    .filter((l) => Boolean(l) && !STANDALONE_CA_VINH_RE.test(l))
+    .join(' ')
+    .replace(/-\s+(?=[a-zà-ỹđ])/gi, '-')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function parseAntiphonLinesToBlock(
+  lines: string[],
+  allowedNums: ReadonlySet<'1' | '2' | '3'>,
+  defaultNum?: '1' | '2' | '3'
+): StructuredLiturgyBlock | null {
+  const filtered = lines
+    .map((l) => l.trim())
+    .filter((l) => Boolean(l) && !STANDALONE_CA_VINH_RE.test(l));
+  if (filtered.length === 0) return null;
+
+  const first = filtered[0];
+  const rest = filtered.slice(1);
+
+  const explicitMatch = first.match(ANTIPHON_LINE_RE);
+  if (explicitMatch && explicitMatch[3].trim()) {
+    const label = formatAntiphonLabel(explicitMatch[2]);
+    const text = joinCleanAntiphonLines([explicitMatch[3].trim(), ...rest]);
+    if (!text) return null;
+    return { type: 'antiphon', role: 'ALL', label, text };
+  }
+
+  const numberedMatch = first.match(/^([1-3])(?:\.)?\s+([A-ZÀ-ỸĐ“"'].+)$/);
+  if (numberedMatch && allowedNums.has(numberedMatch[1] as '1' | '2' | '3')) {
+    const num = numberedMatch[1];
+    const text = joinCleanAntiphonLines([numberedMatch[2].trim(), ...rest]);
+    if (!text) return null;
+    return { type: 'antiphon', role: 'ALL', label: `ĐC ${num}:`, text };
+  }
+
+  if (defaultNum) {
+    const text = joinCleanAntiphonLines(filtered);
+    if (!text) return null;
+    return { type: 'antiphon', role: 'ALL', label: `ĐC ${defaultNum}:`, text };
+  }
+
+  return null;
+}
+
+function blockRawLines(block: StructuredLiturgyBlock): string[] {
+  if (block.lines && block.lines.length > 0) {
+    return block.lines.map((l) => l.trim()).filter(Boolean);
+  }
+  if (block.text) {
+    return block.text
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function isTrailingAntiphonStartLine(
+  line: string,
+  allowedNums: ReadonlySet<'1' | '2' | '3'>
+): boolean {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+  const explicit = trimmed.match(ANTIPHON_LINE_RE);
+  if (explicit && explicit[3].trim()) return true;
+  const numMatch = trimmed.match(/^([1-3])(?:\.)?\s+([A-ZÀ-ỸĐ“"'].+)$/);
+  return Boolean(numMatch && allowedNums.has(numMatch[1] as '1' | '2' | '3'));
+}
+
+function sectionHasOpeningAntiphon(
+  blocks: StructuredLiturgyBlock[],
+  sectionTitle: string
+): boolean {
+  if (!blocks || blocks.length === 0) return false;
+  const normalized = normalizeDisplayBlocks(blocks, sectionTitle);
+  for (const b of normalized) {
+    if (b.type === 'antiphon' && b.text && b.text.trim().length > 0) {
+      return true;
+    }
+    if (b.type === 'verse' && b.label !== 'PETITION') {
+      return false;
+    }
+  }
+  return false;
+}
+
+function extractTrailingAntiphonFromSectionBlocks(
+  blocks: StructuredLiturgyBlock[],
+  allowedNums: ReadonlySet<'1' | '2' | '3'>
+): {
+  remainingBlocks: StructuredLiturgyBlock[];
+  extractedAntiphon: StructuredLiturgyBlock;
+} | null {
+  if (!blocks || blocks.length === 0) return null;
+
+  const lastIdx = blocks.length - 1;
+  const lastBlock = blocks[lastIdx];
+
+  // Case A: Last block is already a typed antiphon block (e.g., trailing ĐC 2 / ĐC 3)
+  if (lastBlock.type === 'antiphon' && lastBlock.text && lastBlock.text.trim()) {
+    const cleanText = lastBlock.text
+      .trim()
+      .replace(/-\s+(?=[a-zà-ỹđ])/gi, '-')
+      .replace(/\s{2,}/g, ' ');
+    return {
+      remainingBlocks: blocks.slice(0, lastIdx),
+      extractedAntiphon: {
+        type: 'antiphon',
+        role: 'ALL',
+        label: formatAntiphonLabel(lastBlock.label || 'ĐC'),
+        text: cleanText,
+      },
+    };
+  }
+
+  if (lastBlock.type !== 'verse' && lastBlock.type !== 'paragraph') {
+    return null;
+  }
+
+  const lines = blockRawLines(lastBlock);
+  if (lines.length === 0) return null;
+
+  // Case B: Whole last block is the next psalm's antiphon (e.g. "1 Mẹ trong trắng...", "2 Mẹ là vinh hiển...", "3 Áo Mẹ trắng...")
+  if (lines.length <= 7 && isTrailingAntiphonStartLine(lines[0], allowedNums)) {
+    const parsed = parseAntiphonLinesToBlock(lines, allowedNums);
+    if (parsed) {
+      const remaining = blocks.slice(0, lastIdx);
+      // Drop stray trailing "Ca vịnh" heading line left behind on Thánh thi
+      if (
+        remaining.length > 0 &&
+        STANDALONE_CA_VINH_RE.test(blockPlainText(remaining[remaining.length - 1]))
+      ) {
+        remaining.pop();
+      }
+      return { remainingBlocks: remaining, extractedAntiphon: parsed };
+    }
+  }
+
+  // Case C: Next psalm's antiphon is glued inline onto the bottom lines of the last stanza
+  // (e.g. "...che chở phù trì. / 2 Trẻ Giêsu lớn dần..." or "...(Không đọc kinh 'Vinh danh'...) / 3 Cha mẹ Người...")
+  for (let li = 1; li < lines.length; li++) {
+    const candidateLines = lines.slice(li);
+    if (candidateLines.length > 7) continue;
+    if (!isTrailingAntiphonStartLine(lines[li], allowedNums)) continue;
+
+    const parsed = parseAntiphonLinesToBlock(candidateLines, allowedNums);
+    if (!parsed) continue;
+
+    const keptLines = lines.slice(0, li);
+    // Strip a stray standalone "Ca vịnh" marker right above the antiphon
+    while (keptLines.length > 0 && STANDALONE_CA_VINH_RE.test(keptLines[keptLines.length - 1])) {
+      keptLines.pop();
+    }
+    const remaining = blocks.slice(0, lastIdx);
+    if (keptLines.length > 0) {
+      remaining.push(
+        lastBlock.lines
+          ? { ...lastBlock, lines: keptLines }
+          : { ...lastBlock, text: keptLines.join('\n') }
+      );
+    }
+    return { remainingBlocks: remaining, extractedAntiphon: parsed };
+  }
+
+  return null;
+}
+
+function prependAntiphonToPsalmBlocks(
+  blocks: StructuredLiturgyBlock[],
+  antiphon: StructuredLiturgyBlock
+): StructuredLiturgyBlock[] {
+  const next = blocks.map((b) => ({ ...b }));
+  // If the first block is a short 1-line subtitle paragraph without terminal period (e.g. "Muôn loài muôn vật hãy ca ngợi Chúa"),
+  // convert it cleanly into an EPIGRAPH rubric right below the opening ĐC: so it renders in thin italic.
+  if (
+    next.length > 0 &&
+    next[0].type === 'paragraph' &&
+    !next[0].label &&
+    next[0].text &&
+    next[0].text.trim().length > 0 &&
+    next[0].text.trim().length <= 80 &&
+    !/[.!?]$/.test(next[0].text.trim())
+  ) {
+    next[0] = {
+      type: 'rubric',
+      label: 'EPIGRAPH',
+      lines: [next[0].text.trim()],
+    };
+  }
+  return [antiphon, ...next];
+}
+
+/**
+ * Realigns shifted KPV PDF psalm/canticle antiphons across adjacent sections of a Liturgical Hour:
+ * 1. Removes phantom standalone "Ca vịnh" sections that hold only Antiphon 1 ("1 Lạy Đức Maria...")
+ *    and moves ĐC 1: onto the top of Psalm 1 (e.g. Tv 121, Tv 112, Tv 62, Tv 23).
+ * 2. Extracts Antiphon 1 trapped at the tail of "Thánh thi" and moves ĐC 1: onto Psalm 1.
+ * 3. Extracts Antiphon 2 / Antiphon 3 trapped at the tail of Psalm 1 / Psalm 2 (either as a whole
+ *    trailing block or glued inline onto the last stanza) and moves ĐC 2: / ĐC 3: onto the next Psalm/Canticle.
+ *
+ * Guarantees strict 1-to-1 pairing (ĐC 1 + Psalm 1, ĐC 2 + Psalm 2, ĐC 3 + Psalm/Canticle 3)
+ * and is 100% idempotent across already-aligned hours (Midday, Compline, Psalter Weeks, Firestore overrides).
+ */
+export function realignPsalmAntiphonsAcrossSections<T>(
+  sections: T[],
+  getTitle: (section: T) => string,
+  getBlocks: (section: T) => StructuredLiturgyBlock[],
+  withBlocks: (section: T, blocks: StructuredLiturgyBlock[]) => T
+): T[] {
+  if (!sections || sections.length < 2) return sections;
+
+  const working = sections.map((sec) =>
+    withBlocks(
+      sec,
+      getBlocks(sec).map((b) => ({ ...b }))
+    )
+  );
+  const droppedIndices = new Set<number>();
+
+  const ALLOWED_1 = new Set<'1' | '2' | '3'>(['1']);
+  const ALLOWED_23 = new Set<'1' | '2' | '3'>(['2', '3']);
+
+  for (let i = 0; i < working.length - 1; i++) {
+    if (droppedIndices.has(i)) continue;
+    const cur = working[i];
+    const next = working[i + 1];
+    const curTitle = (getTitle(cur) ?? '').trim();
+    const nextTitle = (getTitle(next) ?? '').trim();
+
+    if (!PSALM_REALIGN_BODY_TITLE_RE.test(nextTitle)) continue;
+
+    const curBlocks = getBlocks(cur);
+    const nextBlocks = getBlocks(next);
+    if (curBlocks.length === 0) continue;
+
+    // Never push a duplicate antiphon if the target psalm already has its own opening antiphon
+    if (sectionHasOpeningAntiphon(nextBlocks, nextTitle)) continue;
+
+    // Pattern 1: Standalone phantom "Ca vịnh" section containing ONLY Antiphon 1 (1-2 short blocks)
+    if (STANDALONE_CA_VINH_RE.test(curTitle) && curBlocks.length <= 2) {
+      let extracted: StructuredLiturgyBlock | null = null;
+      if (curBlocks.length === 1 && curBlocks[0].type === 'antiphon' && curBlocks[0].text?.trim()) {
+        extracted = {
+          type: 'antiphon',
+          role: 'ALL',
+          label: formatAntiphonLabel(curBlocks[0].label || 'ĐC 1'),
+          text: curBlocks[0].text.trim(),
+        };
+      } else {
+        const allLines = curBlocks.flatMap((b) => blockRawLines(b));
+        if (allLines.length > 0 && allLines.length <= 7) {
+          extracted = parseAntiphonLinesToBlock(allLines, ALLOWED_1, '1');
+        }
+      }
+      if (extracted) {
+        working[i + 1] = withBlocks(next, prependAntiphonToPsalmBlocks(nextBlocks, extracted));
+        droppedIndices.add(i);
+        continue;
+      }
+    }
+
+    // Pattern 2: Antiphon 1 trapped at the tail of "Thánh thi" before Psalm 1
+    if (HYMN_REALIGN_TITLE_RE.test(curTitle)) {
+      // Guard against Compline multi-option hymns ("1. / ... / 2. / ...")
+      const isMultiOptionHymn = curBlocks.some((b) =>
+        blockRawLines(b).some((l) => /^[12]\.$/.test(l))
+      );
+      if (!isMultiOptionHymn) {
+        const res = extractTrailingAntiphonFromSectionBlocks(curBlocks, ALLOWED_1);
+        if (res && res.remainingBlocks.length > 0) {
+          working[i] = withBlocks(cur, res.remainingBlocks);
+          working[i + 1] = withBlocks(
+            next,
+            prependAntiphonToPsalmBlocks(nextBlocks, res.extractedAntiphon)
+          );
+          continue;
+        }
+      }
+    }
+
+    // Pattern 3 & 4: Antiphon 2 / Antiphon 3 trapped at the tail of Psalm 1 / Canticle 2
+    if (PSALM_REALIGN_BODY_TITLE_RE.test(curTitle) && curBlocks.length >= 2) {
+      const res = extractTrailingAntiphonFromSectionBlocks(curBlocks, ALLOWED_23);
+      if (res && res.remainingBlocks.length > 0) {
+        working[i] = withBlocks(cur, res.remainingBlocks);
+        working[i + 1] = withBlocks(
+          next,
+          prependAntiphonToPsalmBlocks(nextBlocks, res.extractedAntiphon)
+        );
+      }
+    }
+  }
+
+  return working.filter((_, idx) => !droppedIndices.has(idx));
+}
+
+/**
+ * Realigns shifted psalm/canticle antiphons on flat PdfHourSection arrays (KPV JSON books).
+ */
+export function realignPdfHourSectionAntiphons<
+  T extends { title: string; blocks: StructuredLiturgyBlock[] },
+>(sections: T[]): T[] {
+  return realignPsalmAntiphonsAcrossSections(
+    sections,
+    (s) => s.title,
+    (s) => s.blocks,
+    (s, blocks) => ({ ...s, blocks })
+  );
+}
+
+/**
+ * Realigns shifted psalm/canticle antiphons on localized HourSectionItem arrays
+ * (used across LiturgyWorkspace, Firestore overrides, IndexedDB cache, and Admin Live Previews).
+ */
+export function realignHourSectionItemAntiphons(
+  sections: HourSectionItem[],
+  lang: string = 'vi'
+): HourSectionItem[] {
+  return realignPsalmAntiphonsAcrossSections(
+    sections,
+    (s) => s.titleByLang?.[lang] ?? s.titleByLang?.vi ?? s.id,
+    (s) => s.blocksByLang?.[lang] ?? s.blocksByLang?.vi ?? [],
+    (s, blocks) => ({
+      ...s,
+      blocksByLang: {
+        ...(s.blocksByLang ?? {}),
+        [s.blocksByLang?.[lang] ? lang : 'vi']: blocks,
+      },
+    })
+  );
+}
+
 

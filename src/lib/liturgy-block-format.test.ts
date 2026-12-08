@@ -6,6 +6,7 @@ import {
   isDanielThreeYoungMenCanticle,
   isLiturgicalRedHeading,
   normalizeDisplayBlocks,
+  realignPdfHourSectionAntiphons,
   resolveClosingAntiphonForSection,
 } from './liturgy-block-format';
 import type { HourSectionItem, StructuredLiturgyBlock } from '../types/liturgy';
@@ -918,6 +919,271 @@ test('Seasonal numbered antiphons (1/2/3), bare Tc Tin Mừng exclusion, and Sun
   assert.equal(benEnriched[benEnriched.length - 1].type, 'antiphon');
   assert.equal(benEnriched[benEnriched.length - 1].label, 'ĐC (Năm B):');
 });
+
+test('Real 08/12 (Immaculate Conception) Evening Prayer II eliminates phantom Ca vịnh and pairs ĐC 1/2/3 with Tv 121, Tv 126, and Tc Ep 1,3-10', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const s12Path = path.resolve(process.cwd(), 'public/data/kpv-book/sanctorale-12.json');
+  const s12 = JSON.parse(fs.readFileSync(s12Path, 'utf8')) as {
+    entriesByDate: Record<
+      string,
+      Array<{
+        hours: Record<
+          string,
+          Array<{ id: string; title: string; citation?: string; blocks: StructuredLiturgyBlock[] }>
+        >;
+      }>
+    >;
+  };
+
+  const rawEp2 = s12.entriesByDate['12-08'][0].hours.EVENING_PRAYER_2;
+  const aligned = realignPdfHourSectionAntiphons(rawEp2);
+
+  // Must NEVER leave a phantom bare "Ca vịnh" section
+  assert.equal(
+    aligned.some((s) => /^Ca\s+[Vv][iị]nh$/i.test(s.title.trim())),
+    false,
+    'Phantom standalone "Ca vịnh" section must be removed'
+  );
+
+  // Idempotency check
+  const alignedTwice = realignPdfHourSectionAntiphons(aligned);
+  assert.deepEqual(alignedTwice, aligned, 'realignPdfHourSectionAntiphons must be idempotent');
+
+  const expectedPairs = [
+    {
+      titleRe: /Tv\s*121/i,
+      label: 'ĐC 1:',
+      startsWith: 'Lạy Đức Maria, Mẹ xinh đẹp tuyệt vời',
+      mustNotContain: 'Mẹ là vinh hiển',
+    },
+    {
+      titleRe: /Tv\s*126/i,
+      label: 'ĐC 2:',
+      startsWith: 'Mẹ là vinh hiển của Giêrusalem',
+      mustNotContain: 'Áo Mẹ trắng như tuyết',
+    },
+    {
+      titleRe: /Tc\s*Ep\s*1,3-10/i,
+      label: 'ĐC 3:',
+      startsWith: 'Áo Mẹ trắng như tuyết',
+      mustNotContain: '',
+    },
+  ];
+
+  for (const exp of expectedPairs) {
+    const idx = aligned.findIndex((s) => exp.titleRe.test(s.title));
+    assert.ok(idx >= 0, `Must contain section matching ${exp.titleRe}`);
+    const sec = aligned[idx];
+    const norm = normalizeDisplayBlocks(sec.blocks, sec.title);
+    const fallback = resolveClosingAntiphonForSection(
+      aligned,
+      idx,
+      (s) => s.title,
+      (s) => s.blocks,
+      (s) => s.citation
+    );
+    const enriched = enrichPsalmCanticleClosingBlocks(norm, {
+      sectionTitle: sec.title,
+      sectionCitation: sec.citation,
+      lang: 'vi',
+      fallbackAntiphon: fallback,
+    });
+
+    assert.equal(enriched[0].type, 'antiphon', `${sec.title} must open with an antiphon`);
+    assert.equal(enriched[0].label, exp.label);
+    assert.ok(
+      enriched[0].text?.startsWith(exp.startsWith),
+      `${sec.title} opening antiphon must be stripped of raw leading number and start with "${exp.startsWith}"`
+    );
+
+    // Must end with Doxology + repeated identical Antiphon
+    assert.equal(enriched[enriched.length - 2].type, 'doxology', `${sec.title} must end with Doxology`);
+    assert.equal(enriched[enriched.length - 1].type, 'antiphon', `${sec.title} must repeat closing ĐC`);
+    assert.equal(enriched[enriched.length - 1].label, exp.label);
+    assert.equal(enriched[enriched.length - 1].text, enriched[0].text);
+
+    if (exp.mustNotContain) {
+      const bodyText = enriched
+        .slice(1, -2)
+        .flatMap((b) => b.lines ?? (b.text ? [b.text] : []))
+        .join(' ');
+      assert.equal(
+        bodyText.includes(exp.mustNotContain),
+        false,
+        `${sec.title} body must NOT contain leaked next antiphon "${exp.mustNotContain}"`
+      );
+    }
+  }
+});
+
+test('Real 08/12 Morning Prayer extracts ĐC 1 from Thánh thi, pairs ĐC 1/2/3 cleanly, and omits Doxology only on Tc Đn 3,57-88.56', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const s12Path = path.resolve(process.cwd(), 'public/data/kpv-book/sanctorale-12.json');
+  const s12 = JSON.parse(fs.readFileSync(s12Path, 'utf8')) as {
+    entriesByDate: Record<
+      string,
+      Array<{
+        hours: Record<
+          string,
+          Array<{ id: string; title: string; citation?: string; blocks: StructuredLiturgyBlock[] }>
+        >;
+      }>
+    >;
+  };
+
+  const aligned = realignPdfHourSectionAntiphons(s12.entriesByDate['12-08'][0].hours.MORNING_PRAYER);
+
+  // Thánh thi must NOT keep leaked "1 Mẹ trong trắng biết bao..."
+  const hymn = aligned.find((s) => /^Thánh\s+thi$/i.test(s.title));
+  assert.ok(hymn, 'Must have Thánh thi');
+  const hymnText = hymn.blocks.flatMap((b) => b.lines ?? (b.text ? [b.text] : [])).join(' ');
+  assert.equal(hymnText.includes('Mẹ trong trắng biết bao'), false, 'Thánh thi must not keep ĐC 1');
+
+  // Tv 62: ĐC 1 + Doxology + ĐC 1
+  const tv62 = aligned.find((s) => /Tv\s*62/i.test(s.title))!;
+  const tv62Enr = enrichPsalmCanticleClosingBlocks(normalizeDisplayBlocks(tv62.blocks, tv62.title), {
+    sectionTitle: tv62.title,
+    sectionCitation: tv62.citation,
+    lang: 'vi',
+  });
+  assert.equal(tv62Enr[0].type, 'antiphon');
+  assert.equal(tv62Enr[0].label, 'ĐC 1:');
+  assert.ok(tv62Enr[0].text?.startsWith('Mẹ trong trắng biết bao'));
+  assert.equal(tv62Enr[tv62Enr.length - 2].type, 'doxology');
+  assert.equal(tv62Enr[tv62Enr.length - 1].text, tv62Enr[0].text);
+
+  // Tc Đn 3,57-88.56: ĐC 2 + NO Doxology + ĐC 2
+  const dn3 = aligned.find((s) => /Đn\s*3,57-88/i.test(s.title))!;
+  const dn3Enr = enrichPsalmCanticleClosingBlocks(normalizeDisplayBlocks(dn3.blocks, dn3.title), {
+    sectionTitle: dn3.title,
+    sectionCitation: dn3.citation,
+    lang: 'vi',
+  });
+  assert.equal(dn3Enr[0].type, 'antiphon');
+  assert.equal(dn3Enr[0].label, 'ĐC 2:');
+  assert.ok(dn3Enr[0].text?.startsWith('Lạy Đức Trinh Nữ Maria'));
+  assert.equal(dn3Enr.some((b) => b.type === 'doxology'), false, 'Đn 3,57-88.56 must omit Doxology');
+  assert.equal(dn3Enr[dn3Enr.length - 1].type, 'antiphon');
+  assert.equal(dn3Enr[dn3Enr.length - 1].text, dn3Enr[0].text);
+
+  // Tv 149: ĐC 3 + Doxology + ĐC 3
+  const tv149 = aligned.find((s) => /Tv\s*149/i.test(s.title))!;
+  const tv149Enr = enrichPsalmCanticleClosingBlocks(normalizeDisplayBlocks(tv149.blocks, tv149.title), {
+    sectionTitle: tv149.title,
+    sectionCitation: tv149.citation,
+    lang: 'vi',
+  });
+  assert.equal(tv149Enr[0].type, 'antiphon');
+  assert.equal(tv149Enr[0].label, 'ĐC 3:');
+  assert.ok(tv149Enr[0].text?.startsWith('Lạy Trinh Nữ chẳng mắc tội truyền'));
+  assert.equal(tv149Enr[tv149Enr.length - 2].type, 'doxology');
+  assert.equal(tv149Enr[tv149Enr.length - 1].text, tv149Enr[0].text);
+});
+
+test('Inline trailing numbered antiphons glued to previous psalm verses (09/08) and Common of Pastors (27/09) realign cleanly', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+
+  // 1. 09-08 Birth of Mary (inline trailing "2 ..." / "3 ..." glued onto bottom of previous psalm stanza)
+  const s09 = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/data/kpv-book/sanctorale-09.json'), 'utf8')
+  ) as {
+    entriesByDate: Record<
+      string,
+      Array<{
+        hours: Record<
+          string,
+          Array<{ id: string; title: string; citation?: string; blocks: StructuredLiturgyBlock[] }>
+        >;
+      }>
+    >;
+  };
+  const ep0908 = realignPdfHourSectionAntiphons(s09.entriesByDate['09-08'][0].hours.EVENING_PRAYER_2);
+  const psalms0908 = ep0908.filter(
+    (s) => /^(?:Ca\s+vịnh\s*·\s*Tv|Tv|Tc)\s/i.test(s.title) && !/Tin\s+Mừng/i.test(s.title)
+  );
+  assert.equal(psalms0908.length, 3);
+  for (const sec of psalms0908) {
+    const enr = enrichPsalmCanticleClosingBlocks(normalizeDisplayBlocks(sec.blocks, sec.title), {
+      sectionTitle: sec.title,
+      sectionCitation: sec.citation,
+      lang: 'vi',
+    });
+    assert.equal(enr[0].type, 'antiphon', `09-08 psalm ${sec.title} must start with antiphon`);
+    assert.equal(enr[enr.length - 2].type, 'doxology', `09-08 psalm ${sec.title} must have Doxology`);
+    assert.equal(enr[enr.length - 1].type, 'antiphon', `09-08 psalm ${sec.title} must repeat closing ĐC`);
+    assert.equal(enr[enr.length - 1].text, enr[0].text);
+  }
+
+  // Synthetic check: inline numbered antiphon "2 ..." glued onto the bottom of previous psalm's last verse
+  const inlineGlued = realignPdfHourSectionAntiphons([
+    {
+      id: 'ps1',
+      title: 'Tv 121',
+      blocks: [
+        { type: 'antiphon', label: 'ĐC 1:', text: 'Điệp ca một.' },
+        {
+          type: 'verse',
+          role: 'CHOIR_1',
+          lines: [
+            'Vì đền thờ Đức Chúa, Thiên Chúa chúng ta,',
+            'tôi chúc cho thành đạt mọi điều tốt lành.',
+            '2 Mẹ là vinh hiển của Giêrusalem,',
+            'là niềm vui của Ítraen.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'ps2',
+      title: 'Tv 126',
+      blocks: [
+        {
+          type: 'verse',
+          role: 'CHOIR_1',
+          lines: ['Ví như Chúa chẳng xây nhà,', 'thợ nề vất vả cũng là uổng công.'],
+        },
+      ],
+    },
+  ]);
+  assert.equal(inlineGlued[0].blocks[1].lines?.length, 2, 'Glued ĐC 2 lines must be stripped from Tv 121');
+  assert.equal(inlineGlued[1].blocks[0].type, 'antiphon');
+  assert.equal(inlineGlued[1].blocks[0].label, 'ĐC 2:');
+  assert.equal(
+    inlineGlued[1].blocks[0].text,
+    'Mẹ là vinh hiển của Giêrusalem, là niềm vui của Ítraen.'
+  );
+
+  // 2. Common of Pastors (THANH_MUC_TU, used for 27/09 St. Vincent de Paul)
+  const commons = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/data/kpv-book/commons.json'), 'utf8')
+  ) as {
+    items: Record<
+      string,
+      {
+        hours: Record<
+          string,
+          Array<{ id: string; title: string; citation?: string; blocks: StructuredLiturgyBlock[] }>
+        >;
+      }
+    >;
+  };
+  const pastorsEp2 = realignPdfHourSectionAntiphons(commons.items.THANH_MUC_TU.hours.EVENING_PRAYER_2);
+  const tcKh = pastorsEp2.find((s) => /Tc\s*Kh\s*15/i.test(s.title));
+  assert.ok(tcKh, 'Common of Pastors Evening Prayer II must include Tc Kh 15,3-4');
+  const tcKhEnr = enrichPsalmCanticleClosingBlocks(normalizeDisplayBlocks(tcKh.blocks, tcKh.title), {
+    sectionTitle: tcKh.title,
+    sectionCitation: tcKh.citation,
+    lang: 'vi',
+  });
+  assert.equal(tcKhEnr[0].type, 'antiphon');
+  assert.equal(tcKhEnr[tcKhEnr.length - 2].type, 'doxology', 'Tc Kh 15,3-4 must receive Doxology');
+  assert.equal(tcKhEnr[tcKhEnr.length - 1].type, 'antiphon', 'Tc Kh 15,3-4 must repeat closing ĐC');
+  assert.equal(tcKhEnr[tcKhEnr.length - 1].text, tcKhEnr[0].text);
+});
+
 
 
 

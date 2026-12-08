@@ -42,7 +42,10 @@ import {
 import type { HourSectionItem, LiturgicalHourType, LiturgicalSeasonCode } from '../../types/liturgy';
 import type { PrayerCategory, VincentianPrayerItem } from '../../types/heritage';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
-import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
+import {
+  realignHourSectionItemAntiphons,
+  resolveClosingAntiphonForSection,
+} from '../../lib/liturgy-block-format';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { makeHourDeletionId, removeDeletedIds } from '../../services/cms-persistence';
 
@@ -1612,34 +1615,40 @@ export function LiturgicalVisualEditor({
                   </p>
                 ) : (
                   <div className="space-y-7">
-                    {liveHourSections.map((sec, secIdx) => {
-                      const secTitle = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
-                      const closingAntiphon = resolveClosingAntiphonForSection(
+                    {(() => {
+                      const alignedLiveHourSections = realignHourSectionItemAntiphons(
                         liveHourSections,
-                        secIdx,
-                        (s) => s.titleByLang[editLang] ?? s.titleByLang.vi ?? s.id,
-                        (s) => s.blocksByLang[editLang] ?? [],
-                        (s) => s.citation
+                        editLang
                       );
-                      return (
-                        <div key={sec.id} className="space-y-2.5">
-                          <h4
-                            className="font-editorial text-lg font-semibold"
-                            style={{ color: 'var(--v-rubric)' }}
-                          >
-                            {secTitle}
-                          </h4>
-                          <StructuredLiturgyRenderer
-                            primaryBlocks={sec.blocksByLang[editLang] ?? []}
-                            sectionTitle={secTitle}
-                            sectionCitation={sec.citation}
-                            closingAntiphon={closingAntiphon}
-                            overrideLang={editLang}
-                            overrideShowRubrics={previewShowRubrics}
-                          />
-                        </div>
-                      );
-                    })}
+                      return alignedLiveHourSections.map((sec, secIdx) => {
+                        const secTitle = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
+                        const closingAntiphon = resolveClosingAntiphonForSection(
+                          alignedLiveHourSections,
+                          secIdx,
+                          (s) => s.titleByLang[editLang] ?? s.titleByLang.vi ?? s.id,
+                          (s) => s.blocksByLang[editLang] ?? [],
+                          (s) => s.citation
+                        );
+                        return (
+                          <div key={sec.id} className="space-y-2.5">
+                            <h4
+                              className="font-editorial text-lg font-semibold"
+                              style={{ color: 'var(--v-rubric)' }}
+                            >
+                              {secTitle}
+                            </h4>
+                            <StructuredLiturgyRenderer
+                              primaryBlocks={sec.blocksByLang[editLang] ?? []}
+                              sectionTitle={secTitle}
+                              sectionCitation={sec.citation}
+                              closingAntiphon={closingAntiphon}
+                              overrideLang={editLang}
+                              overrideShowRubrics={previewShowRubrics}
+                            />
+                          </div>
+                        );
+                      });
+                    })()}
                   </div>
                 )}
               </div>

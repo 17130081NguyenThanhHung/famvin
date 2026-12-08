@@ -23,7 +23,10 @@ import type {
   SlotContentOverride,
 } from '../../types/liturgy';
 import { getHourLabel } from '../../lib/i18n';
-import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
+import {
+  realignHourSectionItemAntiphons,
+  resolveClosingAntiphonForSection,
+} from '../../lib/liturgy-block-format';
 import {
   applyFormattingAction,
   type FormattingToolbarAction,
@@ -2258,49 +2261,55 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                 Tiếng Việt để xem bản lắp ghép từ Sách KPV.
               </p>
             ) : (
-              livePreviewSections.map((sec, secIdx) => {
-                const title = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
-                const blocks = sec.blocksByLang[editLang] ?? sec.blocksByLang.vi ?? [];
-                const closingAntiphon = resolveClosingAntiphonForSection(
+              (() => {
+                const alignedPreviewSections = realignHourSectionItemAntiphons(
                   livePreviewSections,
-                  secIdx,
-                  (s) => s.titleByLang[editLang] ?? s.titleByLang.vi ?? s.id,
-                  (s) => s.blocksByLang[editLang] ?? s.blocksByLang.vi ?? [],
-                  (s) => s.citation
+                  editLang
                 );
-                return (
-                  <div
-                    key={sec.id}
-                    className="space-y-2 pb-4 border-b last:border-b-0 last:pb-0"
-                    style={{ borderColor: 'var(--v-border)' }}
-                  >
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h4
-                        className="text-sm font-semibold"
-                        style={{ color: 'var(--v-accent)' }}
-                      >
-                        {title}
-                      </h4>
-                      {sec.citation && (
-                        <span
-                          className="text-[11px] shrink-0"
-                          style={{ color: 'var(--v-text-muted)' }}
+                return alignedPreviewSections.map((sec, secIdx) => {
+                  const title = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
+                  const blocks = sec.blocksByLang[editLang] ?? sec.blocksByLang.vi ?? [];
+                  const closingAntiphon = resolveClosingAntiphonForSection(
+                    alignedPreviewSections,
+                    secIdx,
+                    (s) => s.titleByLang[editLang] ?? s.titleByLang.vi ?? s.id,
+                    (s) => s.blocksByLang[editLang] ?? s.blocksByLang.vi ?? [],
+                    (s) => s.citation
+                  );
+                  return (
+                    <div
+                      key={sec.id}
+                      className="space-y-2 pb-4 border-b last:border-b-0 last:pb-0"
+                      style={{ borderColor: 'var(--v-border)' }}
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <h4
+                          className="text-sm font-semibold"
+                          style={{ color: 'var(--v-accent)' }}
                         >
-                          {sec.citation}
-                        </span>
-                      )}
+                          {title}
+                        </h4>
+                        {sec.citation && (
+                          <span
+                            className="text-[11px] shrink-0"
+                            style={{ color: 'var(--v-text-muted)' }}
+                          >
+                            {sec.citation}
+                          </span>
+                        )}
+                      </div>
+                      <StructuredLiturgyRenderer
+                        primaryBlocks={blocks}
+                        sectionTitle={title}
+                        sectionCitation={sec.citation}
+                        closingAntiphon={closingAntiphon}
+                        overrideLang={editLang}
+                        overrideShowRubrics={true}
+                      />
                     </div>
-                    <StructuredLiturgyRenderer
-                      primaryBlocks={blocks}
-                      sectionTitle={title}
-                      sectionCitation={sec.citation}
-                      closingAntiphon={closingAntiphon}
-                      overrideLang={editLang}
-                      overrideShowRubrics={true}
-                    />
-                  </div>
-                );
-              })
+                  );
+                });
+              })()
             )}
           </div>
         </aside>

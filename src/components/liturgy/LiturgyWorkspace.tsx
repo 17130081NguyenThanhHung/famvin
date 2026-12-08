@@ -40,7 +40,10 @@ import {
   type LiturgicalBookmarkDraft,
 } from '../../services/liturgical-bookmarks';
 import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
-import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
+import {
+  realignHourSectionItemAntiphons,
+  resolveClosingAntiphonForSection,
+} from '../../lib/liturgy-block-format';
 import {
   applyResolvedSlotsToHourSections,
   COMMON_OF_SAINTS_LABEL_MAP,
@@ -925,8 +928,12 @@ export function LiturgyWorkspace({
         isNightWithVi,
         resolvedDay.season === 'EASTER'
       );
+      const realigned = realignHourSectionItemAntiphons(
+        withMarianAndResponsory.sections,
+        lang
+      );
       return {
-        sections: ensureUniqueHourSectionIds(withMarianAndResponsory.sections),
+        sections: ensureUniqueHourSectionIds(realigned),
         invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
         complineHymnSectionId: withCompline.complineHymnSectionId,
         complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,

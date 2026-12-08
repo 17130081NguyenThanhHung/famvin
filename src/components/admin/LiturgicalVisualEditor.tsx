@@ -42,6 +42,7 @@ import {
 import type { HourSectionItem, LiturgicalHourType, LiturgicalSeasonCode } from '../../types/liturgy';
 import type { PrayerCategory, VincentianPrayerItem } from '../../types/heritage';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
+import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { makeHourDeletionId, removeDeletedIds } from '../../services/cms-persistence';
 
@@ -1611,22 +1612,34 @@ export function LiturgicalVisualEditor({
                   </p>
                 ) : (
                   <div className="space-y-7">
-                    {liveHourSections.map((sec) => (
-                      <div key={sec.id} className="space-y-2.5">
-                        <h4
-                          className="font-editorial text-lg font-semibold"
-                          style={{ color: 'var(--v-rubric)' }}
-                        >
-                          {sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id}
-                        </h4>
-                        <StructuredLiturgyRenderer
-                          primaryBlocks={sec.blocksByLang[editLang] ?? []}
-                          sectionTitle={sec.titleByLang[editLang] ?? sec.id}
-                          overrideLang={editLang}
-                          overrideShowRubrics={previewShowRubrics}
-                        />
-                      </div>
-                    ))}
+                    {liveHourSections.map((sec, secIdx) => {
+                      const secTitle = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
+                      const closingAntiphon = resolveClosingAntiphonForSection(
+                        liveHourSections,
+                        secIdx,
+                        (s) => s.titleByLang[editLang] ?? s.titleByLang.vi ?? s.id,
+                        (s) => s.blocksByLang[editLang] ?? [],
+                        (s) => s.citation
+                      );
+                      return (
+                        <div key={sec.id} className="space-y-2.5">
+                          <h4
+                            className="font-editorial text-lg font-semibold"
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            {secTitle}
+                          </h4>
+                          <StructuredLiturgyRenderer
+                            primaryBlocks={sec.blocksByLang[editLang] ?? []}
+                            sectionTitle={secTitle}
+                            sectionCitation={sec.citation}
+                            closingAntiphon={closingAntiphon}
+                            overrideLang={editLang}
+                            overrideShowRubrics={previewShowRubrics}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1661,6 +1674,7 @@ export function LiturgicalVisualEditor({
                 ) : (
                   <StructuredLiturgyRenderer
                     primaryBlocks={livePrayerBlocks}
+                    enablePsalmodyClosure={false}
                     overrideLang={editLang}
                     overrideShowRubrics={previewShowRubrics}
                   />

@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import type { StructuredLiturgyBlock } from '../../types/liturgy';
 import { useStudio } from '../../context/StudioContext';
 import {
+  type AntiphonRef,
+  enrichPsalmCanticleClosingBlocks,
   formatAntiphonLabel,
   isLiturgicalRedHeading,
   normalizeDisplayBlocks,
@@ -14,6 +16,10 @@ interface StructuredLiturgyRendererProps {
   primaryLangLabel?: string;
   secondaryLangLabel?: string;
   sectionTitle?: string;
+  sectionCitation?: string;
+  closingAntiphon?: AntiphonRef | null;
+  secondaryClosingAntiphon?: AntiphonRef | null;
+  enablePsalmodyClosure?: boolean;
   overrideLang?: string;
   overrideShowRubrics?: boolean;
 }
@@ -198,10 +204,12 @@ function SingleBlockView({
     const antLabel = formatAntiphonLabel(block.label);
     return (
       <div
-        className="my-3 px-4 py-3 rounded-lg border"
+        data-liturgy-block="antiphon"
+        className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
         style={{
           backgroundColor: 'var(--v-bg-secondary)',
           borderColor: 'var(--v-border)',
+          borderLeftColor: 'var(--v-rubric)',
         }}
       >
         <p className="font-reader m-0 leading-relaxed">
@@ -211,7 +219,7 @@ function SingleBlockView({
           >
             {antLabel}
           </span>
-          <span>
+          <span className="italic">
             <SafeInlineText text={block.text} showRubrics={showRubrics} />
           </span>
         </p>
@@ -340,12 +348,48 @@ function SingleBlockView({
   }
 
   if (block.type === 'doxology') {
+    const rawLines =
+      block.lines && block.lines.length > 0
+        ? block.lines
+        : (block.text ?? '').split(/\r?\n/);
+    const stanzas: string[][] = [];
+    let currentStanza: string[] = [];
+    for (const rawLine of rawLines) {
+      const trimmed = rawLine.trim();
+      if (!trimmed) {
+        if (currentStanza.length > 0) {
+          stanzas.push(currentStanza);
+          currentStanza = [];
+        }
+      } else {
+        currentStanza.push(trimmed);
+      }
+    }
+    if (currentStanza.length > 0) {
+      stanzas.push(currentStanza);
+    }
+
     return (
       <div
-        className="my-3 pt-2 border-t font-reader italic"
+        data-liturgy-block="doxology"
+        className="mt-4 mb-3 pt-3 border-t font-reader italic space-y-2.5"
         style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}
       >
-        <SafeInlineText text={block.text} showRubrics={showRubrics} />
+        {stanzas.length > 0 ? (
+          stanzas.map((stanzaLines, sIdx) => (
+            <div key={sIdx} className="space-y-0.5">
+              {stanzaLines.map((line, lIdx) => (
+                <p key={lIdx} className="m-0 leading-relaxed">
+                  <SafeInlineText text={line} showRubrics={showRubrics} />
+                </p>
+              ))}
+            </div>
+          ))
+        ) : (
+          <p className="m-0 leading-relaxed">
+            <SafeInlineText text={block.text} showRubrics={showRubrics} />
+          </p>
+        )}
       </div>
     );
   }
@@ -372,6 +416,10 @@ export function StructuredLiturgyRenderer({
   primaryLangLabel,
   secondaryLangLabel,
   sectionTitle,
+  sectionCitation,
+  closingAntiphon,
+  secondaryClosingAntiphon,
+  enablePsalmodyClosure = true,
   overrideLang,
   overrideShowRubrics,
 }: StructuredLiturgyRendererProps) {
@@ -379,17 +427,43 @@ export function StructuredLiturgyRenderer({
   const effectiveLang = overrideLang ?? prefs.primaryLanguage;
   const effectiveShowRubrics = overrideShowRubrics ?? prefs.showRubrics;
 
-  const normalizedPrimary = useMemo(
-    () => normalizeDisplayBlocks(primaryBlocks, sectionTitle),
-    [primaryBlocks, sectionTitle]
-  );
-  const normalizedSecondary = useMemo(
-    () =>
-      secondaryBlocks
-        ? normalizeDisplayBlocks(secondaryBlocks, sectionTitle)
-        : undefined,
-    [secondaryBlocks, sectionTitle]
-  );
+  const normalizedPrimary = useMemo(() => {
+    const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle);
+    if (!enablePsalmodyClosure) return normalized;
+    return enrichPsalmCanticleClosingBlocks(normalized, {
+      sectionTitle,
+      sectionCitation,
+      lang: effectiveLang,
+      fallbackAntiphon: closingAntiphon,
+    });
+  }, [
+    primaryBlocks,
+    sectionTitle,
+    sectionCitation,
+    effectiveLang,
+    closingAntiphon,
+    enablePsalmodyClosure,
+  ]);
+
+  const normalizedSecondary = useMemo(() => {
+    if (!secondaryBlocks) return undefined;
+    const normalized = normalizeDisplayBlocks(secondaryBlocks, sectionTitle);
+    if (!enablePsalmodyClosure) return normalized;
+    return enrichPsalmCanticleClosingBlocks(normalized, {
+      sectionTitle,
+      sectionCitation,
+      lang: prefs.secondaryLanguage,
+      fallbackAntiphon: secondaryClosingAntiphon ?? closingAntiphon,
+    });
+  }, [
+    secondaryBlocks,
+    sectionTitle,
+    sectionCitation,
+    prefs.secondaryLanguage,
+    secondaryClosingAntiphon,
+    closingAntiphon,
+    enablePsalmodyClosure,
+  ]);
 
   const isBilingual =
     !overrideLang &&

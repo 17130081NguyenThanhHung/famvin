@@ -40,6 +40,7 @@ import {
   type LiturgicalBookmarkDraft,
 } from '../../services/liturgical-bookmarks';
 import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
+import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
 import {
   applyResolvedSlotsToHourSections,
   COMMON_OF_SAINTS_LABEL_MAP,
@@ -2141,13 +2142,36 @@ export function LiturgyWorkspace({
             )}
 
             <div className="space-y-9">
-              {displayedHourSections.map((section) => {
+              {displayedHourSections.map((section, sectionIdx) => {
                 const sectionTitle =
                   pickLocalized(section.titleByLang, lang) ?? section.id;
                 const pBlocks =
                   pickLocalized(section.blocksByLang, lang) ?? [];
                 const sBlocks =
                   pickLocalized(section.blocksByLang, prefs.secondaryLanguage) ?? [];
+                const primaryClosingAntiphon = resolveClosingAntiphonForSection(
+                  displayedHourSections,
+                  sectionIdx,
+                  (sec) => pickLocalized(sec.titleByLang, lang) ?? sec.id,
+                  (sec) => pickLocalized(sec.blocksByLang, lang) ?? [],
+                  (sec) => sec.citation,
+                  resolvedDay.sundayCycle
+                );
+                const secondaryClosingAntiphon =
+                  sBlocks.length > 0
+                    ? resolveClosingAntiphonForSection(
+                        displayedHourSections,
+                        sectionIdx,
+                        (sec) =>
+                          pickLocalized(sec.titleByLang, prefs.secondaryLanguage) ??
+                          pickLocalized(sec.titleByLang, lang) ??
+                          sec.id,
+                        (sec) =>
+                          pickLocalized(sec.blocksByLang, prefs.secondaryLanguage) ?? [],
+                        (sec) => sec.citation,
+                        resolvedDay.sundayCycle
+                      )
+                    : null;
                 const isInvitatoryPsalmSection =
                   Boolean(invitatoryPsalmSectionId) &&
                   section.id === invitatoryPsalmSectionId;
@@ -2248,6 +2272,9 @@ export function LiturgyWorkspace({
                       primaryLangLabel={primaryLangLabel}
                       secondaryLangLabel={secondaryLangLabel}
                       sectionTitle={sectionTitle}
+                      sectionCitation={section.citation}
+                      closingAntiphon={primaryClosingAntiphon}
+                      secondaryClosingAntiphon={secondaryClosingAntiphon}
                     />
                   </section>
                 );
@@ -2474,6 +2501,7 @@ export function LiturgyWorkspace({
                       secondaryBlocks={sBlocks}
                       primaryLangLabel={primaryLangLabel}
                       secondaryLangLabel={secondaryLangLabel}
+                      enablePsalmodyClosure={false}
                     />
                   </section>
                 );

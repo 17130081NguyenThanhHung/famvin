@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  enrichPsalmCanticleClosingBlocks,
   formatAntiphonLabel,
+  isDanielThreeYoungMenCanticle,
   isLiturgicalRedHeading,
   normalizeDisplayBlocks,
+  resolveClosingAntiphonForSection,
 } from './liturgy-block-format';
 import type { HourSectionItem, StructuredLiturgyBlock } from '../types/liturgy';
 import {
@@ -526,4 +529,395 @@ test('All 7 real days of compline.json cleanly strip Marian dump from Kết thú
     assert.equal(respBlocks.length, 3, `Day ${dayKey} Xướng đáp must have 3 clean X/Đ pairs`);
   }
 });
+
+test('Standard Psalm automatically appends canonical 2-stanza Vietnamese Doxology and repeats opening ĐC:', () => {
+  const raw: StructuredLiturgyBlock[] = [
+    { type: 'antiphon', label: 'ĐC:', text: 'Con cái Xion, hãy nhảy mừng, vì được Chúa làm Vua hiển trị.' },
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      lines: ['Hát lên mừng Chúa một bài ca mới,', 'ngợi khen Người trong cộng đoàn những kẻ hiếu trung.'],
+    },
+  ];
+  const normalized = normalizeDisplayBlocks(raw, 'Tv 149');
+  const enriched = enrichPsalmCanticleClosingBlocks(normalized, {
+    sectionTitle: 'Tv 149',
+    sectionCitation: 'Tv 149',
+    lang: 'vi',
+  });
+
+  assert.equal(enriched.length, 4);
+  const dox = enriched[2];
+  const closingAnt = enriched[3];
+  assert.equal(dox.type, 'doxology');
+  assert.deepEqual(dox.lines, [
+    'Vinh danh Chúa Cha và Chúa Con,',
+    'cùng vinh danh Thánh Thần Thiên Chúa,',
+    '',
+    'tự muôn đời và chính hiện nay',
+    'luôn mãi đến thiên thu vạn đại. A-men.',
+  ]);
+  assert.equal(closingAnt.type, 'antiphon');
+  assert.equal(closingAnt.label, 'ĐC:');
+  assert.equal(closingAnt.text, 'Con cái Xion, hãy nhảy mừng, vì được Chúa làm Vua hiển trị.');
+});
+
+test('Canticle of the Three Young Men (Đn 3, 57-88.56) omits Doxology but still repeats closing ĐC:', () => {
+  const raw: StructuredLiturgyBlock[] = [
+    {
+      type: 'antiphon',
+      label: 'ĐC:',
+      text: 'Trong lò lửa, ba người đã đồng thanh lớn tiếng ngợi khen Thiên Chúa.',
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      lines: ['Chúc tụng Chúa đi, mọi công trình của Chúa,', 'muôn ngàn đời hãy ca tụng suy tôn.'],
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_2',
+      lines: ['Nào chúc tụng Chúa Cha,', 'Chúa Con, và Chúa Thánh Thần,'],
+    },
+  ];
+  const normalized = normalizeDisplayBlocks(raw, 'Tc Đn 3,57-88.56');
+  assert.equal(isDanielThreeYoungMenCanticle('Tc Đn 3,57-88.56', 'Đn 3,57-88.56', normalized), true);
+
+  const enriched = enrichPsalmCanticleClosingBlocks(normalized, {
+    sectionTitle: 'Tc Đn 3,57-88.56',
+    sectionCitation: 'Đn 3,57-88.56',
+    lang: 'vi',
+  });
+
+  assert.equal(enriched.some((b) => b.type === 'doxology'), false, 'Đn 3,57-88.56 must NOT include Sáng Danh');
+  const closing = enriched[enriched.length - 1];
+  assert.equal(closing.type, 'antiphon');
+  assert.equal(
+    closing.text,
+    'Trong lò lửa, ba người đã đồng thanh lớn tiếng ngợi khen Thiên Chúa.'
+  );
+});
+
+test('Daniel 3, 52-57 (weekday canticle) is NOT excluded and retains both Doxology and repeated ĐC:', () => {
+  const raw: StructuredLiturgyBlock[] = [
+    { type: 'antiphon', label: 'ĐC:', text: 'Chúc tụng Chúa là Thiên Chúa tổ phụ chúng con.' },
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      lines: ['Chúc tụng Chúa là Thiên Chúa tổ phụ chúng con,', 'muôn ngàn đời Chúa đáng ca tụng suy tôn.'],
+    },
+  ];
+  const normalized = normalizeDisplayBlocks(raw, 'Tc Đn 3, 52-57');
+  assert.equal(isDanielThreeYoungMenCanticle('Tc Đn 3, 52-57', 'Đn 3, 52-57', normalized), false);
+
+  const enriched = enrichPsalmCanticleClosingBlocks(normalized, {
+    sectionTitle: 'Tc Đn 3, 52-57',
+    sectionCitation: 'Đn 3, 52-57',
+    lang: 'vi',
+  });
+
+  assert.equal(enriched[enriched.length - 2].type, 'doxology');
+  assert.equal(enriched[enriched.length - 1].type, 'antiphon');
+});
+
+test('Invitatory Psalm (Tv 94/99/66/23) resolves opening ĐC: from Giáo đầu and closes with Doxology + repeated ĐC:', () => {
+  const sections = [
+    {
+      id: 'gd',
+      title: 'Giáo đầu',
+      blocks: [
+        { type: 'response', leader: 'Lạy Chúa Trời xin mở miệng con', people: 'Cho con cất tiếng ngợi khen Ngài.' },
+        { type: 'antiphon', label: 'ĐC:', text: 'Chúa là Vua cao cả, nào ta hãy đến bái thờ Người.' },
+      ] as StructuredLiturgyBlock[],
+    },
+    {
+      id: 'inv-94',
+      title: 'Thánh vịnh 94 (95)',
+      citation: 'Tv 94 (95)',
+      blocks: [
+        { type: 'rubric', label: 'EPIGRAPH', lines: ['Lời mời gọi chúc tụng Chúa'] },
+        { type: 'verse', role: 'CHOIR_1', lines: ['Hãy đến đây ta reo hò mừng Chúa,'] },
+      ] as StructuredLiturgyBlock[],
+    },
+  ];
+
+  const fallbackAntiphon = resolveClosingAntiphonForSection(
+    sections,
+    1,
+    (s) => s.title,
+    (s) => s.blocks,
+    (s) => s.citation
+  );
+  assert.deepEqual(fallbackAntiphon, {
+    label: 'ĐC:',
+    text: 'Chúa là Vua cao cả, nào ta hãy đến bái thờ Người.',
+  });
+
+  const normalized = normalizeDisplayBlocks(sections[1].blocks, sections[1].title);
+  const enriched = enrichPsalmCanticleClosingBlocks(normalized, {
+    sectionTitle: sections[1].title,
+    sectionCitation: sections[1].citation,
+    lang: 'vi',
+    fallbackAntiphon,
+  });
+
+  assert.equal(enriched[enriched.length - 2].type, 'doxology');
+  assert.equal(enriched[enriched.length - 1].type, 'antiphon');
+  assert.equal(
+    enriched[enriched.length - 1].text,
+    'Chúa là Vua cao cả, nào ta hãy đến bái thờ Người.'
+  );
+});
+
+test('Gospel Canticles (Benedictus / Magnificat / Nunc Dimittis) close with Doxology + repeated ĐC:', () => {
+  const sections = [
+    {
+      id: 'ant-ben',
+      title: 'Điệp ca Thánh ca Tin Mừng',
+      blocks: [
+        {
+          type: 'antiphon',
+          label: 'ĐC:',
+          text: 'Chúa đã cho xuất hiện Vị Cứu Tinh quyền thế để giúp ta.',
+        },
+      ] as StructuredLiturgyBlock[],
+    },
+    {
+      id: 'ben',
+      title: 'Thánh ca Tin Mừng "Chúc tụng Đức Chúa"',
+      blocks: [
+        { type: 'rubric', text: 'Benedictus' },
+        { type: 'verse', role: 'CHOIR_1', lines: ['Chúc tụng Đức Chúa là Thiên Chúa Ítraen,'] },
+      ] as StructuredLiturgyBlock[],
+    },
+  ];
+
+  const fallbackAnt = resolveClosingAntiphonForSection(
+    sections,
+    1,
+    (s) => s.title,
+    (s) => s.blocks
+  );
+  assert.equal(fallbackAnt?.text, 'Chúa đã cho xuất hiện Vị Cứu Tinh quyền thế để giúp ta.');
+
+  const benEnriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(sections[1].blocks, sections[1].title),
+    {
+      sectionTitle: sections[1].title,
+      lang: 'vi',
+      fallbackAntiphon: fallbackAnt,
+    }
+  );
+  assert.equal(benEnriched[benEnriched.length - 2].type, 'doxology');
+  assert.equal(benEnriched[benEnriched.length - 1].type, 'antiphon');
+  assert.equal(
+    benEnriched[benEnriched.length - 1].text,
+    'Chúa đã cho xuất hiện Vị Cứu Tinh quyền thế để giúp ta.'
+  );
+
+  // Nunc Dimittis with inline opening antiphon
+  const nuncRaw: StructuredLiturgyBlock[] = [
+    { type: 'antiphon', label: 'ĐC:', text: 'Lạy Chúa, lúc chúng con còn thức, xin Ngài cứu vớt cho.' },
+    { type: 'verse', role: 'CHOIR_1', lines: ['Muôn lạy Chúa, giờ đây theo lời Ngài đã hứa,'] },
+  ];
+  const nuncEnriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(nuncRaw, 'Tc Tin Mừng "Muôn lạy Chúa" (Nunc dimittis)'),
+    { sectionTitle: 'Tc Tin Mừng "Muôn lạy Chúa" (Nunc dimittis)', lang: 'vi' }
+  );
+  assert.equal(nuncEnriched[nuncEnriched.length - 2].type, 'doxology');
+  assert.equal(nuncEnriched[nuncEnriched.length - 1].type, 'antiphon');
+  assert.equal(
+    nuncEnriched[nuncEnriched.length - 1].text,
+    'Lạy Chúa, lúc chúng con còn thức, xin Ngài cứu vớt cho.'
+  );
+});
+
+test('Deduplication guard prevents double Doxology or double closing Antiphon on legacy data', () => {
+  const legacy: StructuredLiturgyBlock[] = [
+    { type: 'antiphon', label: 'ĐC:', text: 'Hãy ngợi khen Chúa.' },
+    { type: 'verse', role: 'CHOIR_1', lines: ['Muôn dân ơi, hãy ca ngợi Chúa.'] },
+    { type: 'doxology', text: 'Vinh danh Chúa Cha và Chúa Con, cùng vinh danh Thánh Thần Thiên Chúa.' },
+    { type: 'antiphon', label: 'ĐC:', text: 'Hãy ngợi khen Chúa.' },
+  ];
+
+  const enriched = enrichPsalmCanticleClosingBlocks(normalizeDisplayBlocks(legacy, 'Tv 116'), {
+    sectionTitle: 'Tv 116',
+    lang: 'vi',
+  });
+
+  const doxCount = enriched.filter((b) => b.type === 'doxology').length;
+  const antCount = enriched.filter((b) => b.type === 'antiphon').length;
+  assert.equal(doxCount, 1, 'Must never duplicate existing Doxology');
+  assert.equal(antCount, 2, 'Must keep exactly 1 opening and 1 closing Antiphon');
+  assert.equal(
+    enriched.find((b) => b.type === 'doxology')?.lines?.length,
+    5,
+    'Single-line legacy Vietnamese doxology is cleanly upgraded to 2-stanza format'
+  );
+});
+
+test('Non-psalm sections (Thánh thi, Te Deum, Lời Chúa, Xướng đáp, Lời cầu, Lời nguyện, Ca vãn) are never modified', () => {
+  const excludedTitles = [
+    'Thánh thi',
+    'Te Deum',
+    'Lời Chúa (Kh 7,10.12)',
+    'Xướng đáp',
+    'Lời cầu',
+    'Lời nguyện',
+    'Kết thúc',
+    'Ca vãn kính Đức Mẹ',
+    'Giáo đầu',
+  ];
+
+  for (const title of excludedTitles) {
+    const blocks: StructuredLiturgyBlock[] = [
+      { type: 'verse', lines: ['Nội dung kinh không phải Thánh vịnh.'] },
+    ];
+    const enriched = enrichPsalmCanticleClosingBlocks(blocks, {
+      sectionTitle: title,
+      lang: 'vi',
+    });
+    assert.equal(
+      enriched.some((b) => b.type === 'doxology'),
+      false,
+      `"${title}" must NOT receive Doxology`
+    );
+    assert.equal(enriched.length, 1, `"${title}" blocks must remain untouched`);
+  }
+});
+
+test('Real KPV Sunday Week 1 Morning Prayer recovers Tv 62 C: antiphon and omits Sáng Danh on Đn 3,57-88.56', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const p1Path = path.resolve(process.cwd(), 'public/data/kpv-book/psalter-w1.json');
+  const p1 = JSON.parse(fs.readFileSync(p1Path, 'utf8')) as {
+    days: Array<{
+      hours: Record<
+        string,
+        Array<{ id: string; title: string; citation?: string; blocks: StructuredLiturgyBlock[] }>
+      >;
+    }>;
+  };
+
+  const sunMorning = p1.days[0].hours.MORNING_PRAYER;
+
+  // Tv 62 (dropped-cap C: recovery + Doxology + repeated ĐC:)
+  const tv62 = sunMorning.find((s) => /Tv\s*62/i.test(s.title));
+  assert.ok(tv62, 'Sunday Morning Prayer must have Tv 62');
+  const tv62Enriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(tv62.blocks, tv62.title),
+    { sectionTitle: tv62.title, sectionCitation: tv62.citation, lang: 'vi' }
+  );
+  assert.equal(tv62Enriched[0].type, 'antiphon', 'Tv 62 opening C: must recover as ĐC: antiphon');
+  assert.equal(tv62Enriched[tv62Enriched.length - 2].type, 'doxology');
+  assert.equal(tv62Enriched[tv62Enriched.length - 1].type, 'antiphon');
+  assert.equal(tv62Enriched[tv62Enriched.length - 1].text, tv62Enriched[0].text);
+
+  // Tc Đn 3,57-88.56 (NO Doxology, YES repeated ĐC:)
+  const dn3 = sunMorning.find((s) => /Đn\s*3,57-88/i.test(s.title));
+  assert.ok(dn3, 'Sunday Morning Prayer must have Tc Đn 3,57-88.56');
+  const dn3Enriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(dn3.blocks, dn3.title),
+    { sectionTitle: dn3.title, sectionCitation: dn3.citation, lang: 'vi' }
+  );
+  assert.equal(dn3Enriched.some((b) => b.type === 'doxology'), false);
+  assert.equal(dn3Enriched[dn3Enriched.length - 1].type, 'antiphon');
+  assert.equal(dn3Enriched[dn3Enriched.length - 1].text, dn3Enriched[0].text);
+
+  // Tv 149 (YES Doxology + YES repeated ĐC:)
+  const tv149 = sunMorning.find((s) => /Tv\s*149/i.test(s.title));
+  assert.ok(tv149, 'Sunday Morning Prayer must have Tv 149');
+  const tv149Enriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(tv149.blocks, tv149.title),
+    { sectionTitle: tv149.title, sectionCitation: tv149.citation, lang: 'vi' }
+  );
+  assert.equal(tv149Enriched[tv149Enriched.length - 2].type, 'doxology');
+  assert.equal(tv149Enriched[tv149Enriched.length - 1].type, 'antiphon');
+});
+
+test('Seasonal numbered antiphons (1/2/3), bare Tc Tin Mừng exclusion, and Sunday A/B/C Benedictus antiphon resolution work cleanly', () => {
+  // 1. Seasonal numbered psalm antiphon ("1 Xi-on...") promotes to ĐC 1: and repeats at end
+  const tv117Raw: StructuredLiturgyBlock[] = [
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      lines: ['1 Xi-on là thành trì vững chắc của ta', 'có Đấng Cứu Độ làm tường trong luỹ ngoài. Ha-', 'lê-lui-a.'],
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_2',
+      lines: ['Hãy tạ ơn Chúa vì Chúa nhân từ,', 'muôn ngàn đời Chúa vẫn trọn tình thương.'],
+    },
+  ];
+  const tv117Enriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(tv117Raw, 'Ca vịnh · Tv 117'),
+    { sectionTitle: 'Ca vịnh · Tv 117', lang: 'vi' }
+  );
+  assert.equal(tv117Enriched[0].type, 'antiphon');
+  assert.equal(tv117Enriched[0].label, 'ĐC 1:');
+  assert.ok(tv117Enriched[0].text?.includes('Ha-lê-lui-a.'));
+  assert.equal(tv117Enriched[tv117Enriched.length - 2].type, 'doxology');
+  assert.equal(tv117Enriched[tv117Enriched.length - 1].type, 'antiphon');
+  assert.equal(tv117Enriched[tv117Enriched.length - 1].text, tv117Enriched[0].text);
+
+  // 2. Bare "Tc Tin Mừng" antiphon section NEVER receives Doxology, and Benedictus repeats exact Year B antiphon
+  const seasonalSections = [
+    {
+      id: 'tc-ant',
+      title: 'Tc Tin Mừng',
+      blocks: [
+        {
+          type: 'verse',
+          lines: [
+            'A Có tiếng người hô trong hoang địa : Hãy dọn sẵn con đường cho Chúa.',
+            'B Ông Gio-an xuất hiện trong hoang địa vừa làm phép rửa vừa rao giảng.',
+          ],
+        },
+        {
+          type: 'verse',
+          lines: ['C Có lời Thiên Chúa phán cùng con ông Da-ca-ri-a.'],
+        },
+      ] as StructuredLiturgyBlock[],
+    },
+    {
+      id: 'ben',
+      title: 'Thánh ca Tin Mừng "Chúc tụng Đức Chúa"',
+      blocks: [
+        { type: 'rubric', text: 'Benedictus' },
+        { type: 'verse', lines: ['Chúc tụng Đức Chúa là Thiên Chúa Ítraen,'] },
+      ] as StructuredLiturgyBlock[],
+    },
+  ];
+
+  const antOnlyEnriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(seasonalSections[0].blocks, seasonalSections[0].title),
+    { sectionTitle: seasonalSections[0].title, lang: 'vi' }
+  );
+  assert.equal(
+    antOnlyEnriched.some((b) => b.type === 'doxology'),
+    false,
+    'Bare Tc Tin Mừng antiphon section must NOT receive Doxology'
+  );
+
+  const cycleBAnt = resolveClosingAntiphonForSection(
+    seasonalSections,
+    1,
+    (s) => s.title,
+    (s) => s.blocks,
+    undefined,
+    'B'
+  );
+  assert.equal(cycleBAnt?.label, 'ĐC (Năm B):');
+  assert.ok(cycleBAnt?.text.includes('Ông Gio-an xuất hiện trong hoang địa'));
+
+  const benEnriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(seasonalSections[1].blocks, seasonalSections[1].title),
+    { sectionTitle: seasonalSections[1].title, lang: 'vi', fallbackAntiphon: cycleBAnt }
+  );
+  assert.equal(benEnriched[benEnriched.length - 2].type, 'doxology');
+  assert.equal(benEnriched[benEnriched.length - 1].type, 'antiphon');
+  assert.equal(benEnriched[benEnriched.length - 1].label, 'ĐC (Năm B):');
+});
+
+
 

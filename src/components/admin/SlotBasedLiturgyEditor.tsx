@@ -23,6 +23,7 @@ import type {
   SlotContentOverride,
 } from '../../types/liturgy';
 import { getHourLabel } from '../../lib/i18n';
+import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
 import {
   applyFormattingAction,
   type FormattingToolbarAction,
@@ -2257,9 +2258,16 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                 Tiếng Việt để xem bản lắp ghép từ Sách KPV.
               </p>
             ) : (
-              livePreviewSections.map((sec) => {
+              livePreviewSections.map((sec, secIdx) => {
                 const title = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
                 const blocks = sec.blocksByLang[editLang] ?? sec.blocksByLang.vi ?? [];
+                const closingAntiphon = resolveClosingAntiphonForSection(
+                  livePreviewSections,
+                  secIdx,
+                  (s) => s.titleByLang[editLang] ?? s.titleByLang.vi ?? s.id,
+                  (s) => s.blocksByLang[editLang] ?? s.blocksByLang.vi ?? [],
+                  (s) => s.citation
+                );
                 return (
                   <div
                     key={sec.id}
@@ -2285,6 +2293,8 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                     <StructuredLiturgyRenderer
                       primaryBlocks={blocks}
                       sectionTitle={title}
+                      sectionCitation={sec.citation}
+                      closingAntiphon={closingAntiphon}
                       overrideLang={editLang}
                       overrideShowRubrics={true}
                     />

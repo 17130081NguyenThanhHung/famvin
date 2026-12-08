@@ -436,6 +436,7 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
                 secondaryBlocks={secondaryLoc?.blocks}
                 primaryLangLabel={primaryLangLabel}
                 secondaryLangLabel={secondaryLangLabel}
+                enablePsalmodyClosure={false}
               />
             </article>
           )}

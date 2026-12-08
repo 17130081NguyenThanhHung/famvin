@@ -643,6 +643,39 @@ export function normalizeDisplayBlocks(
           continue;
         }
 
+        // Recover PDF drop-cap OCR artifact where leading "Đ" of "ĐC:" was stripped (e.g. "C: Lạy Thiên Chúa...")
+        // OR numbered seasonal antiphons ("1 Xi-on là thành trì...", "2 Đến cả đi...", "3 Này Chúa chúng ta...")
+        // where KPV PDF omitted the red "ĐC" prefix before 1 / 2 / 3.
+        if (
+          isPsalmOrCanticleTitle(sectionTitle) &&
+          pendingLines.length === 0 &&
+          !pendingAntiphon &&
+          result.every((b) => b.type !== 'antiphon')
+        ) {
+          const droppedCapMatch = ln.match(/^C:\s+(.+)$/);
+          if (droppedCapMatch && droppedCapMatch[1].trim()) {
+            pendingAntiphon = {
+              label: 'ĐC:',
+              parts: [droppedCapMatch[1].trim()],
+            };
+            continue;
+          }
+
+          const hasLaterVerse = blocks.slice(blocks.indexOf(block) + 1).some((b) => b.type === 'verse');
+          const priorVerseCount = result.filter((b) => b.type === 'verse').length;
+          const numberedAntMatch =
+            hasLaterVerse && priorVerseCount <= 1
+              ? ln.match(/^([1-3])(?:\.)?\s+([A-ZÀ-ỸĐ].+)$/)
+              : null;
+          if (numberedAntMatch && numberedAntMatch[2].trim()) {
+            pendingAntiphon = {
+              label: `ĐC ${numberedAntMatch[1]}:`,
+              parts: [numberedAntMatch[2].trim()],
+            };
+            continue;
+          }
+        }
+
         if (pendingAntiphon) {
           pendingAntiphon.parts.push(ln);
           continue;
@@ -652,7 +685,20 @@ export function normalizeDisplayBlocks(
       }
 
       flushVerse();
-      flushAntiphon();
+      if (pendingAntiphon) {
+        // Rejoin hyphenated PDF line wraps like "Ha- / lê-lui-a" cleanly
+        const joinedAnt = pendingAntiphon.parts
+          .join(' ')
+          .replace(/-\s+(?=[a-zà-ỹđ])/gi, '-')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        result.push({
+          type: 'antiphon',
+          label: pendingAntiphon.label,
+          text: joinedAnt,
+        });
+        pendingAntiphon = null;
+      }
       for (const note of trailingNotes) {
         result.push({ type: 'rubric', label: 'NOTE', text: note });
       }
@@ -694,3 +740,547 @@ export function normalizeDisplayBlocks(
 
   return withEpigraphs;
 }
+
+export interface AntiphonRef {
+  label?: string;
+  text: string;
+}
+
+const CANONICAL_DOXOLOGY_LINES_BY_LANG: Record<string, string[]> = {
+  vi: [
+    'Vinh danh Chúa Cha và Chúa Con,',
+    'cùng vinh danh Thánh Thần Thiên Chúa,',
+    '',
+    'tự muôn đời và chính hiện nay',
+    'luôn mãi đến thiên thu vạn đại. A-men.',
+  ],
+  en: [
+    'Glory to the Father, and to the Son,',
+    'and to the Holy Spirit:',
+    '',
+    'as it was in the beginning, is now,',
+    'and will be for ever. Amen.',
+  ],
+  fr: [
+    'Gloire au Père, et au Fils, et au Saint-Esprit,',
+    '',
+    'pour les siècles des siècles. Amen.',
+  ],
+  es: [
+    'Gloria al Padre, y al Hijo,',
+    'y al Espíritu Santo.',
+    '',
+    'Como era en el principio, ahora y siempre,',
+    'por los siglos de los siglos. Amén.',
+  ],
+  it: [
+    'Gloria al Padre e al Figlio',
+    'e allo Spirito Santo.',
+    '',
+    'Come era nel principio, e ora e sempre,',
+    'nei secoli dei secoli. Amen.',
+  ],
+  la: [
+    'Glória Patri, et Fílio,',
+    'et Spirítui Sancto.',
+    '',
+    'Sicut erat in princípio, et nunc, et semper,',
+    'et in sǽcula sæculórum. Amen.',
+  ],
+};
+
+/**
+ * Returns the canonical 2-stanza liturgical Doxology ("Sáng Danh") lines for a given language,
+ * using an empty string '' as the poetic stanza separator.
+ */
+export function getCanonicalDoxologyLines(lang?: string): string[] {
+  const key = (lang ?? 'vi').toLowerCase().slice(0, 2);
+  return [...(CANONICAL_DOXOLOGY_LINES_BY_LANG[key] ?? CANONICAL_DOXOLOGY_LINES_BY_LANG.vi)];
+}
+
+/**
+ * Creates a canonical structured Doxology ("Sáng Danh") block.
+ */
+export function createCanonicalDoxologyBlock(lang?: string): StructuredLiturgyBlock {
+  const lines = getCanonicalDoxologyLines(lang);
+  return {
+    type: 'doxology',
+    role: 'ALL',
+    label: 'DOXOLOGY',
+    lines,
+    text: lines.join('\n'),
+  };
+}
+
+const NON_PSALM_CLOSURE_TITLE_RE =
+  /^(?:Giáo\s+đầu|Invitatory|Mở\s+đầu|Thánh\s+[Tt]hi|Hymn|Hymne|Himno|Inno|Te\s+Deum|Lời\s+Chúa|Bài\s+đọc|Reading|Short\s+Reading|Lecture|Lectura|Lettura|Xướng\s+đáp|Short\s+Responsory|Responsory|Répons|Responsorio|Lời\s+cầu|Intercessions|Prière\s+d['’]intercession|Preces|Intercessioni|Lời\s+nguyện|Prayer|Collect|Oraison|Oración|Orazione|Kết\s+thúc|Conclusion|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng|Xét\s+mình|Giờ\s+Kinh)\b/i;
+
+const BARE_TC_TIN_MUNG_ANTIPHON_RE =
+  /^Tc\s+Tin\s+Mừng(?:\s+ĐC\b.*|\s*$)/i;
+
+const NON_PSALM_CONTAINS_RE =
+  /\b(?:Te\s+Deum|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli)\b|&\s*(?:Lời\s+Nguyện|Prayer|Oraison)\b/i;
+
+const PSALM_OR_CANTICLE_CLOSURE_TITLE_RE =
+  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9])|Thánh\s+ca|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
+
+const PSALM_OR_CANTICLE_CITATION_RE =
+  /^(?:T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Ps(?:alm)?\s*\d+|Đn\s*3\s*[,.:]\s*57|Dn\s*3\s*[,.:]\s*57|Lc\s*1\s*[,.:]\s*(?:46|68)|Lc\s*2\s*[,.:]\s*29)/i;
+
+const DANIEL_THREE_YOUNG_MEN_REF_RE =
+  /(?:Đn|Dn|Dan(?:iel)?)\s*3\s*[,.:]\s*57\s*[-–—]\s*88|Thánh\s+ca\s+Ba\s+Thanh\s+Niên/i;
+
+const DANIEL_THREE_YOUNG_MEN_TEXT_RE =
+  /Chúc\s+tụng\s+Chúa\s+đi,\s*(?:mọi|toàn\s+thể)\s+công\s+trình\s+của\s+Chúa|Nào\s+chúc\s+tụng\s+Chúa\s+Cha,?\s*Chúa\s+Con,?\s*và\s+Chúa\s+Thánh\s+Thần|Bless\s+the\s+Lord,\s+all\s+you\s+works\s+of\s+the\s+Lord|Let\s+us\s+bless\s+the\s+Father,?\s*and\s+the\s+Son,?\s*and\s+the\s+Holy\s+Spirit|Toutes\s+les\s+œuvres\s+du\s+Seigneur,\s*bénissez\s+le\s+Seigneur|Criaturas\s+todas\s+del\s+Señor,\s*bendecid\s+al\s+Señor|Opere\s+tutte\s+del\s+Signore,\s*benedite\s+il\s+Signore/i;
+
+const DOXOLOGY_TEXT_RE =
+  /(?:Vinh\s+danh\s+Chúa\s+Cha|Sáng\s+danh\s+Đức\s+Chúa\s+Cha|Glory\s+to\s+the\s+Father|Gloire\s+au\s+Père|Gloria\s+al\s+Padre|Glória\s+Patri)/i;
+
+const INVITATORY_PSALM_CLOSURE_RE =
+  /(?:^|\b)(?:T[Vv]|Thánh\s+[Vv]ịnh|Ps(?:alm|aume)?|Salmo)\s*(?:94|95|99|100|66|67|23|24)\b/i;
+
+const GIAO_DAU_SECTION_RE = /^(?:Giáo\s+đầu|Invitatory)\b/i;
+
+const GOSPEL_CANTICLE_BODY_RE =
+  /(?:Thánh\s+ca\s+Tin\s+Mừng|Tc\s+Tin\s+Mừng|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)/i;
+
+const GOSPEL_CANTICLE_ANTIPHON_SECTION_RE =
+  /^(?:Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng|Tc\s+Tin\s+Mừng|Điệp\s+ca\s+(?:Benedictus|Magnificat|Nunc\s+Dimittis)|Gospel\s+Canticle\s+Antiphon)/i;
+
+const PAGE_REFERENCE_PLACEHOLDER_RE = /^[\d\s\-–—.,/]+$/;
+
+function blockPlainText(block: StructuredLiturgyBlock): string {
+  if (block.lines && block.lines.length > 0) {
+    return block.lines.join(' ').trim();
+  }
+  return (block.text ?? '').trim();
+}
+
+/**
+ * Returns true if the unit represents the Canticle of the Three Young Men (Daniel 3:57-88.56),
+ * which liturgically omits the Doxology ("Sáng Danh") because the canticle itself concludes with
+ * a Trinitarian blessing. Note: Daniel 3:52-57 (Tuesday Week 1) is NOT excluded and retains Sáng Danh.
+ */
+export function isDanielThreeYoungMenCanticle(
+  sectionTitle?: string,
+  sectionCitation?: string,
+  blocks?: StructuredLiturgyBlock[]
+): boolean {
+  if (sectionTitle && DANIEL_THREE_YOUNG_MEN_REF_RE.test(sectionTitle)) {
+    return true;
+  }
+  if (sectionCitation && DANIEL_THREE_YOUNG_MEN_REF_RE.test(sectionCitation)) {
+    return true;
+  }
+  if (blocks && blocks.length > 0) {
+    for (const block of blocks) {
+      const txt = blockPlainText(block);
+      if (!txt) continue;
+      if (DANIEL_THREE_YOUNG_MEN_REF_RE.test(txt) || DANIEL_THREE_YOUNG_MEN_TEXT_RE.test(txt)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true if a block is already a Doxology ("Sáng Danh" / "Vinh danh Chúa Cha...").
+ */
+export function isDoxologyBlock(block: StructuredLiturgyBlock): boolean {
+  if (block.type === 'doxology') return true;
+  if (block.type !== 'verse' && block.type !== 'paragraph') return false;
+  const txt = blockPlainText(block);
+  if (!txt || txt.length > 260) return false;
+  return DOXOLOGY_TEXT_RE.test(txt);
+}
+
+function isSpokenPsalmBodyBlock(block: StructuredLiturgyBlock): boolean {
+  if (block.type === 'verse') {
+    return block.label !== 'PETITION';
+  }
+  if (block.type === 'paragraph') {
+    const txt = (block.text ?? '').trim();
+    if (!txt || txt.length < 20) return false;
+    if (PAGE_REFERENCE_PLACEHOLDER_RE.test(txt)) return false;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns true if a section or sub-unit represents a Psalm, Old/New Testament Canticle,
+ * Invitatory Psalm, or Gospel Canticle that should close with Doxology + Repeated Antiphon.
+ */
+export function isPsalmOrCanticleUnitForClosure(
+  unitTitle?: string,
+  sectionCitation?: string,
+  unitBlocks?: StructuredLiturgyBlock[]
+): boolean {
+  const title = (unitTitle ?? '').trim();
+  if (
+    title &&
+    (NON_PSALM_CLOSURE_TITLE_RE.test(title) ||
+      NON_PSALM_CONTAINS_RE.test(title) ||
+      BARE_TC_TIN_MUNG_ANTIPHON_RE.test(title))
+  ) {
+    return false;
+  }
+
+  const blocks = unitBlocks ?? [];
+  const hasVerseBlocks = blocks.some((b) => b.type === 'verse' && b.label !== 'PETITION');
+  const hasSpokenBody = hasVerseBlocks || blocks.some((b) => isSpokenPsalmBodyBlock(b));
+  if (!hasSpokenBody) {
+    return false;
+  }
+
+  const matchesTitle = Boolean(title && PSALM_OR_CANTICLE_CLOSURE_TITLE_RE.test(title));
+  const matchesCitation = Boolean(
+    sectionCitation && PSALM_OR_CANTICLE_CITATION_RE.test(sectionCitation.trim())
+  );
+  const hasInlineCanticleRubric = blocks.some(
+    (b) =>
+      b.type === 'rubric' &&
+      /\b(?:Benedictus|Magnificat|Nunc\s+[Dd]imittis)\b/i.test(blockPlainText(b))
+  );
+
+  if (!matchesTitle && !matchesCitation && !hasInlineCanticleRubric) {
+    return false;
+  }
+
+  // Require real verse blocks unless the title explicitly names a Psalm/Canticle
+  if (!hasVerseBlocks && !matchesTitle) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * Extracts a Sunday cycle (A / B / C) antiphon from multi-cycle seasonal "Tc Tin Mừng" text blocks.
+ */
+function extractSeasonalCycleAntiphon(
+  lines: string[],
+  sundayCycle?: 'A' | 'B' | 'C'
+): AntiphonRef | null {
+  const byCycle: Record<string, string[]> = {};
+  let active: 'A' | 'B' | 'C' | null = null;
+  for (const raw of lines) {
+    const ln = raw.trim();
+    if (!ln) continue;
+    const m = ln.match(/^([ABC])(?:\s*[:.]|\s+)(.+)$/);
+    if (m && /^[A-ZÀ-ỸĐ“"']/.test(m[2].trim())) {
+      active = m[1] as 'A' | 'B' | 'C';
+      byCycle[active] = [m[2].trim()];
+      continue;
+    }
+    if (active) {
+      byCycle[active].push(ln);
+    }
+  }
+  const availableKeys = Object.keys(byCycle);
+  if (availableKeys.length === 0) return null;
+  const chosen =
+    (sundayCycle && byCycle[sundayCycle] ? sundayCycle : availableKeys[0]) as 'A' | 'B' | 'C';
+  const text = byCycle[chosen]
+    .join(' ')
+    .replace(/-\s+(?=[a-zà-ỹđ])/gi, '-')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!text) return null;
+  return {
+    label: sundayCycle && byCycle[sundayCycle] ? `ĐC (Năm ${chosen}):` : 'ĐC:',
+    text,
+  };
+}
+
+/**
+ * Extracts the opening antiphon from a section's blocks (after display normalization).
+ * When `allowFallbackText` is true (used for dedicated Gospel Canticle Antiphon sections
+ * like "Tc Tin Mừng" in seasonal KPV files where the antiphon is stored as a bare verse/paragraph),
+ * also extracts clean text or A/B/C cycle antiphons.
+ */
+export function extractOpeningAntiphonFromBlocks(
+  blocks: StructuredLiturgyBlock[],
+  sectionTitle?: string,
+  options?: { allowFallbackText?: boolean; sundayCycle?: 'A' | 'B' | 'C' }
+): AntiphonRef | null {
+  if (!blocks || blocks.length === 0) return null;
+  const normalized = normalizeDisplayBlocks(blocks, sectionTitle);
+  for (const block of normalized) {
+    if (block.type === 'antiphon' && block.text && block.text.trim().length > 0) {
+      return {
+        label: formatAntiphonLabel(block.label || 'ĐC'),
+        text: block.text.trim(),
+      };
+    }
+  }
+
+  if (!options?.allowFallbackText) return null;
+
+  const allLines: string[] = [];
+  for (const block of normalized) {
+    if (block.type !== 'verse' && block.type !== 'paragraph') continue;
+    if (block.lines && block.lines.length > 0) {
+      allLines.push(...block.lines);
+    } else if (block.text) {
+      allLines.push(...block.text.split(/\r?\n/));
+    }
+  }
+  const cleanLines = allLines
+    .map((l) => l.trim())
+    .filter((l) => Boolean(l) && !PAGE_REFERENCE_PLACEHOLDER_RE.test(l));
+  if (cleanLines.length === 0) return null;
+
+  const cycleAnt = extractSeasonalCycleAntiphon(cleanLines, options.sundayCycle);
+  if (cycleAnt) return cycleAnt;
+
+  const joined = cleanLines
+    .join(' ')
+    .replace(/^[1-7]\.\s+/, '')
+    .replace(/-\s+(?=[a-zà-ỹđ])/gi, '-')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  if (!joined || PAGE_REFERENCE_PLACEHOLDER_RE.test(joined)) return null;
+  return { label: 'ĐC:', text: joined };
+}
+
+/**
+ * Resolves a fallback closing antiphon from the immediately preceding liturgical section when:
+ * - An Invitatory Psalm (Tv 94 / 99 / 66 / 23) immediately follows "Giáo đầu" (which holds the Invitatory ĐC:)
+ * - A Gospel Canticle (Benedictus / Magnificat / Nunc Dimittis) immediately follows a separate
+ *   "Điệp ca Thánh ca Tin Mừng" / "Tc Tin Mừng" antiphon section.
+ */
+export function resolveClosingAntiphonForSection<T>(
+  sections: T[],
+  index: number,
+  getTitle: (section: T) => string,
+  getBlocks: (section: T) => StructuredLiturgyBlock[],
+  getCitation?: (section: T) => string | undefined,
+  sundayCycle?: 'A' | 'B' | 'C'
+): AntiphonRef | null {
+  if (index <= 0 || index >= sections.length) return null;
+  const current = sections[index];
+  const prev = sections[index - 1];
+  if (!current || !prev) return null;
+
+  const curTitle = (getTitle(current) ?? '').trim();
+  const curCitation = (getCitation?.(current) ?? '').trim();
+  const prevTitle = (getTitle(prev) ?? '').trim();
+
+  const isInvitatoryPsalm =
+    INVITATORY_PSALM_CLOSURE_RE.test(curTitle) || INVITATORY_PSALM_CLOSURE_RE.test(curCitation);
+  if (isInvitatoryPsalm && GIAO_DAU_SECTION_RE.test(prevTitle)) {
+    return extractOpeningAntiphonFromBlocks(getBlocks(prev), prevTitle);
+  }
+
+  const isGospelCanticleBody =
+    GOSPEL_CANTICLE_BODY_RE.test(curTitle) &&
+    !GOSPEL_CANTICLE_ANTIPHON_SECTION_RE.test(curTitle);
+  if (isGospelCanticleBody && GOSPEL_CANTICLE_ANTIPHON_SECTION_RE.test(prevTitle)) {
+    return extractOpeningAntiphonFromBlocks(getBlocks(prev), prevTitle, {
+      allowFallbackText: true,
+      sundayCycle,
+    });
+  }
+
+  return null;
+}
+
+function isPsalmHeadingBlock(block: StructuredLiturgyBlock): boolean {
+  if (block.type !== 'rubric' || block.label !== 'HEADING') return false;
+  const txt = (block.text ?? '').trim();
+  return PSALM_OR_CANTICLE_CLOSURE_TITLE_RE.test(txt);
+}
+
+function splitIntoPsalmUnits(
+  blocks: StructuredLiturgyBlock[]
+): StructuredLiturgyBlock[][] {
+  if (blocks.length === 0) return [];
+  const units: StructuredLiturgyBlock[][] = [];
+  let current: StructuredLiturgyBlock[] = [];
+  let currentHasBody = false;
+
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+
+    // Split before a new inline Psalm/Canticle heading if the current unit already has verses
+    if (currentHasBody && isPsalmHeadingBlock(block)) {
+      units.push(current);
+      current = [block];
+      currentHasBody = false;
+      continue;
+    }
+
+    // Split before a new opening antiphon if current unit already has verses AND another verse follows
+    if (currentHasBody && block.type === 'antiphon') {
+      let hasFollowingBodyBeforeHeading = false;
+      for (let j = i + 1; j < blocks.length; j++) {
+        if (isPsalmHeadingBlock(blocks[j])) break;
+        if (isSpokenPsalmBodyBlock(blocks[j])) {
+          hasFollowingBodyBeforeHeading = true;
+          break;
+        }
+      }
+      if (hasFollowingBodyBeforeHeading) {
+        units.push(current);
+        current = [block];
+        currentHasBody = false;
+        continue;
+      }
+    }
+
+    current.push(block);
+    if (isSpokenPsalmBodyBlock(block) && !isDoxologyBlock(block)) {
+      currentHasBody = true;
+    }
+  }
+
+  if (current.length > 0) {
+    units.push(current);
+  }
+  return units;
+}
+
+function closeSinglePsalmUnit(
+  unitBlocks: StructuredLiturgyBlock[],
+  unitTitle: string | undefined,
+  sectionCitation: string | undefined,
+  lang: string | undefined,
+  fallbackAntiphon: AntiphonRef | null | undefined
+): StructuredLiturgyBlock[] {
+  if (!isPsalmOrCanticleUnitForClosure(unitTitle, sectionCitation, unitBlocks)) {
+    return unitBlocks;
+  }
+
+  // Separate trailing rubric NOTE blocks so Doxology + Repeated Antiphon appear right after the verses
+  let coreEnd = unitBlocks.length;
+  while (
+    coreEnd > 0 &&
+    unitBlocks[coreEnd - 1].type === 'rubric' &&
+    unitBlocks[coreEnd - 1].label === 'NOTE'
+  ) {
+    coreEnd--;
+  }
+  const core = unitBlocks.slice(0, coreEnd);
+  const trailingNotes = unitBlocks.slice(coreEnd);
+
+  // Locate first and last spoken psalm/canticle body indices (excluding doxology blocks)
+  let firstBodyIdx = -1;
+  let lastBodyIdx = -1;
+  for (let i = 0; i < core.length; i++) {
+    if (isSpokenPsalmBodyBlock(core[i]) && !isDoxologyBlock(core[i])) {
+      if (firstBodyIdx < 0) firstBodyIdx = i;
+      lastBodyIdx = i;
+    }
+  }
+  if (firstBodyIdx < 0 || lastBodyIdx < 0) {
+    return unitBlocks;
+  }
+
+  // Find opening antiphon (appearing before the first spoken verse)
+  let openingAntiphon: AntiphonRef | null = null;
+  for (let i = 0; i < firstBodyIdx; i++) {
+    const b = core[i];
+    if (b.type === 'antiphon' && b.text && b.text.trim()) {
+      openingAntiphon = {
+        label: formatAntiphonLabel(b.label || 'ĐC'),
+        text: b.text.trim(),
+      };
+      break;
+    }
+  }
+  if (!openingAntiphon && fallbackAntiphon && fallbackAntiphon.text.trim()) {
+    openingAntiphon = {
+      label: formatAntiphonLabel(fallbackAntiphon.label || 'ĐC'),
+      text: fallbackAntiphon.text.trim(),
+    };
+  }
+
+  // Inspect blocks AFTER lastBodyIdx to avoid duplicating existing Doxology or closing Antiphon
+  const afterBody = core.slice(lastBodyIdx + 1);
+  const existingDoxology = afterBody.find((b) => isDoxologyBlock(b));
+  const existingClosingAntiphon = afterBody.find((b) => b.type === 'antiphon');
+  const otherAfterBody = afterBody.filter(
+    (b) => b !== existingDoxology && b !== existingClosingAntiphon
+  );
+
+  const omitDoxology = isDanielThreeYoungMenCanticle(unitTitle, sectionCitation, core);
+
+  const output: StructuredLiturgyBlock[] = [...core.slice(0, lastBodyIdx + 1), ...otherAfterBody];
+
+  if (!omitDoxology) {
+    if (existingDoxology) {
+      // Upgrade single-line canonical Vietnamese doxology to clean 2-stanza layout without duplicating
+      if (
+        existingDoxology.type === 'doxology' &&
+        !existingDoxology.lines &&
+        /Vinh\s+danh\s+Chúa\s+Cha/i.test(existingDoxology.text ?? '')
+      ) {
+        output.push(createCanonicalDoxologyBlock(lang));
+      } else {
+        output.push(existingDoxology);
+      }
+    } else {
+      output.push(createCanonicalDoxologyBlock(lang));
+    }
+  } else if (existingDoxology) {
+    // Respect explicit author block if somehow present, though Dan 3:57-88 omits Doxology
+    output.push(existingDoxology);
+  }
+
+  if (existingClosingAntiphon) {
+    output.push(existingClosingAntiphon);
+  } else if (openingAntiphon) {
+    output.push({
+      type: 'antiphon',
+      role: 'ALL',
+      label: formatAntiphonLabel(openingAntiphon.label || 'ĐC'),
+      text: openingAntiphon.text,
+    });
+  }
+
+  return [...output, ...trailingNotes];
+}
+
+export interface PsalmCanticleClosureOptions {
+  sectionTitle?: string;
+  sectionCitation?: string;
+  lang?: string;
+  fallbackAntiphon?: AntiphonRef | null;
+}
+
+/**
+ * Automatically closes every Psalm, Canticle, Invitatory Psalm, and Gospel Canticle unit
+ * with the canonical liturgical sequence:
+ *   Opening ĐC: -> Psalm / Canticle verses -> Doxology ("Sáng Danh", omitted for Dan 3:57-88.56) -> Repeated ĐC:
+ *
+ * Works identically for Cloud Firestore, IndexedDB, KPV JSON, and Admin Live Previews,
+ * while strictly preventing duplication if legacy data already includes Doxology or closing ĐC:.
+ */
+export function enrichPsalmCanticleClosingBlocks(
+  normalizedBlocks: StructuredLiturgyBlock[],
+  options: PsalmCanticleClosureOptions = {}
+): StructuredLiturgyBlock[] {
+  if (!normalizedBlocks || normalizedBlocks.length === 0) {
+    return normalizedBlocks;
+  }
+
+  const units = splitIntoPsalmUnits(normalizedBlocks);
+  if (units.length === 0) return normalizedBlocks;
+
+  const out: StructuredLiturgyBlock[] = [];
+  for (let i = 0; i < units.length; i++) {
+    const unit = units[i];
+    const headingBlock = unit.find((b) => isPsalmHeadingBlock(b));
+    const unitTitle = headingBlock?.text?.trim() || options.sectionTitle;
+    const unitCitation = units.length === 1 ? options.sectionCitation : undefined;
+    const unitFallback = i === 0 ? options.fallbackAntiphon : undefined;
+
+    out.push(
+      ...closeSinglePsalmUnit(unit, unitTitle, unitCitation, options.lang, unitFallback)
+    );
+  }
+  return out;
+}
+

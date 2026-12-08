@@ -28,6 +28,7 @@ import {
 import type { LiturgicalHourType } from '../../types/liturgy';
 import { HOUR_LABELS, pickLocalized, uiLabel } from '../../lib/i18n';
 import { StructuredLiturgyRenderer } from './StructuredLiturgyRenderer';
+import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
 import { InvitatoryPsalmSelector } from './InvitatoryPsalmSelector';
 import { ComplineHymnSelector } from './ComplineHymnSelector';
 import { ComplineMarianSelector } from './ComplineMarianSelector';
@@ -983,7 +984,14 @@ export function KpvBookBrowserModal({
                 </header>
 
                 <div className="space-y-8">
-                  {displayedBookSections.map((section) => {
+                  {displayedBookSections.map((section, sectionIdx) => {
+                    const closingAntiphon = resolveClosingAntiphonForSection(
+                      displayedBookSections,
+                      sectionIdx,
+                      (sec) => sec.title,
+                      (sec) => sec.blocks,
+                      (sec) => sec.citation
+                    );
                     const isInvitatoryPsalmSection =
                       Boolean(invitatoryPsalmSectionId) &&
                       section.id === invitatoryPsalmSectionId;
@@ -1038,6 +1046,8 @@ export function KpvBookBrowserModal({
                           primaryLangLabel="Tiếng Việt"
                           secondaryLangLabel=""
                           sectionTitle={section.title}
+                          sectionCitation={section.citation}
+                          closingAntiphon={closingAntiphon}
                         />
                       </section>
                     );

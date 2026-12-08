@@ -60,6 +60,7 @@ import {
 } from '../../lib/kpv-slot-fallback-loader';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
 import { SlotCloneModal } from './SlotCloneModal';
+import { CelebrationHoursStatusTable } from './CelebrationHoursStatusTable';
 import {
   getWeekFilterOptionsForSeason,
   matchesAdminSeasonWeekFilter,
@@ -67,6 +68,14 @@ import {
   type AdminSeasonFilterValue,
   type AdminWeekFilterValue,
 } from '../../services/admin-liturgy-filter';
+import {
+  buildCelebrationHourStatusRows,
+  bulkAssignCommonOfSaints,
+  bulkClearSlotsForCelebrations,
+  bulkCloneSlotsToCelebrations,
+  bulkSetTeDeumForCelebrations,
+  type CelebrationLayerScope,
+} from '../../services/admin-liturgy-bulk';
 
 type EditorLayerTab = 'PSALTER' | 'SEASON' | 'GENERAL_FEAST' | 'VINCENTIAN_FEAST' | 'COMMON';
 
@@ -203,9 +212,18 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     () => generalCelebrations[0]?.slug ?? ''
   );
 
-  // Mobile/Tablet split toggle & Clone Modal
+  // Mobile/Tablet split toggle, Bulk Selection & Clone Modal
   const [mobilePane, setMobilePane] = useState<'SLOTS' | 'PREVIEW'>('SLOTS');
   const [cloneModalOpen, setCloneModalOpen] = useState(false);
+  const [selectedBulkSlugs, setSelectedBulkSlugs] = useState<string[]>([]);
+  const [bulkCloneTargetSlugs, setBulkCloneTargetSlugs] = useState<string[] | null>(null);
+  const slotRowRefs = useRef<Partial<Record<LiturgicalSlotId, HTMLDivElement | null>>>({});
+
+  // Clear bulk selection when switching layer tabs
+  useEffect(() => {
+    setSelectedBulkSlugs([]);
+    setBulkCloneTargetSlugs(null);
+  }, [layerTab]);
 
   // Draft slots explicitly promoted to edit mode even before user types first character
   const [editingSlotIds, setEditingSlotIds] = useState<Set<LiturgicalSlotId>>(new Set());
@@ -671,7 +689,36 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     onNotify('Đã cập nhật bộ Chung Các Thánh đệm cho lễ này.');
   };
 
+  const activeCelebrationScope: CelebrationLayerScope | null =
+    layerTab === 'VINCENTIAN_FEAST' || layerTab === 'GENERAL_FEAST' ? layerTab : null;
+
   const handleConfirmClone = (sourceLayerKey: string, slotIds: LiturgicalSlotId[]) => {
+    if (bulkCloneTargetSlugs && bulkCloneTargetSlugs.length > 0 && activeCelebrationScope) {
+      let updatedCels = 0;
+      let copiedSlots = 0;
+      updateCms((prev) => {
+        const result = bulkCloneSlotsToCelebrations({
+          bundle: prev.hourSlotOverrides,
+          sourceLayerKey,
+          targetSlugs: bulkCloneTargetSlugs,
+          scope: activeCelebrationScope,
+          hourType: selectedHour,
+          slotIds,
+        });
+        updatedCels = result.updatedCelebrationsCount;
+        copiedSlots = result.totalCopiedSlots;
+        return {
+          ...prev,
+          hourSlotOverrides: result.nextBundle,
+        };
+      });
+      setBulkCloneTargetSlugs(null);
+      onNotify(
+        `Đã sao chép hàng loạt ${copiedSlots} mục vào ${updatedCels} ngày lễ được chọn.`
+      );
+      return;
+    }
+
     let copied = 0;
     updateCms((prev) => {
       const result = cloneHourSlotsBetweenLayers({
@@ -688,6 +735,108 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
       };
     });
     onNotify(`Đã sao chép ${copied} phần riêng vào ${activeTarget.labelVi}.`);
+  };
+
+  const handleBulkAssignCommon = (
+    slugs: string[],
+    commonCode: CommonOfSaintsCode | 'AUTO'
+  ) => {
+    let affected = 0;
+    updateCms((prev) => {
+      const res = bulkAssignCommonOfSaints({
+        existingRefs: prev.celebrationCommonRefs,
+        slugs,
+        commonCode,
+      });
+      affected = res.affectedCount;
+      return {
+        ...prev,
+        celebrationCommonRefs: res.nextRefs,
+      };
+    });
+    const label =
+      commonCode === 'AUTO'
+        ? 'Tự động nhận diện'
+        : COMMON_OF_SAINTS_LABEL_MAP[commonCode];
+    onNotify(`Đã gán "${label}" cho ${affected} ngày lễ được chọn.`);
+  };
+
+  const handleBulkClearHourOverrides = (slugs: string[]) => {
+    if (!activeCelebrationScope) return;
+    let clearedSlots = 0;
+    let affectedCels = 0;
+    updateCms((prev) => {
+      const res = bulkClearSlotsForCelebrations({
+        bundle: prev.hourSlotOverrides,
+        targetSlugs: slugs,
+        scope: activeCelebrationScope,
+        hourType: selectedHour,
+      });
+      clearedSlots = res.clearedSlotsCount;
+      affectedCels = res.affectedCelebrationsCount;
+      return {
+        ...prev,
+        hourSlotOverrides: res.nextBundle,
+      };
+    });
+    if (clearedSlots === 0) {
+      onNotify('Các ngày lễ được chọn hiện đều đang dùng mặc định kế thừa.');
+    } else {
+      onNotify(
+        `Đã xóa ${clearedSlots} mục riêng ở ${affectedCels} ngày lễ — tự động kế thừa lại từ lớp mặc định.`
+      );
+    }
+  };
+
+  const handleBulkSetTeDeum = (
+    slugs: string[],
+    mode: 'ENABLE' | 'DISABLE' | 'INHERIT'
+  ) => {
+    if (!activeCelebrationScope) return;
+    let affected = 0;
+    updateCms((prev) => {
+      const res = bulkSetTeDeumForCelebrations({
+        bundle: prev.hourSlotOverrides,
+        targetSlugs: slugs,
+        scope: activeCelebrationScope,
+        mode,
+      });
+      affected = res.affectedCount;
+      return {
+        ...prev,
+        hourSlotOverrides: res.nextBundle,
+      };
+    });
+    const actionLabel =
+      mode === 'ENABLE'
+        ? 'Bật Te Deum'
+        : mode === 'DISABLE'
+          ? 'Tắt Te Deum'
+          : 'Kế thừa quy tắc Te Deum';
+    onNotify(`Đã áp dụng "${actionLabel}" cho ${affected} ngày lễ được chọn.`);
+  };
+
+  const handleSelectCelebrationFromTable = (
+    slug: string,
+    focusSlotId?: LiturgicalSlotId
+  ) => {
+    if (layerTab === 'VINCENTIAN_FEAST') {
+      setSelectedVincentianSlug(slug);
+    } else if (layerTab === 'GENERAL_FEAST') {
+      setSelectedGeneralSlug(slug);
+    }
+    setMobilePane('SLOTS');
+    if (focusSlotId) {
+      if (onlyOverriddenSlots) {
+        setOnlyOverriddenSlots(false);
+      }
+      setTimeout(() => {
+        slotRowRefs.current[focusSlotId]?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+      }, 60);
+    }
   };
 
   const filteredFeasts = useMemo(() => {
@@ -738,6 +887,27 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
       (def) => resolvedSlots[def.id]?.isOverriddenAtCurrentLayer || editingSlotIds.has(def.id)
     );
   }, [onlyOverriddenSlots, applicableSlots, resolvedSlots, editingSlotIds]);
+
+  const celebrationStatusRows = useMemo(() => {
+    if (!activeCelebrationScope) return [];
+    return buildCelebrationHourStatusRows({
+      celebrations: filteredFeasts,
+      scope: activeCelebrationScope,
+      hourType: selectedHour,
+      lang: editLang,
+      hourSlotOverrides: overridesBundle,
+      celebrationCommonRefs: cms.celebrationCommonRefs,
+      saints: cms.saints,
+    });
+  }, [
+    activeCelebrationScope,
+    filteredFeasts,
+    selectedHour,
+    editLang,
+    overridesBundle,
+    cms.celebrationCommonRefs,
+    cms.saints,
+  ]);
 
   const currentHourLabel = getHourLabel(selectedHour, 'vi');
 
@@ -1554,6 +1724,26 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
         </div>
       </section>
 
+      {/* PER-SLOT STATUS MATRIX & BULK ACTIONS TABLE (Layers 3 & 4: Church & Vincentian Celebrations) */}
+      {activeCelebrationScope && (
+        <CelebrationHoursStatusTable
+          rows={celebrationStatusRows}
+          hourType={selectedHour}
+          hourLabel={currentHourLabel}
+          activeCelebrationSlug={activeCelebration?.slug ?? ''}
+          selectedSlugs={selectedBulkSlugs}
+          onChangeSelectedSlugs={setSelectedBulkSlugs}
+          onSelectCelebrationToEdit={handleSelectCelebrationFromTable}
+          onBulkAssignCommon={handleBulkAssignCommon}
+          onOpenBulkCloneModal={(slugs) => {
+            setBulkCloneTargetSlugs(slugs);
+            setCloneModalOpen(true);
+          }}
+          onBulkClearHourOverrides={handleBulkClearHourOverrides}
+          onBulkSetTeDeum={handleBulkSetTeDeum}
+        />
+      )}
+
       {/* MOBILE / TABLET PANE SWITCHER */}
       <div
         className="flex xl:hidden rounded-lg border p-1"
@@ -1668,6 +1858,9 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
               return (
                 <div
                   key={slotId}
+                  ref={(el) => {
+                    slotRowRefs.current[slotId] = el;
+                  }}
                   className="p-4 sm:px-5 transition-colors"
                   style={{
                     backgroundColor: isOpenForEdit
@@ -2103,12 +2296,23 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
         </aside>
       </div>
 
-      {/* CLONE / REUSE MODAL */}
+      {/* CLONE / REUSE MODAL (supports both single celebration and bulk multi-select targets) */}
       <SlotCloneModal
         open={cloneModalOpen}
-        onClose={() => setCloneModalOpen(false)}
-        targetLayerKey={activeTarget.layerKey}
-        targetLabel={activeTarget.labelVi}
+        onClose={() => {
+          setCloneModalOpen(false);
+          setBulkCloneTargetSlugs(null);
+        }}
+        targetLayerKey={
+          bulkCloneTargetSlugs && bulkCloneTargetSlugs.length > 0
+            ? '__bulk__'
+            : activeTarget.layerKey
+        }
+        targetLabel={
+          bulkCloneTargetSlugs && bulkCloneTargetSlugs.length > 0
+            ? `${bulkCloneTargetSlugs.length} ngày lễ đã chọn`
+            : activeTarget.labelVi
+        }
         hourType={selectedHour}
         hourLabel={currentHourLabel}
         lang={editLang}

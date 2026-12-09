@@ -157,3 +157,49 @@ export function optimizePortraitImageFile(
     reader.readAsDataURL(file);
   });
 }
+
+export const MAX_BANNER_WIDTH = 1200;
+export const MAX_BANNER_HEIGHT = 600;
+export const MAX_BANNER_BYTES = 250 * 1024; // 250 KB strict ceiling for crisp editorial banners
+
+/**
+ * Validates whether a banner image URL or embedded data URL is safe and under size limits.
+ */
+export function validateBannerImageUrl(raw: string): { valid: boolean; reason?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { valid: true };
+  if (trimmed.startsWith('data:image/')) {
+    const bytes = estimateDataUrlBytes(trimmed);
+    if (bytes > 350 * 1024) {
+      return {
+        valid: false,
+        reason: 'Ảnh banner nhúng vượt quá 350KB. Hãy dùng nút tải ảnh lên để hệ thống tự nén dưới 250KB.',
+      };
+    }
+    return { valid: true };
+  }
+  if (trimmed.startsWith('/')) {
+    return { valid: true };
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return { valid: true };
+    }
+    return { valid: false, reason: 'URL ảnh phải bắt đầu bằng https://, http:// hoặc đường dẫn nội bộ /...' };
+  } catch {
+    return { valid: false, reason: 'Đường dẫn ảnh không hợp lệ.' };
+  }
+}
+
+/**
+ * Compresses an uploaded page banner image to <= 1200x600 and strictly under 250KB (WebP/JPEG).
+ */
+export function optimizeBannerImageFile(file: File): Promise<OptimizedPortraitResult> {
+  return optimizePortraitImageFile(file, {
+    maxWidth: MAX_BANNER_WIDTH,
+    maxHeight: MAX_BANNER_HEIGHT,
+    maxBytes: MAX_BANNER_BYTES,
+  });
+}
+

@@ -28,6 +28,10 @@ import {
   sanitizeCelebrationCommonRefs,
   sanitizeHourSlotOverrides,
 } from './liturgical-slot-inheritance';
+import {
+  sanitizePageBannersBundle,
+  type PageBannersBundle,
+} from './page-banners';
 
 export const CURRENT_CATALOG_REVISION = 2;
 
@@ -113,6 +117,8 @@ export interface PersistentCmsState {
   superiors: SuperiorGeneralProfile[];
   provinces: GlobalProvinceItem[];
   prayers: VincentianPrayerItem[];
+  /** Admin-customizable editorial hero banners (Heritage & Prayers pages) */
+  pageBanners?: PageBannersBundle;
 }
 
 export type DeletableCollectionKey =
@@ -457,6 +463,7 @@ export function hydrateCmsSnapshot(
       defaults.uiTranslations,
       snap.uiTranslations
     ),
+    pageBanners: sanitizePageBannersBundle(snap.pageBanners ?? defaults.pageBanners),
   };
 }
 
@@ -486,6 +493,7 @@ export function serializeCmsPayload(state: PersistentCmsState): Record<string, u
     superiors: state.superiors,
     provinces: state.provinces,
     prayers: state.prayers,
+    pageBanners: sanitizePageBannersBundle(state.pageBanners),
   };
 }
 

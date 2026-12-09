@@ -9,6 +9,8 @@ import {
   resolveInitialPrayerMobileView,
   type PrayerMobileViewMode,
 } from '../../services/mobile-reader-navigation';
+import { resolvePageBanner } from '../../services/page-banners';
+import { CompactEditorialBanner } from '../common/CompactEditorialBanner';
 import { ShareContentButton } from '../common/ShareContentButton';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
 
@@ -136,6 +138,15 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
 
   const isMobileReaderActive = mobileView === 'READER' && Boolean(activePrayer && primaryLoc);
 
+  const prayersBanner = useMemo(
+    () =>
+      resolvePageBanner('prayers', lang, cms.pageBanners, cms.uiTranslations, {
+        totalSaints: cms.saints.length,
+        totalPrayers: cms.prayers.length,
+      }),
+    [lang, cms.pageBanners, cms.uiTranslations, cms.saints.length, cms.prayers.length]
+  );
+
   return (
     <div
       className={isMobileReaderActive ? 'space-y-4 md:space-y-6 pb-8' : 'space-y-5 md:space-y-6 pb-8'}
@@ -196,39 +207,18 @@ export function HeritagePrayersView({ initialPrayerRef }: HeritagePrayersViewPro
         </div>
       )}
 
-      {/* Sanctuary Banner (hidden on Mobile while inside Reader so prayer text starts immediately at top; always visible on iPad/Desktop) */}
-      <section
-        className={`${
-          isMobileReaderActive ? 'hidden md:grid' : 'grid'
-        } rounded-2xl border overflow-hidden grid-cols-1 md:grid-cols-12`}
-        style={{
-          backgroundColor: 'var(--v-bg-elevated)',
-          borderColor: 'var(--v-border)',
-        }}
-      >
-        <div className="md:col-span-7 p-4 sm:p-6 md:p-8 flex flex-col justify-center gap-2.5 sm:gap-3">
-          <p
-            className="text-xs font-semibold uppercase tracking-widest"
-            style={{ color: 'var(--v-accent)' }}
-          >
-            {uiLabel(lang, 'prayersEyebrow')}
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-semibold">
-            {uiLabel(lang, 'prayersHeading')}
-          </h1>
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
-            {uiLabel(lang, 'prayersSubtitle')}
-          </p>
-        </div>
-        <div className="order-first md:order-last md:col-span-5 h-32 sm:h-44 md:h-auto md:min-h-[190px] bg-stone-900">
-          <img
-            src="/src/assets/images/miraculous_medal_chapel_1795740438672.jpg"
-            alt={uiLabel(lang, 'prayersHeading')}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
-          />
-        </div>
-      </section>
+      {/* Sanctuary Compact Editorial Banner (hidden on Mobile while inside Reader so prayer text starts immediately at top) */}
+      <CompactEditorialBanner
+        testId="prayers-editorial-banner"
+        headingLevel="h1"
+        hiddenOnMobile={isMobileReaderActive}
+        eyebrow={prayersBanner.subtitle}
+        title={prayersBanner.title}
+        description={prayersBanner.description}
+        imageUrl={prayersBanner.imageUrl}
+        imageAlt={prayersBanner.imageAlt}
+        imagePosition={prayersBanner.imagePosition}
+      />
 
       {/* Search + Category Filter (hidden on Mobile while reading; always visible on iPad/Desktop) */}
       <div

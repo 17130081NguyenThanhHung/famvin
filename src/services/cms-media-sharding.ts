@@ -62,25 +62,29 @@ export function computeMediaShardHash(entries: Record<string, string>): string {
   return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
 }
 
-function makeMediaPointer(collection: 'saint' | 'superior', id: string): string {
+type MediaShardCollection = 'saint' | 'superior' | 'banner';
+
+function makeMediaPointer(collection: MediaShardCollection, id: string): string {
   return `${CMS_MEDIA_POINTER_PREFIX}${collection}/${id}`;
 }
 
-function parseMediaPointer(url: unknown): { collection: 'saint' | 'superior'; id: string } | null {
+function parseMediaPointer(url: unknown): { collection: MediaShardCollection; id: string } | null {
   if (typeof url !== 'string' || !url.startsWith(CMS_MEDIA_POINTER_PREFIX)) return null;
   const rest = url.slice(CMS_MEDIA_POINTER_PREFIX.length);
   const slashIdx = rest.indexOf('/');
   if (slashIdx <= 0) return null;
   const collection = rest.slice(0, slashIdx);
   const id = rest.slice(slashIdx + 1);
-  if ((collection !== 'saint' && collection !== 'superior') || !id) return null;
+  if ((collection !== 'saint' && collection !== 'superior' && collection !== 'banner') || !id) {
+    return null;
+  }
   return { collection, id };
 }
 
 /**
- * Extracts all inline `data:` portrait URLs from `payload.saints` and `payload.superiors`,
- * replacing them with compact `cms-media://...` pointers and packing the binary data into
- * size-bounded shard documents.
+ * Extracts all inline `data:` image URLs from `payload.saints`, `payload.superiors`,
+ * and `payload.pageBanners`, replacing them with compact `cms-media://...` pointers and
+ * packing the binary data into size-bounded shard documents.
  */
 export function extractMediaShardsFromPayload(
   payload: Record<string, unknown>,
@@ -114,10 +118,41 @@ export function extractMediaShardsFromPayload(
     });
   };
 
+  const clonePageBanners = (rawBanners: unknown): unknown => {
+    if (!rawBanners || typeof rawBanners !== 'object' || Array.isArray(rawBanners)) {
+      return rawBanners;
+    }
+    const out: Record<string, unknown> = {};
+    for (const [bannerId, entry] of Object.entries(rawBanners as Record<string, unknown>)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        out[bannerId] = entry;
+        continue;
+      }
+      const rec = entry as Record<string, unknown>;
+      const imageUrl = rec.imageUrl;
+      if (bannerId && typeof imageUrl === 'string' && imageUrl.startsWith('data:')) {
+        const key = `banner:${bannerId}`;
+        extractedEntries.push({
+          key,
+          dataUrl: imageUrl,
+          bytes: utf8Bytes(key) + utf8Bytes(imageUrl) + 32,
+        });
+        out[bannerId] = {
+          ...rec,
+          imageUrl: makeMediaPointer('banner', bannerId),
+        };
+      } else {
+        out[bannerId] = rec;
+      }
+    }
+    return out;
+  };
+
   const nextSaints = cloneCollection(payload.saints, 'saint');
   const nextSuperiors = cloneCollection(payload.superiors, 'superior');
+  const nextPageBanners = clonePageBanners(payload.pageBanners);
 
-  // Sort deterministically so unchanged portraits stay in identical shards with identical hashes
+  // Sort deterministically so unchanged media stay in identical shards with identical hashes
   extractedEntries.sort((a, b) => a.key.localeCompare(b.key));
 
   const shards: ExtractedMediaShard[] = [];
@@ -155,6 +190,7 @@ export function extractMediaShardsFromPayload(
     ...payload,
     ...(nextSaints !== undefined ? { saints: nextSaints } : {}),
     ...(nextSuperiors !== undefined ? { superiors: nextSuperiors } : {}),
+    ...(nextPageBanners !== undefined ? { pageBanners: nextPageBanners } : {}),
   };
 
   if (manifest.length > 0) {
@@ -198,8 +234,8 @@ export function readMediaShardManifest(
 }
 
 /**
- * Re-attaches portrait `data:` URLs from fetched shard documents back onto `saints` and `superiors`,
- * removing the internal `mediaShardManifest` field.
+ * Re-attaches sharded `data:` URLs from fetched shard documents back onto `saints`,
+ * `superiors`, and `pageBanners`, removing the internal `mediaShardManifest` field.
  */
 export function rehydrateMediaShardsIntoPayload<T extends Record<string, unknown>>(
   payload: T,
@@ -237,6 +273,38 @@ export function rehydrateMediaShardsIntoPayload<T extends Record<string, unknown
     });
   };
 
+  const restorePageBanners = (rawBanners: unknown): unknown => {
+    if (!rawBanners || typeof rawBanners !== 'object' || Array.isArray(rawBanners)) {
+      return rawBanners;
+    }
+    const out: Record<string, unknown> = {};
+    for (const [bannerId, entry] of Object.entries(rawBanners as Record<string, unknown>)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        out[bannerId] = entry;
+        continue;
+      }
+      const rec = entry as Record<string, unknown>;
+      const ptr = parseMediaPointer(rec.imageUrl);
+      if (!ptr) {
+        out[bannerId] = rec;
+        continue;
+      }
+      const key = `${ptr.collection}:${ptr.id}`;
+      const restored = mergedLookup[key];
+      if (restored) {
+        out[bannerId] = {
+          ...rec,
+          imageUrl: restored,
+        };
+      } else {
+        const copy = { ...rec };
+        delete copy.imageUrl;
+        out[bannerId] = copy;
+      }
+    }
+    return out;
+  };
+
   const out: Record<string, unknown> = { ...payload };
   delete out.mediaShardManifest;
   if ('saints' in out) {
@@ -244,6 +312,9 @@ export function rehydrateMediaShardsIntoPayload<T extends Record<string, unknown
   }
   if ('superiors' in out) {
     out.superiors = restoreCollection(out.superiors);
+  }
+  if ('pageBanners' in out) {
+    out.pageBanners = restorePageBanners(out.pageBanners);
   }
   return out as T;
 }

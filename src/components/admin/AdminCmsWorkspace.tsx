@@ -78,6 +78,12 @@ import {
   restoreGlobalContentKeyToDefault,
   setGlobalContentValue,
 } from '../../services/global-content-cms';
+import {
+  resetPageBannerInBundle,
+  updatePageBannerInBundle,
+  type BannerImagePosition,
+  type PageBannerId,
+} from '../../services/page-banners';
 
 type AdminTab = AdminTabId;
 
@@ -666,6 +672,30 @@ export function AdminCmsWorkspace({
     showToast(
       bi(`Đã kích hoạt ngôn ngữ mới (${code}).`, `Enabled new language (${code}).`)
     );
+  };
+
+  const handleSavePageBanner = (
+    bannerId: PageBannerId,
+    input: {
+      lang: string;
+      subtitle: string;
+      title: string;
+      description: string;
+      imageUrl: string;
+      imagePosition: BannerImagePosition;
+    }
+  ) => {
+    updateCms((prev) => ({
+      ...prev,
+      pageBanners: updatePageBannerInBundle(prev.pageBanners, bannerId, input, prev.uiTranslations),
+    }));
+  };
+
+  const handleResetPageBanner = (bannerId: PageBannerId) => {
+    updateCms((prev) => ({
+      ...prev,
+      pageBanners: resetPageBannerInBundle(prev.pageBanners, bannerId),
+    }));
   };
 
   const handleDownloadJsonBackup = () => {
@@ -1828,15 +1858,23 @@ export function AdminCmsWorkspace({
         </div>
       )}
 
-      {/* TAB 5: GLOBAL CONTENT CMS & MULTILINGUAL TRANSLATOR */}
+      {/* TAB 5: GLOBAL CONTENT CMS, PAGE BANNERS & MULTILINGUAL TRANSLATOR */}
       {adminAccess.canEditCms && safeActiveTab === 'TRANSLATOR' && (
         <AdminGlobalContentPanel
           languages={cms.languages}
           uiTranslations={cms.uiTranslations}
+          pageBanners={cms.pageBanners ?? {}}
+          saintsCount={cms.saints.length}
+          prayersCount={cms.prayers.length}
+          isCloudSyncing={cloudSyncStatus === 'syncing'}
           activeUiLang={lang}
           onChangeTranslation={handleChangeGlobalContent}
           onRestoreKey={handleRestoreGlobalContentKey}
           onAddLanguage={handleAddGlobalLanguage}
+          onSaveBanner={handleSavePageBanner}
+          onResetBanner={handleResetPageBanner}
+          onPublishCloud={publishCmsToCloud}
+          onNotify={showToast}
           onNavigateAdminTab={(tab) => setActiveTab(tab)}
         />
       )}

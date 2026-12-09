@@ -17,7 +17,9 @@ import {
   type SaintSortMode,
 } from '../../services/admin-advanced-filter';
 import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
+import { resolvePageBanner } from '../../services/page-banners';
 import type { CanonizationRank, SaintProfile } from '../../types/heritage';
+import { CompactEditorialBanner } from '../common/CompactEditorialBanner';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 import { VincentianMissalModal } from '../liturgy/VincentianMissalModal';
 import { SaintPortraitFrame } from './SaintPortraitFrame';
@@ -256,54 +258,43 @@ export function HeritageSaintsView({
     );
   };
 
+  const heritageBanner = useMemo(
+    () =>
+      resolvePageBanner('heritage', lang, cms.pageBanners, cms.uiTranslations, {
+        totalSaints: cms.saints.length,
+        totalPrayers: cms.prayers.length,
+      }),
+    [lang, cms.pageBanners, cms.uiTranslations, cms.saints.length, cms.prayers.length]
+  );
+
   return (
-    <div className="space-y-6">
-      {/* Header Showcase */}
-      <div
-        className="rounded-2xl border overflow-hidden grid grid-cols-1 md:grid-cols-12"
-        style={{
-          backgroundColor: 'var(--v-bg-elevated)',
-          borderColor: 'var(--v-border)',
-        }}
-      >
-        <div className="md:col-span-8 p-4 sm:p-6 md:p-8 flex flex-col justify-center gap-2.5">
-          <p
-            className="text-xs font-semibold uppercase tracking-widest"
-            style={{ color: 'var(--v-accent)' }}
+    <div className="space-y-5">
+      {/* Compact Editorial Showcase Banner (CMS-customizable) */}
+      <CompactEditorialBanner
+        testId="heritage-editorial-banner"
+        headingLevel="h2"
+        eyebrow={heritageBanner.subtitle}
+        title={heritageBanner.title}
+        description={heritageBanner.description}
+        imageUrl={heritageBanner.imageUrl}
+        imageAlt={heritageBanner.imageAlt}
+        imagePosition={heritageBanner.imagePosition}
+        actionSlot={
+          <button
+            type="button"
+            onClick={() => setMissalOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-opacity hover:opacity-85 min-h-[40px]"
+            style={{
+              borderColor: 'var(--v-accent)',
+              backgroundColor: 'var(--v-accent-soft)',
+              color: 'var(--v-accent)',
+            }}
           >
-            {uiLabel(lang, 'saintsEyebrow')}
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-semibold">
-            {uiLabel(lang, 'saintsHeading', { n: cms.saints.length })}
-          </h2>
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
-            {uiLabel(lang, 'saintsSubtitle')}
-          </p>
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => setMissalOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-opacity hover:opacity-85 min-h-[44px]"
-              style={{
-                borderColor: 'var(--v-accent)',
-                backgroundColor: 'var(--v-accent-soft)',
-                color: 'var(--v-accent)',
-              }}
-            >
-              <BookOpen className="w-4 h-4" aria-hidden="true" />
-              <span>{uiLabel(lang, 'openVincentianMissal')}</span>
-            </button>
-          </div>
-        </div>
-        <div className="order-first md:order-last md:col-span-4 h-40 sm:h-48 md:h-auto md:min-h-[220px] bg-stone-900">
-          <img
-            src="/src/assets/images/st_vincent_heritage_1795740438995.jpg"
-            alt="Saint Vincent de Paul"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-[center_20%]"
-          />
-        </div>
-      </div>
+            <BookOpen className="w-4 h-4" aria-hidden="true" />
+            <span>{uiLabel(lang, 'openVincentianMissal')}</span>
+          </button>
+        }
+      />
 
       {/* Filters & Calendar Sort Toolbar */}
       <div

@@ -70,3 +70,38 @@ test('extractMediaShardsFromPayload leaves payloads without base64 data URLs unt
   assert.equal(manifest.length, 0);
   assert.equal('mediaShardManifest' in slimPayload, false);
 });
+
+test('extractMediaShardsFromPayload shards and rehydrates pageBanners inline data URLs', () => {
+  const bannerImg = `data:image/webp;base64,${'D'.repeat(180_000)}`;
+  const payload = {
+    version: 175,
+    saints: [],
+    superiors: [],
+    pageBanners: {
+      heritage: {
+        imageUrl: bannerImg,
+        imagePosition: 'top',
+        translations: { vi: { title: '{{totalSaints}} Vị Thánh' } },
+      },
+      prayers: {
+        imageUrl: 'https://example.org/prayers-banner.jpg',
+      },
+    },
+  };
+
+  const { slimPayload, shards } = extractMediaShardsFromPayload(payload, 350_000);
+  assert.equal(shards.length, 1);
+
+  const slimBanners = slimPayload.pageBanners as Record<string, { imageUrl?: string }>;
+  assert.equal(slimBanners.heritage.imageUrl, `${CMS_MEDIA_POINTER_PREFIX}banner/heritage`);
+  assert.equal(slimBanners.prayers.imageUrl, 'https://example.org/prayers-banner.jpg');
+
+  const shardMap: Record<string, Record<string, string>> = {
+    [shards[0].id]: shards[0].entries,
+  };
+  const restored = rehydrateMediaShardsIntoPayload(slimPayload, shardMap);
+  const restoredBanners = restored.pageBanners as Record<string, { imageUrl?: string }>;
+  assert.equal(restoredBanners.heritage.imageUrl, bannerImg);
+  assert.equal(restoredBanners.prayers.imageUrl, 'https://example.org/prayers-banner.jpg');
+});
+

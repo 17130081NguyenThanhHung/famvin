@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   Filter,
   Globe,
+  Image as ImageIcon,
   Plus,
   RotateCcw,
   Search,
@@ -23,14 +24,38 @@ import {
   type GlobalContentEntry,
   type GlobalContentSectionId,
 } from '../../services/global-content-cms';
+import type {
+  BannerImagePosition,
+  PageBannerId,
+  PageBannersBundle,
+} from '../../services/page-banners';
+import { AdminPageBannersEditor } from './AdminPageBannersEditor';
 
 interface AdminGlobalContentPanelProps {
   languages: LanguageItem[];
   uiTranslations: Record<string, Record<string, string>>;
+  pageBanners: PageBannersBundle;
+  saintsCount: number;
+  prayersCount: number;
+  isCloudSyncing?: boolean;
   activeUiLang: string;
   onChangeTranslation: (langCode: string, key: string, value: string) => void;
   onRestoreKey: (key: string, langs: string[]) => void;
   onAddLanguage: (code: string, nativeName: string) => void;
+  onSaveBanner: (
+    bannerId: PageBannerId,
+    input: {
+      lang: string;
+      subtitle: string;
+      title: string;
+      description: string;
+      imageUrl: string;
+      imagePosition: BannerImagePosition;
+    }
+  ) => void;
+  onResetBanner: (bannerId: PageBannerId) => void;
+  onPublishCloud?: () => Promise<void>;
+  onNotify?: (msg: string) => void;
   onNavigateAdminTab?: (tab: 'LITURGY_EDITOR' | 'HERITAGE_CRUD' | 'PRAYER_EDITOR') => void;
 }
 
@@ -39,16 +64,25 @@ const INITIAL_VISIBLE_LIMIT = 40;
 export function AdminGlobalContentPanel({
   languages,
   uiTranslations,
+  pageBanners,
+  saintsCount,
+  prayersCount,
+  isCloudSyncing = false,
   activeUiLang,
   onChangeTranslation,
   onRestoreKey,
   onAddLanguage,
+  onSaveBanner,
+  onResetBanner,
+  onPublishCloud,
+  onNotify,
   onNavigateAdminTab,
 }: AdminGlobalContentPanelProps) {
   const bi = (vi: string, en: string) => (activeUiLang === 'vi' ? vi : en);
 
   const catalog = useMemo(() => buildGlobalContentCatalog(), []);
 
+  const [panelMode, setPanelMode] = useState<'BANNERS' | 'GLOBAL_TEXT'>('BANNERS');
   const [activeSection, setActiveSection] = useState<GlobalContentSectionId | 'ALL'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [onlyModified, setOnlyModified] = useState(false);
@@ -200,48 +234,103 @@ export function AdminGlobalContentPanel({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            aria-label={bi('Chọn ngôn ngữ đối chiếu', 'Select target language')}
-            data-testid="global-content-target-lang"
-            value={targetLang}
-            onChange={(e) => setTargetLang(e.target.value)}
-            className="rounded-lg border px-3 py-2 text-xs sm:text-sm min-h-[44px]"
-            style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-          >
-            {languages.map((l) => (
-              <option key={l.code} value={l.code}>
-                {bi('Ngôn ngữ đích:', 'Target:')} {l.nativeName} ({l.code})
-              </option>
-            ))}
-          </select>
+        {panelMode === 'GLOBAL_TEXT' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={bi('Chọn ngôn ngữ đối chiếu', 'Select target language')}
+              data-testid="global-content-target-lang"
+              value={targetLang}
+              onChange={(e) => setTargetLang(e.target.value)}
+              className="rounded-lg border px-3 py-2 text-xs sm:text-sm min-h-[44px]"
+              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+            >
+              {languages.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {bi('Ngôn ngữ đích:', 'Target:')} {l.nativeName} ({l.code})
+                </option>
+              ))}
+            </select>
 
-          <button
-            type="button"
-            onClick={() => setShowAddLangForm((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px]"
-            style={{
-              borderColor: showAddLangForm ? 'var(--v-accent)' : 'var(--v-border)',
-              backgroundColor: showAddLangForm ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
-              color: showAddLangForm ? 'var(--v-accent)' : 'var(--v-text-primary)',
-            }}
-          >
-            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{bi('Thêm ngôn ngữ', 'Add Language')}</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setShowAddLangForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px]"
+              style={{
+                borderColor: showAddLangForm ? 'var(--v-accent)' : 'var(--v-border)',
+                backgroundColor: showAddLangForm ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
+                color: showAddLangForm ? 'var(--v-accent)' : 'var(--v-text-primary)',
+              }}
+            >
+              <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{bi('Thêm ngôn ngữ', 'Add Language')}</span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px]"
-            style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}
-          >
-            <FileSpreadsheet className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{bi('Xuất CSV', 'Export CSV')}</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px]"
+              style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{bi('Xuất CSV', 'Export CSV')}</span>
+            </button>
+          </div>
+        )}
       </div>
 
+      {/* Mode Switcher: Page Banners vs. Global Multilingual Text */}
+      <div
+        className="flex flex-wrap items-center gap-2 pb-3 border-b"
+        style={{ borderColor: 'var(--v-border)' }}
+      >
+        <button
+          type="button"
+          data-testid="admin-global-mode-banners"
+          onClick={() => setPanelMode('BANNERS')}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+          style={{
+            backgroundColor: panelMode === 'BANNERS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+            borderColor: panelMode === 'BANNERS' ? 'var(--v-accent)' : 'var(--v-border)',
+            color: panelMode === 'BANNERS' ? '#ffffff' : 'var(--v-text-primary)',
+          }}
+        >
+          <ImageIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{bi('Tùy chỉnh Banner Trang (Di Sản & Kinh Nguyện)', 'Page Banners (Heritage & Prayers)')}</span>
+        </button>
+
+        <button
+          type="button"
+          data-testid="admin-global-mode-text"
+          onClick={() => setPanelMode('GLOBAL_TEXT')}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-colors min-h-[42px]"
+          style={{
+            backgroundColor:
+              panelMode === 'GLOBAL_TEXT' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+            borderColor: panelMode === 'GLOBAL_TEXT' ? 'var(--v-accent)' : 'var(--v-border)',
+            color: panelMode === 'GLOBAL_TEXT' ? '#ffffff' : 'var(--v-text-primary)',
+          }}
+        >
+          <Globe className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span>{bi('Văn bản Toàn trang & Đa ngôn ngữ', 'Site-Wide Text & Translations')}</span>
+        </button>
+      </div>
+
+      {panelMode === 'BANNERS' ? (
+        <AdminPageBannersEditor
+          pageBanners={pageBanners}
+          uiTranslations={uiTranslations}
+          languages={languages}
+          activeUiLang={activeUiLang}
+          saintsCount={saintsCount}
+          prayersCount={prayersCount}
+          isCloudSyncing={isCloudSyncing}
+          onSaveBanner={onSaveBanner}
+          onResetBanner={onResetBanner}
+          onPublishCloud={onPublishCloud}
+          onNotify={onNotify}
+        />
+      ) : (
+        <div className="space-y-5">
       {/* Collapsible Add Language Form */}
       {showAddLangForm && (
         <form
@@ -675,6 +764,8 @@ export function AdminGlobalContentPanel({
                 </button>
               </div>
             )}
+        </div>
+      )}
         </div>
       )}
     </section>

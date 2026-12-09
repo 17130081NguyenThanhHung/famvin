@@ -133,6 +133,7 @@ const DEFAULT_CMS_STATE: CmsDataState = {
   superiors: INITIAL_SUPERIORS,
   provinces: INITIAL_PROVINCES,
   prayers: INITIAL_PRAYERS,
+  pageBanners: {},
 };
 
 export interface CloudMutationResult {

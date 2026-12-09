@@ -435,6 +435,15 @@ export function parseSanitizedHtmlToAst(rawHtml: string): RichTextAstNode[] {
       continue;
     }
 
+    // HTML5 spec: <p> cannot contain block-level elements (p, div, ul, ol, blockquote); auto-close open <p>
+    if (mappedTag && BLOCK_TAGS.has(mappedTag) && mappedTag !== 'li') {
+      const top = stack[stack.length - 1];
+      if (top && top.allowedTag === 'p') {
+        const closedP = stack.pop()!;
+        appendFrameToParent(stack[stack.length - 1], closedP);
+      }
+    }
+
     const attrs = parseAttributes(attrStr);
     const style = mappedTag
       ? parseSafeStyleAttribute(attrs.style, mappedTag, attrs.color, attrs.align)
@@ -585,6 +594,18 @@ function pruneAstNodes(nodes: RichTextAstNode[]): RichTextAstNode[] {
       !node.style
     ) {
       out.push(prunedChildren[0]);
+      continue;
+    }
+    // Flatten any block-level element erroneously nested inside <p>
+    if (
+      node.tag === 'p' &&
+      prunedChildren.some((c) => c.type === 'element' && BLOCK_TAGS.has(c.tag))
+    ) {
+      out.push({
+        ...node,
+        tag: 'div',
+        children: prunedChildren,
+      });
       continue;
     }
     // Drop empty ul/ol

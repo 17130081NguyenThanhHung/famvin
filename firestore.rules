@@ -158,7 +158,7 @@ service cloud.firestore {
         && isValidId(bundleId)
         && isValidCmsBundle(incoming())
         && incoming().bundleKey == existing().bundleKey
-        && incoming().diff(existing()).affectedKeys().hasOnly(['version', 'payload', 'updatedBy', 'updatedAt'])
+        && incoming().bundleKey == bundleId
         && isAdmin();
       allow delete: if isVerifiedUser() && isValidId(bundleId) && isAdmin();
     }

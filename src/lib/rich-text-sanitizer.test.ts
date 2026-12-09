@@ -124,3 +124,15 @@ test('sanitizeCssColor and sanitizeTextAlign reject unsafe values', () => {
     assert.equal(ast[0].style?.textAlign, 'center');
   }
 });
+
+test('parseSanitizedHtmlToAst auto-closes nested <p> inside <p> so valid HTML is always emitted', () => {
+  const nested = '<p>Đoạn 1<p style="text-align: justify">Đoạn 2</p></p>';
+  const safe = sanitizeRichTextHtml(nested);
+  assert.equal(safe, '<p>Đoạn 1</p><p style="text-align: justify">Đoạn 2</p>');
+
+  const wrapperNested = '<p><p style="text-align: justify">Chỉ một đoạn</p></p>';
+  const safeWrapper = sanitizeRichTextHtml(wrapperNested);
+  assert.ok(!/<p[^>]*>\s*<p\b/.test(safeWrapper), `must not emit nested <p>: ${safeWrapper}`);
+  assert.ok(safeWrapper.includes('Chỉ một đoạn'));
+});
+

@@ -104,6 +104,11 @@ import {
   type DeletableCollectionKey,
   type PersistentCmsState,
 } from '../services/cms-persistence';
+import {
+  extractMediaShardsFromPayload,
+  readMediaShardManifest,
+  rehydrateMediaShardsIntoPayload,
+} from '../services/cms-media-sharding';
 
 export type CmsDataState = PersistentCmsState;
 
@@ -226,6 +231,35 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   setRuntimeUiOverrides(cms.uiTranslations);
   const lastCloudUpdatedAtRef = useRef<string | null>(initialSyncMeta.lastCloudUpdatedAtIso);
   const lastBackgroundCheckMsRef = useRef<number>(0);
+  const lastSyncedShardHashesRef = useRef<Record<string, string>>({});
+
+  const resolveCloudPayloadWithMediaShards = useCallback(
+    async (rawPayload: Partial<CmsDataState>): Promise<Partial<CmsDataState>> => {
+      const manifest = readMediaShardManifest(rawPayload as Record<string, unknown>);
+      if (manifest.length === 0) {
+        return rawPayload;
+      }
+      const shardEntriesById: Record<string, Record<string, string>> = {};
+      await Promise.all(
+        manifest.map(async (entry) => {
+          const res = await fetchCmsBundleFromServer<{ entries?: Record<string, string> }>(
+            entry.id
+          );
+          if (res.status === 'ok' && res.payload?.entries && typeof res.payload.entries === 'object') {
+            shardEntriesById[entry.id] = res.payload.entries;
+            if (entry.hash) {
+              lastSyncedShardHashesRef.current[entry.id] = entry.hash;
+            }
+          }
+        })
+      );
+      return rehydrateMediaShardsIntoPayload(
+        rawPayload as Record<string, unknown>,
+        shardEntriesById
+      ) as Partial<CmsDataState>;
+    },
+    []
+  );
 
   // Boot: record daily reader activity, verify Firestore connection, hydrate local IndexedDB & Firestore CMS snapshots
   useEffect(() => {
@@ -269,8 +303,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
           });
           if (shouldApply) {
+            const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
+              serverResult.payload
+            );
             const mergedPayload: Partial<CmsDataState> = {
-              ...serverResult.payload,
+              ...rehydratedCloudPayload,
               version: serverResult.version,
               isInitialized: true,
             };
@@ -404,7 +441,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       setCloudSyncStatus('syncing');
       setCloudSyncMessage(null);
       try {
-        const { updatedAtIso } = await saveCmsBundle('core_state', serialized, nextState.version);
+        const { slimPayload, shards } = extractMediaShardsFromPayload(serialized);
+        for (const shard of shards) {
+          if (lastSyncedShardHashesRef.current[shard.id] === shard.hash) {
+            continue;
+          }
+          await saveCmsBundle(
+            shard.id,
+            { entries: shard.entries, hash: shard.hash },
+            nextState.version
+          );
+          lastSyncedShardHashesRef.current[shard.id] = shard.hash;
+        }
+        const { updatedAtIso } = await saveCmsBundle('core_state', slimPayload, nextState.version);
         const nowIso = new Date().toISOString();
         lastCloudUpdatedAtRef.current = updatedAtIso;
         setLastSyncedAtIso(nowIso);
@@ -682,8 +731,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
       if (decision.status === 'updated' || decision.status === 'up_to_date') {
         if (decision.shouldApply && serverResult.status === 'ok') {
+          const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
+            serverResult.payload
+          );
           const mergedPayload: Partial<CmsDataState> = {
-            ...serverResult.payload,
+            ...rehydratedCloudPayload,
             version: decision.nextVersion,
             isInitialized: true,
           };

@@ -1,6 +1,6 @@
 {
   "name": "Gia Đình Vinh Sơn — Phụng Vụ & Di Sản",
   "description": "Ứng dụng PWA Giờ Kinh Phụng Vụ, Các Bài Đọc Thánh Lễ, Kho Di sản Gia đình Vinh Sơn và Quản trị Admin CMS hỗ trợ đa ngôn ngữ và đọc ngoại tuyến.",
-  "requestFramePermissions": ["microphone"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "requestFramePermissions": [],
+  "majorCapabilities": []
 }

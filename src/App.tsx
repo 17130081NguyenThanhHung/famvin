@@ -3,14 +3,12 @@ import {
   BookOpen,
   HeartHandshake,
   Landmark,
-  Languages,
   ShieldAlert,
   SlidersHorizontal,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { LiveTranslateModal } from './components/common/LiveTranslateModal';
 import { OfflineBanner } from './components/common/PWAInstallControl';
 import { NotificationToastBanner } from './components/common/NotificationToastBanner';
 import { AppDataProvider, useAppData } from './context/AppDataContext';
@@ -68,7 +66,6 @@ function VincentianShell() {
     initialDeepLink?.kind === 'PRAYER' ? 'PRAYERS' : 'LITURGY'
   );
   const [distractionFree, setDistractionFree] = useState(false);
-  const [liveTranslateOpen, setLiveTranslateOpen] = useState(false);
   const [adminLoginModalOpen, setAdminLoginModalOpen] = useState(false);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
   const [pathnameTick, setPathnameTick] = useState(0);
@@ -510,34 +507,8 @@ function VincentianShell() {
             })}
           </nav>
 
-          {/* Zone 3: Header Utilities (Live Speech Translation + Studio Customization) */}
+          {/* Zone 3: Header Utilities (Studio Customization) */}
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              data-testid="open-live-translate-btn"
-              onClick={() => setLiveTranslateOpen(true)}
-              aria-label={
-                prefs.primaryLanguage === 'vi'
-                  ? 'Phiên dịch giọng nói trực tiếp'
-                  : 'Live speech translation'
-              }
-              title={
-                prefs.primaryLanguage === 'vi'
-                  ? 'Phiên dịch giọng nói trực tiếp'
-                  : 'Live speech translation'
-              }
-              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border text-xs sm:text-sm font-medium whitespace-nowrap shrink-0 transition-opacity hover:opacity-85 min-h-[44px]"
-              style={{
-                backgroundColor: 'var(--v-bg-elevated)',
-                borderColor: 'var(--v-border)',
-                color: 'var(--v-text-primary)',
-              }}
-            >
-              <Languages className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
-              <span className="hidden sm:inline">
-                {prefs.primaryLanguage === 'vi' ? 'Phiên dịch' : 'Translate'}
-              </span>
-            </button>
             <button
               type="button"
               data-testid="open-studio-btn"
@@ -733,11 +704,6 @@ function VincentianShell() {
       <ThemeStudioDrawer />
       <BranchSelectorModal />
       <DailyNotificationModal />
-      <LiveTranslateModal
-        open={liveTranslateOpen}
-        onClose={() => setLiveTranslateOpen(false)}
-        lang={prefs.primaryLanguage}
-      />
       <SaintProfileModal
         saint={selectedSaint}
         onClose={() => setSelectedSaint(null)}

@@ -152,7 +152,9 @@ export function SaintProfileModal({
               className="rounded-xl border border-l-4 p-5 font-editorial text-lg sm:text-xl italic leading-relaxed"
               style={{
                 backgroundColor: 'var(--v-bg-secondary)',
-                borderColor: 'var(--v-border)',
+                borderTopColor: 'var(--v-border)',
+                borderRightColor: 'var(--v-border)',
+                borderBottomColor: 'var(--v-border)',
                 borderLeftColor: 'var(--v-accent)',
                 color: 'var(--v-text-primary)',
               }}

@@ -208,7 +208,9 @@ function SingleBlockView({
         className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
         style={{
           backgroundColor: 'var(--v-bg-secondary)',
-          borderColor: 'var(--v-border)',
+          borderTopColor: 'var(--v-border)',
+          borderRightColor: 'var(--v-border)',
+          borderBottomColor: 'var(--v-border)',
           borderLeftColor: 'var(--v-rubric)',
         }}
       >

@@ -463,7 +463,9 @@ export function HeritageSaintsView({
                 className="rounded-xl border-l-4 border p-4 lg:p-5 font-editorial text-lg italic leading-relaxed"
                 style={{
                   backgroundColor: 'var(--v-bg-secondary)',
-                  borderColor: 'var(--v-border)',
+                  borderTopColor: 'var(--v-border)',
+                  borderRightColor: 'var(--v-border)',
+                  borderBottomColor: 'var(--v-border)',
                   borderLeftColor: 'var(--v-accent)',
                   color: 'var(--v-text-primary)',
                 }}

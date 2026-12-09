@@ -25,7 +25,7 @@ import {
   type KpvSeasonData,
   type PdfHourSection,
 } from '../../lib/kpv-book-loader';
-import type { LiturgicalHourType } from '../../types/liturgy';
+import type { LiturgicalHourType, LiturgicalSeasonCode } from '../../types/liturgy';
 import { HOUR_LABELS, pickLocalized, uiLabel } from '../../lib/i18n';
 import { StructuredLiturgyRenderer } from './StructuredLiturgyRenderer';
 import {
@@ -62,6 +62,8 @@ interface KpvBookBrowserModalProps {
   initialPsalterWeek?: 1 | 2 | 3 | 4;
   initialDayOfWeek?: number;
   initialHour?: LiturgicalHourType;
+  initialMonth?: number;
+  initialSeason?: LiturgicalSeasonCode;
 }
 
 const WEEK_ROMAN: Record<1 | 2 | 3 | 4, string> = {
@@ -74,6 +76,12 @@ const WEEK_ROMAN: Record<1 | 2 | 3 | 4, string> = {
 const DAY_ORDER = ['0', '1', '2', '3', '4', '5', '6'];
 const COMPLINE_DAY_ORDER = ['6', '0', '1', '2', '3', '4', '5'];
 
+function mapLiturgicalSeasonToKpvTab(season?: LiturgicalSeasonCode): 'ADVENT' | 'LENT' | 'EASTER' {
+  if (season === 'LENT' || season === 'TRIDUUM') return 'LENT';
+  if (season === 'EASTER') return 'EASTER';
+  return 'ADVENT';
+}
+
 export function KpvBookBrowserModal({
   open,
   onClose,
@@ -81,6 +89,8 @@ export function KpvBookBrowserModal({
   initialPsalterWeek = 1,
   initialDayOfWeek = 0,
   initialHour = 'MORNING_PRAYER',
+  initialMonth = 9,
+  initialSeason,
 }: KpvBookBrowserModalProps) {
   const [index, setIndex] = useState<KpvBookIndex | null>(null);
   const [activeTab, setActiveTab] = useState<BookTab>('PSALTER');
@@ -101,7 +111,7 @@ export function KpvBookBrowserModal({
   const [complineDayKey, setComplineDayKey] = useState<string>(String(initialDayOfWeek));
 
   // Sanctorale state
-  const [sancMonth, setSancMonth] = useState<number>(9);
+  const [sancMonth, setSancMonth] = useState<number>(initialMonth);
   const [sancSearch, setSancSearch] = useState('');
   const [selectedSancRef, setSelectedSancRef] = useState<{
     month: number;
@@ -121,13 +131,30 @@ export function KpvBookBrowserModal({
   const [solemnityHour, setSolemnityHour] = useState<LiturgicalHourType>('MORNING_PRAYER');
 
   // Seasons state
-  const [seasonKey, setSeasonKey] = useState<'ADVENT' | 'LENT' | 'EASTER'>('ADVENT');
+  const [seasonKey, setSeasonKey] = useState<'ADVENT' | 'LENT' | 'EASTER'>(() =>
+    mapLiturgicalSeasonToKpvTab(initialSeason)
+  );
   const [seasonData, setSeasonData] = useState<KpvSeasonData | null>(null);
   const [selectedSeasonEntryId, setSelectedSeasonEntryId] = useState<string>('');
   const [seasonHour, setSeasonHour] = useState<LiturgicalHourType>('MORNING_PRAYER');
   const [invitatoryPsalm, setInvitatoryPsalm] = useState<InvitatoryPsalmId>('94');
   const [complineHymn, setComplineHymn] = useState<ComplineHymnId>('1');
   const [complineMarian, setComplineMarian] = useState<ComplineMarianId>('salve');
+
+  // Re-sync Psalter week, weekday, hour, Sanctorale month, and season whenever the modal opens
+  useEffect(() => {
+    if (!open) return;
+    setPsalterWeek(initialPsalterWeek);
+    setPsalterDayKey(String(initialDayOfWeek));
+    setComplineDayKey(String(initialDayOfWeek));
+    setSelectedHour(initialHour === 'NIGHT_PRAYER' ? 'MORNING_PRAYER' : initialHour);
+    if (initialMonth >= 1 && initialMonth <= 12) {
+      setSancMonth(initialMonth);
+    }
+    if (initialSeason) {
+      setSeasonKey(mapLiturgicalSeasonToKpvTab(initialSeason));
+    }
+  }, [open, initialPsalterWeek, initialDayOfWeek, initialHour, initialMonth, initialSeason]);
 
   // Keyboard Escape handler
   useEffect(() => {

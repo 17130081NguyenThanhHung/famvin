@@ -1,10 +1,17 @@
 import type { CelebrationRecord } from '../types/liturgy';
 import {
-  calculateEasterSundayUTC,
-  computeSeasonalContext,
-  toISODateUTC,
   addDaysUTC,
+  calculateBaptismOfLordUTC,
+  calculateEasterSundayUTC,
+  calculateEpiphanyVietnamUTC,
+  calculateFirstAdventSundayUTC,
+  calculateHolyFamilyUTC,
+  computeSeasonalContext,
+  parseISODateUTC,
+  toISODateUTC,
 } from '../engine/easter-calendar';
+import { VIETNAMESE_TET_TABLE } from '../engine/lunar-tet';
+import { detectDeviceTimezone, getLocalClockSnapshot } from '../engine/timezone-clock';
 import {
   normalizeSeasonLayerCode,
   PSALTER_WEEK_ROMAN,
@@ -30,6 +37,7 @@ export interface CelebrationSeasonPlacement {
   season: SeasonalLayerCode;
   seasonWeek: number;
   psalterWeek: 1 | 2 | 3 | 4;
+  resolvedDateISO?: string;
 }
 
 const SEASON_MAX_WEEKS: Record<SeasonalLayerCode, number> = {
@@ -40,6 +48,14 @@ const SEASON_MAX_WEEKS: Record<SeasonalLayerCode, number> = {
   EASTER: 8,
   ORDINARY: 34,
 };
+
+function getCurrentLocalYear(): number {
+  return getLocalClockSnapshot(new Date(), detectDeviceTimezone()).year;
+}
+
+function getDaysInMonthUTC(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
 
 export function mapSeasonWeekToPsalterWeek(weekNumber: number): 1 | 2 | 3 | 4 {
   const safe = Math.max(1, Math.floor(weekNumber));
@@ -115,17 +131,17 @@ export function getWeekFilterOptionsForSeason(
 }
 
 /**
- * Resolves the liturgical Season, Season Week, and Psalter Week of a CelebrationRecord
- * for a given reference calendar year (defaults to current year).
+ * Resolves the exact calendar date (YYYY-MM-DD) for a fixed or moveable celebration
+ * in the given reference year, or null if no date formula applies.
  */
-export function resolveCelebrationSeasonPlacement(
+export function resolveCelebrationDateISOForYear(
   celebration: Pick<
     CelebrationRecord,
     'slug' | 'celebrationType' | 'fixedMonth' | 'fixedDay' | 'moveableFormula'
   >,
-  referenceYear: number = new Date().getUTCFullYear()
-): CelebrationSeasonPlacement {
-  // 1. Fixed date celebration -> compute exact liturgical context for that calendar date
+  referenceYear: number = getCurrentLocalYear()
+): string | null {
+  // 1. Fixed date celebration (clamping e.g. Feb 29 -> Feb 28 in non-leap years)
   if (
     typeof celebration.fixedMonth === 'number' &&
     typeof celebration.fixedDay === 'number' &&
@@ -134,20 +150,54 @@ export function resolveCelebrationSeasonPlacement(
     celebration.fixedDay >= 1 &&
     celebration.fixedDay <= 31
   ) {
+    const safeDay = Math.min(
+      celebration.fixedDay,
+      getDaysInMonthUTC(referenceYear, celebration.fixedMonth)
+    );
     const mm = String(celebration.fixedMonth).padStart(2, '0');
-    const dd = String(celebration.fixedDay).padStart(2, '0');
-    const ctx = computeSeasonalContext(`${referenceYear}-${mm}-${dd}`);
-    return {
-      season: normalizeSeasonLayerCode(ctx.season),
-      seasonWeek: Math.max(1, ctx.seasonWeek),
-      psalterWeek: ctx.psalterWeek,
-    };
+    const dd = String(safeDay).padStart(2, '0');
+    return `${referenceYear}-${mm}-${dd}`;
   }
 
-  // 2. Moveable celebration -> map formula/slug relative to Easter or fixed liturgical anchors
-  const formula = (celebration.moveableFormula || celebration.slug || '').toUpperCase();
+  // 2. Moveable celebration: exact EASTER±n offset formula (used by ROMAN_VIETNAM_CELEBRATIONS)
+  const rawFormula = (celebration.moveableFormula || '').trim().toUpperCase();
+  const slugUpper = (celebration.slug || '').trim().toUpperCase();
+  const formula = rawFormula || slugUpper;
   const easter = calculateEasterSundayUTC(referenceYear);
 
+  const easterOffsetMatch = /^EASTER([+-]\d+)$/.exec(rawFormula);
+  if (easterOffsetMatch) {
+    const offsetDays = Number(easterOffsetMatch[1]);
+    if (Number.isFinite(offsetDays)) {
+      return toISODateUTC(addDaysUTC(easter, offsetDays));
+    }
+  }
+
+  // 3. Vietnamese Lunar New Year (Tết Nguyên Đán: Mùng 1, 2, 3)
+  const tetMatch = /^TET_DAY_([123])$/.exec(rawFormula) || /TET_NGUYEN_DAN_MUNG_([123])/.exec(slugUpper);
+  if (tetMatch) {
+    const tetInfo = VIETNAMESE_TET_TABLE[referenceYear];
+    if (tetInfo) {
+      const dayOffset = Number(tetMatch[1]) - 1;
+      return toISODateUTC(addDaysUTC(parseISODateUTC(tetInfo.tetDay1ISO), dayOffset));
+    }
+  }
+
+  // 4. Canonical moveable anchors (Christmas cycle & Christ the King)
+  if (/HOLY_FAMILY/.test(formula)) {
+    return toISODateUTC(calculateHolyFamilyUTC(referenceYear));
+  }
+  if (/EPIPHANY/.test(formula)) {
+    return toISODateUTC(calculateEpiphanyVietnamUTC(referenceYear));
+  }
+  if (/BAPTISM/.test(formula)) {
+    return toISODateUTC(calculateBaptismOfLordUTC(referenceYear));
+  }
+  if (/CHRIST_THE_KING/.test(formula)) {
+    return toISODateUTC(addDaysUTC(calculateFirstAdventSundayUTC(referenceYear), -7));
+  }
+
+  // 5. Named Easter-cycle fallbacks for custom CMS moveable formulas
   const offsetMap: Array<{ re: RegExp; daysFromEaster: number }> = [
     { re: /ASH_WEDNESDAY/, daysFromEaster: -46 },
     { re: /PALM_SUNDAY/, daysFromEaster: -7 },
@@ -166,35 +216,37 @@ export function resolveCelebrationSeasonPlacement(
   ];
 
   for (const item of offsetMap) {
-    if (item.re.test(formula)) {
-      const targetISO = toISODateUTC(addDaysUTC(easter, item.daysFromEaster));
-      const ctx = computeSeasonalContext(targetISO);
-      return {
-        season: normalizeSeasonLayerCode(ctx.season),
-        seasonWeek: Math.max(1, ctx.seasonWeek),
-        psalterWeek: ctx.psalterWeek,
-      };
+    if (item.re.test(formula) || item.re.test(slugUpper)) {
+      return toISODateUTC(addDaysUTC(easter, item.daysFromEaster));
     }
   }
 
-  if (/HOLY_FAMILY|EPIPHANY|BAPTISM/.test(formula)) {
-    const iso = /HOLY_FAMILY/.test(formula)
-      ? `${referenceYear}-12-28`
-      : /EPIPHANY/.test(formula)
-        ? `${referenceYear}-01-06`
-        : `${referenceYear}-01-11`;
-    const ctx = computeSeasonalContext(iso);
+  return null;
+}
+
+/**
+ * Resolves the liturgical Season, Season Week, and Psalter Week of a CelebrationRecord
+ * for a given reference calendar year (defaults to current local timezone year).
+ */
+export function resolveCelebrationSeasonPlacement(
+  celebration: Pick<
+    CelebrationRecord,
+    'slug' | 'celebrationType' | 'fixedMonth' | 'fixedDay' | 'moveableFormula'
+  >,
+  referenceYear: number = getCurrentLocalYear()
+): CelebrationSeasonPlacement {
+  const resolvedDateISO = resolveCelebrationDateISOForYear(celebration, referenceYear);
+  if (resolvedDateISO) {
+    const ctx = computeSeasonalContext(resolvedDateISO);
     return {
       season: normalizeSeasonLayerCode(ctx.season),
       seasonWeek: Math.max(1, ctx.seasonWeek),
       psalterWeek: ctx.psalterWeek,
+      resolvedDateISO,
     };
   }
 
-  if (/CHRIST_THE_KING/.test(formula)) {
-    return { season: 'ORDINARY', seasonWeek: 34, psalterWeek: 2 };
-  }
-
+  const formula = (celebration.moveableFormula || celebration.slug || '').toUpperCase();
   if (/ADVENT/.test(formula)) {
     return { season: 'ADVENT', seasonWeek: 1, psalterWeek: 1 };
   }

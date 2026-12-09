@@ -689,3 +689,41 @@ test('Catholic Liturgical Default Selection: Optional Memorials default to Seaso
   }
 });
 
+test('Canonical Christmas 2-week cycle (Octave Week 1 / post-Jan 1 Week 2) and Triduum Psalter Week 2 stay synchronized', () => {
+  // Christmas Octave: Dec 25–31 -> Christmas Week 1, Psalter Week 1
+  const dec25 = computeSeasonalContext('2026-12-25');
+  assert.equal(dec25.season, 'CHRISTMAS');
+  assert.equal(dec25.seasonWeek, 1);
+  assert.equal(dec25.psalterWeek, 1);
+
+  const dec31 = computeSeasonalContext('2026-12-31');
+  assert.equal(dec31.season, 'CHRISTMAS');
+  assert.equal(dec31.seasonWeek, 1);
+  assert.equal(dec31.psalterWeek, 1);
+
+  // Jan 1 through Baptism of the Lord (Jan 11 in 2026) -> Christmas Week 2, Psalter Week 2
+  const jan1 = computeSeasonalContext('2026-01-01');
+  assert.equal(jan1.season, 'CHRISTMAS');
+  assert.equal(jan1.seasonWeek, 2);
+  assert.equal(jan1.psalterWeek, 2);
+
+  const jan11 = computeSeasonalContext('2026-01-11');
+  assert.equal(jan11.season, 'CHRISTMAS');
+  assert.equal(jan11.seasonWeek, 2);
+  assert.equal(jan11.psalterWeek, 2);
+
+  // Day after Baptism (Jan 12, 2026) -> Ordinary Time Week 1, Psalter Week 1
+  const jan12 = computeSeasonalContext('2026-01-12');
+  assert.equal(jan12.season, 'ORDINARY_1');
+  assert.equal(jan12.seasonWeek, 1);
+  assert.equal(jan12.psalterWeek, 1);
+
+  // Paschal Triduum (Holy Thursday, Good Friday, Holy Saturday) -> Psalter Week 2 (matches Holy Week)
+  for (const iso of ['2026-04-02', '2026-04-03', '2026-04-04']) {
+    const triduum = computeSeasonalContext(iso);
+    assert.equal(triduum.season, 'TRIDUUM');
+    assert.equal(triduum.psalterWeek, 2);
+  }
+});
+
+

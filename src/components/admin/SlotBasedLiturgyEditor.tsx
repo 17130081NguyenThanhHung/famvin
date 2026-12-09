@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CalendarCheck2,
   ChevronDown,
   ChevronUp,
   CloudUpload,
@@ -14,6 +15,8 @@ import {
   Search,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
+import { computeSeasonalContext } from '../../engine/easter-calendar';
+import { detectDeviceTimezone, getLocalClockSnapshot } from '../../engine/timezone-clock';
 import type {
   CommonOfSaintsCode,
   HourSectionItem,
@@ -70,10 +73,12 @@ import { CelebrationHoursStatusTable } from './CelebrationHoursStatusTable';
 import {
   getWeekFilterOptionsForSeason,
   matchesAdminSeasonWeekFilter,
+  resolveCelebrationDateISOForYear,
   resolvePsalterWeekFromFilter,
   type AdminSeasonFilterValue,
   type AdminWeekFilterValue,
 } from '../../services/admin-liturgy-filter';
+import { normalizeSeasonLayerCode } from '../../services/liturgical-slot-inheritance';
 import {
   buildCelebrationHourStatusRows,
   bulkAssignCommonOfSaints,
@@ -111,18 +116,36 @@ interface SlotBasedLiturgyEditorProps {
 export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEditorProps) {
   const { cms, updateCms, unsavedChangesCount, cloudSyncStatus, publishCmsToCloud } = useAppData();
 
+  const todayLiturgical = useMemo(() => {
+    const snap = getLocalClockSnapshot(new Date(), detectDeviceTimezone());
+    const seasonal = computeSeasonalContext(snap.localDateISO);
+    return {
+      localDateISO: snap.localDateISO,
+      year: snap.year,
+      dayOfWeek: seasonal.dayOfWeek,
+      seasonLayer: normalizeSeasonLayerCode(seasonal.season),
+      seasonWeek: Math.max(1, seasonal.seasonWeek),
+      psalterWeek: seasonal.psalterWeek,
+      displayDateVi: `${String(snap.day).padStart(2, '0')}/${String(snap.month).padStart(2, '0')}/${snap.year}`,
+    };
+  }, []);
+
   // Top context state
   const [layerTab, setLayerTab] = useState<EditorLayerTab>('VINCENTIAN_FEAST');
   const [selectedHour, setSelectedHour] = useState<LiturgicalHourType>('MORNING_PRAYER');
   const [editLang, setEditLang] = useState<string>(lang || 'vi');
 
-  // Layer 1 (Psalter Base) & Fallback Preview Context
-  const [psalterWeek, setPsalterWeek] = useState<1 | 2 | 3 | 4>(1);
-  const [dayOfWeek, setDayOfWeek] = useState<number>(2); // Default: Thứ Ba (classic memorial preview)
+  // Layer 1 (Psalter Base) & Fallback Preview Context — synced to today's actual liturgical calendar
+  const [psalterWeek, setPsalterWeek] = useState<1 | 2 | 3 | 4>(todayLiturgical.psalterWeek);
+  const [dayOfWeek, setDayOfWeek] = useState<number>(todayLiturgical.dayOfWeek);
 
-  // Layer 2 (Seasonal)
-  const [selectedSeason, setSelectedSeason] = useState<SeasonalLayerCode>('ADVENT');
-  const [previewSeason, setPreviewSeason] = useState<SeasonalLayerCode>('ORDINARY');
+  // Layer 2 (Seasonal) — synced to today's actual liturgical season
+  const [selectedSeason, setSelectedSeason] = useState<SeasonalLayerCode>(
+    todayLiturgical.seasonLayer
+  );
+  const [previewSeason, setPreviewSeason] = useState<SeasonalLayerCode>(
+    todayLiturgical.seasonLayer
+  );
 
   // Layer 5 (Common of Saints)
   const [selectedCommon, setSelectedCommon] = useState<CommonOfSaintsCode>('THANH_MUC_TU');
@@ -167,6 +190,32 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     setFeastSearch('');
   };
 
+  const handleSyncFilterToToday = () => {
+    const snap = getLocalClockSnapshot(new Date(), detectDeviceTimezone());
+    const seasonal = computeSeasonalContext(snap.localDateISO);
+    const seasonCode = normalizeSeasonLayerCode(seasonal.season);
+    const weekStr = String(Math.max(1, seasonal.seasonWeek));
+    setSeasonFilter(seasonCode);
+    setWeekFilter(weekStr);
+    setSelectedSeason(seasonCode);
+    setPreviewSeason(seasonCode);
+    setPsalterWeek(seasonal.psalterWeek);
+    setDayOfWeek(seasonal.dayOfWeek);
+    setFeastSearch('');
+  };
+
+  const sortCelebrationsByYearDate = useMemo(() => {
+    return (a: (typeof cms.celebrations)[number], b: (typeof cms.celebrations)[number]) => {
+      const isoA = resolveCelebrationDateISOForYear(a, todayLiturgical.year) ?? '9999-99-99';
+      const isoB = resolveCelebrationDateISOForYear(b, todayLiturgical.year) ?? '9999-99-99';
+      if (isoA !== isoB) return isoA.localeCompare(isoB);
+      return (a.translations?.vi?.title ?? a.slug).localeCompare(
+        b.translations?.vi?.title ?? b.slug,
+        'vi'
+      );
+    };
+  }, [todayLiturgical.year]);
+
   const vincentianCelebrations = useMemo(
     () =>
       cms.celebrations
@@ -174,38 +223,16 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
           (c) =>
             c.calendarScope === 'VINCENTIAN_FAMILY' || c.calendarScope === 'BRANCH_SPECIFIC'
         )
-        .sort((a, b) => {
-          const ma = a.fixedMonth ?? 99;
-          const mb = b.fixedMonth ?? 99;
-          if (ma !== mb) return ma - mb;
-          const da = a.fixedDay ?? 99;
-          const db = b.fixedDay ?? 99;
-          if (da !== db) return da - db;
-          return (a.translations?.vi?.title ?? a.slug).localeCompare(
-            b.translations?.vi?.title ?? b.slug,
-            'vi'
-          );
-        }),
-    [cms.celebrations]
+        .sort(sortCelebrationsByYearDate),
+    [cms.celebrations, sortCelebrationsByYearDate]
   );
 
   const generalCelebrations = useMemo(
     () =>
       cms.celebrations
         .filter((c) => c.calendarScope === 'GENERAL_ROMAN' || c.calendarScope === 'LOCAL')
-        .sort((a, b) => {
-          const ma = a.fixedMonth ?? 99;
-          const mb = b.fixedMonth ?? 99;
-          if (ma !== mb) return ma - mb;
-          const da = a.fixedDay ?? 99;
-          const db = b.fixedDay ?? 99;
-          if (da !== db) return da - db;
-          return (a.translations?.vi?.title ?? a.slug).localeCompare(
-            b.translations?.vi?.title ?? b.slug,
-            'vi'
-          );
-        }),
-    [cms.celebrations]
+        .sort(sortCelebrationsByYearDate),
+    [cms.celebrations, sortCelebrationsByYearDate]
   );
 
   const [selectedVincentianSlug, setSelectedVincentianSlug] = useState<string>(
@@ -854,13 +881,17 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
           celebration: c,
           seasonFilter,
           weekFilter,
+          referenceYear: todayLiturgical.year,
         })
       ) {
         return false;
       }
       if (!q) return true;
       const t = (c.translations?.vi?.title ?? '').toLowerCase();
-      const d = c.fixedDay && c.fixedMonth ? `${c.fixedDay}/${c.fixedMonth}` : '';
+      const resolvedISO = resolveCelebrationDateISOForYear(c, todayLiturgical.year);
+      const d = resolvedISO
+        ? `${Number(resolvedISO.slice(8, 10))}/${Number(resolvedISO.slice(5, 7))}`
+        : '';
       return t.includes(q) || c.slug.toLowerCase().includes(q) || d.includes(q);
     });
   }, [
@@ -870,6 +901,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     feastSearch,
     seasonFilter,
     weekFilter,
+    todayLiturgical.year,
   ]);
 
   // Keep selected feast aligned with filtered list when Season/Week filter narrows the scope
@@ -1285,8 +1317,10 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                       <option value="">Không có lễ nào thuộc Mùa / Tuần đang lọc</option>
                     ) : (
                       filteredFeasts.map((c) => {
-                        const d =
-                          c.fixedDay && c.fixedMonth ? `${c.fixedDay}/${c.fixedMonth} · ` : '';
+                        const resolvedISO = resolveCelebrationDateISOForYear(c, todayLiturgical.year);
+                        const d = resolvedISO
+                          ? `${Number(resolvedISO.slice(8, 10))}/${Number(resolvedISO.slice(5, 7))} · `
+                          : '';
                         const key =
                           layerTab === 'VINCENTIAN_FEAST'
                             ? makeVincentianLayerKey(c.slug)
@@ -1600,8 +1634,22 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                 </label>
               </div>
 
-              {/* Filter Status & Clear Button */}
-              <div className="flex items-center gap-3 shrink-0 pb-1">
+              {/* Filter Status, Today Sync & Clear Button */}
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0 pb-1">
+                <button
+                  type="button"
+                  onClick={handleSyncFilterToToday}
+                  title={`Đồng bộ theo lịch hôm nay (${todayLiturgical.displayDateVi})`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap min-h-[36px] transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--v-accent)',
+                    backgroundColor: 'color-mix(in srgb, var(--v-accent) 10%, var(--v-bg-secondary))',
+                    color: 'var(--v-accent)',
+                  }}
+                >
+                  <CalendarCheck2 className="w-3.5 h-3.5" />
+                  <span>Hôm nay ({todayLiturgical.displayDateVi})</span>
+                </button>
                 {hasActiveScopeFilter && (
                   <>
                     <span

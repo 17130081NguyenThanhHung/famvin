@@ -4,6 +4,7 @@ import type {
   LiturgicalHourType,
   StructuredLiturgyBlock,
 } from '../types/liturgy';
+import { detectDeviceTimezone, getLocalClockSnapshot } from './timezone-clock';
 
 export type LiturgySectionType =
   | 'INVITATORY'
@@ -139,7 +140,9 @@ export function parseLiturgicalHtml(
   const celebrationSlug = options.celebrationSlug || 'DEFAULT_PSALTER';
   const hourType: LiturgicalHourType = options.hourType || 'MORNING_PRAYER';
   const languageCode = options.languageCode || 'vi';
-  const liturgicalDate = options.liturgicalDate || new Date().toISOString().slice(0, 10);
+  const liturgicalDate =
+    options.liturgicalDate ||
+    getLocalClockSnapshot(new Date(), detectDeviceTimezone()).localDateISO;
   const sourceUrl = options.sourceUrl || 'https://kpv.vn/';
   const psalterWeek = options.psalterWeek || 1;
 

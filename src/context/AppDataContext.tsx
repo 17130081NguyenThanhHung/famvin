@@ -73,7 +73,11 @@ import {
 } from '../lib/offline-db';
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import { addDaysUTC, parseISODateUTC, toISODateUTC } from '../engine/easter-calendar';
-import { buildInstantForLocalDateTime, detectDeviceTimezone } from '../engine/timezone-clock';
+import {
+  buildInstantForLocalDateTime,
+  detectDeviceTimezone,
+  getLocalClockSnapshot,
+} from '../engine/timezone-clock';
 import { clearKpvBookMemoryCache } from '../lib/kpv-book-loader';
 import { clearVincentianMissalMemoryCache } from '../lib/vincentian-missal-loader';
 import {
@@ -605,7 +609,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const buildSevenDayOfflinePackForState = useCallback(
     async (targetCms: CmsDataState, branchCode: string, languageCode: string) => {
       const tz = detectDeviceTimezone();
-      const todayISO = toISODateUTC(new Date());
+      const todayISO = getLocalClockSnapshot(new Date(), tz).localDateISO;
       const start = parseISODateUTC(todayISO);
       const batch = [];
       for (let offset = 0; offset < 7; offset++) {

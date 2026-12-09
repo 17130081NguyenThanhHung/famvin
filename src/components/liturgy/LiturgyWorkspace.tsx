@@ -379,13 +379,10 @@ export function LiturgyWorkspace({
         : `Simulated date "${simulation.dateISO}" is invalid; displaying today's liturgical calendar instead.`
       : null);
 
-  // Reset selected option when day or branch changes (without wiping deep-linked or bookmarked hour)
+  // Reset selected option when day, branch, First Vespers state, or default option changes (without wiping deep-linked or bookmarked hour)
+  const defaultOptionId = resolvedDay.availableOptions[0]?.optionId ?? null;
   useEffect(() => {
-    if (resolvedDay.availableOptions.length > 0) {
-      setSelectedOptionId(resolvedDay.availableOptions[0].optionId);
-    } else {
-      setSelectedOptionId(null);
-    }
+    setSelectedOptionId(defaultOptionId);
     const dayBranchKey = `${resolvedDay.localDateISO}|${prefs.branchCode}`;
     if (prevDayBranchRef.current !== null && prevDayBranchRef.current !== dayBranchKey) {
       if (skipNextDayHourResetRef.current) {
@@ -395,7 +392,13 @@ export function LiturgyWorkspace({
       }
     }
     prevDayBranchRef.current = dayBranchKey;
-  }, [resolvedDay.localDateISO, prefs.branchCode, resolvedDay.availableOptions.length]);
+  }, [
+    resolvedDay.localDateISO,
+    prefs.branchCode,
+    resolvedDay.availableOptions.length,
+    defaultOptionId,
+    resolvedDay.isFirstVespersActive,
+  ]);
 
   // Honor shared deep-link & notification requests
   useEffect(() => {
@@ -2859,6 +2862,8 @@ export function LiturgyWorkspace({
         initialPsalterWeek={resolvedDay.psalterWeek}
         initialDayOfWeek={activeDateParts.dayOfWeek}
         initialHour={currentHour}
+        initialMonth={Number(resolvedDay.localDateISO.slice(5, 7)) || 9}
+        initialSeason={resolvedDay.season}
       />
 
       <VincentianMissalModal

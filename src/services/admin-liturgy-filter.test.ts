@@ -132,3 +132,107 @@ test('matchesAdminSeasonWeekFilter narrows celebrations cleanly by Season, Seaso
   assert.equal(resolvePsalterWeekFromFilter('ORDINARY', '6'), 2); // (6-1)%4 + 1 = 2
   assert.equal(resolvePsalterWeekFromFilter('ADVENT', 'ALL'), null);
 });
+
+test('resolveCelebrationSeasonPlacement accurately handles EASTER±n formulas, Triduum, Epiphany/Baptism, Tết, and Feb 29 across years', () => {
+  // EASTER-46 (Ash Wednesday) -> LENT, NOT Easter Week 1!
+  const ashWed = makeCel({
+    slug: 'ash-wednesday',
+    celebrationType: 'MOVEABLE',
+    moveableFormula: 'EASTER-46',
+  });
+  const ash2026 = resolveCelebrationSeasonPlacement(ashWed, 2026);
+  assert.equal(ash2026.season, 'LENT');
+  assert.equal(ash2026.resolvedDateISO, '2026-02-18');
+  assert.equal(ash2026.psalterWeek, 4);
+
+  // EASTER-2 (Good Friday) -> TRIDUUM with Psalter Week 2 (synced with easter-calendar & filter option)
+  const goodFriday = makeCel({
+    slug: 'good-friday',
+    celebrationType: 'MOVEABLE',
+    moveableFormula: 'EASTER-2',
+  });
+  const gf2026 = resolveCelebrationSeasonPlacement(goodFriday, 2026);
+  assert.equal(gf2026.season, 'TRIDUUM');
+  assert.equal(gf2026.seasonWeek, 1);
+  assert.equal(gf2026.psalterWeek, 2);
+  assert.equal(gf2026.resolvedDateISO, '2026-04-03');
+  assert.equal(resolvePsalterWeekFromFilter('TRIDUUM', '1'), gf2026.psalterWeek);
+
+  // EASTER+49 (Pentecost) -> EASTER Week 8
+  const pentecost = makeCel({
+    slug: 'pentecost-sunday',
+    celebrationType: 'MOVEABLE',
+    moveableFormula: 'EASTER+49',
+  });
+  const pent2026 = resolveCelebrationSeasonPlacement(pentecost, 2026);
+  assert.equal(pent2026.season, 'EASTER');
+  assert.equal(pent2026.seasonWeek, 8);
+  assert.equal(pent2026.resolvedDateISO, '2026-05-24');
+
+  // EASTER+56 (Most Holy Trinity) & EASTER+68 (Sacred Heart) -> ORDINARY (NOT Easter Week 1!)
+  const trinity = makeCel({
+    slug: 'most-holy-trinity',
+    celebrationType: 'MOVEABLE',
+    moveableFormula: 'EASTER+56',
+  });
+  const trin2026 = resolveCelebrationSeasonPlacement(trinity, 2026);
+  assert.equal(trin2026.season, 'ORDINARY');
+  assert.equal(trin2026.resolvedDateISO, '2026-05-31');
+
+  // BAPTISM_OF_LORD across 2024 (Jan 8), 2026 (Jan 11), 2027 (Jan 10) -> ALWAYS CHRISTMAS Week 2!
+  const baptism = makeCel({
+    slug: 'baptism-of-the-lord',
+    celebrationType: 'MOVEABLE',
+    moveableFormula: 'BAPTISM_OF_LORD',
+  });
+  for (const [year, expectedISO] of [
+    [2024, '2024-01-08'],
+    [2026, '2026-01-11'],
+    [2027, '2027-01-10'],
+  ] as const) {
+    const res = resolveCelebrationSeasonPlacement(baptism, year);
+    assert.equal(res.season, 'CHRISTMAS', `Baptism in ${year} must be CHRISTMAS`);
+    assert.equal(res.seasonWeek, 2, `Baptism in ${year} must be Christmas Week 2`);
+    assert.equal(res.psalterWeek, 2);
+    assert.equal(res.resolvedDateISO, expectedISO);
+  }
+
+  // Jan 11 fixed feast (Bl. Anna Maria Janer) in 2026 (Baptism = Jan 11) is reachable by CHRISTMAS Week 2 filter
+  const jan11 = makeCel({ slug: 'bl-anna-maria-janer', fixedMonth: 1, fixedDay: 11 });
+  assert.equal(
+    matchesAdminSeasonWeekFilter({
+      celebration: jan11,
+      seasonFilter: 'CHRISTMAS',
+      weekFilter: '2',
+      referenceYear: 2026,
+    }),
+    true
+  );
+
+  // Tết Nguyên Đán 2026: Mùng 1 = Feb 17 (Ordinary W6), Mùng 2 = Feb 18 (Ash Wed / Lent)
+  const tet1 = makeCel({
+    slug: 'tet-nguyen-dan-mung-1',
+    celebrationType: 'MOVEABLE',
+    moveableFormula: 'TET_DAY_1',
+  });
+  const tet1_2026 = resolveCelebrationSeasonPlacement(tet1, 2026);
+  assert.equal(tet1_2026.resolvedDateISO, '2026-02-17');
+  assert.equal(tet1_2026.season, 'ORDINARY');
+  assert.equal(tet1_2026.seasonWeek, 6);
+
+  const tet2 = makeCel({
+    slug: 'tet-nguyen-dan-mung-2',
+    celebrationType: 'MOVEABLE',
+    moveableFormula: 'TET_DAY_2',
+  });
+  const tet2_2026 = resolveCelebrationSeasonPlacement(tet2, 2026);
+  assert.equal(tet2_2026.resolvedDateISO, '2026-02-18');
+  assert.equal(tet2_2026.season, 'LENT');
+
+  // Feb 29 leap-day celebration clamps cleanly to Feb 28 in non-leap year 2026 (never falls back to today)
+  const leapSaint = makeCel({ slug: 'leap-day-saint', fixedMonth: 2, fixedDay: 29 });
+  const leap2026 = resolveCelebrationSeasonPlacement(leapSaint, 2026);
+  assert.equal(leap2026.resolvedDateISO, '2026-02-28');
+  assert.equal(leap2026.season, 'LENT');
+});
+

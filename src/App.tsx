@@ -404,15 +404,29 @@ function VincentianShell() {
     }
   };
 
+  const handleResetSimulation = useCallback(() => {
+    const tz = detectDeviceTimezone();
+    const snap = getLocalClockSnapshot(new Date(), tz);
+    setSimulation({
+      enabled: false,
+      dateISO: snap.localDateISO,
+      timeHHMM: snap.localTimeDisplay,
+      ianaTimezone: tz,
+    });
+  }, []);
+
   const handleJumpToFeastDate = (month: number, day: number) => {
-    const year = new Date().getFullYear();
+    const tz = detectDeviceTimezone();
+    const year = getLocalClockSnapshot(new Date(), tz).year;
+    const maxDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const safeDay = Math.min(Math.max(1, day), maxDay);
     const mm = String(month).padStart(2, '0');
-    const dd = String(day).padStart(2, '0');
+    const dd = String(safeDay).padStart(2, '0');
     setSimulation({
       enabled: true,
       dateISO: `${year}-${mm}-${dd}`,
       timeHHMM: '07:30',
-      ianaTimezone: detectDeviceTimezone(),
+      ianaTimezone: tz,
     });
     setActiveRoute('LITURGY');
   };
@@ -420,9 +434,14 @@ function VincentianShell() {
   const handleJumpToDateISO = useCallback((dateISO: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return;
     const tz = detectDeviceTimezone();
-    const todayISO = getLocalClockSnapshot(new Date(), tz).localDateISO;
-    if (dateISO === todayISO) {
-      setSimulation((prev) => ({ ...prev, enabled: false, dateISO: todayISO }));
+    const snap = getLocalClockSnapshot(new Date(), tz);
+    if (dateISO === snap.localDateISO) {
+      setSimulation({
+        enabled: false,
+        dateISO: snap.localDateISO,
+        timeHHMM: snap.localTimeDisplay,
+        ianaTimezone: tz,
+      });
     } else {
       setSimulation({
         enabled: true,
@@ -578,11 +597,11 @@ function VincentianShell() {
                 : 'Reset to Today’s Liturgy'
             }
             resetKey={`${activeRoute}|${simulation.enabled}|${simulation.dateISO}|${prefs.branchCode}|${prefs.primaryLanguage}`}
-            onReset={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
+            onReset={handleResetSimulation}
           >
             <LiturgyWorkspace
               simulation={simulation}
-              onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
+              onResetSimulation={handleResetSimulation}
               onOpenSaintProfile={handleOpenSaintById}
               onOpenSaintInHeritage={handleOpenSaintInHeritage}
               onOpenSimulator={adminAccess.canEditCms ? () => navigateRoute('ADMIN') : undefined}
@@ -614,7 +633,7 @@ function VincentianShell() {
               setSimulation(nextSim);
               navigateRoute('LITURGY');
             }}
-            onResetSimulation={() => setSimulation((prev) => ({ ...prev, enabled: false }))}
+            onResetSimulation={handleResetSimulation}
             onLogoutAdmin={handleLogoutAdminAndExit}
           />
         )}

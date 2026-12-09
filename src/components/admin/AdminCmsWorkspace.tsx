@@ -23,7 +23,16 @@ import {
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDay } from '../../engine/precedence-engine';
-import { buildInstantForLocalDateTime } from '../../engine/timezone-clock';
+import {
+  addDaysUTC,
+  calculateEasterSundayUTC,
+  toISODateUTC,
+} from '../../engine/easter-calendar';
+import {
+  buildInstantForLocalDateTime,
+  detectDeviceTimezone,
+  getLocalClockSnapshot,
+} from '../../engine/timezone-clock';
 import { mergeCanonicalCelebrations } from '../../data/roman-vietnam-sanctorale';
 import {
   canonicalizeCitation,
@@ -85,74 +94,83 @@ const PRESET_TIMEZONES = [
   'UTC',
 ];
 
-const QUICK_DATES: { label: Record<string, string>; date: string; time: string }[] = [
-  {
-    label: {
-      vi: 'Lễ Thánh Vinh Sơn Phaolô (27/09)',
-      en: 'St. Vincent de Paul (Sep 27)',
-      fr: 'Saint Vincent de Paul (27/09)',
-      es: 'San Vicente de Paúl (27/09)',
-      it: 'San Vincenzo de’ Paoli (27/09)',
+function buildQuickPresetDates(
+  year: number
+): { label: Record<string, string>; date: string; time: string }[] {
+  const lentWed = addDaysUTC(calculateEasterSundayUTC(year), -32);
+  const lentWedISO = toISODateUTC(lentWed);
+  const lentWedDD = String(lentWed.getUTCDate()).padStart(2, '0');
+  const lentWedMM = String(lentWed.getUTCMonth() + 1).padStart(2, '0');
+
+  return [
+    {
+      label: {
+        vi: 'Lễ Thánh Vinh Sơn Phaolô (27/09)',
+        en: 'St. Vincent de Paul (Sep 27)',
+        fr: 'Saint Vincent de Paul (27/09)',
+        es: 'San Vicente de Paúl (27/09)',
+        it: 'San Vincenzo de’ Paoli (27/09)',
+      },
+      date: `${year}-09-27`,
+      time: '07:00',
     },
-    date: '2026-09-27',
-    time: '07:00',
-  },
-  {
-    label: {
-      vi: 'Áp Lễ Đức Mẹ Ảnh Phép Lạ (26/11 · 17:00)',
-      en: 'Vigil of Miraculous Medal (Nov 26 · 17:00)',
-      fr: 'Veille Médaille Miraculeuse (26/11 · 17:00)',
-      es: 'Víspera Medalla Milagrosa (26/11 · 17:00)',
-      it: 'Vigilia Medaglia Miracolosa (26/11 · 17:00)',
+    {
+      label: {
+        vi: 'Áp Lễ Đức Mẹ Ảnh Phép Lạ (26/11 · 17:00)',
+        en: 'Vigil of Miraculous Medal (Nov 26 · 17:00)',
+        fr: 'Veille Médaille Miraculeuse (26/11 · 17:00)',
+        es: 'Víspera Medalla Milagrosa (26/11 · 17:00)',
+        it: 'Vigilia Medaglia Miracolosa (26/11 · 17:00)',
+      },
+      date: `${year}-11-26`,
+      time: '17:00',
     },
-    date: '2026-11-26',
-    time: '17:00',
-  },
-  {
-    label: {
-      vi: 'Lễ Đức Mẹ Ảnh Phép Lạ (27/11)',
-      en: 'Our Lady of the Miraculous Medal (Nov 27)',
-      fr: 'N.-D. de la Médaille Miraculeuse (27/11)',
-      es: 'Ntra. Sra. de la Medalla Milagrosa (27/11)',
-      it: 'Madonna della Medaglia Miracolosa (27/11)',
+    {
+      label: {
+        vi: 'Lễ Đức Mẹ Ảnh Phép Lạ (27/11)',
+        en: 'Our Lady of the Miraculous Medal (Nov 27)',
+        fr: 'N.-D. de la Médaille Miraculeuse (27/11)',
+        es: 'Ntra. Sra. de la Medalla Milagrosa (27/11)',
+        it: 'Madonna della Medaglia Miracolosa (27/11)',
+      },
+      date: `${year}-11-27`,
+      time: '08:00',
     },
-    date: '2026-11-27',
-    time: '08:00',
-  },
-  {
-    label: {
-      vi: 'Lễ Thánh nữ Louise (09/05)',
-      en: 'St. Louise de Marillac (May 9)',
-      fr: 'Sainte Louise de Marillac (09/05)',
-      es: 'Santa Luisa de Marillac (09/05)',
-      it: 'Santa Luisa di Marillac (09/05)',
+    {
+      label: {
+        vi: 'Lễ Thánh nữ Louise (09/05)',
+        en: 'St. Louise de Marillac (May 9)',
+        fr: 'Sainte Louise de Marillac (09/05)',
+        es: 'Santa Luisa de Marillac (09/05)',
+        it: 'Santa Luisa di Marillac (09/05)',
+      },
+      date: `${year}-05-09`,
+      time: '07:30',
     },
-    date: '2026-05-09',
-    time: '07:30',
-  },
-  {
-    label: {
-      vi: 'Lễ Chân phước Ozanam (09/09)',
-      en: 'Bl. Frédéric Ozanam (Sep 9)',
-      fr: 'Bx Frédéric Ozanam (09/09)',
-      es: 'Beato Federico Ozanam (09/09)',
-      it: 'Beato Federico Ozanam (09/09)',
+    {
+      label: {
+        vi: 'Lễ Chân phước Ozanam (09/09)',
+        en: 'Bl. Frédéric Ozanam (Sep 9)',
+        fr: 'Bx Frédéric Ozanam (09/09)',
+        es: 'Beato Federico Ozanam (09/09)',
+        it: 'Beato Federico Ozanam (09/09)',
+      },
+      date: `${year}-09-09`,
+      time: '09:30',
     },
-    date: '2026-09-09',
-    time: '09:30',
-  },
-  {
-    label: {
-      vi: 'Thứ Tư Mùa Chay (04/03)',
-      en: 'Wednesday in Lent (Mar 4)',
-      fr: 'Mercredi de Carême (04/03)',
-      es: 'Miércoles de Cuaresma (04/03)',
-      it: 'Mercoledì di Quaresima (04/03)',
+    {
+      label: {
+        vi: `Thứ Tư Mùa Chay (${lentWedDD}/${lentWedMM})`,
+        en: `Wednesday in Lent (${lentWedDD}/${lentWedMM})`,
+        fr: `Mercredi de Carême (${lentWedDD}/${lentWedMM})`,
+        es: `Miércoles de Cuaresma (${lentWedDD}/${lentWedMM})`,
+        it: `Mercoledì di Quaresima (${lentWedDD}/${lentWedMM})`,
+      },
+      date: lentWedISO,
+      time: '12:15',
     },
-    date: '2026-03-04',
-    time: '12:15',
-  },
-];
+  ];
+}
 
 export function AdminCmsWorkspace({
   simulation,
@@ -207,11 +225,48 @@ export function AdminCmsWorkspace({
     }
   }, [adminAccess, activeTab, visibleTabIds]);
 
-  // 1. Simulator state
-  const [simDate, setSimDate] = useState(simulation.dateISO);
-  const [simTime, setSimTime] = useState(simulation.timeHHMM);
-  const [simTz, setSimTz] = useState(simulation.ianaTimezone);
+  // 1. Simulator state — keep synced with live local clock when simulation is disabled
+  const [simDate, setSimDate] = useState(() =>
+    simulation.enabled
+      ? simulation.dateISO
+      : getLocalClockSnapshot(new Date(), detectDeviceTimezone()).localDateISO
+  );
+  const [simTime, setSimTime] = useState(() =>
+    simulation.enabled
+      ? simulation.timeHHMM
+      : getLocalClockSnapshot(new Date(), detectDeviceTimezone()).localTimeDisplay
+  );
+  const [simTz, setSimTz] = useState(() =>
+    simulation.enabled ? simulation.ianaTimezone : detectDeviceTimezone()
+  );
   const [simBranch, setSimBranch] = useState(prefs.branchCode);
+
+  useEffect(() => {
+    if (simulation.enabled) {
+      setSimDate(simulation.dateISO);
+      setSimTime(simulation.timeHHMM);
+      setSimTz(simulation.ianaTimezone);
+    } else {
+      const tz = detectDeviceTimezone();
+      const snap = getLocalClockSnapshot(new Date(), tz);
+      setSimDate(snap.localDateISO);
+      setSimTime(snap.localTimeDisplay);
+      setSimTz(tz);
+    }
+  }, [simulation.enabled, simulation.dateISO, simulation.timeHHMM, simulation.ianaTimezone]);
+
+  useEffect(() => {
+    setSimBranch(prefs.branchCode);
+  }, [prefs.branchCode]);
+
+  const quickPresetDates = useMemo(() => {
+    const parsedYear = Number(simDate.slice(0, 4));
+    const fallbackYear = getLocalClockSnapshot(new Date(), detectDeviceTimezone()).year;
+    const year = Number.isFinite(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100
+      ? parsedYear
+      : fallbackYear;
+    return buildQuickPresetDates(year);
+  }, [simDate]);
 
   // 2. Branch & Override form state
   const [newBranchCode, setNewBranchCode] = useState('');
@@ -323,7 +378,7 @@ export function AdminCmsWorkspace({
                 celebration_slug: targetSlug,
                 hour_type: targetHour,
                 language_code: targetLangCode,
-                liturgical_date: new Date().toISOString().slice(0, 10),
+                liturgical_date: getLocalClockSnapshot(new Date(), detectDeviceTimezone()).localDateISO,
                 title: targetSlug,
                 source_url: 'cms-import',
                 psalter_week: 1,
@@ -1000,7 +1055,7 @@ export function AdminCmsWorkspace({
                   {uiLabel(lang, 'adminSimQuickPresets')}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {QUICK_DATES.map((qd) => {
+                  {quickPresetDates.map((qd) => {
                     const labelText = pickLocalized(qd.label, lang) ?? qd.date;
                     return (
                       <button

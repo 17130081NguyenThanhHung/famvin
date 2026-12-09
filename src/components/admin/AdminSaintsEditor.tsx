@@ -22,6 +22,8 @@ import {
 import {
   extractKeywordExcerpt,
   filterAndSortAdminSaints,
+  formatSaintFeastDate,
+  groupSaintsByFeastMonth,
   type AdminSaintExtendedQualityFilter,
   type AdminSaintSortMode,
 } from '../../services/admin-advanced-filter';
@@ -52,7 +54,8 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   const [rankFilter, setRankFilter] = useState('ALL');
   const [monthFilter, setMonthFilter] = useState<number | 'ALL'>('ALL');
   const [sortBy, setSortBy] = useState<AdminSaintSortMode>('FEAST_DATE');
-  const [selectedId, setSelectedId] = useState<string>(() => cms.saints[0]?.id ?? '');
+  // Leave empty initially so editor selects the first saint in calendar-year order (Jan -> Dec)
+  const [selectedId, setSelectedId] = useState<string>('');
   const [editLang, setEditLang] = useState<'vi' | 'en'>('vi');
   const [uploading, setUploading] = useState(false);
   const [uploadMeta, setUploadMeta] = useState<string>('');
@@ -92,6 +95,12 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
         lang: 'vi',
       }),
     [cms.saints, query, qualityFilter, branchFilter, rankFilter, monthFilter, sortBy]
+  );
+
+  const showMonthGroups = sortBy === 'FEAST_DATE' && query.trim().length === 0;
+  const monthGroups = useMemo(
+    () => (showMonthGroups ? groupSaintsByFeastMonth(filteredSaints) : []),
+    [filteredSaints, showMonthGroups]
   );
 
   const hasActiveFilters =
@@ -473,8 +482,9 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                 color: 'var(--v-text-primary)',
               }}
             >
-              <option value="FEAST_DATE">{bi('Ngày lễ (Tháng 1 → 12)', 'Feast Date (Jan → Dec)')}</option>
-              <option value="NAME_ASC">{bi('Tên Thánh (A → Z)', 'Name (A → Z)')}</option>
+              <option value="FEAST_DATE">{bi('Lịch trong năm (Tháng 1 → 12)', 'Calendar Year (Jan → Dec)')}</option>
+              <option value="RANK">{bi('Bậc tôn phong (Hiển Thánh → Chân phước)', 'Rank (Saints → Blesseds)')}</option>
+              <option value="NAME_ASC">{bi('Theo tên (A → Z)', 'By Name (A → Z)')}</option>
               <option value="NEEDS_ATTENTION">{bi('Cần bổ sung trước', 'Needs Attention First')}</option>
             </select>
           </div>
@@ -595,7 +605,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
             </span>
           </div>
 
-          <div className="divide-y overflow-y-auto" style={{ borderColor: 'var(--v-border)' }}>
+          <div className="overflow-y-auto" data-testid="admin-saints-directory-list">
             {filteredSaints.length === 0 ? (
               <div className="p-6 text-center space-y-2.5">
                 <p className="text-xs font-medium" style={{ color: 'var(--v-text-primary)' }}>
@@ -617,92 +627,123 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                 )}
               </div>
             ) : (
-              filteredSaints.map((saint) => {
-                const loc = pickLocalized(saint.translations, 'vi');
-                const isSelected = selected?.id === saint.id;
-                const hasPortrait = !isSaintMissingPortrait(saint);
-                const needsBio = isGenericOrMissingSaintBio(saint, 'vi');
-                const dateFormatted = `${String(saint.feastDay).padStart(2, '0')}/${String(
-                  saint.feastMonth
-                ).padStart(2, '0')}`;
-                const matchedBioSnippet =
-                  query.trim().length > 0
-                    ? extractKeywordExcerpt(
-                        `${loc?.shortBio ?? ''} ${loc?.fullBiography ?? ''}`,
-                        query,
-                        86
-                      )
-                    : null;
+              (() => {
+                const renderRow = (saint: SaintProfile) => {
+                  const loc = pickLocalized(saint.translations, 'vi');
+                  const isSelected = selected?.id === saint.id;
+                  const hasPortrait = !isSaintMissingPortrait(saint);
+                  const needsBio = isGenericOrMissingSaintBio(saint, 'vi');
+                  const dateFormatted = formatSaintFeastDate(saint, lang);
+                  const matchedBioSnippet =
+                    query.trim().length > 0
+                      ? extractKeywordExcerpt(
+                          `${loc?.shortBio ?? ''} ${loc?.fullBiography ?? ''}`,
+                          query,
+                          86
+                        )
+                      : null;
 
-                return (
-                  <button
-                    key={saint.id}
-                    type="button"
-                    onClick={() => setSelectedId(saint.id)}
-                    className="w-full text-left px-3.5 py-2.5 flex items-start gap-3 transition-colors"
-                    style={{
-                      backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'transparent',
-                    }}
-                  >
-                    <SaintPortraitFrame
-                      portraitUrl={saint.portraitUrl}
-                      fullName={loc?.fullName ?? saint.id}
-                      size="xs"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span
-                          className="font-mono tabular-nums font-semibold truncate"
-                          style={{ color: isSelected ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
-                        >
-                          {dateFormatted} · {saint.branchCode}
-                        </span>
-                        <span
-                          className="shrink-0 text-[10px] font-medium"
+                  return (
+                    <button
+                      key={saint.id}
+                      type="button"
+                      data-admin-saint-id={saint.id}
+                      onClick={() => setSelectedId(saint.id)}
+                      className="w-full text-left px-3.5 py-2.5 flex items-start gap-3 transition-colors border-b last:border-b-0"
+                      style={{
+                        backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'transparent',
+                        borderColor: 'var(--v-border)',
+                      }}
+                    >
+                      <SaintPortraitFrame
+                        portraitUrl={saint.portraitUrl}
+                        fullName={loc?.fullName ?? saint.id}
+                        size="xs"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span
+                            className="font-mono tabular-nums font-semibold truncate"
+                            style={{ color: isSelected ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
+                          >
+                            {dateFormatted} · {saint.branchCode}
+                          </span>
+                          <span
+                            className="shrink-0 text-[10px] font-medium"
+                            style={{
+                              color: hasPortrait ? 'var(--v-accent)' : 'var(--v-text-muted)',
+                            }}
+                          >
+                            {hasPortrait ? bi('Có ảnh', 'Photo') : bi('Chưa ảnh', 'No photo')}
+                          </span>
+                        </div>
+                        <div
+                          className="text-sm font-semibold font-editorial truncate mt-0.5"
                           style={{
-                            color: hasPortrait ? 'var(--v-accent)' : 'var(--v-text-muted)',
+                            color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
                           }}
                         >
-                          {hasPortrait ? bi('Có ảnh', 'Photo') : bi('Chưa ảnh', 'No photo')}
-                        </span>
+                          {loc?.fullName ?? saint.id}
+                        </div>
+                        {loc?.religiousTitle && !matchedBioSnippet && (
+                          <div
+                            className="text-[11px] truncate mt-0.5"
+                            style={{ color: 'var(--v-text-muted)' }}
+                          >
+                            {loc.religiousTitle}
+                            {loc.countryName ? ` · ${loc.countryName}` : ''}
+                          </div>
+                        )}
+                        {matchedBioSnippet && (
+                          <div
+                            className="text-[11px] line-clamp-1 mt-0.5 italic"
+                            style={{ color: 'var(--v-text-muted)' }}
+                          >
+                            {matchedBioSnippet}
+                          </div>
+                        )}
+                        {needsBio && (
+                          <div
+                            className="text-[10px] font-semibold mt-0.5"
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            {bi('Cần bổ sung tiểu sử', 'Needs biography')}
+                          </div>
+                        )}
                       </div>
+                    </button>
+                  );
+                };
+
+                if (showMonthGroups) {
+                  return monthGroups.map((group, idx) => (
+                    <div key={group.month ?? 'undated'}>
                       <div
-                        className="text-sm font-semibold font-editorial truncate mt-0.5"
+                        data-testid={`admin-month-header-${group.month ?? 'undated'}`}
+                        className={`sticky top-0 z-10 px-3.5 py-1.5 border-b flex items-center justify-between text-[11px] font-semibold uppercase tracking-widest ${
+                          idx > 0 ? 'border-t' : ''
+                        }`}
                         style={{
-                          color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                          backgroundColor: 'var(--v-bg-elevated)',
+                          borderColor: 'var(--v-border)',
                         }}
                       >
-                        {loc?.fullName ?? saint.id}
+                        <span style={{ color: 'var(--v-accent)' }}>
+                          {group.month === null
+                            ? bi('Chưa rõ ngày lễ', 'Undated Feasts')
+                            : bi(`Tháng ${group.month}`, `Month ${group.month}`)}
+                        </span>
+                        <span className="font-mono tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                          {group.saints.length}
+                        </span>
                       </div>
-                      {loc?.religiousTitle && !matchedBioSnippet && (
-                        <div
-                          className="text-[11px] truncate mt-0.5"
-                          style={{ color: 'var(--v-text-muted)' }}
-                        >
-                          {loc.religiousTitle}
-                          {loc.countryName ? ` · ${loc.countryName}` : ''}
-                        </div>
-                      )}
-                      {matchedBioSnippet && (
-                        <div
-                          className="text-[11px] line-clamp-1 mt-0.5 italic"
-                          style={{ color: 'var(--v-text-muted)' }}
-                        >
-                          {matchedBioSnippet}
-                        </div>
-                      )}
-                      {needsBio && (
-                        <div
-                          className="text-[10px] font-semibold mt-0.5"
-                          style={{ color: 'var(--v-rubric)' }}
-                        >
-                          {bi('Cần bổ sung tiểu sử', 'Needs biography')}
-                        </div>
-                      )}
+                      {group.saints.map(renderRow)}
                     </div>
-                  </button>
-                );
-              })
+                  ));
+                }
+
+                return filteredSaints.map(renderRow);
+              })()
             )}
           </div>
         </aside>

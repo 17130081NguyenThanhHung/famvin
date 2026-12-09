@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  compareSaintsByCalendarDate,
   extractKeywordExcerpt,
   filterAdminBooks,
   filterAdminHourSlots,
@@ -9,7 +10,11 @@ import {
   filterAndSortAdminPrayers,
   filterAndSortAdminSaints,
   filterAndSortAdminSuperiors,
+  filterAndSortHeritageSaints,
+  formatSaintFeastDate,
+  groupSaintsByFeastMonth,
   normalizeViKeyword,
+  parseFeastDateParts,
   tokenizeKeywordQuery,
 } from './admin-advanced-filter';
 import type {
@@ -486,3 +491,125 @@ test('filterAdminHourSlots filters by slot status and diacritic-insensitive keyw
     ['slot_reading_1']
   );
 });
+
+test('parseFeastDateParts and formatSaintFeastDate handle numeric, DD/MM string, and invalid/missing dates', () => {
+  assert.deepEqual(parseFeastDateParts({ feastDay: 4, feastMonth: 1 }), { month: 1, day: 4 });
+  assert.deepEqual(parseFeastDateParts({ feastDate: '18/12' }), { month: 12, day: 18 });
+  assert.deepEqual(parseFeastDateParts({ feastDate: '7/1' }), { month: 1, day: 7 });
+  assert.equal(parseFeastDateParts({ feastDay: 0, feastMonth: 0 }), null);
+  assert.equal(parseFeastDateParts({ feastDate: 'Chưa rõ' }), null);
+  assert.equal(parseFeastDateParts({ feastDay: Number.NaN, feastMonth: 9 }), null);
+
+  assert.equal(formatSaintFeastDate({ feastDay: 4, feastMonth: 1 }, 'vi'), '04/01');
+  assert.equal(formatSaintFeastDate({ feastDay: 0, feastMonth: 0 }, 'vi'), 'Chưa rõ');
+  assert.equal(formatSaintFeastDate({ feastDay: 0, feastMonth: 0 }, 'en'), 'Undated');
+});
+
+test('calendar-year saint sorting orders Jan 01 -> Dec 31, breaks same-day ties by rank then name, and puts undated saints last', () => {
+  const makeSaint = (
+    id: string,
+    fullName: string,
+    canonizationRank: SaintProfile['canonizationRank'],
+    feastDay: number,
+    feastMonth: number
+  ): SaintProfile => ({
+    id,
+    slug: id,
+    canonizationRank,
+    branchCode: 'CM',
+    countryCode: 'FR',
+    feastDay,
+    feastMonth,
+    translations: {
+      vi: {
+        fullName,
+        religiousTitle: 'Linh mục',
+        countryName: 'Pháp',
+        famousQuote: '',
+        shortBio: '',
+        fullBiography: '',
+      },
+    },
+  });
+
+  const unsorted: SaintProfile[] = [
+    makeSaint('bl-valle', 'Chân phước Giulia Nemesia Valle', 'BLESSED', 18, 12),
+    makeSaint('undated-a', 'Tôi tớ Chúa Chưa rõ ngày lễ', 'SERVANT_OF_GOD', 0, 0),
+    makeSaint('bl-feb1-b', 'Chân phước B (01/02)', 'BLESSED', 1, 2),
+    makeSaint('st-feb1', 'Thánh A (01/02)', 'SAINT', 1, 2),
+    makeSaint('bl-feb1-a', 'Chân phước A (01/02)', 'BLESSED', 1, 2),
+    makeSaint('st-vincent', 'Thánh Vinh Sơn Phaolô', 'SAINT', 27, 9),
+    makeSaint('bl-lindalva', 'Chân phước Lindalva Justo de Oliveira', 'BLESSED', 7, 1),
+    makeSaint('st-elizabeth', 'Thánh Elizabeth Ann Seton', 'SAINT', 4, 1),
+    makeSaint('st-louise', 'Thánh nữ Louise de Marillac', 'SAINT', 9, 5),
+  ];
+
+  // Default calendar-year sorting via both Heritage and Admin helpers
+  const heritageSorted = filterAndSortHeritageSaints(unsorted, {});
+  const adminSorted = filterAndSortAdminSaints(unsorted, {});
+  const expectedCalendarOrder = [
+    'st-elizabeth', // 04/01
+    'bl-lindalva',  // 07/01
+    'st-feb1',      // 01/02 (SAINT before BLESSED)
+    'bl-feb1-a',    // 01/02 (BLESSED alphabetical A)
+    'bl-feb1-b',    // 01/02 (BLESSED alphabetical B)
+    'st-louise',    // 09/05
+    'st-vincent',   // 27/09
+    'bl-valle',     // 18/12
+    'undated-a',    // undated strictly last
+  ];
+  assert.deepEqual(
+    heritageSorted.map((s) => s.id),
+    expectedCalendarOrder
+  );
+  assert.deepEqual(
+    adminSorted.map((s) => s.id),
+    expectedCalendarOrder
+  );
+
+  // Direct comparator consistency
+  const directlySorted = [...unsorted].sort((a, b) => compareSaintsByCalendarDate(a, b, 'vi'));
+  assert.deepEqual(
+    directlySorted.map((s) => s.id),
+    expectedCalendarOrder
+  );
+
+  // Month grouping produces distinct consecutive month buckets with undated group last
+  const groups = groupSaintsByFeastMonth(heritageSorted);
+  assert.deepEqual(
+    groups.map((g) => ({ month: g.month, count: g.saints.length })),
+    [
+      { month: 1, count: 2 },
+      { month: 2, count: 3 },
+      { month: 5, count: 1 },
+      { month: 9, count: 1 },
+      { month: 12, count: 1 },
+      { month: null, count: 1 },
+    ]
+  );
+
+  // Rank sort orders SAINT -> BLESSED -> SERVANT_OF_GOD, each sub-sorted by calendar date
+  const byRank = filterAndSortHeritageSaints(unsorted, { sortBy: 'RANK' });
+  assert.deepEqual(
+    byRank.map((s) => s.id),
+    [
+      'st-elizabeth', // SAINT 04/01
+      'st-feb1',      // SAINT 01/02
+      'st-louise',    // SAINT 09/05
+      'st-vincent',   // SAINT 27/09
+      'bl-lindalva',  // BLESSED 07/01
+      'bl-feb1-a',    // BLESSED 01/02
+      'bl-feb1-b',    // BLESSED 01/02
+      'bl-valle',     // BLESSED 18/12
+      'undated-a',    // SERVANT_OF_GOD undated
+    ]
+  );
+
+  // Diacritic-insensitive keyword search in Heritage Saints
+  const searchSeton = filterAndSortHeritageSaints(unsorted, { query: 'elizabeth 4/1' });
+  assert.deepEqual(
+    searchSeton.map((s) => s.id),
+    ['st-elizabeth']
+  );
+});
+

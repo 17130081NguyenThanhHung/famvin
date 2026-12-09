@@ -5,6 +5,7 @@ import type {
   LiturgicalSlotId,
 } from '../types/liturgy';
 import type {
+  CanonizationRank,
   GlobalProvinceItem,
   LibraryBook,
   PrayerCategory,
@@ -183,16 +184,24 @@ export function extractKeywordExcerpt(
 }
 
 // ---------------------------------------------------------------------------
-// 1. HERITAGE: SAINTS & BLESSEDS
+// 1. HERITAGE: SAINTS & BLESSEDS (CALENDAR-YEAR SORTING & FILTERING)
 // ---------------------------------------------------------------------------
+
+export const CANONIZATION_RANK_SORT_WEIGHT: Record<CanonizationRank, number> = {
+  SAINT: 0,
+  BLESSED: 1,
+  VENERABLE: 2,
+  SERVANT_OF_GOD: 3,
+};
+
+export type SaintSortMode = 'FEAST_DATE' | 'RANK' | 'NAME_ASC';
+export type AdminSaintSortMode = SaintSortMode | 'NEEDS_ATTENTION';
 
 export type AdminSaintExtendedQualityFilter =
   | 'ALL'
   | 'COMPLETE'
   | 'MISSING_PORTRAIT'
   | 'MISSING_BIO';
-
-export type AdminSaintSortMode = 'FEAST_DATE' | 'NAME_ASC' | 'NEEDS_ATTENTION';
 
 export interface AdminSaintFilterOptions {
   query?: string;
@@ -204,10 +213,234 @@ export interface AdminSaintFilterOptions {
   lang?: string;
 }
 
+export interface HeritageSaintFilterOptions {
+  query?: string;
+  rank?: string;
+  branch?: string;
+  country?: string;
+  month?: number | 'ALL';
+  sortBy?: SaintSortMode;
+  lang?: string;
+}
+
+export interface SaintMonthGroup {
+  month: number | null; // 1..12, or null for undated profiles placed at the end
+  saints: SaintProfile[];
+}
+
+/**
+ * Extracts validated (month, day) parts from numeric fields or a DD/MM string.
+ * Returns null if the feast date is missing, invalid, or marked unknown (e.g. "Chưa rõ").
+ */
+export function parseFeastDateParts(input: {
+  feastMonth?: number | null;
+  feastDay?: number | null;
+  feastDate?: string | null;
+}): { month: number; day: number } | null {
+  const m = input.feastMonth;
+  const d = input.feastDay;
+  if (
+    typeof m === 'number' &&
+    typeof d === 'number' &&
+    Number.isInteger(m) &&
+    Number.isInteger(d) &&
+    m >= 1 &&
+    m <= 12 &&
+    d >= 1 &&
+    d <= 31
+  ) {
+    return { month: m, day: d };
+  }
+
+  if (typeof input.feastDate === 'string' && input.feastDate.trim().length > 0) {
+    const match = input.feastDate.trim().match(/^0?(\d{1,2})[/-]0?(\d{1,2})$/);
+    if (match) {
+      const parsedDay = Number(match[1]);
+      const parsedMonth = Number(match[2]);
+      if (
+        Number.isInteger(parsedMonth) &&
+        Number.isInteger(parsedDay) &&
+        parsedMonth >= 1 &&
+        parsedMonth <= 12 &&
+        parsedDay >= 1 &&
+        parsedDay <= 31
+      ) {
+        return { month: parsedMonth, day: parsedDay };
+      }
+    }
+  }
+
+  return null;
+}
+
+export function hasValidFeastDate(
+  saint: Pick<SaintProfile, 'feastMonth' | 'feastDay'> & { feastDate?: string }
+): boolean {
+  return parseFeastDateParts(saint) !== null;
+}
+
+export function formatSaintFeastDate(
+  saint: Pick<SaintProfile, 'feastMonth' | 'feastDay'> & { feastDate?: string },
+  lang = 'vi'
+): string {
+  const parts = parseFeastDateParts(saint);
+  if (!parts) {
+    return lang === 'vi' ? 'Chưa rõ' : 'Undated';
+  }
+  return `${String(parts.day).padStart(2, '0')}/${String(parts.month).padStart(2, '0')}`;
+}
+
 export function buildSaintSearchDateTokens(feastDay: number, feastMonth: number): string {
-  const dd = String(feastDay).padStart(2, '0');
-  const mm = String(feastMonth).padStart(2, '0');
-  return `${feastDay}/${feastMonth} ${dd}/${mm} thang ${feastMonth} thang ${mm}`;
+  const parts = parseFeastDateParts({ feastDay, feastMonth });
+  if (!parts) return 'chua ro undated';
+  const dd = String(parts.day).padStart(2, '0');
+  const mm = String(parts.month).padStart(2, '0');
+  return `${parts.day}/${parts.month} ${dd}/${mm} thang ${parts.month} thang ${mm}`;
+}
+
+function getSaintSortableName(saint: SaintProfile, lang = 'vi'): string {
+  return (
+    saint.translations[lang]?.fullName ??
+    saint.translations.vi?.fullName ??
+    saint.translations.en?.fullName ??
+    saint.id
+  );
+}
+
+/**
+ * Default Vincentian liturgical calendar-year comparator (01/01 -> 31/12):
+ * 1. Profiles with valid feast dates come before undated/invalid profiles.
+ * 2. Ascending Month (1 -> 12), then ascending Day (1 -> 31).
+ * 3. Same-day tie-breaker: Canonization Rank (SAINT -> BLESSED -> VENERABLE -> SERVANT_OF_GOD).
+ * 4. Final tie-breaker: Alphabetical localized fullName.
+ */
+export function compareSaintsByCalendarDate(
+  a: SaintProfile,
+  b: SaintProfile,
+  lang = 'vi'
+): number {
+  const dateA = parseFeastDateParts(a);
+  const dateB = parseFeastDateParts(b);
+
+  if (dateA && !dateB) return -1;
+  if (!dateA && dateB) return 1;
+
+  if (dateA && dateB) {
+    if (dateA.month !== dateB.month) return dateA.month - dateB.month;
+    if (dateA.day !== dateB.day) return dateA.day - dateB.day;
+  }
+
+  const rankA = CANONIZATION_RANK_SORT_WEIGHT[a.canonizationRank] ?? 99;
+  const rankB = CANONIZATION_RANK_SORT_WEIGHT[b.canonizationRank] ?? 99;
+  if (rankA !== rankB) return rankA - rankB;
+
+  const locale = lang === 'vi' ? 'vi' : 'en';
+  return getSaintSortableName(a, lang).localeCompare(getSaintSortableName(b, lang), locale);
+}
+
+export function compareSaintsByMode(
+  a: SaintProfile,
+  b: SaintProfile,
+  sortBy: SaintSortMode,
+  lang = 'vi'
+): number {
+  const locale = lang === 'vi' ? 'vi' : 'en';
+  if (sortBy === 'NAME_ASC') {
+    const cmp = getSaintSortableName(a, lang).localeCompare(getSaintSortableName(b, lang), locale);
+    if (cmp !== 0) return cmp;
+    return compareSaintsByCalendarDate(a, b, lang);
+  }
+  if (sortBy === 'RANK') {
+    const rankA = CANONIZATION_RANK_SORT_WEIGHT[a.canonizationRank] ?? 99;
+    const rankB = CANONIZATION_RANK_SORT_WEIGHT[b.canonizationRank] ?? 99;
+    if (rankA !== rankB) return rankA - rankB;
+    return compareSaintsByCalendarDate(a, b, lang);
+  }
+  return compareSaintsByCalendarDate(a, b, lang);
+}
+
+/**
+ * Groups an already-sorted list of saints into consecutive month sections (1..12)
+ * with any undated saints grouped under `month: null` at the end.
+ */
+export function groupSaintsByFeastMonth(saints: readonly SaintProfile[]): SaintMonthGroup[] {
+  const groups: SaintMonthGroup[] = [];
+  for (const saint of saints) {
+    const parts = parseFeastDateParts(saint);
+    const month = parts ? parts.month : null;
+    const last = groups[groups.length - 1];
+    if (last && last.month === month) {
+      last.saints.push(saint);
+    } else {
+      groups.push({ month, saints: [saint] });
+    }
+  }
+  return groups;
+}
+
+export function filterAndSortHeritageSaints(
+  saints: readonly SaintProfile[],
+  options: HeritageSaintFilterOptions
+): SaintProfile[] {
+  const {
+    query = '',
+    rank = 'ALL',
+    branch = 'ALL',
+    country = 'ALL',
+    month = 'ALL',
+    sortBy = 'FEAST_DATE',
+    lang = 'vi',
+  } = options;
+
+  const tokens = tokenizeKeywordQuery(query);
+  const scored: Array<{ saint: SaintProfile; score: number }> = [];
+
+  for (const saint of saints) {
+    if (rank !== 'ALL' && saint.canonizationRank !== rank) continue;
+    if (branch !== 'ALL' && saint.branchCode !== branch) continue;
+    if (country !== 'ALL' && saint.countryCode !== country) continue;
+    if (month !== 'ALL') {
+      const parts = parseFeastDateParts(saint);
+      if (!parts || parts.month !== month) continue;
+    }
+
+    if (tokens.length === 0) {
+      scored.push({ saint, score: 1 });
+      continue;
+    }
+
+    const loc = saint.translations[lang] ?? saint.translations.vi ?? saint.translations.en;
+    const vi = saint.translations.vi;
+    const en = saint.translations.en;
+    const bioPlain = richHtmlToPlainText(loc?.fullBiography ?? '');
+
+    const score = scoreKeywordFields(
+      [
+        { text: loc?.fullName ?? '', weight: 10 },
+        { text: `${vi?.fullName ?? ''} ${en?.fullName ?? ''}`, weight: 8 },
+        { text: buildSaintSearchDateTokens(saint.feastDay, saint.feastMonth), weight: 7 },
+        { text: `${saint.branchCode} ${saint.countryCode}`, weight: 6 },
+        { text: `${loc?.religiousTitle ?? ''} ${loc?.countryName ?? ''}`, weight: 5 },
+        { text: loc?.famousQuote ?? '', weight: 3 },
+        { text: loc?.shortBio ?? '', weight: 2 },
+        { text: bioPlain, weight: 1 },
+      ],
+      tokens
+    );
+
+    if (score > 0) {
+      scored.push({ saint, score });
+    }
+  }
+
+  scored.sort((a, b) => {
+    if (tokens.length > 0 && b.score !== a.score) {
+      return b.score - a.score;
+    }
+    return compareSaintsByMode(a.saint, b.saint, sortBy, lang);
+  });
+
+  return scored.map((entry) => entry.saint);
 }
 
 export function filterAndSortAdminSaints(
@@ -236,7 +469,10 @@ export function filterAndSortAdminSaints(
     if (qualityFilter === 'COMPLETE' && (missingPortrait || missingBio)) continue;
     if (branch !== 'ALL' && saint.branchCode !== branch) continue;
     if (rank !== 'ALL' && saint.canonizationRank !== rank) continue;
-    if (feastMonth !== 'ALL' && saint.feastMonth !== feastMonth) continue;
+    if (feastMonth !== 'ALL') {
+      const parts = parseFeastDateParts(saint);
+      if (!parts || parts.month !== feastMonth) continue;
+    }
 
     if (tokens.length === 0) {
       scored.push({ saint, score: 1 });
@@ -272,12 +508,6 @@ export function filterAndSortAdminSaints(
     if (tokens.length > 0 && b.score !== a.score) {
       return b.score - a.score;
     }
-    const nameA = a.saint.translations.vi?.fullName ?? a.saint.id;
-    const nameB = b.saint.translations.vi?.fullName ?? b.saint.id;
-
-    if (sortBy === 'NAME_ASC') {
-      return nameA.localeCompare(nameB, 'vi');
-    }
     if (sortBy === 'NEEDS_ATTENTION') {
       const attA =
         (isSaintMissingPortrait(a.saint) ? 2 : 0) +
@@ -286,15 +516,9 @@ export function filterAndSortAdminSaints(
         (isSaintMissingPortrait(b.saint) ? 2 : 0) +
         (isGenericOrMissingSaintBio(b.saint, lang) ? 1 : 0);
       if (attB !== attA) return attB - attA;
+      return compareSaintsByCalendarDate(a.saint, b.saint, lang);
     }
-    // Default FEAST_DATE
-    if (a.saint.feastMonth !== b.saint.feastMonth) {
-      return a.saint.feastMonth - b.saint.feastMonth;
-    }
-    if (a.saint.feastDay !== b.saint.feastDay) {
-      return a.saint.feastDay - b.saint.feastDay;
-    }
-    return nameA.localeCompare(nameB, 'vi');
+    return compareSaintsByMode(a.saint, b.saint, sortBy, lang);
   });
 
   return scored.map((entry) => entry.saint);

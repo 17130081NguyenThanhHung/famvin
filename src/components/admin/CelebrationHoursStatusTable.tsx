@@ -22,9 +22,13 @@ import {
   getCompactSlotHeaderVi,
   type CelebrationHourStatusRow,
 } from '../../services/admin-liturgy-bulk';
+import { getCelebrationRankLabelVi } from '../../services/admin-advanced-filter';
 
 interface CelebrationHoursStatusTableProps {
   rows: CelebrationHourStatusRow[];
+  totalCount?: number;
+  hasActiveFilters?: boolean;
+  onResetFilters?: () => void;
   hourType: LiturgicalHourType;
   hourLabel: string;
   activeCelebrationSlug: string;
@@ -39,6 +43,9 @@ interface CelebrationHoursStatusTableProps {
 
 export function CelebrationHoursStatusTable({
   rows,
+  totalCount,
+  hasActiveFilters = false,
+  onResetFilters,
   hourType,
   hourLabel,
   activeCelebrationSlug,
@@ -129,7 +136,10 @@ export function CelebrationHoursStatusTable({
                 className="text-xs font-mono tabular-nums"
                 style={{ color: 'var(--v-text-muted)' }}
               >
-                {rows.length} ngày lễ · {totalCustomRows} lễ có phần riêng
+                {typeof totalCount === 'number' && totalCount !== rows.length
+                  ? `${rows.length}/${totalCount} ngày lễ`
+                  : `${rows.length} ngày lễ`}{' '}
+                · {totalCustomRows} lễ có phần riêng
               </span>
             </div>
             <div
@@ -334,8 +344,25 @@ export function CelebrationHoursStatusTable({
       {expanded && (
         <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
           {rows.length === 0 ? (
-            <div className="p-6 text-center text-xs" style={{ color: 'var(--v-text-muted)' }}>
-              Không có ngày lễ nào phù hợp với bộ lọc Mùa phụng vụ / Tuần lễ hiện tại.
+            <div className="p-6 text-center space-y-2.5">
+              <p className="text-xs font-medium" style={{ color: 'var(--v-text-primary)' }}>
+                Không có ngày lễ nào phù hợp với từ khóa và bộ lọc hiện tại.
+              </p>
+              {hasActiveFilters && onResetFilters && (
+                <button
+                  type="button"
+                  onClick={onResetFilters}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[34px]"
+                  style={{
+                    borderColor: 'var(--v-accent)',
+                    color: 'var(--v-accent)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                  }}
+                >
+                  <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                  <span>Đặt lại toàn bộ bộ lọc</span>
+                </button>
+              )}
             </div>
           ) : (
             <table className="w-full text-left border-collapse min-w-[780px]">
@@ -393,9 +420,12 @@ export function CelebrationHoursStatusTable({
                   const isChecked = selectedSet.has(slug);
                   const dateLabel =
                     row.celebration.fixedDay && row.celebration.fixedMonth
-                      ? `${row.celebration.fixedDay}/${row.celebration.fixedMonth}`
+                      ? `${String(row.celebration.fixedDay).padStart(2, '0')}/${String(
+                          row.celebration.fixedMonth
+                        ).padStart(2, '0')}`
                       : 'Di động';
                   const title = row.celebration.translations?.vi?.title ?? slug;
+                  const rankLabel = getCelebrationRankLabelVi(row.celebration.baseRankCode);
 
                   return (
                     <tr
@@ -423,7 +453,7 @@ export function CelebrationHoursStatusTable({
                         <button
                           type="button"
                           onClick={() => onSelectCelebrationToEdit(slug)}
-                          className="text-left group block max-w-[280px]"
+                          className="text-left group block max-w-[300px]"
                         >
                           <div className="flex items-baseline gap-1.5">
                             <span
@@ -441,14 +471,15 @@ export function CelebrationHoursStatusTable({
                               {title}
                             </span>
                           </div>
-                          {row.effectiveCommon && (
-                            <div
-                              className="text-[11px] truncate mt-0.5"
-                              style={{ color: 'var(--v-text-muted)' }}
-                            >
-                              {COMMON_OF_SAINTS_LABEL_MAP[row.effectiveCommon]}
-                            </div>
-                          )}
+                          <div
+                            className="text-[11px] truncate mt-0.5"
+                            style={{ color: 'var(--v-text-muted)' }}
+                          >
+                            <span>{rankLabel}</span>
+                            {row.effectiveCommon && (
+                              <span> · {COMMON_OF_SAINTS_LABEL_MAP[row.effectiveCommon]}</span>
+                            )}
+                          </div>
                         </button>
                       </td>
 

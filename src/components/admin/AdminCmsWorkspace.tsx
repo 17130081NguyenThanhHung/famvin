@@ -69,6 +69,11 @@ import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
 import { SlotBasedLiturgyEditor } from './SlotBasedLiturgyEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import type { DeletableCollectionKey } from '../../services/cms-persistence';
+import { AdminKeywordSearchInput } from './AdminKeywordSearchInput';
+import {
+  filterAdminBooks,
+  filterAdminProvinces,
+} from '../../services/admin-advanced-filter';
 import {
   restoreGlobalContentKeyToDefault,
   setGlobalContentValue,
@@ -293,6 +298,23 @@ export function AdminCmsWorkspace({
   const [newProvName, setNewProvName] = useState('');
   const [newProvConf, setNewProvConf] = useState<ConferenceCode>('ASPAC');
   const [newProvCity, setNewProvCity] = useState('');
+  const [bookListQuery, setBookListQuery] = useState('');
+  const [provinceListQuery, setProvinceListQuery] = useState('');
+  const [provinceConfFilter, setProvinceConfFilter] = useState<'ALL' | ConferenceCode>('ALL');
+
+  const filteredBooksList = useMemo(
+    () => filterAdminBooks(cms.books, bookListQuery),
+    [cms.books, bookListQuery]
+  );
+
+  const filteredProvincesList = useMemo(
+    () =>
+      filterAdminProvinces(cms.provinces, {
+        query: provinceListQuery,
+        conference: provinceConfFilter,
+      }),
+    [cms.provinces, provinceListQuery, provinceConfFilter]
+  );
 
   // 5. Global Content & Multilingual state is managed inside AdminGlobalContentPanel
 
@@ -1613,38 +1635,65 @@ export function AdminCmsWorkspace({
               {bi('Thêm sách vào Thư viện', 'Add to Library')}
             </button>
             {cms.books.length > 0 && (
-              <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--v-border)' }}>
-                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
-                  {bi('Sách hiện có (Xóa vĩnh viễn)', 'Existing books (Permanent Delete)')}
-                </p>
-                <div className="max-h-40 overflow-y-auto divide-y" style={{ borderColor: 'var(--v-border)' }}>
-                  {cms.books.map((bk) => {
-                    const title = pickLocalized(bk.translations, lang)?.title ?? bk.id;
-                    return (
-                      <div key={bk.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                        <span className="truncate">{title}</span>
-                        <button
-                          type="button"
-                          aria-label={`${bi('Xóa', 'Delete')} ${title}`}
-                          onClick={() =>
-                            setPendingDeleteTarget({
-                              collection: 'books',
-                              id: bk.id,
-                              label: title,
-                              description: bi(
-                                'Xóa vĩnh viễn đầu sách này khỏi Thư Viện Di Sản (IndexedDB & Firestore Cloud).',
-                                'Permanently delete this book from the Heritage Library (IndexedDB & Firestore Cloud).'
-                              ),
-                            })
-                          }
-                          className="p-1.5 rounded-md hover:opacity-75 shrink-0"
-                          style={{ color: 'var(--v-rubric)' }}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
+              <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--v-border)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi('Sách hiện có', 'Existing books')}
+                  </p>
+                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                    {filteredBooksList.length}/{cms.books.length}
+                  </span>
+                </div>
+                <AdminKeywordSearchInput
+                  compact
+                  value={bookListQuery}
+                  onChange={setBookListQuery}
+                  placeholder={bi('Lọc nhanh tên sách, tác giả, chương...', 'Filter books by title, author, chapter...')}
+                  ariaLabel={bi('Lọc danh sách sách Thư viện', 'Filter library books')}
+                />
+                <div className="max-h-48 overflow-y-auto divide-y rounded-lg border" style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}>
+                  {filteredBooksList.length === 0 ? (
+                    <div className="p-3 text-center text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Không có sách phù hợp từ khóa.', 'No matching books.')}
+                    </div>
+                  ) : (
+                    filteredBooksList.map((bk) => {
+                      const loc = pickLocalized(bk.translations, lang);
+                      const title = loc?.title ?? bk.id;
+                      return (
+                        <div key={bk.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-medium truncate">{title}</div>
+                            {loc?.authorDisplay && (
+                              <div className="text-[11px] truncate" style={{ color: 'var(--v-text-muted)' }}>
+                                {loc.authorDisplay}
+                                {bk.publicationYear ? ` · ${bk.publicationYear}` : ''}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`${bi('Xóa', 'Delete')} ${title}`}
+                            onClick={() =>
+                              setPendingDeleteTarget({
+                                collection: 'books',
+                                id: bk.id,
+                                label: title,
+                                description: bi(
+                                  'Xóa vĩnh viễn đầu sách này khỏi Thư Viện Di Sản (IndexedDB & Firestore Cloud).',
+                                  'Permanently delete this book from the Heritage Library (IndexedDB & Firestore Cloud).'
+                                ),
+                              })
+                            }
+                            className="p-1.5 rounded-md hover:opacity-75 shrink-0"
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             )}
@@ -1695,38 +1744,82 @@ export function AdminCmsWorkspace({
               {bi('Thêm lên Bản đồ Toàn cầu', 'Add to Global Map')}
             </button>
             {cms.provinces.length > 0 && (
-              <div className="pt-3 border-t space-y-1.5" style={{ borderColor: 'var(--v-border)' }}>
-                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
-                  {bi('Tỉnh dòng hiện có (Xóa vĩnh viễn)', 'Existing provinces (Permanent Delete)')}
-                </p>
-                <div className="max-h-40 overflow-y-auto divide-y" style={{ borderColor: 'var(--v-border)' }}>
-                  {cms.provinces.map((pv) => {
-                    const name = pickLocalized(pv.translations, lang)?.name ?? pv.id;
-                    return (
-                      <div key={pv.id} className="py-1.5 flex items-center justify-between gap-2 text-xs">
-                        <span className="truncate">{name}</span>
-                        <button
-                          type="button"
-                          aria-label={`${bi('Xóa', 'Delete')} ${name}`}
-                          onClick={() =>
-                            setPendingDeleteTarget({
-                              collection: 'provinces',
-                              id: pv.id,
-                              label: name,
-                              description: bi(
-                                'Xóa vĩnh viễn đơn vị này khỏi Bản Đồ Tỉnh Dòng (IndexedDB & Firestore Cloud).',
-                                'Permanently delete this province from the Global Map (IndexedDB & Firestore Cloud).'
-                              ),
-                            })
-                          }
-                          className="p-1.5 rounded-md hover:opacity-75 shrink-0"
-                          style={{ color: 'var(--v-rubric)' }}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
+              <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--v-border)' }}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi('Tỉnh dòng hiện có', 'Existing provinces')}
+                  </p>
+                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                    {filteredProvincesList.length}/{cms.provinces.length}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <AdminKeywordSearchInput
+                    compact
+                    value={provinceListQuery}
+                    onChange={setProvinceListQuery}
+                    placeholder={bi('Lọc tên Tỉnh dòng, thành phố, quốc gia...', 'Filter province, city, country...')}
+                    ariaLabel={bi('Lọc danh sách Tỉnh dòng', 'Filter provinces')}
+                    className="sm:col-span-8"
+                  />
+                  <select
+                    aria-label={bi('Lọc theo vùng Hội nghị', 'Filter by conference')}
+                    value={provinceConfFilter}
+                    onChange={(e) => setProvinceConfFilter(e.target.value as 'ALL' | ConferenceCode)}
+                    className="sm:col-span-4 rounded-lg border px-2 py-1.5 text-xs min-h-[38px]"
+                    style={{
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      borderColor: provinceConfFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <option value="ALL">{bi('Mọi vùng', 'All Regions')}</option>
+                    {(['ASPAC', 'CEVIM', 'COVIAM', 'CLAPVI', 'NCV'] as ConferenceCode[]).map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="max-h-48 overflow-y-auto divide-y rounded-lg border" style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}>
+                  {filteredProvincesList.length === 0 ? (
+                    <div className="p-3 text-center text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Không có Tỉnh dòng phù hợp từ khóa.', 'No matching provinces.')}
+                    </div>
+                  ) : (
+                    filteredProvincesList.map((pv) => {
+                      const name = pickLocalized(pv.translations, lang)?.name ?? pv.id;
+                      return (
+                        <div key={pv.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <div className="font-medium truncate">{name}</div>
+                            <div className="text-[11px] truncate" style={{ color: 'var(--v-text-muted)' }}>
+                              {pv.conferenceCode} · {pv.headquartersCity}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`${bi('Xóa', 'Delete')} ${name}`}
+                            onClick={() =>
+                              setPendingDeleteTarget({
+                                collection: 'provinces',
+                                id: pv.id,
+                                label: name,
+                                description: bi(
+                                  'Xóa vĩnh viễn đơn vị này khỏi Bản Đồ Tỉnh Dòng (IndexedDB & Firestore Cloud).',
+                                  'Permanently delete this province from the Global Map (IndexedDB & Firestore Cloud).'
+                                ),
+                              })
+                            }
+                            className="p-1.5 rounded-md hover:opacity-75 shrink-0"
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
             )}

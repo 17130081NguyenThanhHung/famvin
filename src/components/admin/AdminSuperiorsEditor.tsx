@@ -2,7 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ImagePlus, Plus, Save, Trash2, Upload, UserCheck } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { formatRomanNumeral, getSuperiorInitials } from '../../services/superiors-profile';
+import {
+  filterAndSortAdminSuperiors,
+  type AdminSuperiorQualityFilter,
+  type AdminSuperiorSortMode,
+} from '../../services/admin-advanced-filter';
 import type { SuperiorGeneralProfile } from '../../types/heritage';
+import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 
 interface AdminSuperiorsEditorProps {
@@ -52,6 +58,38 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
     [cms.superiors]
   );
 
+  const [query, setQuery] = useState('');
+  const [qualityFilter, setQualityFilter] = useState<AdminSuperiorQualityFilter>('ALL');
+  const [sortBy, setSortBy] = useState<AdminSuperiorSortMode>('ORDER_ASC');
+
+  const superiorStats = useMemo(() => {
+    let withPortrait = 0;
+    for (const s of sorted) {
+      if (s.portraitUrl && s.portraitUrl.trim().length > 0) withPortrait += 1;
+    }
+    return {
+      total: sorted.length,
+      withPortrait,
+      missingPortrait: sorted.length - withPortrait,
+    };
+  }, [sorted]);
+
+  const filteredSuperiors = useMemo(
+    () =>
+      filterAndSortAdminSuperiors(sorted, {
+        query,
+        qualityFilter,
+        sortBy,
+      }),
+    [sorted, query, qualityFilter, sortBy]
+  );
+
+  const hasActiveFilters = query.trim().length > 0 || qualityFilter !== 'ALL';
+  const handleResetFilters = () => {
+    setQuery('');
+    setQualityFilter('ALL');
+  };
+
   const [selectedId, setSelectedId] = useState<string>(
     sorted[sorted.length - 1]?.id ?? sorted[0]?.id ?? ''
   );
@@ -61,8 +99,13 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const selected = useMemo(
-    () => sorted.find((s) => s.id === selectedId) ?? sorted[0] ?? null,
-    [sorted, selectedId]
+    () =>
+      filteredSuperiors.find((s) => s.id === selectedId) ??
+      sorted.find((s) => s.id === selectedId) ??
+      filteredSuperiors[0] ??
+      sorted[0] ??
+      null,
+    [filteredSuperiors, sorted, selectedId]
   );
 
   // Local controlled form state synced when selectedId or editLang changes
@@ -295,56 +338,228 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
         </div>
       </div>
 
-      {/* Selector & Language Toggle */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div className="md:col-span-9">
-          <label
-            htmlFor="admin-superior-select"
-            className="block text-xs font-semibold uppercase tracking-wider mb-1.5"
-            style={{ color: 'var(--v-text-muted)' }}
-          >
-            {bi('Chọn Bề Trên Tổng Quyền cần chỉnh sửa', 'Select Superior General to Edit')}
-          </label>
+      {/* Advanced Keyword Search & Filter Bar */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: 'ALL' as const, label: bi('Tất cả', 'All'), count: superiorStats.total },
+                {
+                  key: 'COMPLETE' as const,
+                  label: bi('Có ảnh', 'With Photo'),
+                  count: superiorStats.withPortrait,
+                },
+                {
+                  key: 'MISSING_PORTRAIT' as const,
+                  label: bi('Chưa ảnh', 'No Photo'),
+                  count: superiorStats.missingPortrait,
+                },
+              ]
+            ).map((tab) => {
+              const active = qualityFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setQualityFilter(tab.key)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[38px] whitespace-nowrap transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                    borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                    color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+                  }}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className="font-mono tabular-nums text-[11px]"
+                    style={{ opacity: active ? 0.9 : 0.7 }}
+                  >
+                    ({tab.count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(['vi', 'en'] as const).map((lc) => (
+              <button
+                key={lc}
+                type="button"
+                onClick={() => setEditLang(lc)}
+                className="px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[38px] whitespace-nowrap"
+                style={{
+                  backgroundColor: editLang === lc ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                  borderColor: editLang === lc ? 'var(--v-accent)' : 'var(--v-border)',
+                  color: editLang === lc ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+                }}
+              >
+                {lc === 'vi' ? 'Tiếng Việt' : 'English'}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <AdminKeywordSearchInput
+            testId="admin-superiors-keyword-search"
+            value={query}
+            onChange={setQuery}
+            placeholder={bi(
+              'Tìm theo tên, số đời (#25, XXV), năm nhiệm kỳ, nơi sinh, học vấn...',
+              'Search name, ordinal (#25, XXV), term years, birthplace, education...'
+            )}
+            ariaLabel={bi('Tìm kiếm Bề Trên Tổng Quyền theo từ khóa', 'Search Superiors General by keyword')}
+            className="sm:col-span-9"
+          />
+
           <select
-            id="admin-superior-select"
-            value={selected.id}
-            onChange={(e) => setSelectedId(e.target.value)}
-            className="w-full rounded-lg border px-3 py-2.5 text-sm font-medium min-h-[42px]"
+            aria-label={bi('Sắp xếp danh sách Bề Trên Tổng Quyền', 'Sort Superiors General')}
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as AdminSuperiorSortMode)}
+            className="sm:col-span-3 rounded-lg border px-2.5 py-2 text-xs font-medium min-h-[40px]"
             style={{
               backgroundColor: 'var(--v-bg-secondary)',
               borderColor: 'var(--v-border)',
               color: 'var(--v-text-primary)',
             }}
           >
-            {sorted.map((s) => (
-              <option key={s.id} value={s.id}>
-                #{String(s.orderNumber).padStart(2, '0')} ({formatRomanNumeral(s.orderNumber)}) ·{' '}
-                {s.translations.vi?.fullName ?? s.id} ({s.termStartYear} – {s.termEndYear ?? 'Hiện nay'})
-              </option>
-            ))}
+            <option value="ORDER_ASC">{bi('Đời I → Đời mới nhất', 'Ordinal I → Latest')}</option>
+            <option value="ORDER_DESC">{bi('Mới nhất trước', 'Latest First')}</option>
+            <option value="NAME_ASC">{bi('Tên (A → Z)', 'Name (A → Z)')}</option>
           </select>
         </div>
 
-        <div className="md:col-span-3 flex gap-1.5">
-          {(['vi', 'en'] as const).map((lc) => (
-            <button
-              key={lc}
-              type="button"
-              onClick={() => setEditLang(lc)}
-              className="flex-1 py-2 rounded-lg border text-xs font-semibold min-h-[42px]"
-              style={{
-                backgroundColor: editLang === lc ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-                borderColor: editLang === lc ? 'var(--v-accent)' : 'var(--v-border)',
-                color: editLang === lc ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
-              }}
-            >
-              {lc === 'vi' ? 'Tiếng Việt' : 'English'}
-            </button>
-          ))}
-        </div>
+        <AdminFilterStatusStrip
+          shownCount={filteredSuperiors.length}
+          totalCount={superiorStats.total}
+          unitLabel={bi('đời Bề Trên', 'Superiors')}
+          activeSummaryParts={query.trim() ? [`“${query.trim()}”`] : []}
+          hasActiveFilters={hasActiveFilters}
+          onReset={handleResetFilters}
+          resetLabel={bi('Xóa bộ lọc', 'Clear filters')}
+        />
       </div>
 
-      <form onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Split Panel: Directory List (Left) + Form Editor (Right) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <aside
+          className="lg:col-span-4 rounded-xl border overflow-hidden max-h-[600px] flex flex-col"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
+          <div
+            className="px-3.5 py-2.5 border-b flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider shrink-0"
+            style={{
+              backgroundColor: 'var(--v-bg-elevated)',
+              borderColor: 'var(--v-border)',
+              color: 'var(--v-text-muted)',
+            }}
+          >
+            <span>{bi('Danh sách các đời', 'Succession List')}</span>
+            <span className="font-mono tabular-nums">
+              {filteredSuperiors.length}/{superiorStats.total}
+            </span>
+          </div>
+
+          <div className="divide-y overflow-y-auto" style={{ borderColor: 'var(--v-border)' }}>
+            {filteredSuperiors.length === 0 ? (
+              <div className="p-6 text-center space-y-2.5">
+                <p className="text-xs font-medium" style={{ color: 'var(--v-text-primary)' }}>
+                  {bi('Không tìm thấy hồ sơ Bề Trên Tổng Quyền phù hợp.', 'No matching Superiors General found.')}
+                </p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[34px]"
+                    style={{
+                      borderColor: 'var(--v-accent)',
+                      color: 'var(--v-accent)',
+                      backgroundColor: 'var(--v-bg-elevated)',
+                    }}
+                  >
+                    {bi('Xóa bộ lọc', 'Clear filters')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredSuperiors.map((s) => {
+                const isSelected = selected.id === s.id;
+                const displayName = s.translations.vi?.fullName ?? s.translations.en?.fullName ?? s.id;
+                const hasPhoto = Boolean(s.portraitUrl && s.portraitUrl.trim().length > 0);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSelectedId(s.id)}
+                    className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 transition-colors"
+                    style={{
+                      backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'transparent',
+                    }}
+                  >
+                    <div
+                      className="w-9 h-11 rounded-lg overflow-hidden border shrink-0 flex items-center justify-center text-[11px] font-serif font-semibold"
+                      style={{
+                        backgroundColor: 'var(--v-bg-elevated)',
+                        borderColor: 'var(--v-border)',
+                        color: 'var(--v-text-muted)',
+                      }}
+                    >
+                      {hasPhoto ? (
+                        <img
+                          src={s.portraitUrl}
+                          alt={displayName}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover object-top"
+                        />
+                      ) : (
+                        getSuperiorInitials(displayName)
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span
+                          className="font-mono tabular-nums font-semibold"
+                          style={{ color: isSelected ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
+                        >
+                          #{String(s.orderNumber).padStart(2, '0')} · {formatRomanNumeral(s.orderNumber)}
+                        </span>
+                        <span
+                          className="font-mono tabular-nums text-[10px] shrink-0"
+                          style={{ color: s.isCurrent ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
+                        >
+                          {s.termStartYear}–{s.termEndYear ?? bi('Nay', 'Now')}
+                        </span>
+                      </div>
+                      <div
+                        className="text-sm font-semibold font-editorial truncate mt-0.5"
+                        style={{
+                          color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                        }}
+                      >
+                        {displayName}
+                      </div>
+                      {s.translations.vi?.birthPlace && (
+                        <div
+                          className="text-[11px] truncate mt-0.5"
+                          style={{ color: 'var(--v-text-muted)' }}
+                        >
+                          {s.translations.vi.birthPlace}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </aside>
+
+        <form onSubmit={handleSave} className="lg:col-span-8 grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Portrait Slot Editor */}
         <div className="lg:col-span-4 space-y-3">
           <div className="flex items-start gap-4">
@@ -611,6 +826,7 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
           </div>
         </div>
       </form>
+      </div>
 
       <TwoStepDeleteModal
         open={deleteModalOpen}

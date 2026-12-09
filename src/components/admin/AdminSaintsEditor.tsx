@@ -5,7 +5,6 @@ import {
   Image as ImageIcon,
   Plus,
   Save,
-  Search,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -17,14 +16,19 @@ import {
   validatePortraitUrl,
 } from '../../services/portrait-image-optimizer';
 import {
-  filterAdminSaints,
   isGenericOrMissingSaintBio,
   isSaintMissingPortrait,
-  type AdminSaintQualityFilter,
 } from '../../services/saints-enrichment';
+import {
+  extractKeywordExcerpt,
+  filterAndSortAdminSaints,
+  type AdminSaintExtendedQualityFilter,
+  type AdminSaintSortMode,
+} from '../../services/admin-advanced-filter';
 import { isRichHtmlContent, sanitizeRichTextHtml } from '../../lib/rich-text-sanitizer';
 import type { CanonizationRank, SaintProfile } from '../../types/heritage';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
+import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 
@@ -43,9 +47,11 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   const bi = (viText: string, enText: string) => (isVi ? viText : enText);
 
   const [query, setQuery] = useState('');
-  const [qualityFilter, setQualityFilter] = useState<AdminSaintQualityFilter>('ALL');
+  const [qualityFilter, setQualityFilter] = useState<AdminSaintExtendedQualityFilter>('ALL');
   const [branchFilter, setBranchFilter] = useState('ALL');
   const [rankFilter, setRankFilter] = useState('ALL');
+  const [monthFilter, setMonthFilter] = useState<number | 'ALL'>('ALL');
+  const [sortBy, setSortBy] = useState<AdminSaintSortMode>('FEAST_DATE');
   const [selectedId, setSelectedId] = useState<string>(() => cms.saints[0]?.id ?? '');
   const [editLang, setEditLang] = useState<'vi' | 'en'>('vi');
   const [uploading, setUploading] = useState(false);
@@ -57,29 +63,51 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   const stats = useMemo(() => {
     let missingPortrait = 0;
     let missingBio = 0;
+    let complete = 0;
     for (const s of cms.saints) {
-      if (isSaintMissingPortrait(s)) missingPortrait += 1;
-      if (isGenericOrMissingSaintBio(s, 'vi')) missingBio += 1;
+      const noPortrait = isSaintMissingPortrait(s);
+      const noBio = isGenericOrMissingSaintBio(s, 'vi');
+      if (noPortrait) missingPortrait += 1;
+      if (noBio) missingBio += 1;
+      if (!noPortrait && !noBio) complete += 1;
     }
     return {
       total: cms.saints.length,
       withPortrait: cms.saints.length - missingPortrait,
       missingPortrait,
       missingBio,
+      complete,
     };
   }, [cms.saints]);
 
   const filteredSaints = useMemo(
     () =>
-      filterAdminSaints(cms.saints, {
+      filterAndSortAdminSaints(cms.saints, {
         query,
         qualityFilter,
         branch: branchFilter,
         rank: rankFilter,
+        feastMonth: monthFilter,
+        sortBy,
         lang: 'vi',
       }),
-    [cms.saints, query, qualityFilter, branchFilter, rankFilter]
+    [cms.saints, query, qualityFilter, branchFilter, rankFilter, monthFilter, sortBy]
   );
+
+  const hasActiveFilters =
+    query.trim().length > 0 ||
+    qualityFilter !== 'ALL' ||
+    branchFilter !== 'ALL' ||
+    rankFilter !== 'ALL' ||
+    monthFilter !== 'ALL';
+
+  const handleResetFilters = () => {
+    setQuery('');
+    setQualityFilter('ALL');
+    setBranchFilter('ALL');
+    setRankFilter('ALL');
+    setMonthFilter('ALL');
+  };
 
   const selected = useMemo(
     () =>
@@ -300,6 +328,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     setQualityFilter('ALL');
     setBranchFilter('ALL');
     setRankFilter('ALL');
+    setMonthFilter('ALL');
     setQuery('');
     setSelectedId(newId);
     onNotify(
@@ -371,80 +400,114 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
         </button>
       </div>
 
-      {/* Quick Quality Filters + Search */}
+      {/* Advanced Keyword Search & Multi-Facet Filter Toolbar */}
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              {
-                key: 'ALL' as const,
-                label: bi(`Tất cả (${stats.total})`, `All (${stats.total})`),
-              },
-              {
-                key: 'MISSING_PORTRAIT' as const,
-                label: bi(`Chưa có ảnh (${stats.missingPortrait})`, `Missing Portrait (${stats.missingPortrait})`),
-              },
-              {
-                key: 'MISSING_BIO' as const,
-                label: bi(`Thiếu tiểu sử (${stats.missingBio})`, `Missing Biography (${stats.missingBio})`),
-              },
-            ]
-          ).map((tab) => {
-            const active = qualityFilter === tab.key;
-            return (
-              <button
-                key={tab.key}
-                type="button"
-                data-testid={`admin-saints-filter-${tab.key.toLowerCase()}`}
-                onClick={() => setQualityFilter(tab.key)}
-                className="px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[38px] transition-colors"
-                style={{
-                  backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-                  borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
-                  color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
-                }}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                {
+                  key: 'ALL' as const,
+                  label: bi('Tất cả', 'All'),
+                  count: stats.total,
+                },
+                {
+                  key: 'COMPLETE' as const,
+                  label: bi('Hoàn chỉnh', 'Complete'),
+                  count: stats.complete,
+                },
+                {
+                  key: 'MISSING_PORTRAIT' as const,
+                  label: bi('Chưa có ảnh', 'No Portrait'),
+                  count: stats.missingPortrait,
+                },
+                {
+                  key: 'MISSING_BIO' as const,
+                  label: bi('Thiếu tiểu sử', 'Needs Bio'),
+                  count: stats.missingBio,
+                },
+              ]
+            ).map((tab) => {
+              const active = qualityFilter === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  data-testid={`admin-saints-filter-${tab.key.toLowerCase()}`}
+                  onClick={() => setQualityFilter(tab.key)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[38px] whitespace-nowrap transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                    borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                    color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+                  }}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className="font-mono tabular-nums text-[11px]"
+                    style={{ opacity: active ? 0.9 : 0.7 }}
+                  >
+                    ({tab.count})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-          <div className="relative sm:col-span-6">
-            <Search
-              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+          <div className="flex items-center gap-2 shrink-0">
+            <label
+              htmlFor="admin-saints-sort"
+              className="text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap"
               style={{ color: 'var(--v-text-muted)' }}
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={bi('Tìm theo tên Thánh, tước hiệu, quốc gia, ngày lễ...', 'Search saint name, title, country...')}
-              className="w-full pl-9 pr-3 py-2 rounded-lg border text-sm min-h-[40px]"
+            >
+              {bi('Sắp xếp', 'Sort')}
+            </label>
+            <select
+              id="admin-saints-sort"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as AdminSaintSortMode)}
+              className="rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[38px]"
               style={{
                 backgroundColor: 'var(--v-bg-secondary)',
                 borderColor: 'var(--v-border)',
                 color: 'var(--v-text-primary)',
               }}
-            />
+            >
+              <option value="FEAST_DATE">{bi('Ngày lễ (Tháng 1 → 12)', 'Feast Date (Jan → Dec)')}</option>
+              <option value="NAME_ASC">{bi('Tên Thánh (A → Z)', 'Name (A → Z)')}</option>
+              <option value="NEEDS_ATTENTION">{bi('Cần bổ sung trước', 'Needs Attention First')}</option>
+            </select>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <AdminKeywordSearchInput
+            testId="admin-saints-keyword-search"
+            value={query}
+            onChange={setQuery}
+            placeholder={bi(
+              'Tìm không dấu: tên Thánh, ngày lễ (27/09), nhánh (CM), quốc gia, hoặc từ trong tiểu sử...',
+              'Search name, feast date (27/09), branch, country, or biography keywords...'
+            )}
+            ariaLabel={bi('Tìm kiếm hồ sơ Thánh và Chân phước theo từ khóa', 'Search saints by keyword')}
+            className="sm:col-span-6"
+          />
 
           <select
             aria-label={bi('Lọc theo nhánh', 'Filter by branch')}
             value={branchFilter}
             onChange={(e) => setBranchFilter(e.target.value)}
-            className="sm:col-span-3 rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+            className="sm:col-span-2 rounded-lg border px-2.5 py-2 text-xs min-h-[40px]"
             style={{
               backgroundColor: 'var(--v-bg-secondary)',
-              borderColor: 'var(--v-border)',
+              borderColor: branchFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
               color: 'var(--v-text-primary)',
             }}
           >
-            <option value="ALL">{bi('Mọi nhánh Gia đình Vinh Sơn', 'All Vincentian Branches')}</option>
+            <option value="ALL">{bi('Mọi nhánh', 'All Branches')}</option>
             {BRANCH_OPTIONS.map((b) => (
               <option key={b} value={b}>
-                {bi('Nhánh', 'Branch')} {b}
+                {b}
               </option>
             ))}
           </select>
@@ -453,84 +516,195 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
             aria-label={bi('Lọc theo danh hiệu', 'Filter by rank')}
             value={rankFilter}
             onChange={(e) => setRankFilter(e.target.value)}
-            className="sm:col-span-3 rounded-lg border px-3 py-2 text-xs min-h-[40px]"
+            className="sm:col-span-2 rounded-lg border px-2.5 py-2 text-xs min-h-[40px]"
             style={{
               backgroundColor: 'var(--v-bg-secondary)',
-              borderColor: 'var(--v-border)',
+              borderColor: rankFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
               color: 'var(--v-text-primary)',
             }}
           >
-            <option value="ALL">{bi('Mọi danh hiệu phong thánh', 'All Canonization Ranks')}</option>
+            <option value="ALL">{bi('Mọi danh hiệu', 'All Ranks')}</option>
             {RANK_OPTIONS.map((r) => (
               <option key={r} value={r}>
                 {pickLocalized(CANONIZATION_RANK_NAMES[r], lang) ?? r}
               </option>
             ))}
           </select>
+
+          <select
+            aria-label={bi('Lọc theo tháng lễ', 'Filter by feast month')}
+            value={monthFilter === 'ALL' ? 'ALL' : String(monthFilter)}
+            onChange={(e) =>
+              setMonthFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
+            }
+            className="sm:col-span-2 rounded-lg border px-2.5 py-2 text-xs min-h-[40px]"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              borderColor: monthFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+              color: 'var(--v-text-primary)',
+            }}
+          >
+            <option value="ALL">{bi('Mọi tháng lễ', 'All Months')}</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+              <option key={m} value={m}>
+                {bi(`Tháng ${m}`, `Month ${m}`)}
+              </option>
+            ))}
+          </select>
         </div>
+
+        <AdminFilterStatusStrip
+          shownCount={filteredSaints.length}
+          totalCount={stats.total}
+          unitLabel={bi('hồ sơ', 'profiles')}
+          activeSummaryParts={[
+            ...(query.trim() ? [`“${query.trim()}”`] : []),
+            ...(branchFilter !== 'ALL' ? [branchFilter] : []),
+            ...(rankFilter !== 'ALL'
+              ? [pickLocalized(CANONIZATION_RANK_NAMES[rankFilter as CanonizationRank], lang) ?? rankFilter]
+              : []),
+            ...(monthFilter !== 'ALL' ? [bi(`Tháng ${monthFilter}`, `Month ${monthFilter}`)] : []),
+          ]}
+          hasActiveFilters={hasActiveFilters}
+          onReset={handleResetFilters}
+          resetLabel={bi('Xóa bộ lọc', 'Clear filters')}
+        />
       </div>
 
       {/* Split Panel: Directory List (Left) + Profile & Portrait Editor (Right) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Directory */}
         <aside
-          className="lg:col-span-4 rounded-xl border overflow-hidden divide-y max-h-[680px] overflow-y-auto"
+          className="lg:col-span-4 rounded-xl border overflow-hidden max-h-[700px] flex flex-col"
           style={{
             backgroundColor: 'var(--v-bg-secondary)',
             borderColor: 'var(--v-border)',
           }}
         >
-          {filteredSaints.length === 0 ? (
-            <div className="p-6 text-center text-xs" style={{ color: 'var(--v-text-muted)' }}>
-              {bi('Không có hồ sơ nào phù hợp bộ lọc hiện tại.', 'No profiles match the current filter.')}
-            </div>
-          ) : (
-            filteredSaints.map((saint) => {
-              const loc = pickLocalized(saint.translations, 'vi');
-              const isSelected = selected?.id === saint.id;
-              const hasPortrait = !isSaintMissingPortrait(saint);
-              const needsBio = isGenericOrMissingSaintBio(saint, 'vi');
-              return (
-                <button
-                  key={saint.id}
-                  type="button"
-                  onClick={() => setSelectedId(saint.id)}
-                  className="w-full text-left px-3 py-2.5 flex items-center gap-3 transition-colors"
-                  style={{
-                    backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'transparent',
-                  }}
-                >
-                  <SaintPortraitFrame
-                    portraitUrl={saint.portraitUrl}
-                    fullName={loc?.fullName ?? saint.id}
-                    size="xs"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                      <span className="truncate" style={{ color: isSelected ? 'var(--v-accent)' : 'var(--v-text-muted)' }}>
-                        {saint.branchCode} · {String(saint.feastDay).padStart(2, '0')}/
-                        {String(saint.feastMonth).padStart(2, '0')}
-                      </span>
-                      <span
-                        className="shrink-0 text-[10px]"
-                        style={{ color: hasPortrait ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
-                      >
-                        {hasPortrait ? bi('Có ảnh', 'Photo') : bi('Chưa ảnh', 'No photo')}
-                      </span>
-                    </div>
-                    <div className="text-sm font-semibold font-editorial truncate mt-0.5">
-                      {loc?.fullName ?? saint.id}
-                    </div>
-                    {needsBio && (
-                      <div className="text-[10px] font-medium mt-0.5" style={{ color: 'var(--v-rubric)' }}>
-                        {bi('Cần bổ sung tiểu sử', 'Needs biography')}
+          <div
+            className="px-3.5 py-2.5 border-b flex items-center justify-between gap-2 text-[11px] font-semibold uppercase tracking-wider shrink-0"
+            style={{
+              backgroundColor: 'var(--v-bg-elevated)',
+              borderColor: 'var(--v-border)',
+              color: 'var(--v-text-muted)',
+            }}
+          >
+            <span>{bi('Danh sách hồ sơ', 'Directory')}</span>
+            <span className="font-mono tabular-nums">
+              {filteredSaints.length}/{stats.total}
+            </span>
+          </div>
+
+          <div className="divide-y overflow-y-auto" style={{ borderColor: 'var(--v-border)' }}>
+            {filteredSaints.length === 0 ? (
+              <div className="p-6 text-center space-y-2.5">
+                <p className="text-xs font-medium" style={{ color: 'var(--v-text-primary)' }}>
+                  {bi('Không có hồ sơ nào phù hợp từ khóa hoặc bộ lọc.', 'No profiles match your search or filters.')}
+                </p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[34px]"
+                    style={{
+                      borderColor: 'var(--v-accent)',
+                      color: 'var(--v-accent)',
+                      backgroundColor: 'var(--v-bg-elevated)',
+                    }}
+                  >
+                    {bi('Xóa bộ lọc', 'Clear filters')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              filteredSaints.map((saint) => {
+                const loc = pickLocalized(saint.translations, 'vi');
+                const isSelected = selected?.id === saint.id;
+                const hasPortrait = !isSaintMissingPortrait(saint);
+                const needsBio = isGenericOrMissingSaintBio(saint, 'vi');
+                const dateFormatted = `${String(saint.feastDay).padStart(2, '0')}/${String(
+                  saint.feastMonth
+                ).padStart(2, '0')}`;
+                const matchedBioSnippet =
+                  query.trim().length > 0
+                    ? extractKeywordExcerpt(
+                        `${loc?.shortBio ?? ''} ${loc?.fullBiography ?? ''}`,
+                        query,
+                        86
+                      )
+                    : null;
+
+                return (
+                  <button
+                    key={saint.id}
+                    type="button"
+                    onClick={() => setSelectedId(saint.id)}
+                    className="w-full text-left px-3.5 py-2.5 flex items-start gap-3 transition-colors"
+                    style={{
+                      backgroundColor: isSelected ? 'var(--v-accent-soft)' : 'transparent',
+                    }}
+                  >
+                    <SaintPortraitFrame
+                      portraitUrl={saint.portraitUrl}
+                      fullName={loc?.fullName ?? saint.id}
+                      size="xs"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span
+                          className="font-mono tabular-nums font-semibold truncate"
+                          style={{ color: isSelected ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
+                        >
+                          {dateFormatted} · {saint.branchCode}
+                        </span>
+                        <span
+                          className="shrink-0 text-[10px] font-medium"
+                          style={{
+                            color: hasPortrait ? 'var(--v-accent)' : 'var(--v-text-muted)',
+                          }}
+                        >
+                          {hasPortrait ? bi('Có ảnh', 'Photo') : bi('Chưa ảnh', 'No photo')}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                </button>
-              );
-            })
-          )}
+                      <div
+                        className="text-sm font-semibold font-editorial truncate mt-0.5"
+                        style={{
+                          color: isSelected ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                        }}
+                      >
+                        {loc?.fullName ?? saint.id}
+                      </div>
+                      {loc?.religiousTitle && !matchedBioSnippet && (
+                        <div
+                          className="text-[11px] truncate mt-0.5"
+                          style={{ color: 'var(--v-text-muted)' }}
+                        >
+                          {loc.religiousTitle}
+                          {loc.countryName ? ` · ${loc.countryName}` : ''}
+                        </div>
+                      )}
+                      {matchedBioSnippet && (
+                        <div
+                          className="text-[11px] line-clamp-1 mt-0.5 italic"
+                          style={{ color: 'var(--v-text-muted)' }}
+                        >
+                          {matchedBioSnippet}
+                        </div>
+                      )}
+                      {needsBio && (
+                        <div
+                          className="text-[10px] font-semibold mt-0.5"
+                          style={{ color: 'var(--v-rubric)' }}
+                        >
+                          {bi('Cần bổ sung tiểu sử', 'Needs biography')}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </aside>
 
         {/* Right Full Editor */}

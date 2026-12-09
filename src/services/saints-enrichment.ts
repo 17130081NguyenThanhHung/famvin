@@ -1,4 +1,5 @@
 import type { SaintProfile } from '../types/heritage';
+import { richHtmlToPlainText } from '../lib/rich-text-sanitizer';
 
 export const LEGACY_GENERIC_BIO_MARKER_VI =
   'Cuộc đời ngài chiếu tỏa linh đạo Gia đình Vinh Sơn qua năm nhân đức đặc thù';
@@ -59,7 +60,7 @@ export function isGenericOrMissingSaintBio(saint: SaintProfile, lang = 'vi'): bo
   const loc = saint.translations[lang] ?? saint.translations.vi ?? Object.values(saint.translations)[0];
   if (!loc) return true;
 
-  const fullBio = (loc.fullBiography ?? '').trim();
+  const fullBio = richHtmlToPlainText(loc.fullBiography ?? '').trim();
   if (!fullBio) return true;
   if (
     fullBio.includes(LEGACY_GENERIC_BIO_MARKER_VI) ||

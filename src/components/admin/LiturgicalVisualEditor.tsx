@@ -11,7 +11,6 @@ import {
   Plus,
   RotateCcw,
   Save,
-  Search,
   Sparkles,
   Sun,
   Trash2,
@@ -43,8 +42,15 @@ import {
   resolveClosingAntiphonForSection,
 } from '../../lib/liturgy-block-format';
 import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
+import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { makeHourDeletionId, removeDeletedIds } from '../../services/cms-persistence';
+import {
+  filterAndSortAdminPrayers,
+  scoreKeywordFields,
+  tokenizeKeywordQuery,
+  type AdminPrayerSortMode,
+} from '../../services/admin-advanced-filter';
 
 interface LiturgicalVisualEditorProps {
   mode: 'HOURS' | 'PRAYERS';
@@ -314,10 +320,13 @@ export function LiturgicalVisualEditor({
     return Array.from(map.entries()).map(([code, label]) => ({ code, label }));
   }, [cms.languages]);
 
-  // Quick search items (Hours entries or Prayers)
+  const [prayerCategoryFilter, setPrayerCategoryFilter] = useState<PrayerCategory | 'ALL'>('ALL');
+  const [prayerSortBy, setPrayerSortBy] = useState<AdminPrayerSortMode>('DEFAULT');
+
+  // Quick search items (Hours entries or Prayers) using Vietnamese diacritic-insensitive multi-token matching
   const existingHourKeys = useMemo(() => {
     const keys = Object.keys(cms.hoursContent);
-    const q = searchQuery.trim().toLowerCase();
+    const tokens = tokenizeKeywordQuery(searchQuery);
     return keys
       .map((slug) => {
         const cel = cms.celebrations.find((c) => c.slug === slug);
@@ -329,27 +338,35 @@ export function LiturgicalVisualEditor({
         return { slug, title, hours };
       })
       .filter((item) => {
-        if (!q) return true;
+        if (tokens.length === 0) return true;
         return (
-          item.slug.toLowerCase().includes(q) ||
-          item.title.toLowerCase().includes(q)
+          scoreKeywordFields(
+            [
+              { text: item.title, weight: 10 },
+              { text: item.slug, weight: 6 },
+            ],
+            tokens
+          ) > 0
         );
       });
   }, [cms.hoursContent, cms.celebrations, lang, searchQuery, isVi]);
 
-  const filteredPrayers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return cms.prayers.filter((p) => {
-      if (!q) return true;
-      const viTitle = p.translations.vi?.title ?? '';
-      const enTitle = p.translations.en?.title ?? '';
-      return (
-        viTitle.toLowerCase().includes(q) ||
-        enTitle.toLowerCase().includes(q) ||
-        p.slug.toLowerCase().includes(q)
-      );
-    });
-  }, [cms.prayers, searchQuery]);
+  const filteredPrayers = useMemo(
+    () =>
+      filterAndSortAdminPrayers(cms.prayers, {
+        query: searchQuery,
+        category: prayerCategoryFilter,
+        sortBy: prayerSortBy,
+      }),
+    [cms.prayers, searchQuery, prayerCategoryFilter, prayerSortBy]
+  );
+
+  const hasActivePrayerFilters =
+    searchQuery.trim().length > 0 || prayerCategoryFilter !== 'ALL';
+  const handleResetPrayerFilters = () => {
+    setSearchQuery('');
+    setPrayerCategoryFilter('ALL');
+  };
 
   const loadHourFromCms = (slug: string, hourType: LiturgicalHourType, targetType: 'PSALTER' | 'CELEBRATION') => {
     const sections = cms.hoursContent[slug]?.[hourType] ?? [];
@@ -675,35 +692,23 @@ export function LiturgicalVisualEditor({
 
           {/* Search & Quick Action */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
-            <div className="relative w-full sm:w-64">
-              <Search
-                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                style={{ color: 'var(--v-text-muted)' }}
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={
-                  mode === 'HOURS'
-                    ? bi('Tìm theo tên lễ hoặc Tuần Thánh Vịnh...', 'Search feast or Psalter week...')
-                    : bi('Tìm nhanh bài kinh theo tên...', 'Search prayers by title...')
-                }
-                aria-label={bi('Tìm nhanh bài kinh', 'Quick search entries')}
-                className="w-full pl-9 pr-3 py-2 rounded-lg border text-xs min-h-[44px]"
-                style={{
-                  backgroundColor: 'var(--v-bg-secondary)',
-                  borderColor: 'var(--v-border)',
-                }}
-              />
-            </div>
+            <AdminKeywordSearchInput
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder={
+                mode === 'HOURS'
+                  ? bi('Tìm không dấu theo tên lễ, Tuần Thánh Vịnh...', 'Search feast or Psalter week...')
+                  : bi('Tìm không dấu theo tên kinh hoặc câu chữ trong kinh...', 'Search prayer title or body text...')
+              }
+              ariaLabel={bi('Tìm nhanh bài kinh', 'Quick search entries')}
+              className="w-full sm:w-80"
+            />
 
             {mode === 'PRAYERS' && (
               <button
                 type="button"
                 onClick={handleStartNewPrayer}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[44px] whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px] whitespace-nowrap"
                 style={{
                   borderColor: 'var(--v-accent)',
                   backgroundColor: 'var(--v-accent-soft)',
@@ -921,37 +926,140 @@ export function LiturgicalVisualEditor({
             </div>
           </div>
         ) : (
-          /* Existing Prayers Quick Picker Strip */
-          <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: 'var(--v-border)' }}>
-            <div className="flex items-center justify-between text-xs" style={{ color: 'var(--v-text-muted)' }}>
-              <span>
-                {bi(
-                  `Chọn bài kinh để chỉnh sửa (${filteredPrayers.length} bài):`,
-                  `Select a prayer to edit (${filteredPrayers.length} entries):`
-                )}
-              </span>
+          /* Existing Prayers Advanced Filter & Scannable Grid Picker */
+          <div className="space-y-3 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPrayerCategoryFilter('ALL')}
+                  className="px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] whitespace-nowrap transition-colors"
+                  style={{
+                    borderColor: prayerCategoryFilter === 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+                    backgroundColor: prayerCategoryFilter === 'ALL' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                    color: prayerCategoryFilter === 'ALL' ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+                  }}
+                >
+                  {bi('Tất cả nhóm', 'All Groups')} ({cms.prayers.length})
+                </button>
+                {PRAYER_CATEGORIES.map((cat) => {
+                  const active = prayerCategoryFilter === cat;
+                  const count = cms.prayers.filter((p) => p.category === cat).length;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setPrayerCategoryFilter(cat)}
+                      className="px-3 py-1.5 rounded-lg border text-xs font-medium min-h-[36px] whitespace-nowrap transition-colors"
+                      style={{
+                        borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                        backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                        color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+                      }}
+                    >
+                      {pickLocalized(PRAYER_CATEGORY_NAMES[cat], lang) ?? cat}{' '}
+                      <span className="font-mono tabular-nums text-[11px]" style={{ opacity: active ? 0.9 : 0.7 }}>
+                        ({count})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <select
+                aria-label={bi('Sắp xếp danh sách kinh', 'Sort prayers')}
+                value={prayerSortBy}
+                onChange={(e) => setPrayerSortBy(e.target.value as AdminPrayerSortMode)}
+                className="rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[36px]"
+                style={{
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  borderColor: 'var(--v-border)',
+                  color: 'var(--v-text-primary)',
+                }}
+              >
+                <option value="DEFAULT">{bi('Thứ tự mặc định', 'Default Order')}</option>
+                <option value="TITLE_ASC">{bi('Tên bài kinh (A → Z)', 'Title (A → Z)')}</option>
+                <option value="CATEGORY">{bi('Theo nhóm kinh', 'By Category')}</option>
+              </select>
             </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              {filteredPrayers.map((p) => {
-                const active = prayerDraft.prayerId === p.id;
-                const title = pickLocalized(p.translations, lang)?.title ?? p.slug;
-                return (
+
+            <AdminFilterStatusStrip
+              shownCount={filteredPrayers.length}
+              totalCount={cms.prayers.length}
+              unitLabel={bi('bài kinh', 'prayers')}
+              activeSummaryParts={[
+                ...(searchQuery.trim() ? [`“${searchQuery.trim()}”`] : []),
+                ...(prayerCategoryFilter !== 'ALL'
+                  ? [pickLocalized(PRAYER_CATEGORY_NAMES[prayerCategoryFilter], lang) ?? prayerCategoryFilter]
+                  : []),
+              ]}
+              hasActiveFilters={hasActivePrayerFilters}
+              onReset={handleResetPrayerFilters}
+              resetLabel={bi('Xóa bộ lọc', 'Clear filters')}
+            />
+
+            {filteredPrayers.length === 0 ? (
+              <div
+                className="rounded-xl border p-5 text-center space-y-2"
+                style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}
+              >
+                <p className="text-xs font-medium" style={{ color: 'var(--v-text-primary)' }}>
+                  {bi('Không tìm thấy bài kinh nào phù hợp với từ khóa.', 'No prayers match your search.')}
+                </p>
+                {hasActivePrayerFilters && (
                   <button
-                    key={p.id}
                     type="button"
-                    onClick={() => loadPrayerFromCms(p)}
-                    className="px-3 py-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 min-h-[36px] transition-colors"
+                    onClick={handleResetPrayerFilters}
+                    className="inline-flex items-center justify-center px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[34px]"
                     style={{
-                      borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
-                      backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
-                      color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                      borderColor: 'var(--v-accent)',
+                      color: 'var(--v-accent)',
+                      backgroundColor: 'var(--v-bg-elevated)',
                     }}
                   >
-                    {title}
+                    {bi('Xóa bộ lọc', 'Clear filters')}
                   </button>
-                );
-              })}
-            </div>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-48 overflow-y-auto pr-0.5">
+                {filteredPrayers.map((p) => {
+                  const active = prayerDraft.prayerId === p.id;
+                  const title = pickLocalized(p.translations, lang)?.title ?? p.slug;
+                  const catLabel = pickLocalized(PRAYER_CATEGORY_NAMES[p.category], lang) ?? p.category;
+                  const langs = Object.keys(p.translations)
+                    .filter((lc) => (p.translations[lc]?.blocks?.length ?? 0) > 0)
+                    .map((lc) => lc.toUpperCase())
+                    .join(' · ');
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => loadPrayerFromCms(p)}
+                      className="text-left px-3 py-2 rounded-lg border transition-colors min-h-[44px]"
+                      style={{
+                        borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                        backgroundColor: active ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
+                      }}
+                    >
+                      <div
+                        className="text-xs font-semibold truncate"
+                        style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-primary)' }}
+                      >
+                        {title}
+                      </div>
+                      <div
+                        className="text-[11px] truncate mt-0.5 flex items-center justify-between gap-2"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        <span className="truncate">{catLabel}</span>
+                        {langs && <span className="font-mono text-[10px] shrink-0">{langs}</span>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </section>

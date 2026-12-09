@@ -12,7 +12,6 @@ import {
   PenLine,
   Plus,
   RotateCcw,
-  Search,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { computeSeasonalContext } from '../../engine/easter-calendar';
@@ -71,7 +70,6 @@ import { SlotCloneModal } from './SlotCloneModal';
 import { CelebrationHoursStatusTable } from './CelebrationHoursStatusTable';
 import {
   getWeekFilterOptionsForSeason,
-  matchesAdminSeasonWeekFilter,
   resolveCelebrationDateISOForYear,
   resolvePsalterWeekFromFilter,
   type AdminSeasonFilterValue,
@@ -86,6 +84,16 @@ import {
   bulkSetTeDeumForCelebrations,
   type CelebrationLayerScope,
 } from '../../services/admin-liturgy-bulk';
+import {
+  filterAdminHourSlots,
+  filterAndSortAdminCelebrations,
+  getCelebrationRankLabelVi,
+  type AdminCelebrationOverrideFilter,
+  type AdminCelebrationRankFilter,
+  type AdminCelebrationSortMode,
+  type AdminSlotStatusFilter,
+} from '../../services/admin-advanced-filter';
+import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 
 type EditorLayerTab = 'PSALTER' | 'SEASON' | 'GENERAL_FEAST' | 'VINCENTIAN_FEAST' | 'COMMON';
 
@@ -149,13 +157,18 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
   // Layer 5 (Common of Saints)
   const [selectedCommon, setSelectedCommon] = useState<CommonOfSaintsCode>('THANH_MUC_TU');
 
-  // Layer 3 & 4 (General & Vincentian celebrations)
+  // Layer 3 & 4 (General & Vincentian celebrations) advanced keyword + facet filters
   const [feastSearch, setFeastSearch] = useState('');
+  const [rankFilter, setRankFilter] = useState<AdminCelebrationRankFilter>('ALL');
+  const [overrideFilter, setOverrideFilter] = useState<AdminCelebrationOverrideFilter>('ALL');
+  const [monthFilter, setMonthFilter] = useState<number | 'ALL'>('ALL');
+  const [celebrationSortBy, setCelebrationSortBy] = useState<AdminCelebrationSortMode>('DATE_ASC');
 
-  // Quick Scope Filter Bar: Liturgical Season + Week + Custom-Only toggle
+  // Quick Scope Filter Bar: Liturgical Season + Week + In-Hour Slot filters
   const [seasonFilter, setSeasonFilter] = useState<AdminSeasonFilterValue>('ALL');
   const [weekFilter, setWeekFilter] = useState<AdminWeekFilterValue>('ALL');
-  const [onlyOverriddenSlots, setOnlyOverriddenSlots] = useState<boolean>(false);
+  const [slotSearch, setSlotSearch] = useState('');
+  const [slotStatusFilter, setSlotStatusFilter] = useState<AdminSlotStatusFilter>('ALL');
 
   const weekFilterOptions = useMemo(
     () => getWeekFilterOptionsForSeason(seasonFilter),
@@ -163,7 +176,14 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
   );
 
   const hasActiveScopeFilter =
-    seasonFilter !== 'ALL' || weekFilter !== 'ALL' || onlyOverriddenSlots;
+    seasonFilter !== 'ALL' ||
+    weekFilter !== 'ALL' ||
+    feastSearch.trim().length > 0 ||
+    rankFilter !== 'ALL' ||
+    overrideFilter !== 'ALL' ||
+    monthFilter !== 'ALL' ||
+    slotSearch.trim().length > 0 ||
+    slotStatusFilter !== 'ALL';
 
   const handleChangeSeasonFilter = (nextSeason: AdminSeasonFilterValue) => {
     setSeasonFilter(nextSeason);
@@ -185,8 +205,12 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
   const handleResetScopeFilters = () => {
     setSeasonFilter('ALL');
     setWeekFilter('ALL');
-    setOnlyOverriddenSlots(false);
     setFeastSearch('');
+    setRankFilter('ALL');
+    setOverrideFilter('ALL');
+    setMonthFilter('ALL');
+    setSlotSearch('');
+    setSlotStatusFilter('ALL');
   };
 
   const handleSyncFilterToToday = () => {
@@ -201,6 +225,9 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     setPsalterWeek(seasonal.psalterWeek);
     setDayOfWeek(seasonal.dayOfWeek);
     setFeastSearch('');
+    setRankFilter('ALL');
+    setOverrideFilter('ALL');
+    setMonthFilter('ALL');
   };
 
   const sortCelebrationsByYearDate = useMemo(() => {
@@ -829,8 +856,11 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     }
     setMobilePane('SLOTS');
     if (focusSlotId) {
-      if (onlyOverriddenSlots) {
-        setOnlyOverriddenSlots(false);
+      if (slotStatusFilter !== 'ALL') {
+        setSlotStatusFilter('ALL');
+      }
+      if (slotSearch.trim()) {
+        setSlotSearch('');
       }
       setTimeout(() => {
         slotRowRefs.current[focusSlotId]?.scrollIntoView({
@@ -841,27 +871,24 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     }
   };
 
+  const totalScopeCelebrations =
+    layerTab === 'VINCENTIAN_FEAST' ? vincentianCelebrations.length : generalCelebrations.length;
+
   const filteredFeasts = useMemo(() => {
+    const scope = layerTab === 'VINCENTIAN_FEAST' ? 'VINCENTIAN_FEAST' : 'GENERAL_FEAST';
     const list = layerTab === 'VINCENTIAN_FEAST' ? vincentianCelebrations : generalCelebrations;
-    const q = feastSearch.trim().toLowerCase();
-    return list.filter((c) => {
-      if (
-        !matchesAdminSeasonWeekFilter({
-          celebration: c,
-          seasonFilter,
-          weekFilter,
-          referenceYear: todayLiturgical.year,
-        })
-      ) {
-        return false;
-      }
-      if (!q) return true;
-      const t = (c.translations?.vi?.title ?? '').toLowerCase();
-      const resolvedISO = resolveCelebrationDateISOForYear(c, todayLiturgical.year);
-      const d = resolvedISO
-        ? `${Number(resolvedISO.slice(8, 10))}/${Number(resolvedISO.slice(5, 7))}`
-        : '';
-      return t.includes(q) || c.slug.toLowerCase().includes(q) || d.includes(q);
+    return filterAndSortAdminCelebrations({
+      celebrations: list,
+      scope,
+      query: feastSearch,
+      seasonFilter,
+      weekFilter,
+      rankFilter,
+      overrideFilter,
+      monthFilter,
+      sortBy: celebrationSortBy,
+      referenceYear: todayLiturgical.year,
+      overridesBundle,
     });
   }, [
     layerTab,
@@ -870,10 +897,15 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     feastSearch,
     seasonFilter,
     weekFilter,
+    rankFilter,
+    overrideFilter,
+    monthFilter,
+    celebrationSortBy,
     todayLiturgical.year,
+    overridesBundle,
   ]);
 
-  // Keep selected feast aligned with filtered list when Season/Week filter narrows the scope
+  // Keep selected feast aligned with filtered list when Season/Week/Keyword filter narrows the scope
   useEffect(() => {
     if (layerTab !== 'VINCENTIAN_FEAST' && layerTab !== 'GENERAL_FEAST') return;
     if (filteredFeasts.length === 0) return;
@@ -888,12 +920,19 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
     }
   }, [layerTab, filteredFeasts, selectedVincentianSlug, selectedGeneralSlug]);
 
-  const visibleSlots = useMemo(() => {
-    if (!onlyOverriddenSlots) return applicableSlots;
-    return applicableSlots.filter(
-      (def) => resolvedSlots[def.id]?.isOverriddenAtCurrentLayer || editingSlotIds.has(def.id)
-    );
-  }, [onlyOverriddenSlots, applicableSlots, resolvedSlots, editingSlotIds]);
+  const visibleSlots = useMemo(
+    () =>
+      filterAdminHourSlots({
+        applicableSlots,
+        resolvedSlots,
+        editingSlotIds,
+        hourType: selectedHour,
+        lang: editLang,
+        query: slotSearch,
+        statusFilter: slotStatusFilter,
+      }),
+    [applicableSlots, resolvedSlots, editingSlotIds, selectedHour, editLang, slotSearch, slotStatusFilter]
+  );
 
   const celebrationStatusRows = useMemo(() => {
     if (!activeCelebrationScope) return [];
@@ -1235,35 +1274,33 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
               {/* Searchable Celebration Selector */}
               <div className="lg:col-span-6 space-y-1.5">
-                <label
-                  htmlFor="slot-feast-select"
-                  className="block text-[11px] font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--v-text-muted)' }}
-                >
-                  {layerTab === 'VINCENTIAN_FEAST'
-                    ? `Chọn Lễ Gia Đình Vinh Sơn (${filteredFeasts.length})`
-                    : `Chọn Lễ Chung Giáo Hội (${filteredFeasts.length})`}
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="slot-feast-select"
+                    className="block text-[11px] font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    {layerTab === 'VINCENTIAN_FEAST'
+                      ? 'Chọn Lễ Gia Đình Vinh Sơn'
+                      : 'Chọn Lễ Chung Giáo Hội'}
+                  </label>
+                  <span
+                    className="text-[11px] font-mono tabular-nums"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    {filteredFeasts.length}/{totalScopeCelebrations} lễ
+                  </span>
+                </div>
                 <div className="flex flex-col sm:flex-row gap-1.5">
-                  <div className="relative sm:w-44 shrink-0">
-                    <Search
-                      className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      style={{ color: 'var(--v-text-muted)' }}
-                    />
-                    <input
-                      type="text"
-                      value={feastSearch}
-                      onChange={(e) => setFeastSearch(e.target.value)}
-                      placeholder="Lọc nhanh tên / ngày..."
-                      aria-label="Lọc nhanh danh sách lễ"
-                      className="w-full rounded-lg border pl-8 pr-2.5 py-2 text-xs min-h-[40px]"
-                      style={{
-                        backgroundColor: 'var(--v-bg-secondary)',
-                        borderColor: 'var(--v-border)',
-                        color: 'var(--v-text-primary)',
-                      }}
-                    />
-                  </div>
+                  <AdminKeywordSearchInput
+                    compact
+                    testId="admin-liturgy-feast-keyword-search"
+                    value={feastSearch}
+                    onChange={setFeastSearch}
+                    placeholder="Tìm tên lễ, ngày (8/12), bậc lễ, nội dung..."
+                    ariaLabel="Tìm kiếm ngày lễ theo từ khóa"
+                    className="sm:w-60 shrink-0"
+                  />
                   <select
                     id="slot-feast-select"
                     value={filteredFeasts.length > 0 ? activeCelebration?.slug ?? '' : ''}
@@ -1275,7 +1312,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                         setSelectedGeneralSlug(e.target.value);
                       }
                     }}
-                    className="flex-1 min-w-0 rounded-lg border px-3 py-2 text-xs font-medium min-h-[40px] disabled:opacity-60"
+                    className="flex-1 min-w-0 rounded-lg border px-3 py-2 text-xs font-medium min-h-[38px] disabled:opacity-60"
                     style={{
                       backgroundColor: 'var(--v-bg-secondary)',
                       borderColor: 'var(--v-border)',
@@ -1283,12 +1320,14 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                     }}
                   >
                     {filteredFeasts.length === 0 ? (
-                      <option value="">Không có lễ nào thuộc Mùa / Tuần đang lọc</option>
+                      <option value="">Không có lễ phù hợp với bộ lọc đang chọn</option>
                     ) : (
                       filteredFeasts.map((c) => {
                         const resolvedISO = resolveCelebrationDateISOForYear(c, todayLiturgical.year);
                         const d = resolvedISO
-                          ? `${Number(resolvedISO.slice(8, 10))}/${Number(resolvedISO.slice(5, 7))} · `
+                          ? `${String(Number(resolvedISO.slice(8, 10))).padStart(2, '0')}/${String(
+                              Number(resolvedISO.slice(5, 7))
+                            ).padStart(2, '0')} · `
                           : '';
                         const key =
                           layerTab === 'VINCENTIAN_FEAST'
@@ -1310,14 +1349,14 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                 </div>
                 {filteredFeasts.length === 0 && hasActiveScopeFilter && (
                   <div className="flex items-center gap-2 text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
-                    <span>Không có lễ phù hợp với Mùa / Tuần đang chọn.</span>
+                    <span>Không có lễ phù hợp từ khóa / bộ lọc.</span>
                     <button
                       type="button"
-                      onClick={() => setWeekFilter('ALL')}
+                      onClick={handleResetScopeFilters}
                       className="font-semibold underline underline-offset-2"
                       style={{ color: 'var(--v-accent)' }}
                     >
-                      Mở rộng tất cả các tuần
+                      Đặt lại bộ lọc
                     </button>
                   </div>
                 )}
@@ -1505,24 +1544,24 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
             </div>
           )}
 
-          {/* SEASON & WEEK SCOPE FILTER BAR ABOVE HOURS LIST */}
+          {/* ADVANCED SCOPE, RANK, STATUS & MONTH FILTER BAR */}
           <div
             className="pt-3 border-t space-y-2.5"
-            aria-label="Bộ lọc phạm vi Mùa phụng vụ và Tuần lễ"
+            aria-label="Bộ lọc nâng cao Giờ Kinh và Ngày lễ"
             style={{ borderColor: 'var(--v-border)' }}
           >
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="flex flex-wrap items-end gap-2.5 flex-1 min-w-0">
+            <div className="flex flex-wrap items-end justify-between gap-2.5">
+              <div className="flex flex-wrap items-end gap-2 flex-1 min-w-0">
                 <div
                   className="inline-flex items-center gap-1.5 text-xs font-semibold pb-2 shrink-0"
                   style={{ color: 'var(--v-text-primary)' }}
                 >
                   <Filter className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} />
-                  <span>Lọc nhanh phạm vi:</span>
+                  <span>Bộ lọc:</span>
                 </div>
 
                 {/* Season Filter */}
-                <div className="min-w-[168px] flex-1 sm:flex-none">
+                <div className="min-w-[146px] flex-1 sm:flex-none">
                   <label
                     htmlFor="admin-liturgy-season-filter"
                     className="block text-[11px] font-medium mb-1"
@@ -1536,7 +1575,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                     onChange={(e) =>
                       handleChangeSeasonFilter(e.target.value as AdminSeasonFilterValue)
                     }
-                    className="w-full rounded-lg border px-2.5 py-2 text-xs font-medium min-h-[40px]"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[38px]"
                     style={{
                       backgroundColor: 'var(--v-bg-secondary)',
                       borderColor:
@@ -1544,7 +1583,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                       color: 'var(--v-text-primary)',
                     }}
                   >
-                    <option value="ALL">Tất cả các Mùa</option>
+                    <option value="ALL">Tất cả Mùa</option>
                     {SEASON_LAYER_OPTIONS.map((s) => (
                       <option key={s.code} value={s.code}>
                         {s.labelVi}
@@ -1554,7 +1593,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                 </div>
 
                 {/* Week Filter */}
-                <div className="min-w-[205px] flex-1 sm:flex-none">
+                <div className="min-w-[168px] flex-1 sm:flex-none">
                   <label
                     htmlFor="admin-liturgy-week-filter"
                     className="block text-[11px] font-medium mb-1"
@@ -1566,7 +1605,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                     id="admin-liturgy-week-filter"
                     value={weekFilter}
                     onChange={(e) => handleChangeWeekFilter(e.target.value)}
-                    className="w-full rounded-lg border px-2.5 py-2 text-xs font-medium min-h-[40px]"
+                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[38px]"
                     style={{
                       backgroundColor: 'var(--v-bg-secondary)',
                       borderColor:
@@ -1582,34 +1621,138 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                   </select>
                 </div>
 
-                {/* Only Overridden Slots Toggle */}
-                <label
-                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium min-h-[40px] cursor-pointer select-none whitespace-nowrap"
-                  style={{
-                    borderColor: onlyOverriddenSlots ? 'var(--v-accent)' : 'var(--v-border)',
-                    backgroundColor: onlyOverriddenSlots
-                      ? 'color-mix(in srgb, var(--v-accent) 10%, var(--v-bg-secondary))'
-                      : 'var(--v-bg-secondary)',
-                    color: onlyOverriddenSlots ? 'var(--v-accent)' : 'var(--v-text-primary)',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={onlyOverriddenSlots}
-                    onChange={(e) => setOnlyOverriddenSlots(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded accent-[var(--v-accent)]"
-                  />
-                  <span>Chỉ hiện ô có phần riêng</span>
-                </label>
+                {(layerTab === 'GENERAL_FEAST' || layerTab === 'VINCENTIAN_FEAST') && (
+                  <>
+                    {/* Month Filter */}
+                    <div className="min-w-[116px] flex-1 sm:flex-none">
+                      <label
+                        htmlFor="admin-liturgy-month-filter"
+                        className="block text-[11px] font-medium mb-1"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        Tháng lễ
+                      </label>
+                      <select
+                        id="admin-liturgy-month-filter"
+                        value={monthFilter === 'ALL' ? 'ALL' : String(monthFilter)}
+                        onChange={(e) =>
+                          setMonthFilter(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
+                        }
+                        className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[38px]"
+                        style={{
+                          backgroundColor: 'var(--v-bg-secondary)',
+                          borderColor:
+                            monthFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+                          color: 'var(--v-text-primary)',
+                        }}
+                      >
+                        <option value="ALL">Mọi tháng</option>
+                        {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => (
+                          <option key={m} value={m}>
+                            Tháng {m}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Rank Filter */}
+                    <div className="min-w-[132px] flex-1 sm:flex-none">
+                      <label
+                        htmlFor="admin-liturgy-rank-filter"
+                        className="block text-[11px] font-medium mb-1"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        Bậc lễ
+                      </label>
+                      <select
+                        id="admin-liturgy-rank-filter"
+                        value={rankFilter}
+                        onChange={(e) =>
+                          setRankFilter(e.target.value as AdminCelebrationRankFilter)
+                        }
+                        className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[38px]"
+                        style={{
+                          backgroundColor: 'var(--v-bg-secondary)',
+                          borderColor:
+                            rankFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+                          color: 'var(--v-text-primary)',
+                        }}
+                      >
+                        <option value="ALL">Mọi bậc lễ</option>
+                        <option value="SOLEMNITY">Lễ Trọng</option>
+                        <option value="FEAST">Lễ Kính</option>
+                        <option value="MEMORIAL">Lễ Nhớ</option>
+                        <option value="OPTIONAL_MEMORIAL">Lễ Nhớ Tự Do</option>
+                      </select>
+                    </div>
+
+                    {/* Override Status Filter */}
+                    <div className="min-w-[144px] flex-1 sm:flex-none">
+                      <label
+                        htmlFor="admin-liturgy-override-filter"
+                        className="block text-[11px] font-medium mb-1"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        Dữ liệu phần riêng
+                      </label>
+                      <select
+                        id="admin-liturgy-override-filter"
+                        value={overrideFilter}
+                        onChange={(e) =>
+                          setOverrideFilter(e.target.value as AdminCelebrationOverrideFilter)
+                        }
+                        className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[38px]"
+                        style={{
+                          backgroundColor: 'var(--v-bg-secondary)',
+                          borderColor:
+                            overrideFilter !== 'ALL' ? 'var(--v-accent)' : 'var(--v-border)',
+                          color: 'var(--v-text-primary)',
+                        }}
+                      >
+                        <option value="ALL">Tất cả lễ</option>
+                        <option value="HAS_OVERRIDES">Đã có phần riêng</option>
+                        <option value="INHERITED_ONLY">Chỉ đang kế thừa</option>
+                      </select>
+                    </div>
+
+                    {/* Sort Celebrations */}
+                    <div className="min-w-[146px] flex-1 sm:flex-none">
+                      <label
+                        htmlFor="admin-liturgy-sort"
+                        className="block text-[11px] font-medium mb-1"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        Sắp xếp
+                      </label>
+                      <select
+                        id="admin-liturgy-sort"
+                        value={celebrationSortBy}
+                        onChange={(e) =>
+                          setCelebrationSortBy(e.target.value as AdminCelebrationSortMode)
+                        }
+                        className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium min-h-[38px]"
+                        style={{
+                          backgroundColor: 'var(--v-bg-secondary)',
+                          borderColor: 'var(--v-border)',
+                          color: 'var(--v-text-primary)',
+                        }}
+                      >
+                        <option value="DATE_ASC">Theo lịch ngày</option>
+                        <option value="OVERRIDES_FIRST">Có phần riêng trước</option>
+                        <option value="NAME_ASC">Tên lễ (A → Z)</option>
+                      </select>
+                    </div>
+                  </>
+                )}
               </div>
 
-              {/* Filter Status, Today Sync & Clear Button */}
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0 pb-1">
+              {/* Today Sync Button */}
+              <div className="flex items-center gap-2 shrink-0 pb-0.5">
                 <button
                   type="button"
                   onClick={handleSyncFilterToToday}
                   title={`Đồng bộ theo lịch hôm nay (${todayLiturgical.displayDateVi})`}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap min-h-[36px] transition-colors hover:opacity-85"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap min-h-[38px] transition-colors hover:opacity-85"
                   style={{
                     borderColor: 'var(--v-accent)',
                     backgroundColor: 'color-mix(in srgb, var(--v-accent) 10%, var(--v-bg-secondary))',
@@ -1619,32 +1762,47 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                   <CalendarCheck2 className="w-3.5 h-3.5" />
                   <span>Hôm nay ({todayLiturgical.displayDateVi})</span>
                 </button>
-                {hasActiveScopeFilter && (
-                  <>
-                    <span
-                      className="text-xs tabular-nums"
-                      style={{ color: 'var(--v-text-muted)' }}
-                    >
-                      {seasonFilter !== 'ALL' ? getSeasonLayerLabelVi(seasonFilter) : 'Mọi mùa'}
-                      {weekFilter !== 'ALL'
-                        ? ` · ${weekFilterOptions.find((o) => o.value === weekFilter)?.labelVi ?? ''}`
-                        : ''}
-                      {(layerTab === 'GENERAL_FEAST' || layerTab === 'VINCENTIAN_FEAST') &&
-                        ` · ${filteredFeasts.length} lễ`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleResetScopeFilters}
-                      className="inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2 whitespace-nowrap min-h-[32px]"
-                      style={{ color: 'var(--v-accent)' }}
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>Đặt lại</span>
-                    </button>
-                  </>
-                )}
               </div>
             </div>
+
+            {(layerTab === 'GENERAL_FEAST' || layerTab === 'VINCENTIAN_FEAST') ? (
+              <AdminFilterStatusStrip
+                shownCount={filteredFeasts.length}
+                totalCount={totalScopeCelebrations}
+                unitLabel="ngày lễ"
+                activeSummaryParts={[
+                  ...(feastSearch.trim() ? [`“${feastSearch.trim()}”`] : []),
+                  ...(seasonFilter !== 'ALL' ? [getSeasonLayerLabelVi(seasonFilter)] : []),
+                  ...(weekFilter !== 'ALL'
+                    ? [weekFilterOptions.find((o) => o.value === weekFilter)?.labelVi ?? '']
+                    : []),
+                  ...(monthFilter !== 'ALL' ? [`Tháng ${monthFilter}`] : []),
+                  ...(rankFilter !== 'ALL' ? [getCelebrationRankLabelVi(rankFilter)] : []),
+                  ...(overrideFilter === 'HAS_OVERRIDES'
+                    ? ['Đã có phần riêng']
+                    : overrideFilter === 'INHERITED_ONLY'
+                      ? ['Chỉ kế thừa']
+                      : []),
+                ].filter(Boolean)}
+                hasActiveFilters={hasActiveScopeFilter}
+                onReset={handleResetScopeFilters}
+                resetLabel="Đặt lại bộ lọc"
+              />
+            ) : (
+              hasActiveScopeFilter && (
+                <div className="flex items-center justify-end pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleResetScopeFilters}
+                    className="inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2 whitespace-nowrap min-h-[30px]"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Đặt lại bộ lọc</span>
+                  </button>
+                </div>
+              )
+            )}
           </div>
 
           {/* Hour Bar + Language Picker */}
@@ -1751,6 +1909,9 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
       {activeCelebrationScope && (
         <CelebrationHoursStatusTable
           rows={celebrationStatusRows}
+          totalCount={totalScopeCelebrations}
+          hasActiveFilters={hasActiveScopeFilter}
+          onResetFilters={handleResetScopeFilters}
           hourType={selectedHour}
           hourLabel={currentHourLabel}
           activeCelebrationSlug={activeCelebration?.slug ?? ''}
@@ -1808,44 +1969,102 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
           style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
         >
           <div
-            className="px-5 py-3.5 border-b flex items-center justify-between gap-3"
+            className="px-5 py-3.5 border-b space-y-3"
             style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}
           >
-            <div className="min-w-0">
-              <h3
-                className="text-sm font-semibold truncate"
-                style={{ color: 'var(--v-text-primary)' }}
-              >
-                {activeTarget.labelVi} · {currentHourLabel}
-              </h3>
-              <p className="text-[11px] mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
-                Mỗi mục dưới đây là một khối độc lập. Mục để trống sẽ tự động hiển thị phần kế
-                thừa.
-              </p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3
+                  className="text-sm font-semibold truncate"
+                  style={{ color: 'var(--v-text-primary)' }}
+                >
+                  {activeTarget.labelVi} · {currentHourLabel}
+                </h3>
+                <p className="text-[11px] mt-0.5" style={{ color: 'var(--v-text-muted)' }}>
+                  Mỗi mục dưới đây là một khối độc lập. Mục để trống sẽ tự động hiển thị phần kế
+                  thừa.
+                </p>
+              </div>
+              {kpvFallbackState.loading && (
+                <span
+                  className="inline-flex items-center gap-1.5 text-xs shrink-0"
+                  style={{ color: 'var(--v-text-muted)' }}
+                >
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  Đang nạp KPV...
+                </span>
+              )}
             </div>
-            {kpvFallbackState.loading && (
-              <span
-                className="inline-flex items-center gap-1.5 text-xs shrink-0"
-                style={{ color: 'var(--v-text-muted)' }}
-              >
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Đang nạp KPV...
-              </span>
-            )}
+
+            {/* In-Hour Slot Quick Keyword & Status Filter */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <AdminKeywordSearchInput
+                compact
+                testId="admin-liturgy-slot-keyword-search"
+                value={slotSearch}
+                onChange={setSlotSearch}
+                placeholder="Lọc nhanh mục giờ kinh (Thánh vịnh, Lời nguyện, trích dẫn, nội dung)..."
+                ariaLabel="Lọc các mục trong giờ kinh theo từ khóa"
+                className="flex-1 min-w-0"
+              />
+              <div className="inline-flex items-center gap-1 shrink-0">
+                {(
+                  [
+                    {
+                      id: 'ALL' as const,
+                      label: `Tất cả (${applicableSlots.length})`,
+                    },
+                    {
+                      id: 'OVERRIDDEN' as const,
+                      label: `Phần riêng (${overriddenCountInHour})`,
+                    },
+                    {
+                      id: 'INHERITED' as const,
+                      label: `Kế thừa (${Math.max(0, applicableSlots.length - overriddenCountInHour)})`,
+                    },
+                  ]
+                ).map((opt) => {
+                  const active = slotStatusFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSlotStatusFilter(opt.id)}
+                      className="px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold whitespace-nowrap min-h-[36px] tabular-nums transition-colors"
+                      style={{
+                        borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                        backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
+                        color: active ? '#ffffff' : 'var(--v-text-primary)',
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div className="divide-y" style={{ borderColor: 'var(--v-border)' }}>
             {visibleSlots.length === 0 && (
               <div className="p-8 text-center space-y-2.5">
                 <p className="text-sm font-medium" style={{ color: 'var(--v-text-primary)' }}>
-                  Giờ kinh này chưa có ô nào được ghi đè phần riêng.
+                  {slotSearch.trim()
+                    ? `Không tìm thấy mục nào khớp với từ khóa “${slotSearch.trim()}”.`
+                    : slotStatusFilter === 'OVERRIDDEN'
+                      ? 'Giờ kinh này chưa có mục nào được ghi đè phần riêng.'
+                      : 'Tất cả các mục trong giờ kinh này đều đã có phần riêng.'}
                 </p>
                 <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
-                  Tất cả {applicableSlots.length} mục hiện đang tự động kế thừa từ lớp mặc định.
+                  Giờ kinh có tổng cộng {applicableSlots.length} mục ({overriddenCountInHour} phần
+                  riêng).
                 </p>
                 <button
                   type="button"
-                  onClick={() => setOnlyOverriddenSlots(false)}
+                  onClick={() => {
+                    setSlotSearch('');
+                    setSlotStatusFilter('ALL');
+                  }}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[38px]"
                   style={{
                     borderColor: 'var(--v-accent)',
@@ -1853,7 +2072,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                     backgroundColor: 'var(--v-bg-secondary)',
                   }}
                 >
-                  Hiển thị tất cả {applicableSlots.length} mục để chọn ghi đè
+                  Hiển thị tất cả {applicableSlots.length} mục
                 </button>
               </div>
             )}

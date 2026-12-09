@@ -27,6 +27,8 @@ export interface StructuredLiturgyBlock {
   label?: string;
   stanza?: number;
   text?: string;
+  /** Optional sanitized rich HTML created by the Admin WYSIWYG editor (rendered via AST SafeRichTextRenderer) */
+  html?: string;
   lines?: string[];
   leader?: string;
   people?: string;

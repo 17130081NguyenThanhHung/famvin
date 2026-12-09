@@ -496,6 +496,11 @@ export function normalizeDisplayBlocks(
   const result: StructuredLiturgyBlock[] = [];
 
   for (const block of blocks) {
+    if (block.html) {
+      result.push(block);
+      continue;
+    }
+
     if (block.type === 'antiphon') {
       result.push({
         ...block,

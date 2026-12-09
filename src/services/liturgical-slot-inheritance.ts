@@ -13,6 +13,13 @@ import type {
 } from '../types/liturgy';
 import type { SaintProfile } from '../types/heritage';
 import {
+  astNodesToPlainText,
+  isRichHtmlContent,
+  parseSanitizedHtmlToAst,
+  serializeRichTextAst,
+  type RichTextAstNode,
+} from '../lib/rich-text-sanitizer';
+import {
   blocksToEditorText,
   parseEditorTextToBlocks,
 } from './liturgical-smart-formatter';
@@ -1109,20 +1116,54 @@ function buildSlotSectionsFromOverride(
   const text = (override.textByLang?.[lang] ?? override.textByLang?.vi ?? '').trim();
   if (!text) return [];
 
-  // Special support for multi-psalm psalmody separated by "### Title" headings
-  if (slotId === 'slot_psalmody' && /^###\s+/m.test(text)) {
-    const chunks = text.split(/^###\s+/m).filter((c) => c.trim().length > 0);
-    return chunks.map((chunk, idx) => {
-      const lines = chunk.split('\n');
-      const heading = lines[0].trim();
-      const body = lines.slice(1).join('\n').trim();
-      const blocks = parseEditorTextToBlocks(body || heading);
-      return {
-        id: `slot-${slotId}-${idx + 1}`,
-        titleByLang: { [lang]: heading || `Thánh vịnh ${idx + 1}`, vi: heading || `Thánh vịnh ${idx + 1}` },
-        blocksByLang: { [lang]: blocks },
-      };
-    });
+  // Special support for multi-psalm psalmody separated by "### Title" headings (plain text or rich HTML)
+  if (slotId === 'slot_psalmody') {
+    if (isRichHtmlContent(text)) {
+      const ast = parseSanitizedHtmlToAst(text);
+      const hasHeadingMarker = ast.some((node) =>
+        /^###\s+/.test(astNodesToPlainText([node]).trim())
+      );
+      if (hasHeadingMarker) {
+        const groups: { heading: string; nodes: RichTextAstNode[] }[] = [];
+        for (const node of ast) {
+          const plain = astNodesToPlainText([node]).trim();
+          const m = plain.match(/^###\s+(.+)$/);
+          if (m) {
+            groups.push({ heading: m[1].trim(), nodes: [] });
+          } else {
+            if (groups.length === 0) {
+              groups.push({ heading: `Thánh vịnh 1`, nodes: [] });
+            }
+            groups[groups.length - 1].nodes.push(node);
+          }
+        }
+        return groups.map((grp, idx) => {
+          const bodyHtml = serializeRichTextAst(grp.nodes);
+          const blocks = parseEditorTextToBlocks(bodyHtml || grp.heading);
+          return {
+            id: `slot-${slotId}-${idx + 1}`,
+            titleByLang: {
+              [lang]: grp.heading || `Thánh vịnh ${idx + 1}`,
+              vi: grp.heading || `Thánh vịnh ${idx + 1}`,
+            },
+            blocksByLang: { [lang]: blocks },
+          };
+        });
+      }
+    } else if (/^###\s+/m.test(text)) {
+      const chunks = text.split(/^###\s+/m).filter((c) => c.trim().length > 0);
+      return chunks.map((chunk, idx) => {
+        const lines = chunk.split('\n');
+        const heading = lines[0].trim();
+        const body = lines.slice(1).join('\n').trim();
+        const blocks = parseEditorTextToBlocks(body || heading);
+        return {
+          id: `slot-${slotId}-${idx + 1}`,
+          titleByLang: { [lang]: heading || `Thánh vịnh ${idx + 1}`, vi: heading || `Thánh vịnh ${idx + 1}` },
+          blocksByLang: { [lang]: blocks },
+        };
+      });
+    }
   }
 
   const blocks: StructuredLiturgyBlock[] = parseEditorTextToBlocks(text);

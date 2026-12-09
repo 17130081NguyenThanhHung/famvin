@@ -22,8 +22,10 @@ import {
   isSaintMissingPortrait,
   type AdminSaintQualityFilter,
 } from '../../services/saints-enrichment';
+import { isRichHtmlContent, sanitizeRichTextHtml } from '../../lib/rich-text-sanitizer';
 import type { CanonizationRank, SaintProfile } from '../../types/heritage';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
+import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 
 interface AdminSaintsEditorProps {
@@ -223,7 +225,9 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
               countryName: countryName.trim(),
               famousQuote: famousQuote.trim(),
               shortBio: shortBio.trim(),
-              fullBiography: fullBiography.trim(),
+              fullBiography: isRichHtmlContent(fullBiography)
+                ? sanitizeRichTextHtml(fullBiography)
+                : fullBiography.trim(),
             },
           },
         };
@@ -863,19 +867,23 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
               </div>
 
               <div className="sm:col-span-6">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--v-text-muted)' }}>
                   {bi(
-                    'Tiểu sử chi tiết (mỗi đoạn cách nhau 1 dòng trống; có thể thêm đoạn bắt đầu bằng “Lời nguyện:”)',
-                    'Full Biography (separate paragraphs with a blank line; optional “Prayer:” paragraph)'
+                    'Tiểu sử chi tiết (hỗ trợ định dạng đậm, nghiêng, màu chữ phụng vụ, căn lề, danh sách & trích dẫn)',
+                    'Full Biography (supports rich text formatting, liturgical colors, alignment, lists & quotes)'
                   )}{' '}
                   ({editLang.toUpperCase()})
                 </label>
-                <textarea
-                  rows={8}
+                <LiturgicalRichTextEditor
                   value={fullBiography}
-                  onChange={(e) => setFullBiography(e.target.value)}
-                  className="w-full rounded-lg border px-3 py-2.5 text-sm leading-relaxed"
-                  style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                  onChange={setFullBiography}
+                  lang={lang}
+                  ariaLabel={bi('Soạn thảo tiểu sử chi tiết', 'Full biography rich text editor')}
+                  minHeightClass="min-h-[240px]"
+                  placeholder={bi(
+                    'Nhập tiểu sử chi tiết của vị Thánh / Chân phước. Có thể dùng thanh công cụ phía trên để căn đều, in đậm, tô màu phụng vụ hoặc tạo trích dẫn nổi bật...',
+                    'Write the full biography. Use the toolbar above for alignment, emphasis, liturgical colors, lists, or quotes...'
+                  )}
                 />
               </div>
             </div>

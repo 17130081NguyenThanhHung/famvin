@@ -8,7 +8,9 @@ import {
   loadVincentianMissal,
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
+import { isRichHtmlContent } from '../../lib/rich-text-sanitizer';
 import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
+import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 import { SaintPortraitFrame } from './SaintPortraitFrame';
 
 interface SaintProfileModalProps {
@@ -171,50 +173,35 @@ export function SaintProfileModal({
               {uiLabel(lang, 'saintBioHeading')}
             </h3>
 
-            <div className="space-y-3.5 font-reader leading-relaxed">
-              {bioParagraphs.map((para, idx) => {
-                const isPrayer = /^(Lời nguyện|Prayer):/i.test(para);
-                if (isPrayer) {
-                  return (
-                    <div
-                      key={idx}
-                      className="rounded-xl border p-4 italic text-sm sm:text-base leading-relaxed"
-                      style={{
-                        backgroundColor: 'color-mix(in srgb, var(--v-accent-soft) 55%, var(--v-bg-secondary))',
-                        borderColor: 'color-mix(in srgb, var(--v-accent) 30%, var(--v-border))',
-                      }}
-                    >
-                      <span className="font-semibold not-italic" style={{ color: 'var(--v-rubric)' }}>
-                        {para.slice(0, para.indexOf(':') + 1)}
-                      </span>
-                      {para.slice(para.indexOf(':') + 1)}
-                    </div>
-                  );
-                }
-                return <p key={idx}>{para}</p>;
-              })}
-            </div>
-
-            {lang === 'vi' && missalFeast && missalFeast.biographyParagraphs.length > 0 && (
-              <details
-                className="mt-4 rounded-xl border p-4"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <summary
-                  className="text-xs font-semibold uppercase tracking-wider cursor-pointer"
-                  style={{ color: 'var(--v-accent)' }}
-                >
-                  {missalFeast.biographyHeading} — {missalFeast.vietnameseTitle} (Sách Lễ Riêng Vinh Sơn)
-                </summary>
-                <div className="mt-3 space-y-3 font-reader text-sm leading-relaxed">
-                  {missalFeast.biographyParagraphs.map((para, idx) => (
-                    <p key={idx}>{para}</p>
-                  ))}
-                </div>
-              </details>
+            {loc.fullBiography && isRichHtmlContent(loc.fullBiography) ? (
+              <SafeRichTextRenderer
+                html={loc.fullBiography}
+                className="space-y-3.5 font-reader leading-relaxed"
+              />
+            ) : (
+              <div className="space-y-3.5 font-reader leading-relaxed">
+                {bioParagraphs.map((para, idx) => {
+                  const isPrayer = /^(Lời nguyện|Prayer):/i.test(para);
+                  if (isPrayer) {
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded-xl border p-4 italic text-sm sm:text-base leading-relaxed"
+                        style={{
+                          backgroundColor: 'color-mix(in srgb, var(--v-accent-soft) 55%, var(--v-bg-secondary))',
+                          borderColor: 'color-mix(in srgb, var(--v-accent) 30%, var(--v-border))',
+                        }}
+                      >
+                        <span className="font-semibold not-italic" style={{ color: 'var(--v-rubric)' }}>
+                          {para.slice(0, para.indexOf(':') + 1)}
+                        </span>
+                        {para.slice(para.indexOf(':') + 1)}
+                      </div>
+                    );
+                  }
+                  return <p key={idx}>{para}</p>;
+                })}
+              </div>
             )}
 
             {lang === 'vi' && missalFeast?.appendix && (

@@ -9,6 +9,7 @@ import {
   normalizeDisplayBlocks,
 } from '../../lib/liturgy-block-format';
 import { parseSafeLiturgicalInline } from '../../services/liturgical-smart-formatter';
+import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 
 interface StructuredLiturgyRendererProps {
   primaryBlocks: StructuredLiturgyBlock[];
@@ -82,6 +83,54 @@ function SingleBlockView({
   showRubrics: boolean;
   readingLayout: 'FOCUS' | 'CHOIR' | 'STUDY';
 }) {
+  if (block.html) {
+    if (block.type === 'antiphon') {
+      return (
+        <div
+          data-liturgy-block="antiphon"
+          className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderTopColor: 'var(--v-border)',
+            borderRightColor: 'var(--v-border)',
+            borderBottomColor: 'var(--v-border)',
+            borderLeftColor: 'var(--v-rubric)',
+          }}
+        >
+          <SafeRichTextRenderer
+            html={block.html}
+            className="font-reader space-y-1.5 leading-relaxed"
+            hideRubrics={!showRubrics}
+          />
+        </div>
+      );
+    }
+
+    if (block.type === 'doxology') {
+      return (
+        <div
+          data-liturgy-block="doxology"
+          className="mt-4 mb-3 pt-3 border-t font-reader italic space-y-2"
+          style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}
+        >
+          <SafeRichTextRenderer
+            html={block.html}
+            className="space-y-1.5 leading-relaxed"
+            hideRubrics={!showRubrics}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <SafeRichTextRenderer
+        html={block.html}
+        className="font-reader my-2.5 space-y-2 leading-relaxed"
+        hideRubrics={!showRubrics}
+      />
+    );
+  }
+
   if (block.type === 'rubric') {
     if (block.label === 'EPIGRAPH') {
       const epigraphLines =

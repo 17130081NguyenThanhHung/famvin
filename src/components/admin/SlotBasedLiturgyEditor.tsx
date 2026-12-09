@@ -32,10 +32,9 @@ import {
   realignHourSectionItemAntiphons,
   resolveClosingAntiphonForSection,
 } from '../../lib/liturgy-block-format';
-import {
-  applyFormattingAction,
-  type FormattingToolbarAction,
-} from '../../services/liturgical-smart-formatter';
+import { isRichHtmlContent, richHtmlToPlainText } from '../../lib/rich-text-sanitizer';
+import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
+import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
 import {
   applyResolvedSlotsToHourSections,
   clearSlotOverrideSparse,
@@ -263,7 +262,6 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
   const [expandedInheritedSlots, setExpandedInheritedSlots] = useState<Set<LiturgicalSlotId>>(
     new Set()
   );
-  const textareaRefs = useRef<Partial<Record<LiturgicalSlotId, HTMLTextAreaElement | null>>>({});
 
   // Built-in KPV book JSON fallbacks loaded asynchronously for real inherited previews
   const [kpvFallbackState, setKpvFallbackState] = useState<{
@@ -675,35 +673,6 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
           : {}),
       }));
     }
-    setTimeout(() => {
-      textareaRefs.current[slotId]?.focus();
-    }, 30);
-  };
-
-  const handleApplyToolbar = (slotId: LiturgicalSlotId, action: FormattingToolbarAction) => {
-    const el = textareaRefs.current[slotId];
-    const currentOverride =
-      overridesBundle[activeTarget.layerKey]?.[selectedHour]?.[slotId];
-    const currentText = currentOverride?.textByLang?.[editLang] ?? '';
-    const start = el?.selectionStart ?? currentText.length;
-    const end = el?.selectionEnd ?? currentText.length;
-    const result = applyFormattingAction(currentText, start, end, action);
-
-    commitSlotUpdate(slotId, (prev) => ({
-      ...prev,
-      textByLang: {
-        ...(prev?.textByLang ?? {}),
-        [editLang]: result.nextValue,
-      },
-    }));
-
-    requestAnimationFrame(() => {
-      const nextEl = textareaRefs.current[slotId];
-      if (nextEl) {
-        nextEl.focus();
-        nextEl.setSelectionRange(result.nextSelectionStart, result.nextSelectionEnd);
-      }
-    });
   };
 
   const handleSetCommonRef = (slug: string, value: string) => {
@@ -1901,12 +1870,16 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                 entry?.inheritedFallbackValue?.textByLang?.[editLang] ??
                 entry?.inheritedFallbackValue?.textByLang?.vi ??
                 '';
-              const inheritedLines = inheritedText ? inheritedText.split('\n') : [];
-              const isInheritedLong = inheritedLines.length > 4 || inheritedText.length > 320;
+              const inheritedIsRich = isRichHtmlContent(inheritedText);
+              const inheritedPlainText = inheritedIsRich
+                ? richHtmlToPlainText(inheritedText)
+                : inheritedText;
+              const inheritedLines = inheritedPlainText ? inheritedPlainText.split('\n') : [];
+              const isInheritedLong = inheritedLines.length > 4 || inheritedPlainText.length > 320;
               const isExpanded = expandedInheritedSlots.has(slotId);
               const inheritedPreviewText =
                 isExpanded || !isInheritedLong
-                  ? inheritedText
+                  ? inheritedPlainText
                   : `${inheritedLines.slice(0, 4).join('\n').slice(0, 320)}…`;
 
               return (
@@ -2020,9 +1993,16 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                               Trích dẫn: {entry.effectiveValue.citation}
                             </div>
                           )}
-                          <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed m-0">
-                            {inheritedPreviewText}
-                          </pre>
+                          {inheritedIsRich && (isExpanded || !isInheritedLong) ? (
+                            <SafeRichTextRenderer
+                              html={inheritedText}
+                              className="space-y-1.5 font-sans text-xs leading-relaxed"
+                            />
+                          ) : (
+                            <pre className="whitespace-pre-wrap font-sans text-xs leading-relaxed m-0">
+                              {inheritedPreviewText}
+                            </pre>
+                          )}
                           {isInheritedLong && (
                             <button
                               type="button"
@@ -2191,36 +2171,10 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                             </div>
                           )}
 
-                          {/* Compact Formatting Toolbar + Copy from Inherited shortcut */}
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1">
-                              {(
-                                [
-                                  { action: 'RUBRIC', label: 'Đỏ chữ nhỏ' },
-                                  { action: 'BOLD', label: 'Đậm' },
-                                  { action: 'ITALIC', label: 'Nghiêng' },
-                                  { action: 'VERSICLE_RESPONSE', label: '℣ / ℟' },
-                                  { action: 'CROSS_SYMBOL', label: '✠' },
-                                ] as const
-                              ).map((btn) => (
-                                <button
-                                  key={btn.action}
-                                  type="button"
-                                  onClick={() => handleApplyToolbar(slotId, btn.action)}
-                                  className="px-2 py-1 rounded border text-[11px] font-medium min-h-[30px]"
-                                  style={{
-                                    borderColor: 'var(--v-border)',
-                                    backgroundColor: 'var(--v-bg-secondary)',
-                                    color: 'var(--v-text-primary)',
-                                  }}
-                                >
-                                  {btn.label}
-                                </button>
-                              ))}
-                            </div>
-
-                            {inheritedText &&
-                              !(currentOverride?.textByLang?.[editLang] ?? '').trim() && (
+                          {/* Copy from Inherited shortcut */}
+                          {inheritedText &&
+                            !(currentOverride?.textByLang?.[editLang] ?? '').trim() && (
+                              <div className="flex justify-end">
                                 <button
                                   type="button"
                                   onClick={() =>
@@ -2231,42 +2185,35 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                                 >
                                   Chép nội dung kế thừa để sửa nhanh
                                 </button>
-                              )}
-                          </div>
+                              </div>
+                            )}
 
-                          {/* Slot Textarea */}
-                          <textarea
-                            ref={(el) => {
-                              textareaRefs.current[slotId] = el;
-                            }}
-                            aria-label={`Nội dung phần riêng cho ${slotTitle}`}
-                            rows={
-                              slotId === 'slot_psalmody' ||
-                              slotId === 'slot_reading_2' ||
-                              slotId === 'slot_intercessions'
-                                ? 7
-                                : slotId === 'slot_hymn' || slotId === 'slot_reading_1'
-                                  ? 5
-                                  : 3
-                            }
+                          {/* Slot WYSIWYG Rich Text Editor */}
+                          <LiturgicalRichTextEditor
                             value={currentOverride?.textByLang?.[editLang] ?? ''}
-                            onChange={(e) => {
-                              const nextText = e.target.value;
+                            onChange={(nextHtml) => {
                               commitSlotUpdate(slotId, (prev) => ({
                                 ...prev,
                                 textByLang: {
                                   ...(prev?.textByLang ?? {}),
-                                  [editLang]: nextText,
+                                  [editLang]: nextHtml,
                                 },
                               }));
                             }}
+                            ariaLabel={`Nội dung phần riêng cho ${slotTitle}`}
                             placeholder={def.placeholderVi}
-                            className="w-full rounded-lg border px-3.5 py-2.5 text-sm leading-relaxed font-sans resize-y"
-                            style={{
-                              backgroundColor: 'var(--v-bg-secondary)',
-                              borderColor: 'var(--v-border)',
-                              color: 'var(--v-text-primary)',
-                            }}
+                            compact
+                            showLiturgicalHelpers
+                            lang={lang}
+                            minHeightClass={
+                              slotId === 'slot_psalmody' ||
+                              slotId === 'slot_reading_2' ||
+                              slotId === 'slot_intercessions'
+                                ? 'min-h-[190px]'
+                                : slotId === 'slot_hymn' || slotId === 'slot_reading_1'
+                                  ? 'min-h-[140px]'
+                                  : 'min-h-[100px]'
+                            }
                           />
                         </>
                       )}

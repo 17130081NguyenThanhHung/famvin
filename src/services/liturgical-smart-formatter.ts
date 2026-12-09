@@ -1,4 +1,14 @@
 import type { HourSectionItem, StructuredLiturgyBlock } from '../types/liturgy';
+import {
+  astNodesToPlainText,
+  escapeHtmlText,
+  isRichHtmlContent,
+  parseSanitizedHtmlToAst,
+  plainTextToRichHtml,
+  sanitizeRichTextHtml,
+  serializeRichTextAst,
+  type RichTextAstNode,
+} from '../lib/rich-text-sanitizer';
 
 export interface SafeInlineRun {
   text: string;
@@ -284,11 +294,87 @@ export function matchSectionHeading(
 const RUBRIC_CUE_LINE_RE =
   /^(?:Thinh\s+lặng|Sau\s+đó|Nếu\s+có|Nếu\s+đọc|Trong\s+mùa|Mùa\s+Chay|Mùa\s+Phục\s+Sinh|Đứng|Ngồi|Quỳ|Làm\s+dấu\s+Thánh\s+Giá|Cúi\s+đầu|Silent\s+pause|All\s+stand|All\s+kneel)/i;
 
+function groupTopLevelRichNodes(ast: RichTextAstNode[]): RichTextAstNode[] {
+  const BLOCK_TAGS = new Set(['p', 'div', 'ul', 'ol', 'blockquote']);
+  const grouped: RichTextAstNode[] = [];
+  let inlineBuf: RichTextAstNode[] = [];
+
+  const flushInline = () => {
+    if (inlineBuf.length === 0) return;
+    const plain = astNodesToPlainText(inlineBuf).trim();
+    if (plain) {
+      grouped.push({
+        type: 'element',
+        tag: 'p',
+        children: inlineBuf,
+      });
+    }
+    inlineBuf = [];
+  };
+
+  for (const node of ast) {
+    if (node.type === 'element' && BLOCK_TAGS.has(node.tag)) {
+      flushInline();
+      grouped.push(node);
+    } else {
+      inlineBuf.push(node);
+    }
+  }
+  flushInline();
+  return grouped;
+}
+
+function parseRichHtmlToBlocks(rawHtml: string): StructuredLiturgyBlock[] {
+  const ast = parseSanitizedHtmlToAst(rawHtml);
+  const topBlocks = groupTopLevelRichNodes(ast);
+  const blocks: StructuredLiturgyBlock[] = [];
+
+  for (const node of topBlocks) {
+    const plain = astNodesToPlainText([node]).trim();
+    if (!plain) continue;
+    const html = serializeRichTextAst([node]);
+
+    const antiphonMatch = plain.match(/^(?:ĐC|Điệp\s+ca)(?:\s*(\d+))?\s*[:.]\s*([\s\S]+)$/i);
+    if (antiphonMatch && node.type === 'element' && (node.tag === 'p' || node.tag === 'div')) {
+      blocks.push({
+        type: 'antiphon',
+        label: antiphonMatch[1] ? `ĐC ${antiphonMatch[1]}` : 'ĐC',
+        text: antiphonMatch[2].trim(),
+        html,
+      });
+      continue;
+    }
+
+    if (/^Vinh\s+danh\s+Chúa\s+Cha|^Glory\s+be\s+to\s+the\s+Father|^Gloria\s+Patri/i.test(plain)) {
+      blocks.push({
+        type: 'doxology',
+        text: plain,
+        html,
+      });
+      continue;
+    }
+
+    blocks.push({
+      type: 'paragraph',
+      role: 'ALL',
+      text: plain,
+      html,
+    });
+  }
+
+  return blocks;
+}
+
 /**
- * Converts normalized editor text (with optional [red], **, *, ℣., ℟., Chủ sự:, Cộng đoàn:, ĐC:)
+ * Converts normalized editor text (either rich WYSIWYG HTML or plain text with [red], **, *, ℣., ℟., Chủ sự:, Cộng đoàn:, ĐC:)
  * into StructuredLiturgyBlock[] for direct rendering via StructuredLiturgyRenderer and CMS storage.
  */
 export function parseEditorTextToBlocks(rawText: string): StructuredLiturgyBlock[] {
+  if (!rawText || !rawText.trim()) return [];
+  if (isRichHtmlContent(rawText)) {
+    return parseRichHtmlToBlocks(rawText);
+  }
+
   const cleaned = cleanRawPdfText(rawText);
   if (!cleaned) return [];
 
@@ -465,6 +551,82 @@ export function smartFormatLiturgicalHour(
   rawText: string,
   lang: string = 'vi'
 ): SmartFormattedHourResult {
+  if (!rawText || !rawText.trim()) {
+    return { cleanedText: '', sections: [], detectedSectionCount: 0, detectedRubricCount: 0 };
+  }
+
+  if (isRichHtmlContent(rawText)) {
+    const sanitized = sanitizeRichTextHtml(rawText);
+    const topNodes = groupTopLevelRichNodes(parseSanitizedHtmlToAst(sanitized));
+    const buckets: { id: string; title: string; titleEn: string; nodes: RichTextAstNode[] }[] = [];
+    const usedIds = new Map<string, number>();
+
+    const nextUniqueId = (baseId: string) => {
+      const count = (usedIds.get(baseId) ?? 0) + 1;
+      usedIds.set(baseId, count);
+      return count === 1 ? baseId : `${baseId}-${count}`;
+    };
+
+    for (const node of topNodes) {
+      const plain = astNodesToPlainText([node]).trim();
+      if (!plain) continue;
+      const isSingleLineParagraph =
+        node.type === 'element' &&
+        (node.tag === 'p' || node.tag === 'div') &&
+        !plain.includes('\n');
+      const heading = isSingleLineParagraph ? matchSectionHeading(plain) : null;
+      if (heading) {
+        buckets.push({
+          id: nextUniqueId(heading.id),
+          title: heading.title,
+          titleEn: heading.canonicalEn,
+          nodes: [],
+        });
+        continue;
+      }
+      if (buckets.length === 0) {
+        buckets.push({
+          id: nextUniqueId('section'),
+          title: lang === 'vi' ? 'Phần kinh chính' : 'Main Section',
+          titleEn: 'Main Section',
+          nodes: [],
+        });
+      }
+      buckets[buckets.length - 1].nodes.push(node);
+    }
+
+    let rubricCount = 0;
+    const sections: HourSectionItem[] = buckets
+      .map((bucket) => {
+        const bucketHtml = serializeRichTextAst(bucket.nodes);
+        const blocks = parseRichHtmlToBlocks(bucketHtml);
+        rubricCount += blocks.filter(
+          (b) =>
+            b.type === 'rubric' ||
+            b.type === 'response' ||
+            (b.html && /#991B1B|var\(--v-rubric\)/i.test(b.html))
+        ).length;
+        return {
+          id: bucket.id,
+          titleByLang: {
+            [lang]: bucket.title,
+            ...(lang !== 'en' ? { en: bucket.titleEn } : {}),
+          },
+          blocksByLang: {
+            [lang]: blocks,
+          },
+        };
+      })
+      .filter((sec) => (sec.blocksByLang[lang]?.length ?? 0) > 0);
+
+    return {
+      cleanedText: sanitized,
+      sections,
+      detectedSectionCount: sections.length,
+      detectedRubricCount: rubricCount,
+    };
+  }
+
   const cleanedText = cleanRawPdfText(rawText);
   if (!cleanedText) {
     return { cleanedText: '', sections: [], detectedSectionCount: 0, detectedRubricCount: 0 };
@@ -535,80 +697,115 @@ export function smartFormatLiturgicalHour(
   };
 }
 
+function singleBlockToPlainEditorText(block: StructuredLiturgyBlock): string {
+  if (block.type === 'rubric') {
+    if (block.label === 'RESPONSORY_XD' && block.text) {
+      return `XĐ: ${block.text}`;
+    }
+    if (block.label === 'RESPONSORY_X' && block.text) {
+      return `X: ${block.text}`;
+    }
+    if (block.label === 'RESPONSORY_D' && block.text) {
+      return `Đ: ${block.text}`;
+    }
+    if (block.text) {
+      return /^\(.*\)$/.test(block.text) ? block.text : `[red]${block.text}[/red]`;
+    }
+    return '';
+  }
+
+  if (block.type === 'antiphon' && block.text) {
+    const tag = block.label ? block.label.replace(/:$/, '') : 'ĐC';
+    return `${tag}: ${block.text}`;
+  }
+
+  if (block.type === 'response') {
+    const isResp = block.label === 'RESPONSORY';
+    const lines: string[] = [];
+    if (block.leader) {
+      lines.push(`${isResp ? '℣.' : 'Chủ sự:'} ${block.leader}`);
+    }
+    if (block.people) {
+      lines.push(`${isResp ? '℟.' : 'Cộng đoàn:'} ${block.people}`);
+    }
+    return lines.join('\n');
+  }
+
+  if (block.type === 'verse') {
+    if (block.lines && block.lines.length > 0) {
+      return block.lines.join('\n');
+    }
+    return block.text ?? '';
+  }
+
+  if (block.type === 'doxology' && block.text) {
+    return block.text;
+  }
+
+  return block.text ?? '';
+}
+
 /**
- * Serializes StructuredLiturgyBlock[] back into clean, human-readable text
- * so non-technical editors can inspect and refine existing prayers or hours easily.
+ * Serializes StructuredLiturgyBlock[] back into clean, human-readable text (or sanitized HTML if rich blocks are present)
+ * so editors can inspect and refine existing prayers or hours losslessly.
  */
 export function blocksToEditorText(blocks: StructuredLiturgyBlock[]): string {
   if (!blocks || blocks.length === 0) return '';
-  const parts: string[] = [];
 
-  for (const block of blocks) {
-    if (block.type === 'rubric') {
-      if (block.label === 'RESPONSORY_XD' && block.text) {
-        parts.push(`XĐ: ${block.text}`);
-      } else if (block.label === 'RESPONSORY_X' && block.text) {
-        parts.push(`X: ${block.text}`);
-      } else if (block.label === 'RESPONSORY_D' && block.text) {
-        parts.push(`Đ: ${block.text}`);
-      } else if (block.text) {
-        parts.push(
-          /^\(.*\)$/.test(block.text) ? block.text : `[red]${block.text}[/red]`
-        );
-      }
-      continue;
-    }
-
-    if (block.type === 'antiphon' && block.text) {
-      const tag = block.label ? block.label.replace(/:$/, '') : 'ĐC';
-      parts.push(`${tag}: ${block.text}`);
-      continue;
-    }
-
-    if (block.type === 'response') {
-      const isResp = block.label === 'RESPONSORY';
-      const lines: string[] = [];
-      if (block.leader) {
-        lines.push(`${isResp ? '℣.' : 'Chủ sự:'} ${block.leader}`);
-      }
-      if (block.people) {
-        lines.push(`${isResp ? '℟.' : 'Cộng đoàn:'} ${block.people}`);
-      }
-      if (lines.length > 0) parts.push(lines.join('\n'));
-      continue;
-    }
-
-    if (block.type === 'verse') {
-      if (block.lines && block.lines.length > 0) {
-        parts.push(block.lines.join('\n'));
-      } else if (block.text) {
-        parts.push(block.text);
-      }
-      continue;
-    }
-
-    if (block.type === 'doxology' && block.text) {
-      parts.push(block.text);
-      continue;
-    }
-
-    if (block.text) {
-      parts.push(block.text);
-    }
+  const hasRichHtml = blocks.some((b) => Boolean(b.html));
+  if (hasRichHtml) {
+    return blocks
+      .map((block) => {
+        if (block.html) return sanitizeRichTextHtml(block.html);
+        const plain = singleBlockToPlainEditorText(block);
+        return plain ? plainTextToRichHtml(plain) : '';
+      })
+      .filter(Boolean)
+      .join('');
   }
 
+  const parts: string[] = [];
+  for (const block of blocks) {
+    const serialized = singleBlockToPlainEditorText(block);
+    if (serialized) parts.push(serialized);
+  }
   return parts.join('\n\n');
 }
 
 /**
  * Serializes HourSectionItem[] into a single clean human-editable document
- * with section headings separated by blank lines.
+ * with section headings separated by blank lines (or rich HTML if rich blocks exist).
  */
 export function hourSectionsToEditorText(
   sections: HourSectionItem[],
   lang: string
 ): string {
   if (!sections || sections.length === 0) return '';
+
+  const hasRichHtml = sections.some((sec) =>
+    (sec.blocksByLang[lang] ?? []).some((b) => Boolean(b.html))
+  );
+
+  if (hasRichHtml) {
+    return sections
+      .map((sec) => {
+        const title =
+          sec.titleByLang[lang] ?? sec.titleByLang.vi ?? sec.titleByLang.en ?? sec.id;
+        const blocks = sec.blocksByLang[lang] ?? [];
+        const bodyHtml = blocks
+          .map((block) => {
+            if (block.html) return sanitizeRichTextHtml(block.html);
+            const plain = singleBlockToPlainEditorText(block);
+            return plain ? plainTextToRichHtml(plain) : '';
+          })
+          .filter(Boolean)
+          .join('');
+        return `<p><strong>${escapeHtmlText(title)}</strong></p>${bodyHtml}`;
+      })
+      .filter(Boolean)
+      .join('');
+  }
+
   return sections
     .map((sec) => {
       const title =

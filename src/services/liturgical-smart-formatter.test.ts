@@ -135,3 +135,45 @@ test('blocksToEditorText and hourSectionsToEditorText round-trip cleanly', () =>
   );
   assert.ok(hourText.startsWith('Mở đầu\nChủ sự: Lạy Chúa'));
 });
+
+test('rich HTML prayer and hour content parses, sanitizes, and round-trips losslessly', () => {
+  const richPrayerHtml =
+    '<p style="text-align: center"><span style="color: #991B1B"><strong>ĐC:</strong></span> Lạy Chúa, xin <u>thương xót</u> <script>evil()</script>chúng con.</p>' +
+    '<ul><li>Xin ban bình an</li><li>Xin thêm đức ái</li></ul>' +
+    '<blockquote>Người nghèo là chủ nhân của chúng ta.</blockquote>';
+
+  const blocks = parseEditorTextToBlocks(richPrayerHtml);
+  assert.equal(blocks.length, 3);
+  assert.equal(blocks[0].type, 'antiphon');
+  assert.equal(blocks[0].label, 'ĐC');
+  assert.ok(blocks[0].text?.includes('Lạy Chúa, xin thương xót chúng con.'));
+  assert.ok(blocks[0].html?.includes('text-align: center'));
+  assert.ok(blocks[0].html?.includes('#991B1B'));
+  assert.ok(!blocks[0].html?.includes('<script'));
+
+  assert.equal(blocks[1].type, 'paragraph');
+  assert.ok(blocks[1].html?.includes('<ul><li>Xin ban bình an</li>'));
+  assert.ok(blocks[2].html?.includes('<blockquote>Người nghèo là chủ nhân của chúng ta.</blockquote>'));
+
+  const roundTripped = blocksToEditorText(blocks);
+  assert.ok(roundTripped.includes('text-align: center'));
+  assert.ok(roundTripped.includes('<u>thương xót</u>'));
+  assert.ok(roundTripped.includes('<blockquote>Người nghèo là chủ nhân của chúng ta.</blockquote>'));
+
+  const richHourHtml =
+    '<p><strong>Mở đầu</strong></p>' +
+    '<p><span style="color: #991B1B"><strong>℣.</strong></span> Lạy Chúa Trời, xin tới giúp con.</p>' +
+    '<p><strong>Lời nguyện</strong></p>' +
+    '<p style="text-align: justify">Lạy Chúa, nhờ lời <span style="color: #92400E">Thánh Vinh Sơn</span> chuyển cầu.</p>';
+
+  const formattedHour = smartFormatLiturgicalHour(richHourHtml, 'vi');
+  assert.equal(formattedHour.detectedSectionCount, 2);
+  assert.equal(formattedHour.detectedRubricCount, 1);
+  assert.ok(formattedHour.sections[1].blocksByLang.vi[0].html?.includes('text-align: justify'));
+  assert.ok(formattedHour.sections[1].blocksByLang.vi[0].html?.includes('#92400E'));
+
+  const serializedHour = hourSectionsToEditorText(formattedHour.sections, 'vi');
+  assert.ok(serializedHour.includes('<strong>Mở đầu</strong>'));
+  assert.ok(serializedHour.includes('text-align: justify'));
+});
+

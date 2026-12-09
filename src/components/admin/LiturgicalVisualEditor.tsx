@@ -1,17 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bold,
   BookOpen,
   Clock,
   CloudUpload,
-  Cross,
   Eye,
   EyeOff,
-  Italic,
   Moon,
   PanelRightClose,
   PanelRightOpen,
-  Pilcrow,
   Plus,
   RotateCcw,
   Save,
@@ -30,14 +26,12 @@ import {
 } from '../../lib/offline-db';
 import { HOUR_LABELS, PRAYER_CATEGORY_NAMES, pickLocalized } from '../../lib/i18n';
 import {
-  applyFormattingAction,
   blocksToEditorText,
   buildPsalterHourKey,
   cleanRawPdfText,
   hourSectionsToEditorText,
   parseEditorTextToBlocks,
   smartFormatLiturgicalHour,
-  type FormattingToolbarAction,
 } from '../../services/liturgical-smart-formatter';
 import type { HourSectionItem, LiturgicalHourType, LiturgicalSeasonCode } from '../../types/liturgy';
 import type { PrayerCategory, VincentianPrayerItem } from '../../types/heritage';
@@ -48,6 +42,7 @@ import {
   realignHourSectionItemAntiphons,
   resolveClosingAntiphonForSection,
 } from '../../lib/liturgy-block-format';
+import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { makeHourDeletionId, removeDeletedIds } from '../../services/cms-persistence';
 
@@ -186,7 +181,6 @@ export function LiturgicalVisualEditor({
   const [lastDraftSavedAt, setLastDraftSavedAt] = useState<string | null>(null);
   const [restoredDraftBanner, setRestoredDraftBanner] = useState<string | null>(null);
   const [isDirty, setIsDirty] = useState<boolean>(false);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Working state for HOURS mode
   const [hourDraft, setHourDraft] = useState<WorkingHourDraft>(() => {
@@ -426,23 +420,6 @@ export function LiturgicalVisualEditor({
         bodyByLang: { ...prev.bodyByLang, [editLang]: nextVal },
       }));
     }
-  };
-
-  const handleToolbarAction = (action: FormattingToolbarAction) => {
-    const el = textareaRef.current;
-    const start = el ? el.selectionStart : currentBodyText.length;
-    const end = el ? el.selectionEnd : currentBodyText.length;
-    const result = applyFormattingAction(currentBodyText, start, end, action);
-    setCurrentBodyText(result.nextValue);
-    window.requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        textareaRef.current.focus();
-        textareaRef.current.setSelectionRange(
-          result.nextSelectionStart,
-          result.nextSelectionEnd
-        );
-      }
-    });
   };
 
   const handleApplySmartPaste = () => {
@@ -1294,100 +1271,13 @@ export function LiturgicalVisualEditor({
             </div>
           )}
 
-          {/* 1-Tap Liturgical Formatting Toolbar (Sticky near bottom on Mobile for thumb access, inline on iPad/Desktop) */}
-          <div className="space-y-2.5 flex flex-col">
-            <div
-              data-testid="editor-formatting-toolbar"
-              className="order-2 md:order-1 sticky bottom-[60px] md:static z-20 -mx-4 px-3 py-2 md:mx-0 md:p-0 border-y md:border-y-0 backdrop-blur-md md:backdrop-blur-none flex md:flex-wrap items-center gap-1.5 overflow-x-auto scrollbar-none"
-              style={{
-                backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
-                borderColor: 'var(--v-border)',
-              }}
-              role="toolbar"
-              aria-label={bi('Thanh công cụ định dạng 1 chạm', 'One-tap liturgical formatting toolbar')}
-            >
-              <button
-                type="button"
-                onClick={() => handleToolbarAction('RUBRIC')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
-                style={{
-                  borderColor: 'var(--v-rubric)',
-                  color: 'var(--v-rubric)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <Type className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{bi('Chữ đỏ', 'Red Rubric')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleToolbarAction('BOLD')}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <Bold className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{bi('In đậm', 'Bold')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleToolbarAction('ITALIC')}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-medium min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <Italic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{bi('In nghiêng', 'Italic')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleToolbarAction('STANZA_BREAK')}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-medium min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <Pilcrow className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{bi('Ngắt khổ', 'Stanza')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleToolbarAction('CROSS_SYMBOL')}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <Cross className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--v-rubric)' }} aria-hidden="true" />
-                <span>{bi('Chèn ✠', 'Insert ✠')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleToolbarAction('VERSICLE_RESPONSE')}
-                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] md:min-h-[38px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <span>{bi('Xướng ℣ / Đáp ℟', 'Insert ℣ / ℟')}</span>
-              </button>
-
+          {/* Word-like WYSIWYG Liturgical Rich Text Editor */}
+          <div className="space-y-2.5 flex flex-col" data-testid="editor-formatting-toolbar">
+            <div className="md:hidden flex justify-end">
               <button
                 type="button"
                 onClick={() => setSmartPasteOpen((o) => !o)}
-                className="md:hidden inline-flex items-center gap-1 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[40px]"
                 style={{
                   borderColor: 'var(--v-accent)',
                   backgroundColor: 'var(--v-accent-soft)',
@@ -1395,31 +1285,32 @@ export function LiturgicalVisualEditor({
                 }}
               >
                 <Wand2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>{bi('Dán PDF', 'Smart Paste')}</span>
+                <span>{bi('Dán PDF & Tự động định dạng', 'Smart Paste')}</span>
               </button>
             </div>
 
-            <textarea
-              ref={textareaRef}
-              rows={15}
+            <LiturgicalRichTextEditor
               value={currentBodyText}
-              onChange={(e) => setCurrentBodyText(e.target.value)}
+              onChange={setCurrentBodyText}
+              lang={lang}
+              showLiturgicalHelpers
+              minHeightClass="min-h-[340px]"
+              ariaLabel={
+                mode === 'HOURS'
+                  ? bi('Trình soạn thảo nội dung Giờ Kinh', 'Liturgical hour rich text editor')
+                  : bi('Trình soạn thảo nội dung Kinh Nguyện', 'Prayer rich text editor')
+              }
               placeholder={
                 mode === 'HOURS'
                   ? bi(
-                      'Nhập nội dung Giờ Kinh hoặc bấm "Dán văn bản thô & Tự động định dạng" ở trên.\nVí dụ:\nMở đầu\nChủ sự: ✠ Lạy Chúa Trời, xin tới giúp con.\nCộng đoàn: Muôn lạy Chúa xin mau phù trợ.\n\nThánh thi\nÁnh dương rực rỡ ban mai...',
+                      'Nhập nội dung Giờ Kinh hoặc bấm "Dán văn bản thô & Tự động định dạng" ở trên.\nVí dụ:\nMở đầu\n℣. Lạy Chúa Trời, xin tới giúp con.\n℟. Muôn lạy Chúa xin mau phù trợ.\n\nThánh thi\nÁnh dương rực rỡ ban mai...',
                       'Type liturgy text or click "Smart Paste & Auto-Format" above...'
                     )
                   : bi(
-                      'Nhập nội dung bài kinh hoặc dùng thanh định dạng 1 chạm phía trên...',
-                      'Type prayer text or use the one-tap toolbar above...'
+                      'Nhập nội dung bài kinh và sử dụng thanh công cụ định dạng trực quan phía trên (in đậm, nghiêng, gạch chân, đỏ phụng vụ, căn giữa, trích dẫn)...',
+                      'Type prayer text and use the visual formatting toolbar above...'
                     )
               }
-              className="order-1 md:order-2 w-full rounded-xl border px-3.5 sm:px-4 py-3 text-sm leading-relaxed font-sans"
-              style={{
-                backgroundColor: 'var(--v-bg-secondary)',
-                borderColor: 'var(--v-border)',
-              }}
             />
           </div>
 

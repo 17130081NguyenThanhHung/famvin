@@ -41,6 +41,8 @@ import {
 } from '../../services/liturgical-bookmarks';
 import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
 import {
+  isScriptureReadingTitle,
+  normalizeHourSectionItemReadings,
   realignHourSectionItemAntiphons,
   resolveClosingAntiphonForSection,
 } from '../../lib/liturgy-block-format';
@@ -1054,7 +1056,9 @@ export function LiturgyWorkspace({
       }
 
       return {
-        sections: ensureUniqueHourSectionIds(finalSections),
+        sections: ensureUniqueHourSectionIds(
+          normalizeHourSectionItemReadings(finalSections, lang)
+        ),
         invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
         complineHymnSectionId: withCompline.complineHymnSectionId,
         complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
@@ -2356,50 +2360,77 @@ export function LiturgyWorkspace({
                         lang={lang}
                       />
                     )}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3
-                        className="font-reader-subheading font-semibold"
-                        style={{ color: 'var(--v-rubric)' }}
-                      >
-                        {sectionTitle}
-                      </h3>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {section.citation && (
-                          <span className="font-reader-note font-medium" style={{ color: 'var(--v-text-muted)' }}>
-                            {localizeCitation(section.citation, lang)}
-                          </span>
-                        )}
-                        <PassageBookmarkButton
-                          isBookmarked={isBookmarked}
-                          passageTitle={sectionTitle}
-                          onToggle={() => {
-                            const { excerpt, fullText } = extractPassageText(pBlocks);
-                            handleTogglePassageBookmark({
-                              id: bookmarkId,
-                              kind: 'HOUR',
-                              dateISO: resolvedDay.localDateISO,
-                              formattedDate,
-                              celebrationTitle: displayedCelebration.title,
-                              contextLabel: hourContextLabel,
-                              title: sectionTitle,
-                              citation: section.citation,
-                              excerpt,
-                              fullText,
-                              branchCode: prefs.branchCode,
-                              lang,
-                              hour: currentHour,
-                              sectionId: section.id,
-                              invitatoryPsalm: isInvitatoryPsalmSection
-                                ? invitatoryPsalm
-                                : undefined,
-                              complineHymn: isComplineHymnSection
-                                ? effectiveComplineHymn
-                                : undefined,
-                            });
-                          }}
-                        />
-                      </div>
-                    </div>
+                    {(() => {
+                      const isReadingSection = isScriptureReadingTitle(sectionTitle);
+                      return (
+                        <div
+                          className={
+                            isReadingSection
+                              ? 'flex items-center justify-between gap-2 min-w-0'
+                              : 'flex flex-wrap items-center justify-between gap-2'
+                          }
+                          data-testid={isReadingSection ? 'reading-section-header' : undefined}
+                        >
+                          <h3
+                            className={`font-reader-subheading font-semibold${isReadingSection ? ' shrink-0' : ''}`}
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            {sectionTitle}
+                          </h3>
+                          <div
+                            className={`flex items-center justify-end gap-2${isReadingSection ? ' min-w-0' : ' shrink-0'}`}
+                          >
+                            {section.citation && (
+                              <span
+                                data-testid={isReadingSection ? 'reading-citation' : undefined}
+                                className={
+                                  isReadingSection
+                                    ? 'font-reader-note italic font-medium text-right truncate'
+                                    : 'font-reader-note font-medium'
+                                }
+                                style={{
+                                  color: isReadingSection
+                                    ? 'var(--v-rubric)'
+                                    : 'var(--v-text-muted)',
+                                }}
+                                title={localizeCitation(section.citation, lang)}
+                              >
+                                {localizeCitation(section.citation, lang)}
+                              </span>
+                            )}
+                            <PassageBookmarkButton
+                              isBookmarked={isBookmarked}
+                              passageTitle={sectionTitle}
+                              onToggle={() => {
+                                const { excerpt, fullText } = extractPassageText(pBlocks);
+                                handleTogglePassageBookmark({
+                                  id: bookmarkId,
+                                  kind: 'HOUR',
+                                  dateISO: resolvedDay.localDateISO,
+                                  formattedDate,
+                                  celebrationTitle: displayedCelebration.title,
+                                  contextLabel: hourContextLabel,
+                                  title: sectionTitle,
+                                  citation: section.citation,
+                                  excerpt,
+                                  fullText,
+                                  branchCode: prefs.branchCode,
+                                  lang,
+                                  hour: currentHour,
+                                  sectionId: section.id,
+                                  invitatoryPsalm: isInvitatoryPsalmSection
+                                    ? invitatoryPsalm
+                                    : undefined,
+                                  complineHymn: isComplineHymnSection
+                                    ? effectiveComplineHymn
+                                    : undefined,
+                                });
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <StructuredLiturgyRenderer
                       primaryBlocks={pBlocks}
                       secondaryBlocks={sBlocks}

@@ -28,7 +28,10 @@ import {
 import type { LiturgicalHourType } from '../../types/liturgy';
 import { HOUR_LABELS, pickLocalized, uiLabel } from '../../lib/i18n';
 import { StructuredLiturgyRenderer } from './StructuredLiturgyRenderer';
-import { resolveClosingAntiphonForSection } from '../../lib/liturgy-block-format';
+import {
+  isScriptureReadingTitle,
+  resolveClosingAntiphonForSection,
+} from '../../lib/liturgy-block-format';
 import { InvitatoryPsalmSelector } from './InvitatoryPsalmSelector';
 import { ComplineHymnSelector } from './ComplineHymnSelector';
 import { ComplineMarianSelector } from './ComplineMarianSelector';
@@ -1024,22 +1027,41 @@ export function KpvBookBrowserModal({
                             lang={lang}
                           />
                         )}
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <h4
-                            className="text-lg font-semibold font-editorial"
-                            style={{ color: 'var(--v-rubric)' }}
-                          >
-                            {section.title}
-                          </h4>
-                          {section.citation && (
-                            <span
-                              className="text-xs font-medium"
-                              style={{ color: 'var(--v-text-muted)' }}
+                        {(() => {
+                          const isReadingSection = isScriptureReadingTitle(section.title);
+                          return (
+                            <div
+                              className={
+                                isReadingSection
+                                  ? 'flex items-center justify-between gap-2 min-w-0'
+                                  : 'flex flex-wrap items-baseline justify-between gap-2'
+                              }
                             >
-                              {section.citation}
-                            </span>
-                          )}
-                        </div>
+                              <h4
+                                className={`text-lg font-semibold font-editorial${isReadingSection ? ' shrink-0' : ''}`}
+                                style={{ color: 'var(--v-rubric)' }}
+                              >
+                                {section.title}
+                              </h4>
+                              {section.citation && (
+                                <span
+                                  className={
+                                    isReadingSection
+                                      ? 'text-sm italic font-medium text-right truncate'
+                                      : 'text-xs font-medium'
+                                  }
+                                  style={{
+                                    color: isReadingSection
+                                      ? 'var(--v-rubric)'
+                                      : 'var(--v-text-muted)',
+                                  }}
+                                >
+                                  {section.citation}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })()}
                         <StructuredLiturgyRenderer
                           primaryBlocks={section.blocks}
                           secondaryBlocks={[]}

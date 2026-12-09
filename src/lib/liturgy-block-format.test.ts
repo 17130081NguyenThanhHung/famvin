@@ -1201,6 +1201,196 @@ test('Compline Marian Antiphon compact labels match exact Vietnamese + Latin spe
   ]);
 });
 
+test('Scripture Reading normalizer strips weekday prefixes, extracts parenthetical/standalone citations cleanly, and sweeps all KPV JSON archives', async () => {
+  const {
+    isScriptureReadingTitle,
+    normalizeHourSectionItemReadings,
+    normalizePdfHourReadingSections,
+    normalizeScriptureReadingData,
+  } = await import('./liturgy-block-format');
+
+  // 1. Exact seasonal Advent Wednesday example: "Thứ Tư (Is 7,14b-15) Này đây Trinh Nữ sẽ thụ thai..."
+  const advWed = normalizeScriptureReadingData({
+    title: 'Lời Chúa',
+    blocks: [
+      {
+        type: 'paragraph',
+        text: 'Thứ Tư (Is 7,14b-15) Này đây Trinh Nữ sẽ thụ thai và sinh hạ con trai, đặt tên là Em-ma-nu-en.',
+      },
+    ],
+  });
+  assert.equal(advWed.title, 'Lời Chúa');
+  assert.equal(advWed.citation, 'Is 7,14b-15');
+  assert.equal(
+    advWed.blocks[0]?.text,
+    'Này đây Trinh Nữ sẽ thụ thai và sinh hạ con trai, đặt tên là Em-ma-nu-en.'
+  );
+
+  // 2. All weekday prefixes + "x 1Cr 1,7b-9" + NEVER strip genuine scripture "Ngày đó..."
+  const advSat = normalizeScriptureReadingData({
+    title: 'Lời Chúa',
+    blocks: [
+      {
+        type: 'paragraph',
+        text: 'Thứ Bảy (Is 4,2) Ngày đó, chồi non Đức Chúa cho mọc lên sẽ là vinh quang và danh dự.',
+      },
+    ],
+  });
+  assert.equal(advSat.citation, 'Is 4,2');
+  assert.equal(
+    advSat.blocks[0]?.text,
+    'Ngày đó, chồi non Đức Chúa cho mọc lên sẽ là vinh quang và danh dự.'
+  );
+
+  const advTue = normalizeScriptureReadingData({
+    title: 'Lời Chúa',
+    blocks: [
+      {
+        type: 'paragraph',
+        text: 'Thứ Ba (x 1Cr 1,7b-9) Chúng ta mong đợi ngày Đức Giê-su Ki-tô, Chúa chúng ta.',
+      },
+    ],
+  });
+  assert.equal(advTue.citation, 'x. 1Cr 1,7b-9');
+  assert.equal(
+    advTue.blocks[0]?.text,
+    'Chúng ta mong đợi ngày Đức Giê-su Ki-tô, Chúa chúng ta.'
+  );
+
+  // 3. Title-embedded citations & Bài đọc I / Bài đọc II canonicalization + fixing "1 Rm 5,12-21" artifact
+  const commonReading = normalizeScriptureReadingData({
+    title: 'Lời Chúa (Rm 8,28-30)',
+    citation: 'Rm 8,28-30',
+    blocks: [{ type: 'paragraph', text: 'Chúng ta biết rằng: Thiên Chúa làm cho mọi sự đều sinh lợi ích.' }],
+  });
+  assert.equal(commonReading.title, 'Lời Chúa');
+  assert.equal(commonReading.citation, 'Rm 8,28-30');
+
+  const oor1 = normalizeScriptureReadingData({
+    title: 'Bài đọc 1 Rm 5,12-21',
+    citation: '1 Rm 5,12-21',
+    blocks: [{ type: 'paragraph', text: 'Ở đâu tội lỗi đã lan tràn, ở đó ân sủng còn chứa chan gấp bội.' }],
+  });
+  assert.equal(oor1.title, 'Bài đọc I');
+  assert.equal(oor1.citation, 'Rm 5,12-21');
+
+  const oor1Dash = normalizeScriptureReadingData({
+    title: 'Bài đọc 1 – 1Cr 2,1-16',
+    citation: '1Cr 2,1-16',
+    blocks: [{ type: 'paragraph', text: 'Mầu nhiệm Thiên Chúa.' }],
+  });
+  assert.equal(oor1Dash.title, 'Bài đọc I');
+  assert.equal(oor1Dash.citation, '1Cr 2,1-16');
+
+  const oor2Patristic = normalizeScriptureReadingData({
+    title: 'Bài đọc 2 (Thánh Âu-tinh, Bài giảng 12)',
+    blocks: [{ type: 'paragraph', text: 'Anh em thân mến, hãy vui mừng trong Chúa.' }],
+  });
+  assert.equal(oor2Patristic.title, 'Bài đọc II');
+  assert.equal(oor2Patristic.citation, 'Thánh Âu-tinh, Bài giảng 12');
+
+  // 4. Standalone citation-only block + standalone weekday block (Christmas Octave pattern)
+  const standaloneBlocks = normalizeScriptureReadingData({
+    title: 'Lời Chúa',
+    blocks: [
+      { type: 'paragraph', text: 'Ngày 2' },
+      { type: 'paragraph', text: 'Pl 3,20b-21' },
+      { type: 'paragraph', text: 'Quê hương chúng ta ở trên trời.' },
+    ],
+  });
+  assert.equal(standaloneBlocks.citation, 'Pl 3,20b-21');
+  assert.equal(standaloneBlocks.blocks.length, 1);
+  assert.equal(standaloneBlocks.blocks[0]?.text, 'Quê hương chúng ta ở trên trời.');
+
+  // 5. HourSectionItem idempotency & non-reading sections untouched
+  const items = [
+    {
+      id: 'r1',
+      titleByLang: { vi: 'Lời Chúa (1 Pr 5,1-4)' },
+      blocksByLang: {
+        vi: [{ type: 'paragraph' as const, text: 'Chúa Nhật (1 Pr 5,1-4) Cùng các bậc kỳ mục trong anh em...' }],
+      },
+    },
+    {
+      id: 'p1',
+      titleByLang: { vi: 'Lời nguyện' },
+      blocksByLang: {
+        vi: [{ type: 'paragraph' as const, text: 'Lạy Chúa, xin ban ơn cho chúng con.' }],
+      },
+    },
+  ];
+  const once = normalizeHourSectionItemReadings(items, 'vi');
+  const twice = normalizeHourSectionItemReadings(once, 'vi');
+  assert.deepEqual(twice, once, 'normalizeHourSectionItemReadings must be idempotent');
+  assert.equal(once[0].titleByLang.vi, 'Lời Chúa');
+  assert.equal(once[0].citation, '1 Pr 5,1-4');
+  assert.equal(once[0].blocksByLang.vi[0].text, 'Cùng các bậc kỳ mục trong anh em...');
+  assert.equal(once[1].titleByLang.vi, 'Lời nguyện');
+
+  // 6. Full sweep over every KPV JSON file in public/data/kpv-book
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const kpvDir = path.resolve(process.cwd(), 'public/data/kpv-book');
+  let readingCount = 0;
+  const checkList = (
+    file: string,
+    secs: Array<{ id: string; title: string; citation?: string; blocks: StructuredLiturgyBlock[] }>
+  ) => {
+    const normalized = normalizePdfHourReadingSections(secs);
+    for (const sec of normalized) {
+      if (!isScriptureReadingTitle(sec.title)) continue;
+      readingCount += 1;
+      assert.equal(
+        /\([^)]*\d[^)]*\)\s*$/.test(sec.title),
+        false,
+        `${file}: Reading title "${sec.title}" must not retain parenthetical scripture citation`
+      );
+      if (sec.citation) {
+        assert.equal(
+          /^[()]|[()]$/.test(sec.citation),
+          false,
+          `${file}: Citation "${sec.citation}" must not keep wrapping parentheses`
+        );
+      }
+      const firstText = (sec.blocks[0]?.text ?? '').trim();
+      assert.equal(
+        /^(?:Thứ\s+(?:Hai|Ba|Tư|Năm|Sáu|Bảy|[2-7])|Chúa\s+Nhật)\s*(?:[:.,\-–—(]|\s)/i.test(firstText),
+        false,
+        `${file}: Reading body must not start with redundant weekday prefix: "${firstText.slice(0, 60)}"`
+      );
+    }
+  };
+
+  for (const file of fs.readdirSync(kpvDir)) {
+    if (!file.endsWith('.json') || file === 'index.json') continue;
+    const raw = JSON.parse(fs.readFileSync(path.join(kpvDir, file), 'utf8')) as Record<string, any>;
+    if (raw.days) {
+      for (const dv of Object.values<any>(raw.days)) {
+        if (Array.isArray(dv.sections)) checkList(file, dv.sections);
+        if (dv.hours) for (const hv of Object.values<any>(dv.hours)) if (Array.isArray(hv)) checkList(file, hv);
+      }
+    }
+    if (raw.items) {
+      for (const iv of Object.values<any>(raw.items)) {
+        if (iv.hours) for (const hv of Object.values<any>(iv.hours)) if (Array.isArray(hv)) checkList(file, hv);
+      }
+    }
+    if (Array.isArray(raw.entries)) {
+      for (const e of raw.entries) {
+        if (e.hours) for (const hv of Object.values<any>(e.hours)) if (Array.isArray(hv)) checkList(file, hv);
+      }
+    }
+    if (raw.entriesByDate) {
+      for (const list of Object.values<any>(raw.entriesByDate)) {
+        for (const e of list) {
+          if (e.hours) for (const hv of Object.values<any>(e.hours)) if (Array.isArray(hv)) checkList(file, hv);
+        }
+      }
+    }
+  }
+  assert.ok(readingCount >= 200, `Expected full KPV archive sweep to validate >=200 readings, checked ${readingCount}`);
+});
+
 
 
 

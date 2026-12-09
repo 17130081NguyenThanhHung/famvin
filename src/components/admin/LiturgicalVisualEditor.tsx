@@ -43,6 +43,8 @@ import type { HourSectionItem, LiturgicalHourType, LiturgicalSeasonCode } from '
 import type { PrayerCategory, VincentianPrayerItem } from '../../types/heritage';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
 import {
+  isScriptureReadingTitle,
+  normalizeHourSectionItemReadings,
   realignHourSectionItemAntiphons,
   resolveClosingAntiphonForSection,
 } from '../../lib/liturgy-block-format';
@@ -1616,12 +1618,13 @@ export function LiturgicalVisualEditor({
                 ) : (
                   <div className="space-y-7">
                     {(() => {
-                      const alignedLiveHourSections = realignHourSectionItemAntiphons(
-                        liveHourSections,
+                      const alignedLiveHourSections = normalizeHourSectionItemReadings(
+                        realignHourSectionItemAntiphons(liveHourSections, editLang),
                         editLang
                       );
                       return alignedLiveHourSections.map((sec, secIdx) => {
                         const secTitle = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
+                        const isReadingSection = isScriptureReadingTitle(secTitle);
                         const closingAntiphon = resolveClosingAntiphonForSection(
                           alignedLiveHourSections,
                           secIdx,
@@ -1631,12 +1634,30 @@ export function LiturgicalVisualEditor({
                         );
                         return (
                           <div key={sec.id} className="space-y-2.5">
-                            <h4
-                              className="font-editorial text-lg font-semibold"
-                              style={{ color: 'var(--v-rubric)' }}
-                            >
-                              {secTitle}
-                            </h4>
+                            <div className="flex items-center justify-between gap-2 min-w-0">
+                              <h4
+                                className={`font-editorial text-lg font-semibold${isReadingSection ? ' shrink-0' : ''}`}
+                                style={{ color: 'var(--v-rubric)' }}
+                              >
+                                {secTitle}
+                              </h4>
+                              {sec.citation && (
+                                <span
+                                  className={
+                                    isReadingSection
+                                      ? 'text-sm italic font-medium text-right truncate'
+                                      : 'text-xs font-medium'
+                                  }
+                                  style={{
+                                    color: isReadingSection
+                                      ? 'var(--v-rubric)'
+                                      : 'var(--v-text-muted)',
+                                  }}
+                                >
+                                  {sec.citation}
+                                </span>
+                              )}
+                            </div>
                             <StructuredLiturgyRenderer
                               primaryBlocks={sec.blocksByLang[editLang] ?? []}
                               sectionTitle={secTitle}

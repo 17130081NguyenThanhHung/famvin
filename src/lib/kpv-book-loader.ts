@@ -10,7 +10,10 @@ import type {
   ResolvedLiturgicalDay,
   StructuredLiturgyBlock,
 } from '../types/liturgy';
-import { realignPdfHourSectionAntiphons } from './liturgy-block-format';
+import {
+  normalizePdfHourReadingSections,
+  realignPdfHourSectionAntiphons,
+} from './liturgy-block-format';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -569,7 +572,7 @@ export function polishKpvPdfSections(
     cleaned.unshift(buildCanonicalOpeningSection(activeHour, season));
   }
 
-  return realignPdfHourSectionAntiphons(cleaned);
+  return normalizePdfHourReadingSections(realignPdfHourSectionAntiphons(cleaned));
 }
 
 /**

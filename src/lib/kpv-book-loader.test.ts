@@ -447,9 +447,9 @@ test('resolveVerbatimPdfHourSections resolves liturgically accurate hours across
     const dec25Sext = await resolveFor('2026-12-25', '12:00', 'MIDDAY_SEXT');
     const dec25None = await resolveFor('2026-12-25', '15:00', 'MIDDAY_NONE');
     assert.ok(dec25Terce.res && dec25Sext.res && dec25None.res);
-    assert.ok(dec25Terce.res.sections.some((s) => /Tt 2,11-12/i.test(s.titleByLang.vi)));
-    assert.ok(dec25Sext.res.sections.some((s) => /1Ga 4,9/i.test(s.titleByLang.vi)));
-    assert.ok(dec25None.res.sections.some((s) => /Cv 10,36/i.test(s.titleByLang.vi)));
+    assert.ok(dec25Terce.res.sections.some((s) => s.titleByLang.vi === 'Lời Chúa' && /Tt 2,11-12/i.test(s.citation ?? '')));
+    assert.ok(dec25Sext.res.sections.some((s) => s.titleByLang.vi === 'Lời Chúa' && /1Ga 4,9/i.test(s.citation ?? '')));
+    assert.ok(dec25None.res.sections.some((s) => s.titleByLang.vi === 'Lời Chúa' && /Cv 10,36/i.test(s.citation ?? '')));
 
     // 7. Jan 4, 2026 (Epiphany): maps to advent-46 with Epiphany collect & clean EP2 without Monday spillover
     const jan4Ep2 = await resolveFor('2026-01-04', '18:00', 'EVENING_PRAYER_2');

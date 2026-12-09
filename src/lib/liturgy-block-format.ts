@@ -1645,4 +1645,386 @@ export function realignHourSectionItemAntiphons(
   );
 }
 
+// ---------------------------------------------------------------------------
+// Scripture & Patristic Reading Normalization (Lời Chúa / Bài đọc I / Bài đọc II)
+// ---------------------------------------------------------------------------
+
+const SCRIPTURE_READING_TITLE_RE =
+  /^(?:Lời\s+Chúa|Bài\s+[Đđ]ọc(?:\s+(?:ngắn|I{1,2}|[12]))?|Short\s+Reading|First\s+Reading|Second\s+Reading|Scripture\s+Reading|Reading(?:\s+(?:I{1,2}|[12]))?|Parole\s+de\s+Dieu|Lecture(?:\s+(?:I{1,2}|[12]))?|Lectura(?:\s+(?:breve|I{1,2}|[12]))?|Lettura(?:\s+(?:breve|I{1,2}|[12]))?)(?:\s*[:(\-–—·•\s]|$)/i;
+
+const SECOND_READING_TITLE_RE =
+  /^(?:Bài\s+[Đđ]ọc\s+(?:II|2)|Second\s+Reading|Reading\s+(?:II|2)|Lecture\s+(?:II|2)|Lectura\s+(?:II|2)|Lettura\s+(?:II|2))/i;
+
+/**
+ * Biblical books that legitimately take a numeric prefix (1/2/3) in Vietnamese & international abbreviations.
+ */
+const NUMBERED_BIBLICAL_BOOK_RE =
+  /^(?:Sm|V|Sb|Mcb|Cr|Tx|Tm|Pr|Ga|Cor|Pet|Jn|Jo|Thess|Th|Tim|Kgs|Kg|Sam|Chr|Ch|Macc|Mac|Re|R|P|Pi|Co|Ts)\b/i;
+
+/**
+ * Matches a standard Scripture citation such as:
+ * "Is 7,14b-15", "x. Is 61,10", "x 1Cr 1,7b-9", "1 Pr 5,1-4", "Rm 8,28-30", "Đnl 7,6.8-9", "Gđt 13,18-19", "1 V 8,51-53a", "2Cr 1,3-5", "1Ga 5,20"
+ */
+const SCRIPTURE_CITATION_VALUE_RE =
+  /^(?:(?:x|cf|xem)\.?\s*)?(?:[1-3]\s*)?[A-ZĐÀ-Ỹ][A-Za-zÀ-ỹĐđ]{0,7}\.?\s*\d{1,3}\s*(?:[,:]\s*\d[\d\s,.\-–—;a-zA-Z]*|[-–—]\s*\d[\d\s,.\-–—;a-zA-Z]*)?$/;
+
+const PATRISTIC_CITATION_VALUE_RE =
+  /^(?:Trích\s+|Thánh\s+|Chân\s+phước\s+|Đức\s+|CĐ\s+|Công\s+đồng\s+|Hiến\s+chế\s+|Sách\s+|Thư\s+|Bài\s+giảng\s+|St\.?\s+|Bl\.?\s+)/i;
+
+const LEADING_WEEKDAY_PREFIX_RE =
+  /^(?:(?:Ngày\s+(?:thứ\s+)?\d{1,2}(?:\s+tháng\s+\d{1,2})?(?:\s+Giờ\s+(?:Ba|Sáu|Chín|[369]))?)|(?:Thứ\s+(?:Hai|Ba|Tư|Năm|Sáu|Bảy|[2-7])(?:\s+Giờ\s+(?:Ba|Sáu|Chín|[369]))?)|(?:Chúa\s+Nhật(?:\s+[IVX]+|\s+\d+)?(?:\s+Giờ\s+(?:Ba|Sáu|Chín|[369]))?))(?=\s*(?:[:.,\-–—·•(]|\s|$))/i;
+
+const STANDALONE_WEEKDAY_ONLY_RE =
+  /^(?:(?:Ngày\s+(?:thứ\s+)?\d{1,2}(?:\s+tháng\s+\d{1,2})?(?:\s+Giờ\s+(?:Ba|Sáu|Chín|[369]))?)|(?:Thứ\s+(?:Hai|Ba|Tư|Năm|Sáu|Bảy|[2-7])(?:\s+Giờ\s+(?:Ba|Sáu|Chín|[369]))?)|(?:Chúa\s+Nhật(?:\s+[IVX]+|\s+\d+)?(?:\s+Giờ\s+(?:Ba|Sáu|Chín|[369]))?))[:.,\-–—·•\s]*$/i;
+
+/**
+ * Returns true if a section title represents a Scripture or Patristic Reading block
+ * ("Lời Chúa", "Bài đọc ngắn", "Bài đọc I", "Bài đọc II", etc.).
+ */
+export function isScriptureReadingTitle(sectionTitle?: string): boolean {
+  if (!sectionTitle) return false;
+  return SCRIPTURE_READING_TITLE_RE.test(sectionTitle.trim());
+}
+
+/**
+ * Cleans a raw reading citation by removing surrounding parentheses/brackets and
+ * fixing PDF artifacts like "1 Rm 5,12-21" (where "1" came from "Bài đọc 1").
+ */
+export function cleanReadingCitationString(raw?: string | null): string | undefined {
+  if (!raw) return undefined;
+  let cleaned = raw
+    .trim()
+    .replace(/^[\s([{"'“\-–—:·•]+/, '')
+    .replace(/[\s)\]}"'”\-–—:·•]+$/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+
+  if (!cleaned) return undefined;
+
+  // Fix PDF extractor bleed: "1 Rm 5,12-21" -> "Rm 5,12-21" when the book is NOT a 1/2/3 book
+  const strayNumMatch = cleaned.match(/^1\s+([A-ZĐÀ-Ỹ][A-Za-zÀ-ỹĐđ]*\.?\s*\d.*)$/);
+  if (strayNumMatch && !NUMBERED_BIBLICAL_BOOK_RE.test(strayNumMatch[1])) {
+    cleaned = strayNumMatch[1].trim();
+  }
+
+  // Normalize "x 1Cr 1,7b-9" -> "x. 1Cr 1,7b-9"
+  cleaned = cleaned.replace(/^x\s+(?=(?:[1-3]\s*)?[A-ZĐÀ-Ỹ])/i, 'x. ');
+
+  return cleaned || undefined;
+}
+
+function looksLikeReadingCitation(candidate: string, isSecondReading: boolean): boolean {
+  const cleaned = cleanReadingCitationString(candidate);
+  if (!cleaned || cleaned.length < 2 || cleaned.length > 90) return false;
+  if (PARENTHETICAL_RUBRIC_KEYWORDS_RE.test(cleaned)) return false;
+  if (STANDALONE_WEEKDAY_ONLY_RE.test(cleaned)) return false;
+  if (SCRIPTURE_CITATION_VALUE_RE.test(cleaned) && /\d/.test(cleaned)) {
+    return true;
+  }
+  if (isSecondReading && PATRISTIC_CITATION_VALUE_RE.test(cleaned)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Splits a reading section title such as:
+ * - "Lời Chúa (Is 7,14b-15)" -> { title: "Lời Chúa", citation: "Is 7,14b-15" }
+ * - "Bài đọc 1 – 1Cr 2,1-16" -> { title: "Bài đọc I", citation: "1Cr 2,1-16" }
+ * - "Bài đọc 1 Rm 5,12-21"   -> { title: "Bài đọc I", citation: "Rm 5,12-21" }
+ * - "Bài đọc 2"              -> { title: "Bài đọc II", citation: existingCitation }
+ */
+export function normalizeReadingTitleAndCitation(
+  rawTitle: string,
+  existingCitation?: string | null
+): { title: string; citation?: string } {
+  const trimmed = rawTitle.trim();
+  if (!isScriptureReadingTitle(trimmed)) {
+    return {
+      title: trimmed,
+      citation: existingCitation?.trim() || undefined,
+    };
+  }
+
+  const isSecondReading = SECOND_READING_TITLE_RE.test(trimmed);
+  let title = trimmed;
+  let extractedFromTitle: string | undefined;
+
+  // 1. Trailing parenthetical citation in title: "Lời Chúa (Is 7,14b-15)" or "Bài đọc I (Rm 5,12-21)"
+  const parenTitleMatch = title.match(/^(.*?)\s*\(([^()]{2,90})\)\s*$/);
+  if (parenTitleMatch && looksLikeReadingCitation(parenTitleMatch[2], isSecondReading)) {
+    title = parenTitleMatch[1].replace(/[:\-–—·•\s]+$/, '').trim();
+    extractedFromTitle = cleanReadingCitationString(parenTitleMatch[2]);
+  }
+
+  // 2. "Bài đọc 1 – 1Cr 2,1-16", "Bài đọc I: Rm 8,28-39", or "Bài Đọc 1 Rm 5,12-21"
+  const readingDashOrBareMatch = title.match(
+    /^(Bài\s+[Đđ]ọc(?:\s+(?:ngắn|I{1,2}|[12]))?|Lời\s+Chúa)\s*(?:[–—\-:·•]\s*|\s+)((?:(?:x|cf)\.?\s*)?(?:[1-3]\s*)?[A-ZĐÀ-Ỹ][A-Za-zÀ-ỹĐđ]{0,7}\.?\s*\d{1,3}[\d\s,.:;\-–—a-zA-Z]*)$/i
+  );
+  if (readingDashOrBareMatch && looksLikeReadingCitation(readingDashOrBareMatch[2], isSecondReading)) {
+    title = readingDashOrBareMatch[1].trim();
+    extractedFromTitle = extractedFromTitle ?? cleanReadingCitationString(readingDashOrBareMatch[2]);
+  }
+
+  // 3. Canonicalize "Bài đọc 1" / "Bài Đọc 1" -> "Bài đọc I" and "Bài đọc 2" / "Bài Đọc 2" -> "Bài đọc II"
+  if (/^Bài\s+[Đđ]ọc\s+1$/i.test(title)) {
+    title = 'Bài đọc I';
+  } else if (/^Bài\s+[Đđ]ọc\s+2$/i.test(title)) {
+    title = 'Bài đọc II';
+  } else if (/^Bài\s+[Đđ]ọc\s+I$/i.test(title)) {
+    title = 'Bài đọc I';
+  } else if (/^Bài\s+[Đđ]ọc\s+II$/i.test(title)) {
+    title = 'Bài đọc II';
+  } else if (/^Lời\s+[Cc]húa$/i.test(title)) {
+    title = 'Lời Chúa';
+  }
+
+  // Clean existing citation and merge with title citation
+  const cleanedExisting = cleanReadingCitationString(existingCitation);
+  let finalCitation = extractedFromTitle ?? cleanedExisting;
+  if (extractedFromTitle && cleanedExisting) {
+    // Prefer whichever is cleaner/more informative (e.g. "x. Is 61,10" over "Is 61,10")
+    finalCitation =
+      extractedFromTitle.length >= cleanedExisting.length
+        ? extractedFromTitle
+        : cleanedExisting;
+  }
+
+  return {
+    title,
+    citation: finalCitation,
+  };
+}
+
+function cleanLeadingReadingText(
+  rawText: string,
+  isSecondReading: boolean
+): {
+  cleanedText: string;
+  extractedCitation?: string;
+  modified: boolean;
+} {
+  let working = rawText.trim();
+  if (!working) {
+    return { cleanedText: '', modified: false };
+  }
+
+  let modified = false;
+  let extractedCitation: string | undefined;
+
+  // Step 1: Remove redundant leading weekday / day-of-week prefix ("Thứ Hai", "Thứ Tư", "Chúa Nhật", "Ngày 6 Giờ Ba", etc.)
+  const dayMatch = working.match(LEADING_WEEKDAY_PREFIX_RE);
+  if (dayMatch) {
+    const remainder = working
+      .slice(dayMatch[0].length)
+      .replace(/^[\s:.,\-–—·•]+/, '')
+      .trim();
+    // Only strip when it leaves either a citation, body text, or was a standalone weekday marker
+    if (remainder.length > 0 || STANDALONE_WEEKDAY_ONLY_RE.test(working)) {
+      working = remainder;
+      modified = true;
+    }
+  }
+
+  // Step 2: Extract leading parenthetical citation e.g. "(Is 7,14b-15) Này đây..."
+  const parenMatch = working.match(/^\(([^()]{2,90})\)\s*(?:[:.,\-–—·•]\s*)?(.*)$/s);
+  if (parenMatch && looksLikeReadingCitation(parenMatch[1], isSecondReading)) {
+    extractedCitation = cleanReadingCitationString(parenMatch[1]);
+    working = parenMatch[2].trim();
+    modified = true;
+  }
+
+  return {
+    cleanedText: working,
+    extractedCitation,
+    modified,
+  };
+}
+
+/**
+ * Normalizes a single Scripture / Patristic Reading section (Lời Chúa, Bài đọc ngắn,
+ * Bài đọc I, Bài đọc II):
+ * 1. Strips embedded citation from the title into `citation` (without parentheses).
+ * 2. Strips redundant leading weekday prefixes ("Thứ Hai".."Chúa Nhật", "Ngày 2"..) from the text.
+ * 3. Extracts leading parenthetical or standalone-line citations (e.g. "(Is 7,14b-15)", "Pl 3,20b-21")
+ *    out of the body text into `citation` so the reading starts directly with Scripture.
+ * Idempotent and safe on already-clean sections.
+ */
+export function normalizeScriptureReadingData(params: {
+  title: string;
+  citation?: string;
+  blocks: StructuredLiturgyBlock[];
+}): {
+  title: string;
+  citation?: string;
+  blocks: StructuredLiturgyBlock[];
+} {
+  const { title: rawTitle, citation: rawCitation, blocks: rawBlocks } = params;
+  if (!isScriptureReadingTitle(rawTitle)) {
+    return { title: rawTitle, citation: rawCitation, blocks: rawBlocks };
+  }
+
+  const isSecondReading = SECOND_READING_TITLE_RE.test(rawTitle.trim());
+  const { title, citation: titleCitation } = normalizeReadingTitleAndCitation(rawTitle, rawCitation);
+  let finalCitation = titleCitation;
+
+  if (!Array.isArray(rawBlocks) || rawBlocks.length === 0) {
+    return { title, citation: finalCitation, blocks: rawBlocks };
+  }
+
+  const blocks: StructuredLiturgyBlock[] = rawBlocks.map((b) => ({
+    ...b,
+    lines: b.lines ? [...b.lines] : undefined,
+  }));
+
+  // Run up to 2 passes on the leading block in case block[0] was a standalone weekday/day or citation line
+  for (let pass = 0; pass < 2 && blocks.length > 0; pass++) {
+    const first = blocks[0];
+    if (!first) break;
+
+    if (first.type === 'paragraph' && typeof first.text === 'string') {
+      const original = first.text.trim();
+
+      // Case A: Standalone scripture citation block (e.g. "Pl 3,20b-21" or "(Is 2,3)") followed by body blocks
+      if (
+        blocks.length > 1 &&
+        original.length <= 48 &&
+        looksLikeReadingCitation(original, isSecondReading)
+      ) {
+        const cleanedCite = cleanReadingCitationString(original);
+        if (cleanedCite) {
+          finalCitation = finalCitation ?? cleanedCite;
+          blocks.shift();
+          continue;
+        }
+      }
+
+      // Case B: Leading weekday prefix and/or parenthetical citation
+      const { cleanedText, extractedCitation, modified } = cleanLeadingReadingText(
+        original,
+        isSecondReading
+      );
+      if (extractedCitation) {
+        finalCitation = finalCitation ?? extractedCitation;
+      }
+      if (modified) {
+        if (!cleanedText && blocks.length > 1) {
+          blocks.shift();
+          continue;
+        }
+        if (cleanedText) {
+          blocks[0] = { ...first, text: cleanedText };
+        }
+      }
+      break;
+    }
+
+    if (first.type === 'verse' && Array.isArray(first.lines) && first.lines.length > 0) {
+      const firstLine = (first.lines[0] ?? '').trim();
+      const { cleanedText, extractedCitation, modified } = cleanLeadingReadingText(
+        firstLine,
+        isSecondReading
+      );
+      if (extractedCitation) {
+        finalCitation = finalCitation ?? extractedCitation;
+      }
+      if (modified) {
+        const nextLines = cleanedText
+          ? [cleanedText, ...first.lines.slice(1)]
+          : first.lines.slice(1);
+        if (nextLines.length === 0 && blocks.length > 1) {
+          blocks.shift();
+          continue;
+        }
+        blocks[0] = { ...first, lines: nextLines };
+      }
+      break;
+    }
+
+    break;
+  }
+
+  return {
+    title,
+    citation: finalCitation,
+    blocks,
+  };
+}
+
+/**
+ * Normalizes all Reading sections inside a flat PdfHourSection array.
+ */
+export function normalizePdfHourReadingSections<
+  T extends { title: string; citation?: string; blocks: StructuredLiturgyBlock[] },
+>(sections: T[]): T[] {
+  return sections.map((sec) => {
+    if (!isScriptureReadingTitle(sec.title)) return sec;
+    const normalized = normalizeScriptureReadingData({
+      title: sec.title,
+      citation: sec.citation,
+      blocks: sec.blocks,
+    });
+    return {
+      ...sec,
+      title: normalized.title,
+      citation: normalized.citation,
+      blocks: normalized.blocks,
+    };
+  });
+}
+
+/**
+ * Normalizes all Reading sections inside an HourSectionItem array across every present language.
+ */
+export function normalizeHourSectionItemReadings(
+  sections: HourSectionItem[],
+  lang: string = 'vi'
+): HourSectionItem[] {
+  return sections.map((sec) => {
+    const primaryTitle = sec.titleByLang?.[lang] ?? sec.titleByLang?.vi ?? '';
+    if (!isScriptureReadingTitle(primaryTitle)) return sec;
+
+    const nextTitleByLang: Record<string, string> = { ...(sec.titleByLang ?? {}) };
+    const nextBlocksByLang: Record<string, StructuredLiturgyBlock[]> = {
+      ...(sec.blocksByLang ?? {}),
+    };
+    let finalCitation = sec.citation;
+
+    const langKeys = Array.from(
+      new Set([lang, 'vi', ...Object.keys(nextTitleByLang), ...Object.keys(nextBlocksByLang)])
+    );
+
+    for (const lk of langKeys) {
+      const t = nextTitleByLang[lk];
+      const b = nextBlocksByLang[lk];
+      if (!t && !b) continue;
+      const effectiveTitle = t ?? primaryTitle;
+      if (!isScriptureReadingTitle(effectiveTitle)) continue;
+
+      const normalized = normalizeScriptureReadingData({
+        title: effectiveTitle,
+        citation: finalCitation,
+        blocks: Array.isArray(b) ? b : [],
+      });
+      if (t !== undefined) {
+        nextTitleByLang[lk] = normalized.title;
+      }
+      if (b !== undefined) {
+        nextBlocksByLang[lk] = normalized.blocks;
+      }
+      if (normalized.citation) {
+        finalCitation = normalized.citation;
+      }
+    }
+
+    return {
+      ...sec,
+      titleByLang: nextTitleByLang,
+      citation: finalCitation,
+      blocksByLang: nextBlocksByLang,
+    };
+  });
+}
+
+
 

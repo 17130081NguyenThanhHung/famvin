@@ -24,6 +24,8 @@ import type {
 } from '../../types/liturgy';
 import { getHourLabel } from '../../lib/i18n';
 import {
+  isScriptureReadingTitle,
+  normalizeHourSectionItemReadings,
   realignHourSectionItemAntiphons,
   resolveClosingAntiphonForSection,
 } from '../../lib/liturgy-block-format';
@@ -2262,13 +2264,14 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
               </p>
             ) : (
               (() => {
-                const alignedPreviewSections = realignHourSectionItemAntiphons(
-                  livePreviewSections,
+                const alignedPreviewSections = normalizeHourSectionItemReadings(
+                  realignHourSectionItemAntiphons(livePreviewSections, editLang),
                   editLang
                 );
                 return alignedPreviewSections.map((sec, secIdx) => {
                   const title = sec.titleByLang[editLang] ?? sec.titleByLang.vi ?? sec.id;
                   const blocks = sec.blocksByLang[editLang] ?? sec.blocksByLang.vi ?? [];
+                  const isReadingSection = isScriptureReadingTitle(title);
                   const closingAntiphon = resolveClosingAntiphonForSection(
                     alignedPreviewSections,
                     secIdx,
@@ -2282,17 +2285,23 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                       className="space-y-2 pb-4 border-b last:border-b-0 last:pb-0"
                       style={{ borderColor: 'var(--v-border)' }}
                     >
-                      <div className="flex items-baseline justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
                         <h4
-                          className="text-sm font-semibold"
-                          style={{ color: 'var(--v-accent)' }}
+                          className={`text-sm font-semibold${isReadingSection ? ' shrink-0' : ''}`}
+                          style={{ color: isReadingSection ? 'var(--v-rubric)' : 'var(--v-accent)' }}
                         >
                           {title}
                         </h4>
                         {sec.citation && (
                           <span
-                            className="text-[11px] shrink-0"
-                            style={{ color: 'var(--v-text-muted)' }}
+                            className={
+                              isReadingSection
+                                ? 'text-xs italic font-medium text-right truncate'
+                                : 'text-[11px] shrink-0'
+                            }
+                            style={{
+                              color: isReadingSection ? 'var(--v-rubric)' : 'var(--v-text-muted)',
+                            }}
                           >
                             {sec.citation}
                           </span>

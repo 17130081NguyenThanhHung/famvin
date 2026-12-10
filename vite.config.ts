@@ -63,9 +63,9 @@ export default defineConfig(() => {
           cleanupOutdatedCaches: true,
           skipWaiting: true,
           clientsClaim: true,
-          navigateFallbackDenylist: [/^\/api\//, /^\/assets\//, /^\/data\//, /^\/src\/assets\//],
+          navigateFallback: null,
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globPatterns: ['**/*.{ico,png,svg,jpg,woff,woff2}'],
           globIgnores: [
             '**/assets/aistudio/**',
             '**/data/kpv-book/**',
@@ -73,10 +73,26 @@ export default defineConfig(() => {
           ],
           runtimeCaching: [
             {
+              urlPattern: /\/assets\/.*\.(?:js|css)$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'app-bundles-network-first',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 80,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /\/data\/kpv-book\/.*\.json$/i,
-              handler: 'StaleWhileRevalidate',
+              handler: 'NetworkFirst',
               options: {
                 cacheName: 'kpv-book-json-cache',
+                networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 35,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -88,9 +104,10 @@ export default defineConfig(() => {
             },
             {
               urlPattern: /\/data\/vincentian-missal\/.*\.json$/i,
-              handler: 'StaleWhileRevalidate',
+              handler: 'NetworkFirst',
               options: {
                 cacheName: 'vincentian-missal-json-cache',
+                networkTimeoutSeconds: 4,
                 expiration: {
                   maxEntries: 10,
                   maxAgeSeconds: 60 * 60 * 24 * 365,

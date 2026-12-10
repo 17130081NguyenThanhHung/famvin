@@ -63,10 +63,11 @@ import {
   type DailyAnalyticsRecord,
 } from '../services/admin-analytics';
 import {
+  clearLocalLiturgicalCaches,
   countCachedDays,
   deleteLocalBookmark,
   getAllLocalBookmarks,
-  loadLocalCmsSnapshot,
+  loadLocalCmsSnapshotRecord,
   saveLocalCmsSnapshot,
   saveSevenDayOfflinePack,
   upsertLocalBookmark,
@@ -109,11 +110,20 @@ import {
   readMediaShardManifest,
   rehydrateMediaShardsIntoPayload,
 } from '../services/cms-media-sharding';
+import {
+  DATA_SCHEMA_VERSION,
+  DEFAULT_VINCENTIAN_BRANCH_CODE,
+  emitAutoUpdateNotice,
+  loadStoredDataSchemaVersion,
+  needsDataSchemaUpgrade,
+  saveStoredDataSchemaVersion,
+} from '../services/data-schema-version';
 
 export type CmsDataState = PersistentCmsState;
 
 const DEFAULT_CMS_STATE: CmsDataState = {
   version: 1,
+  dataSchemaVersion: DATA_SCHEMA_VERSION,
   isInitialized: false,
   deletedIds: [],
   languages: INITIAL_LANGUAGES,
@@ -262,6 +272,42 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const buildSevenDayOfflinePackForState = useCallback(
+    async (targetCms: CmsDataState, branchCode: string, languageCode: string) => {
+      const tz = detectDeviceTimezone();
+      const todayISO = getLocalClockSnapshot(new Date(), tz).localDateISO;
+      const start = parseISODateUTC(todayISO);
+      const batch = [];
+      for (let offset = 0; offset < 7; offset++) {
+        const dISO = toISODateUTC(addDaysUTC(start, offset));
+        const instant = buildInstantForLocalDateTime(dISO, '07:00', tz);
+        const resolved = resolveLiturgicalDay({
+          instant,
+          ianaTimezone: tz,
+          branchCode,
+          celebrations: targetCms.celebrations,
+          branchOverrides: targetCms.overrides,
+          ranks: targetCms.ranks,
+          languageCode,
+        });
+        batch.push({
+          cacheKey: `${branchCode}__${languageCode}__${dISO}`,
+          branchCode,
+          languageCode,
+          dateISO: dISO,
+          resolved,
+          cachedAt: new Date().toISOString(),
+        });
+      }
+      await saveSevenDayOfflinePack(batch);
+      const count = await countCachedDays(branchCode, languageCode);
+      const resolvedCount = count || 7;
+      setCachedDaysCount(resolvedCount);
+      return resolvedCount;
+    },
+    []
+  );
+
   // Boot: record daily reader activity, verify Firestore connection, hydrate local IndexedDB & Firestore CMS snapshots
   useEffect(() => {
     let active = true;
@@ -283,10 +329,35 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     (async () => {
       try {
-        const localSnap = await loadLocalCmsSnapshot<Partial<CmsDataState>>('core_state');
+        const storedSchemaFromStorage = loadStoredDataSchemaVersion();
+        const localRecord = await loadLocalCmsSnapshotRecord<Partial<CmsDataState>>('core_state');
+        const localSnap = localRecord?.payload ?? null;
+        const localRecordSchema =
+          localRecord?.dataSchemaVersion ?? localSnap?.dataSchemaVersion ?? null;
+        const hasOlderStorageSchema =
+          storedSchemaFromStorage !== null &&
+          needsDataSchemaUpgrade(storedSchemaFromStorage);
+        const hasOlderIndexedDbSchema =
+          Boolean(localRecord) && needsDataSchemaUpgrade(localRecordSchema);
+        const isFirstInstall = !localRecord && !storedSchemaFromStorage;
+        const schemaUpgradeNeeded =
+          isFirstInstall || hasOlderStorageSchema || hasOlderIndexedDbSchema;
+        const isReturningUserUpgrade =
+          hasOlderStorageSchema || hasOlderIndexedDbSchema;
+        const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+
+        if (schemaUpgradeNeeded && isOnline) {
+          await clearLocalLiturgicalCaches();
+          await clearRuntimeLiturgicalCaches();
+          clearKpvBookMemoryCache();
+          clearVincentianMissalMemoryCache();
+        }
+
         let hydratedLocal: CmsDataState | null = null;
-        if (active && localSnap) {
-          hydratedLocal = hydrateCmsSnapshot(DEFAULT_CMS_STATE, localSnap);
+        if (active && (localSnap || schemaUpgradeNeeded)) {
+          hydratedLocal = hydrateCmsSnapshot(DEFAULT_CMS_STATE, localSnap, {
+            forceCatalogRefresh: schemaUpgradeNeeded,
+          });
           cmsRef.current = hydratedLocal;
           setCms(hydratedLocal);
         }
@@ -294,15 +365,20 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         if (active) setBookmarks(savedBookmarks);
 
         const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+        let activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;
+        let cloudApplied = false;
+
         if (active && serverResult.status === 'ok') {
           const localVersion = hydratedLocal?.version ?? 0;
-          const shouldApply = shouldApplyCloudSnapshotOnBoot({
-            hasLocalSnapshot: Boolean(localSnap),
-            localVersion,
-            cloudVersion: serverResult.version,
-            cloudUpdatedAtIso: serverResult.updatedAtIso,
-            lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
-          });
+          const shouldApply =
+            schemaUpgradeNeeded ||
+            shouldApplyCloudSnapshotOnBoot({
+              hasLocalSnapshot: Boolean(localSnap),
+              localVersion,
+              cloudVersion: serverResult.version,
+              cloudUpdatedAtIso: serverResult.updatedAtIso,
+              lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+            });
           if (shouldApply) {
             const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
               serverResult.payload
@@ -314,13 +390,17 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             };
             const hydratedCloud = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
               fromCloud: true,
+              forceCatalogRefresh: schemaUpgradeNeeded,
             });
+            activeBootState = hydratedCloud;
+            cloudApplied = true;
             cmsRef.current = hydratedCloud;
             setCms(hydratedCloud);
             await saveLocalCmsSnapshot(
               'core_state',
               serializeCmsPayload(hydratedCloud),
-              hydratedCloud.version
+              hydratedCloud.version,
+              DATA_SCHEMA_VERSION
             );
             lastCloudUpdatedAtRef.current = serverResult.updatedAtIso;
             const nowIso = new Date().toISOString();
@@ -331,6 +411,29 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
               lastSyncedVersion: hydratedCloud.version,
             });
           }
+        }
+
+        if (active && schemaUpgradeNeeded && !cloudApplied) {
+          await saveLocalCmsSnapshot(
+            'core_state',
+            serializeCmsPayload(activeBootState),
+            activeBootState.version,
+            DATA_SCHEMA_VERSION
+          );
+        }
+
+        if (active && (schemaUpgradeNeeded || !storedSchemaFromStorage)) {
+          saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
+        }
+
+        if (active && isReturningUserUpgrade) {
+          setDataSyncNonce((n) => n + 1);
+          emitAutoUpdateNotice('schema_upgrade');
+          await buildSevenDayOfflinePackForState(
+            activeBootState,
+            DEFAULT_VINCENTIAN_BRANCH_CODE,
+            'vi'
+          );
         }
       } catch (err) {
         console.warn('[AppDataContext] Boot hydration fallback to local defaults:', err);
@@ -432,7 +535,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const persistStateToCloudImmediate = useCallback(
     async (nextState: CmsDataState, successMessage: string): Promise<CloudMutationResult> => {
       const serialized = serializeCmsPayload(nextState);
-      await saveLocalCmsSnapshot('core_state', serialized, nextState.version);
+      await saveLocalCmsSnapshot('core_state', serialized, nextState.version, DATA_SCHEMA_VERSION);
 
       if (!adminAccess.canEditCms || !auth.currentUser) {
         setUnsavedChangesCount((c) => c + 1);
@@ -507,7 +610,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       };
       cmsRef.current = next;
       setCms(next);
-      void saveLocalCmsSnapshot('core_state', serializeCmsPayload(next), next.version);
+      void saveLocalCmsSnapshot(
+        'core_state',
+        serializeCmsPayload(next),
+        next.version,
+        DATA_SCHEMA_VERSION
+      );
       setUnsavedChangesCount((c) => c + 1);
       const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('DATA_ENTRY');
       setLocalAnalyticsMap(nextAnalyticsMap);
@@ -656,42 +764,6 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [adminAccess.canEditCms, updateCms]
   );
 
-  const buildSevenDayOfflinePackForState = useCallback(
-    async (targetCms: CmsDataState, branchCode: string, languageCode: string) => {
-      const tz = detectDeviceTimezone();
-      const todayISO = getLocalClockSnapshot(new Date(), tz).localDateISO;
-      const start = parseISODateUTC(todayISO);
-      const batch = [];
-      for (let offset = 0; offset < 7; offset++) {
-        const dISO = toISODateUTC(addDaysUTC(start, offset));
-        const instant = buildInstantForLocalDateTime(dISO, '07:00', tz);
-        const resolved = resolveLiturgicalDay({
-          instant,
-          ianaTimezone: tz,
-          branchCode,
-          celebrations: targetCms.celebrations,
-          branchOverrides: targetCms.overrides,
-          ranks: targetCms.ranks,
-          languageCode,
-        });
-        batch.push({
-          cacheKey: `${branchCode}__${languageCode}__${dISO}`,
-          branchCode,
-          languageCode,
-          dateISO: dISO,
-          resolved,
-          cachedAt: new Date().toISOString(),
-        });
-      }
-      await saveSevenDayOfflinePack(batch);
-      const count = await countCachedDays(branchCode, languageCode);
-      const resolvedCount = count || 7;
-      setCachedDaysCount(resolvedCount);
-      return resolvedCount;
-    },
-    []
-  );
-
   const refreshSevenDayCache = useCallback(
     async (branchCode: string, languageCode: string) => {
       return buildSevenDayOfflinePackForState(cmsRef.current, branchCode, languageCode);
@@ -701,13 +773,22 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const syncLatestData = useCallback(
     async (opts?: { branchCode?: string; languageCode?: string; silent?: boolean }) => {
-      const branchCode = opts?.branchCode ?? 'CM';
+      const branchCode = opts?.branchCode ?? DEFAULT_VINCENTIAN_BRANCH_CODE;
       const languageCode = opts?.languageCode ?? 'vi';
       const silent = Boolean(opts?.silent);
       const previousVersion = cmsRef.current.version;
+      const hadSchemaUpgrade = needsDataSchemaUpgrade(loadStoredDataSchemaVersion());
+      const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
 
       if (!silent) {
         setUserSyncStatus('syncing');
+      }
+
+      if (!silent && isOnline) {
+        await clearLocalLiturgicalCaches();
+        await clearRuntimeLiturgicalCaches();
+        clearKpvBookMemoryCache();
+        clearVincentianMissalMemoryCache();
       }
 
       let serverResult: Awaited<ReturnType<typeof fetchCmsBundleFromServer<Partial<CmsDataState>>>>;
@@ -740,22 +821,37 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             version: decision.nextVersion,
             isInitialized: true,
           };
-          nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, { fromCloud: true });
+          nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
+            fromCloud: true,
+            forceCatalogRefresh: !silent || hadSchemaUpgrade,
+          });
           cmsRef.current = nextCms;
           setCms(nextCms);
           await saveLocalCmsSnapshot(
             'core_state',
             serializeCmsPayload(nextCms),
-            nextCms.version
+            nextCms.version,
+            DATA_SCHEMA_VERSION
+          );
+        } else if (!silent || hadSchemaUpgrade) {
+          // Even when Firestore Cloud has no custom bundle yet, re-hydrate cleanly from
+          // the latest built-in liturgical defaults (all 48+ Vincentian proper feasts)
+          nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, null, {
+            forceCatalogRefresh: true,
+          });
+          cmsRef.current = nextCms;
+          setCms(nextCms);
+          await saveLocalCmsSnapshot(
+            'core_state',
+            serializeCmsPayload(nextCms),
+            nextCms.version,
+            DATA_SCHEMA_VERSION
           );
         }
 
-        if (!silent) {
-          await clearRuntimeLiturgicalCaches();
-          clearKpvBookMemoryCache();
-          clearVincentianMissalMemoryCache();
-          setDataSyncNonce((n) => n + 1);
-        } else if (decision.status === 'updated') {
+        saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
+
+        if (!silent || decision.status === 'updated' || hadSchemaUpgrade) {
           setDataSyncNonce((n) => n + 1);
         }
 
@@ -772,21 +868,24 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         saveStoredSyncMeta({
           lastSyncedAtIso: syncedAtIso,
           lastCloudUpdatedAtIso: decision.cloudUpdatedAtIso,
-          lastSyncedVersion: decision.nextVersion,
+          lastSyncedVersion: nextCms.version,
         });
 
+        const effectiveStatus: UserDataSyncResult['status'] =
+          hadSchemaUpgrade && decision.status === 'up_to_date' ? 'updated' : decision.status;
+
         const result: UserDataSyncResult = {
-          status: decision.status,
+          status: effectiveStatus,
           previousVersion,
-          currentVersion: decision.nextVersion,
+          currentVersion: nextCms.version,
           cloudUpdatedAtIso: decision.cloudUpdatedAtIso,
           syncedAtIso,
           cachedDays,
           appUpdateReady,
         };
-        if (!silent || decision.status === 'updated') {
+        if (!silent || effectiveStatus === 'updated') {
           setLastUserSyncResult(result);
-          setUserSyncStatus(decision.status);
+          setUserSyncStatus(effectiveStatus);
         }
         return result;
       }
@@ -807,7 +906,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
       return fallbackResult;
     },
-    [buildSevenDayOfflinePackForState, cachedDaysCount]
+    [buildSevenDayOfflinePackForState, cachedDaysCount, resolveCloudPayloadWithMediaShards]
   );
 
   // Silent throttled check when an installed PWA returns to foreground or regains network

@@ -33,6 +33,7 @@ import {
   type PageBannersBundle,
 } from './page-banners';
 import { isVincentianProperCelebration } from './vincentian-calendar-audit';
+import { DATA_SCHEMA_VERSION, needsDataSchemaUpgrade } from './data-schema-version';
 
 export const CURRENT_CATALOG_REVISION = 3;
 
@@ -111,6 +112,7 @@ const V3_LEGACY_DATE_MIGRATIONS: Readonly<
 export interface PersistentCmsState {
   version: number;
   catalogRevision?: number;
+  dataSchemaVersion?: string;
   isInitialized: boolean;
   deletedIds: string[];
   languages: LanguageItem[];
@@ -379,11 +381,13 @@ function applyMassDeletions(
 export function hydrateCmsSnapshot(
   defaults: PersistentCmsState,
   snap: Partial<PersistentCmsState> | null | undefined,
-  options?: { fromCloud?: boolean }
+  options?: { fromCloud?: boolean; forceCatalogRefresh?: boolean }
 ): PersistentCmsState {
   if (!snap || typeof snap !== 'object') {
     return {
       ...defaults,
+      catalogRevision: CURRENT_CATALOG_REVISION,
+      dataSchemaVersion: DATA_SCHEMA_VERSION,
       isInitialized: Boolean(defaults.isInitialized),
       deletedIds: normalizeDeletedIds(defaults.deletedIds),
     };
@@ -401,15 +405,19 @@ export function hydrateCmsSnapshot(
     deletedIds.length > 0 ||
     (typeof snap.version === 'number' && snap.version > 1);
 
-  // Detect one-time catalog schema upgrade (e.g. upgrading from v1 to v2 with 51 Vincentian milestones)
-  // so existing initialized users get newly shipped saints/celebrations/overrides UNLESS tombstoned in deletedIds.
+  // Detect one-time catalog schema upgrade (e.g. upgrading from v1 to v2/v3 or newer DATA_SCHEMA_VERSION)
+  // so existing initialized users always get newly shipped saints/celebrations/overrides UNLESS tombstoned in deletedIds.
   // Never runs on prayers/books/superiors/provinces and never resurrects any deleted ID.
   const incomingCatalogRev =
     typeof snap.catalogRevision === 'number' && Number.isFinite(snap.catalogRevision)
       ? Math.floor(snap.catalogRevision)
       : 1;
-  const shouldUpgradeV2Catalog = incomingCatalogRev < 2;
-  const shouldUpgradeVincentianCelebrations = incomingCatalogRev < CURRENT_CATALOG_REVISION;
+  const needsSchemaCatalogRefresh =
+    Boolean(options?.forceCatalogRefresh) ||
+    (typeof snap.dataSchemaVersion === 'string' && needsDataSchemaUpgrade(snap.dataSchemaVersion));
+  const shouldUpgradeV2Catalog = incomingCatalogRev < 2 || needsSchemaCatalogRefresh;
+  const shouldUpgradeVincentianCelebrations =
+    incomingCatalogRev < CURRENT_CATALOG_REVISION || needsSchemaCatalogRefresh;
 
   const hydratedSuperiors = mergeSuperiorsWithEnrichedDefaults(
     defaults.superiors,
@@ -432,6 +440,7 @@ export function hydrateCmsSnapshot(
         ? Math.floor(snap.version)
         : defaults.version,
     catalogRevision: CURRENT_CATALOG_REVISION,
+    dataSchemaVersion: DATA_SCHEMA_VERSION,
     isInitialized,
     deletedIds,
     languages: Array.isArray(snap.languages) && snap.languages.length > 0 ? snap.languages : defaults.languages,
@@ -508,6 +517,7 @@ export function serializeCmsPayload(state: PersistentCmsState): Record<string, u
   return {
     version: state.version,
     catalogRevision: CURRENT_CATALOG_REVISION,
+    dataSchemaVersion: DATA_SCHEMA_VERSION,
     isInitialized: true,
     deletedIds: normalizeDeletedIds(state.deletedIds),
     languages: state.languages,

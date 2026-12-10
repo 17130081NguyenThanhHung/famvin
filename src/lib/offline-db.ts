@@ -14,6 +14,7 @@ export interface CachedLiturgicalDayRecord {
 export interface LocalCmsSnapshotRecord {
   bundleKey: string;
   version: number;
+  dataSchemaVersion?: string;
   payload: unknown;
   savedAt: string;
 }
@@ -74,6 +75,30 @@ export async function countCachedDays(branchCode: string, languageCode: string):
   }
 }
 
+export async function clearSevenDayLiturgyCache(): Promise<void> {
+  try {
+    await offlineDb.liturgyCache.clear();
+  } catch {
+    // ignore
+  }
+}
+
+export async function clearLocalCmsSnapshots(): Promise<void> {
+  try {
+    await offlineDb.cmsSnapshots.clear();
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Clears cached liturgical days and CMS snapshots from IndexedDB while
+ * preserving personal user bookmarks and any in-progress Admin drafts.
+ */
+export async function clearLocalLiturgicalCaches(): Promise<void> {
+  await Promise.all([clearSevenDayLiturgyCache(), clearLocalCmsSnapshots()]);
+}
+
 export async function upsertLocalBookmark(record: ReadingBookmarkRecord): Promise<void> {
   try {
     await offlineDb.readingBookmarks.put(record);
@@ -101,12 +126,14 @@ export async function deleteLocalBookmark(id: string): Promise<void> {
 export async function saveLocalCmsSnapshot(
   bundleKey: string,
   payload: unknown,
-  version: number
+  version: number,
+  dataSchemaVersion?: string
 ): Promise<void> {
   try {
     await offlineDb.cmsSnapshots.put({
       bundleKey,
       version,
+      dataSchemaVersion,
       payload,
       savedAt: new Date().toISOString(),
     });
@@ -115,13 +142,31 @@ export async function saveLocalCmsSnapshot(
   }
 }
 
-export async function loadLocalCmsSnapshot<T>(bundleKey: string): Promise<T | null> {
+export async function loadLocalCmsSnapshotRecord<T>(
+  bundleKey: string
+): Promise<{
+  payload: T;
+  version: number;
+  dataSchemaVersion?: string;
+  savedAt: string;
+} | null> {
   try {
     const rec = await offlineDb.cmsSnapshots.get(bundleKey);
-    return (rec?.payload as T) ?? null;
+    if (!rec) return null;
+    return {
+      payload: rec.payload as T,
+      version: rec.version,
+      dataSchemaVersion: rec.dataSchemaVersion,
+      savedAt: rec.savedAt,
+    };
   } catch {
     return null;
   }
+}
+
+export async function loadLocalCmsSnapshot<T>(bundleKey: string): Promise<T | null> {
+  const rec = await loadLocalCmsSnapshotRecord<T>(bundleKey);
+  return rec?.payload ?? null;
 }
 
 export async function saveEditorDraft(draftKey: string, payload: unknown): Promise<string | null> {

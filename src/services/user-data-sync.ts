@@ -60,6 +60,8 @@ const SYNC_META_STORAGE_KEY = 'vincentian_user_data_sync_meta_v1';
 const RUNTIME_LITURGY_CACHE_NAMES = [
   'kpv-book-json-cache',
   'vincentian-missal-json-cache',
+  'app-bundles-network-first',
+  'vincentian-html-network-first-v2',
 ];
 
 /**

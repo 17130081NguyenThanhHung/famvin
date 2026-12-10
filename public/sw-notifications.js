@@ -1,4 +1,74 @@
-/* Service Worker extension for Daily Liturgical Push Notifications (Morning Prayer & Mass Readings) */
+/* Service Worker extension: Immediate Auto-Update (skipWaiting + clientsClaim),
+ * Network-First HTML navigation with offline fallback, and Daily Liturgical Push Notifications */
+
+const HTML_SHELL_CACHE = 'vincentian-html-network-first-v2';
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches
+      .open(HTML_SHELL_CACHE)
+      .then((cache) =>
+        fetch('/', { cache: 'no-cache' })
+          .then((res) => (res && res.ok ? cache.put('/', res.clone()) : undefined))
+          .catch(() => undefined)
+      )
+      .catch(() => undefined)
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      caches
+        .keys()
+        .then((keys) =>
+          Promise.all(
+            keys
+              .filter((key) => key.startsWith('vincentian-html-') && key !== HTML_SHELL_CACHE)
+              .map((key) => caches.delete(key))
+          )
+        )
+        .catch(() => undefined),
+    ])
+  );
+});
+
+/* Network-First for all HTML page navigations so installed PWAs and returning tabs always
+ * receive the newest Vercel deployment when online, falling back to cached app shell offline. */
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET' || req.mode !== 'navigate') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (/^\/(api|assets|data|src\/assets)\//.test(url.pathname)) return;
+
+  event.respondWith(
+    fetch(req, { cache: 'no-cache' })
+      .then((networkRes) => {
+        if (networkRes && networkRes.ok && networkRes.type === 'basic') {
+          const cloneForRoute = networkRes.clone();
+          const cloneForShell = networkRes.clone();
+          void caches
+            .open(HTML_SHELL_CACHE)
+            .then((cache) => Promise.all([cache.put(req, cloneForRoute), cache.put('/', cloneForShell)]))
+            .catch(() => undefined);
+        }
+        return networkRes;
+      })
+      .catch(async () => {
+        const cache = await caches.open(HTML_SHELL_CACHE);
+        return (
+          (await cache.match(req)) ||
+          (await cache.match('/')) ||
+          (await caches.match('/index.html')) ||
+          new Response('Offline', { status: 503, statusText: 'Service Unavailable' })
+        );
+      })
+  );
+});
 
 self.addEventListener('push', (event) => {
   let payload = {
@@ -39,6 +109,11 @@ self.addEventListener('push', (event) => {
 self.addEventListener('message', (event) => {
   const msg = event.data;
   if (!msg || typeof msg !== 'object') return;
+
+  if (msg.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
 
   if (msg.type === 'SHOW_LITURGICAL_NOTIFICATION' && msg.payload) {
     const p = msg.payload;

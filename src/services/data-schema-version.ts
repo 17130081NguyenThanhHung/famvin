@@ -1,0 +1,233 @@
+/**
+ * Local Data Schema Versioning & Default Branch Priority Helper.
+ *
+ * Bump `DATA_SCHEMA_VERSION` whenever built-in liturgical calendar feasts,
+ * seasonal rubrics, or default catalog items are updated in source code.
+ * Returning PWA / browser sessions whose stored schema version is older will
+ * automatically refresh built-in liturgical defaults in IndexedDB, overlay
+ * Firestore Cloud edits, and ensure the Vincentian CM branch default is active.
+ */
+
+export const DATA_SCHEMA_VERSION = '2026.12.10.2';
+export const DATA_VERSION = DATA_SCHEMA_VERSION;
+export const DEFAULT_VINCENTIAN_BRANCH_CODE = 'CM';
+
+export const DATA_SCHEMA_STORAGE_KEY = 'vincentian_data_schema_version_v1';
+export const PENDING_AUTO_UPDATE_TOAST_KEY = 'vincentian_pending_auto_update_toast_v1';
+export const AUTO_UPDATE_NOTICE_EVENT = 'vincentian-auto-update-notice';
+
+export type AutoUpdateNoticeReason = 'schema_upgrade' | 'sw_update' | 'manual_sync';
+
+export interface AutoUpdateNoticePayload {
+  reason: AutoUpdateNoticeReason;
+  schemaVersion: string;
+}
+
+/**
+ * Compares two dot-separated numeric schema versions (e.g. "2026.12.10.1" vs "2026.12.10.2").
+ * Returns -1 if a < b, 0 if equal, 1 if a > b. Missing/invalid values sort below valid versions.
+ */
+export function compareDataSchemaVersion(
+  a: string | null | undefined,
+  b: string | null | undefined
+): -1 | 0 | 1 {
+  const parseParts = (raw: string | null | undefined): number[] | null => {
+    if (!raw || typeof raw !== 'string') return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const parts = trimmed.split('.').map((seg) => Number(seg));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+    return parts;
+  };
+
+  const partsA = parseParts(a);
+  const partsB = parseParts(b);
+  if (!partsA && !partsB) return 0;
+  if (!partsA) return -1;
+  if (!partsB) return 1;
+
+  const maxLen = Math.max(partsA.length, partsB.length);
+  for (let i = 0; i < maxLen; i += 1) {
+    const numA = partsA[i] ?? 0;
+    const numB = partsB[i] ?? 0;
+    if (numA < numB) return -1;
+    if (numA > numB) return 1;
+  }
+  return 0;
+}
+
+/**
+ * Returns true if the stored schema version is absent or older than the current code schema version.
+ */
+export function needsDataSchemaUpgrade(
+  storedVersion: string | null | undefined,
+  targetVersion: string = DATA_SCHEMA_VERSION
+): boolean {
+  return compareDataSchemaVersion(storedVersion, targetVersion) < 0;
+}
+
+export function loadStoredDataSchemaVersion(
+  storage?: Pick<Storage, 'getItem'> | null
+): string | null {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return null;
+  try {
+    const raw = target.getItem(DATA_SCHEMA_STORAGE_KEY)?.trim();
+    return raw || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredDataSchemaVersion(
+  version: string = DATA_SCHEMA_VERSION,
+  storage?: Pick<Storage, 'setItem'> | null
+): void {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return;
+  try {
+    target.setItem(DATA_SCHEMA_STORAGE_KEY, version);
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
+}
+
+/**
+ * Resolves the effective Vincentian branch on first boot or after a schema update:
+ * - First-time visitors always start on "CM" (Tu Hội Truyền Giáo / Gia Đình Vinh Sơn)
+ * - Returning users upgrading from an older schema version automatically default to "CM"
+ *   so Vincentian proper feasts (e.g. 10/12 Bl. Marc Antonio Durando) are visible immediately
+ * - Explicit branch selections made on the current schema version are preserved cleanly
+ */
+export function resolveEffectiveBranchCode(input: {
+  savedBranchCode?: string | null;
+  savedBranchSchemaVersion?: string | null;
+  validBranchCodes?: readonly string[];
+  targetSchemaVersion?: string;
+}): { branchCode: string; migratedToDefault: boolean } {
+  const targetSchema = input.targetSchemaVersion ?? DATA_SCHEMA_VERSION;
+  const rawCode = typeof input.savedBranchCode === 'string' ? input.savedBranchCode.trim() : '';
+
+  if (!rawCode) {
+    return { branchCode: DEFAULT_VINCENTIAN_BRANCH_CODE, migratedToDefault: true };
+  }
+
+  if (
+    Array.isArray(input.validBranchCodes) &&
+    input.validBranchCodes.length > 0 &&
+    !input.validBranchCodes.includes(rawCode)
+  ) {
+    return { branchCode: DEFAULT_VINCENTIAN_BRANCH_CODE, migratedToDefault: true };
+  }
+
+  if (needsDataSchemaUpgrade(input.savedBranchSchemaVersion, targetSchema)) {
+    return {
+      branchCode: DEFAULT_VINCENTIAN_BRANCH_CODE,
+      migratedToDefault: rawCode !== DEFAULT_VINCENTIAN_BRANCH_CODE,
+    };
+  }
+
+  return { branchCode: rawCode, migratedToDefault: false };
+}
+
+export function markPendingAutoUpdateNotice(
+  reason: AutoUpdateNoticeReason,
+  storage?: Pick<Storage, 'setItem'> | null
+): void {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.sessionStorage
+        : null;
+  if (!target) return;
+  try {
+    const payload: AutoUpdateNoticePayload = {
+      reason,
+      schemaVersion: DATA_SCHEMA_VERSION,
+    };
+    target.setItem(PENDING_AUTO_UPDATE_TOAST_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+}
+
+export function consumePendingAutoUpdateNotice(
+  storage?: Pick<Storage, 'getItem' | 'removeItem'> | null
+): AutoUpdateNoticePayload | null {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.sessionStorage
+        : null;
+  if (!target) return null;
+  try {
+    const raw = target.getItem(PENDING_AUTO_UPDATE_TOAST_KEY);
+    if (!raw) return null;
+    target.removeItem(PENDING_AUTO_UPDATE_TOAST_KEY);
+    const parsed = JSON.parse(raw) as Partial<AutoUpdateNoticePayload>;
+    if (
+      parsed &&
+      (parsed.reason === 'schema_upgrade' ||
+        parsed.reason === 'sw_update' ||
+        parsed.reason === 'manual_sync')
+    ) {
+      return {
+        reason: parsed.reason,
+        schemaVersion:
+          typeof parsed.schemaVersion === 'string' ? parsed.schemaVersion : DATA_SCHEMA_VERSION,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function emitAutoUpdateNotice(reason: AutoUpdateNoticeReason): void {
+  if (typeof window === 'undefined') return;
+  const detail: AutoUpdateNoticePayload = {
+    reason,
+    schemaVersion: DATA_SCHEMA_VERSION,
+  };
+  window.dispatchEvent(new CustomEvent<AutoUpdateNoticePayload>(AUTO_UPDATE_NOTICE_EVENT, { detail }));
+}
+
+export function formatAutoUpdateToastMessage(
+  reason: AutoUpdateNoticeReason,
+  lang: string
+): string {
+  switch (lang) {
+    case 'en':
+      return reason === 'sw_update'
+        ? 'Updated to the latest app version & liturgical data'
+        : 'Updated to the latest liturgical data';
+    case 'fr':
+      return reason === 'sw_update'
+        ? 'Application et données liturgiques mises à jour'
+        : 'Données liturgiques mises à jour';
+    case 'es':
+      return reason === 'sw_update'
+        ? 'Aplicación y datos litúrgicos actualizados'
+        : 'Datos litúrgicos más recientes actualizados';
+    case 'it':
+      return reason === 'sw_update'
+        ? 'App e dati liturgici aggiornati all’ultima versione'
+        : 'Dati liturgici aggiornati all’ultima versione';
+    default:
+      return reason === 'sw_update'
+        ? 'Đã cập nhật phiên bản & dữ liệu phụng vụ mới nhất'
+        : 'Đã cập nhật dữ liệu phụng vụ mới nhất';
+  }
+}

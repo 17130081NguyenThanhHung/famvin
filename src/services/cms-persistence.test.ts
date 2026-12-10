@@ -341,4 +341,61 @@ test('catalogRevision v2 -> v3 upgrade restores missing Vincentian feasts (e.g.,
   );
 });
 
+test('dataSchemaVersion upgrade & forceCatalogRefresh restores 10/12 Bl. Marc Antonio Durando while preserving Cloud edits and deletedIds', () => {
+  const defaults = createDefaults();
+  const tombstonedId = 'cel-rosalie-rendu';
+  const targetEdit = defaults.celebrations.find(
+    (c) => c.id !== 'cel-durando' && c.id !== tombstonedId
+  );
+  assert.ok(targetEdit, 'Expected a target celebration to customize');
+
+  const staleSnap: Partial<PersistentCmsState> = {
+    version: 12,
+    catalogRevision: 3,
+    dataSchemaVersion: '2026.12.10.1',
+    isInitialized: true,
+    deletedIds: [tombstonedId],
+    celebrations: defaults.celebrations
+      .filter((c) => c.id !== 'cel-durando' && c.id !== tombstonedId)
+      .map((c) =>
+        c.id === targetEdit.id
+          ? {
+              ...c,
+              translations: {
+                ...c.translations,
+                vi: {
+                  ...c.translations.vi,
+                  title: 'Lễ Thánh (Chỉnh sửa Cloud)',
+                },
+              },
+            }
+          : c
+      ),
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, staleSnap, {
+    fromCloud: true,
+    forceCatalogRefresh: true,
+  });
+
+  assert.equal(hydrated.dataSchemaVersion, '2026.12.10.2');
+  assert.equal(
+    hydrated.celebrations.some((c) => c.id === 'cel-durando'),
+    true,
+    '10/12 Bl. Marc Antonio Durando must be restored when dataSchemaVersion upgrades'
+  );
+  const edited = hydrated.celebrations.find((c) => c.id === targetEdit.id);
+  assert.equal(
+    edited?.translations.vi?.title,
+    'Lễ Thánh (Chỉnh sửa Cloud)',
+    'Cloud admin edits must be preserved on top of refreshed defaults'
+  );
+  assert.equal(
+    hydrated.celebrations.some((c) => c.id === tombstonedId),
+    false,
+    'Deleted IDs must never resurrect during schema upgrade'
+  );
+});
+
+
 

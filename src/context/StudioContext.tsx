@@ -16,6 +16,15 @@ import {
   clampPrayerLineHeight,
   getDefaultTypographyPatch,
 } from '../services/typography-preferences';
+import {
+  DATA_SCHEMA_VERSION,
+  DEFAULT_VINCENTIAN_BRANCH_CODE,
+  resolveEffectiveBranchCode,
+} from '../services/data-schema-version';
+
+interface PersistedStudioPrefs extends StudioPreferences {
+  branchSchemaVersion?: string;
+}
 
 function resolveInitialLanguageFromLocation(): string {
   if (typeof window === 'undefined') return DEFAULT_ROUTE_LANG;
@@ -145,23 +154,45 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const { cms } = useAppData();
   const [prefs, setPrefs] = useState<StudioPreferences>(() => {
     const urlLang = resolveInitialLanguageFromLocation();
+    const validBranchCodes = cms.branches.map((b) => b.code);
     try {
       const saved = localStorage.getItem('vincentian_studio_prefs_v2');
       if (saved) {
-        const parsed = JSON.parse(saved) as Partial<StudioPreferences>;
-        return {
+        const parsed = JSON.parse(saved) as Partial<PersistedStudioPrefs>;
+        const resolvedBranch = resolveEffectiveBranchCode({
+          savedBranchCode: parsed.branchCode,
+          savedBranchSchemaVersion: parsed.branchSchemaVersion,
+          validBranchCodes,
+        });
+        const nextPrefs: StudioPreferences = {
           ...DEFAULT_PREFERENCES,
           ...parsed,
+          branchCode: resolvedBranch.branchCode,
           primaryLanguage: urlLang,
           fontSizePx: clampPrayerFontSizePx(parsed.fontSizePx ?? DEFAULT_PREFERENCES.fontSizePx),
           lineHeight: clampPrayerLineHeight(parsed.lineHeight ?? DEFAULT_PREFERENCES.lineHeight),
         };
+        if (
+          resolvedBranch.migratedToDefault ||
+          parsed.branchSchemaVersion !== DATA_SCHEMA_VERSION
+        ) {
+          try {
+            localStorage.setItem(
+              'vincentian_studio_prefs_v2',
+              JSON.stringify({ ...nextPrefs, branchSchemaVersion: DATA_SCHEMA_VERSION })
+            );
+          } catch {
+            // ignore
+          }
+        }
+        return nextPrefs;
       }
     } catch {
       // ignore
     }
     return {
       ...DEFAULT_PREFERENCES,
+      branchCode: DEFAULT_VINCENTIAN_BRANCH_CODE,
       primaryLanguage: urlLang,
     };
   });
@@ -188,7 +219,11 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         lineHeight: clampPrayerLineHeight(merged.lineHeight),
       };
       try {
-        localStorage.setItem('vincentian_studio_prefs_v2', JSON.stringify(next));
+        const persisted: PersistedStudioPrefs = {
+          ...next,
+          branchSchemaVersion: DATA_SCHEMA_VERSION,
+        };
+        localStorage.setItem('vincentian_studio_prefs_v2', JSON.stringify(persisted));
       } catch {
         // ignore
       }

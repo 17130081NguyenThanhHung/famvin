@@ -9,10 +9,12 @@ import {
   X,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { AutoUpdateToast } from './components/common/AutoUpdateToast';
 import { CopyLinkToast } from './components/common/CopyLinkToast';
 import { HeaderLanguageSwitcher } from './components/common/HeaderLanguageSwitcher';
 import { OfflineBanner } from './components/common/PWAInstallControl';
 import { NotificationToastBanner } from './components/common/NotificationToastBanner';
+import { initPwaAutoUpdater } from './services/pwa-auto-update';
 import { AppDataProvider, useAppData } from './context/AppDataContext';
 import { StudioProvider, useStudio } from './context/StudioContext';
 import { ThemeStudioDrawer } from './components/studio/ThemeStudioDrawer';
@@ -127,6 +129,11 @@ function VincentianShell() {
       syncBrowserUrl(initialBoot.shouldReplaceUrl, 'replace');
     }
   }, [initialBoot.shouldReplaceUrl]);
+
+  // Automatically check and activate newer PWA Service Worker builds smoothly
+  useEffect(() => {
+    return initPwaAutoUpdater();
+  }, []);
 
   const [activeRoute, setActiveRoute] = useState<MainRoute>(() => {
     if (initialParsed.main === 'HERITAGE') return 'HERITAGE';
@@ -1171,6 +1178,7 @@ function VincentianShell() {
         errorMessage={cloudSyncStatus === 'error' ? cloudSyncMessage : null}
       />
       <NotificationToastBanner onOpenTarget={openNotificationTarget} />
+      <AutoUpdateToast />
       <CopyLinkToast />
       <OfflineBanner />
     </div>

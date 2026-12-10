@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { CopyLinkToast } from './components/common/CopyLinkToast';
 import { OfflineBanner } from './components/common/PWAInstallControl';
 import { NotificationToastBanner } from './components/common/NotificationToastBanner';
 import { AppDataProvider, useAppData } from './context/AppDataContext';
@@ -22,11 +23,25 @@ import { HeritagePrayersView } from './components/heritage/HeritagePrayersView';
 import { SaintProfileModal } from './components/heritage/SaintProfileModal';
 import { AdminCmsWorkspace } from './components/admin/AdminCmsWorkspace';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
+import { findSaintBySlug, getSaintRouteSlug } from './lib/slug';
+import type { AdminTabId } from './services/admin-auth';
 import {
   evaluateAdminRouteGuard,
   registerSecretLogoTap,
   resolveAdminPathIntent,
 } from './services/admin-route-guard';
+import {
+  buildAdminPath,
+  buildHeritagePath,
+  buildLiturgyPath,
+  buildPrayersPath,
+  parseAppPathname,
+  syncBrowserUrl,
+  type HeritageSubTab,
+  type LiturgySubModule,
+  type MainRoute,
+  type ParsedAppRoute,
+} from './services/app-router';
 import {
   detectDeviceTimezone,
   getLocalClockSnapshot,
@@ -39,9 +54,8 @@ import {
   type ShareDeepLinkTarget,
 } from './services/liturgical-share';
 import { dailyPushNotificationService } from './services/push-notification-service';
-import type { SaintProfile } from './types/heritage';
-
-type MainRoute = 'LITURGY' | 'HERITAGE' | 'PRAYERS' | 'ADMIN';
+import type { PrayerCategory, SaintProfile } from './types/heritage';
+import type { LiturgicalHourType } from './types/liturgy';
 
 function VincentianShell() {
   const {
@@ -55,16 +69,26 @@ function VincentianShell() {
   } = useAppData();
   const { prefs, updatePrefs, setStudioDrawerOpen } = useStudio();
 
-  const initialDeepLinkRef = useRef<ShareDeepLinkTarget | null | undefined>(undefined);
-  if (initialDeepLinkRef.current === undefined) {
-    initialDeepLinkRef.current =
-      typeof window !== 'undefined' ? parseShareDeepLink(window.location.search) : null;
+  const initialRouteRef = useRef<{
+    parsed: ParsedAppRoute;
+    deepLink: ShareDeepLinkTarget | null;
+  } | null>(null);
+  if (initialRouteRef.current === null) {
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const search = typeof window !== 'undefined' ? window.location.search : '';
+    initialRouteRef.current = {
+      parsed: parseAppPathname(pathname),
+      deepLink: parseShareDeepLink(search, pathname),
+    };
   }
-  const initialDeepLink = initialDeepLinkRef.current;
+  const initialParsed = initialRouteRef.current.parsed;
+  const initialDeepLink = initialRouteRef.current.deepLink;
 
-  const [activeRoute, setActiveRoute] = useState<MainRoute>(() =>
-    initialDeepLink?.kind === 'PRAYER' ? 'PRAYERS' : 'LITURGY'
-  );
+  const [activeRoute, setActiveRoute] = useState<MainRoute>(() => {
+    if (initialParsed.main === 'HERITAGE') return 'HERITAGE';
+    if (initialParsed.main === 'PRAYERS' || initialDeepLink?.kind === 'PRAYER') return 'PRAYERS';
+    return 'LITURGY';
+  });
   const [distractionFree, setDistractionFree] = useState(false);
   const [adminLoginModalOpen, setAdminLoginModalOpen] = useState(false);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
@@ -73,22 +97,56 @@ function VincentianShell() {
   const logoHoldTimerRef = useRef<number | null>(null);
   const logoHoldTriggeredRef = useRef<boolean>(false);
 
-  const [initialPrayerRef] = useState<string | null>(() =>
-    initialDeepLink?.kind === 'PRAYER' ? initialDeepLink.prayerSlug : null
+  const [heritageSubTab, setHeritageSubTab] = useState<HeritageSubTab>(() =>
+    initialParsed.main === 'HERITAGE' ? initialParsed.subTab : 'SAINTS'
   );
-  const [selectedSaint, setSelectedSaint] = useState<SaintProfile | null>(null);
+  const [heritageSaintSlug, setHeritageSaintSlug] = useState<string | null>(() =>
+    initialParsed.main === 'HERITAGE' ? initialParsed.saintSlug : null
+  );
   const [heritageFocusNonce, setHeritageFocusNonce] = useState<number>(0);
+
+  const [prayerRouteCategory, setPrayerRouteCategory] = useState<PrayerCategory | 'ALL'>(() =>
+    initialParsed.main === 'PRAYERS' && initialParsed.category ? initialParsed.category : 'ALL'
+  );
+  const [prayerRouteSlug, setPrayerRouteSlug] = useState<string | null>(() => {
+    if (initialParsed.main === 'PRAYERS' && initialParsed.prayerSlug) {
+      return initialParsed.prayerSlug;
+    }
+    return initialDeepLink?.kind === 'PRAYER' ? initialDeepLink.prayerSlug : null;
+  });
+  const [prayerRouteNonce, setPrayerRouteNonce] = useState<number>(0);
+
+  const [adminRouteTab, setAdminRouteTab] = useState<AdminTabId | null>(() =>
+    initialParsed.main === 'ADMIN' ? initialParsed.adminTab : null
+  );
+
+  const [routeLiturgyState, setRouteLiturgyState] = useState<{
+    subModule: LiturgySubModule;
+    hour: LiturgicalHourType | null;
+    nonce: number;
+  } | null>(() =>
+    initialParsed.main === 'LITURGY' &&
+    (initialParsed.subModule !== 'HOURS' || initialParsed.hour !== null)
+      ? {
+          subModule: initialParsed.subModule,
+          hour: initialParsed.hour,
+          nonce: 1,
+        }
+      : null
+  );
+
+  const [selectedSaint, setSelectedSaint] = useState<SaintProfile | null>(null);
   const [deepLinkRequest, setDeepLinkRequest] = useState<{
     target: ShareDeepLinkTarget;
     nonce: number;
   } | null>(() =>
-    initialDeepLink && initialDeepLink.kind !== 'PRAYER'
+    initialDeepLink && (initialDeepLink.kind === 'HOUR' || initialDeepLink.kind === 'MASS')
       ? { target: initialDeepLink, nonce: 1 }
       : null
   );
 
   const navigateRoute = useCallback(
-    (nextRoute: MainRoute) => {
+    (nextRoute: MainRoute, options?: { adminTab?: AdminTabId | null; skipUrlSync?: boolean }) => {
       if (nextRoute === 'ADMIN' && !adminAccess.canEditCms) {
         setActiveRoute('LITURGY');
         setAccessDeniedMessage(
@@ -99,17 +157,37 @@ function VincentianShell() {
         return;
       }
       setActiveRoute(nextRoute);
+      if (nextRoute === 'ADMIN' && options?.adminTab) {
+        setAdminRouteTab(options.adminTab);
+      }
+      if (nextRoute === 'HERITAGE') {
+        setHeritageSubTab('SAINTS');
+        setHeritageSaintSlug(null);
+        setSelectedSaint(null);
+        setHeritageFocusNonce((n) => n + 1);
+      }
+      if (nextRoute === 'PRAYERS') {
+        setPrayerRouteCategory('ALL');
+        setPrayerRouteSlug(null);
+        setPrayerRouteNonce((n) => n + 1);
+      }
       if (typeof window !== 'undefined') {
-        const currentIntent = resolveAdminPathIntent(window.location.pathname);
-        if (nextRoute === 'ADMIN' && currentIntent !== 'ADMIN') {
-          window.history.pushState(null, '', '/admin');
-        } else if (nextRoute !== 'ADMIN' && currentIntent !== 'PUBLIC') {
-          window.history.replaceState(null, '', '/');
+        if (!options?.skipUrlSync) {
+          if (nextRoute === 'ADMIN') {
+            const targetTab = options?.adminTab ?? adminRouteTab;
+            syncBrowserUrl(buildAdminPath(targetTab), 'push');
+          } else if (nextRoute === 'HERITAGE') {
+            syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS' }), 'push');
+          } else if (nextRoute === 'PRAYERS') {
+            syncBrowserUrl(buildPrayersPath(), 'push');
+          } else {
+            syncBrowserUrl('/phung-vu', 'push');
+          }
         }
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
     },
-    [adminAccess.canEditCms, prefs.primaryLanguage]
+    [adminAccess.canEditCms, adminRouteTab, prefs.primaryLanguage]
   );
 
   // Sync browser tab title & document language with the active UI language
@@ -120,17 +198,100 @@ function VincentianShell() {
     document.documentElement.lang = prefs.primaryLanguage || 'vi';
   }, [localizedBrandTitle, prefs.primaryLanguage]);
 
-  // Listen for browser back/forward navigation to re-evaluate /admin and /login route guards
-  useEffect(() => {
-    const onPopState = () => setPathnameTick((n) => n + 1);
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
-
-  // Strict route guard for /admin and /login (blocks guests & non-admins immediately)
+  // On Mobile (< 768px), open SaintProfileModal automatically when landing directly on /di-san/:saintSlug
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const decision = evaluateAdminRouteGuard(window.location.pathname, adminAccess);
+    if (activeRoute !== 'HERITAGE' || !heritageSaintSlug) return;
+    if (window.innerWidth >= 768) return;
+    const matched = findSaintBySlug(cms.saints, heritageSaintSlug);
+    if (matched) {
+      setSelectedSaint(matched);
+    }
+  }, [activeRoute, heritageSaintSlug, cms.saints]);
+
+  // Listen for browser back/forward navigation across all 4 nested route trees
+  useEffect(() => {
+    const onPopState = () => {
+      setPathnameTick((n) => n + 1);
+      const pathname = window.location.pathname;
+      const search = window.location.search;
+      const adminIntent = resolveAdminPathIntent(pathname);
+      const parsed = parseAppPathname(pathname);
+
+      if (adminIntent === 'ADMIN') {
+        if (parsed.main === 'ADMIN') {
+          setAdminRouteTab(parsed.adminTab);
+        }
+        return;
+      }
+      if (adminIntent === 'LOGIN') {
+        return;
+      }
+
+      if (parsed.main === 'HERITAGE') {
+        setActiveRoute('HERITAGE');
+        setHeritageSubTab(parsed.subTab);
+        setHeritageSaintSlug(parsed.saintSlug);
+        setHeritageFocusNonce((n) => n + 1);
+        if (parsed.saintSlug && window.innerWidth < 768) {
+          const matched = findSaintBySlug(cms.saints, parsed.saintSlug);
+          setSelectedSaint(matched ?? null);
+        } else {
+          setSelectedSaint(null);
+        }
+        return;
+      }
+
+      if (parsed.main === 'PRAYERS') {
+        setActiveRoute('PRAYERS');
+        setPrayerRouteCategory(parsed.category ?? 'ALL');
+        setPrayerRouteSlug(parsed.prayerSlug);
+        setPrayerRouteNonce((n) => n + 1);
+        setSelectedSaint(null);
+        return;
+      }
+
+      // LITURGY route
+      setActiveRoute('LITURGY');
+      setSelectedSaint(null);
+      const tz = detectDeviceTimezone();
+      const snap = getLocalClockSnapshot(new Date(), tz);
+      if (parsed.main === 'LITURGY') {
+        if (parsed.dateISO && parsed.dateISO !== snap.localDateISO) {
+          setSimulation({
+            enabled: true,
+            dateISO: parsed.dateISO,
+            timeHHMM: '07:30',
+            ianaTimezone: tz,
+          });
+        } else {
+          setSimulation({
+            enabled: false,
+            dateISO: snap.localDateISO,
+            timeHHMM: snap.localTimeDisplay,
+            ianaTimezone: tz,
+          });
+        }
+        setRouteLiturgyState((prev) => ({
+          subModule: parsed.subModule,
+          hour: parsed.hour,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+      }
+      const deepLink = parseShareDeepLink(search, pathname);
+      if (deepLink && (deepLink.kind === 'HOUR' || deepLink.kind === 'MASS')) {
+        setDeepLinkRequest((prev) => ({ target: deepLink, nonce: (prev?.nonce ?? 0) + 1 }));
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [cms.saints]);
+
+  // Strict route guard for /admin/* and /login (blocks guests & non-admins immediately; preserves /admin/:tab on F5)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const pathname = window.location.pathname;
+    const decision = evaluateAdminRouteGuard(pathname, adminAccess);
 
     if (decision.action === 'WAIT_AUTH') {
       return;
@@ -139,8 +300,11 @@ function VincentianShell() {
       setAdminLoginModalOpen(false);
       setAccessDeniedMessage(null);
       setActiveRoute('ADMIN');
-      if (resolveAdminPathIntent(window.location.pathname) !== 'ADMIN') {
-        window.history.replaceState(null, '', '/admin');
+      const parsed = parseAppPathname(pathname);
+      if (parsed.main === 'ADMIN' && parsed.adminTab) {
+        setAdminRouteTab(parsed.adminTab);
+      } else if (resolveAdminPathIntent(pathname) !== 'ADMIN') {
+        syncBrowserUrl(buildAdminPath(adminRouteTab), 'replace');
       }
       return;
     }
@@ -150,7 +314,7 @@ function VincentianShell() {
       return;
     }
     if (decision.action === 'REDIRECT_DENIED') {
-      window.history.replaceState(null, '', '/');
+      syncBrowserUrl('/phung-vu', 'replace');
       setActiveRoute('LITURGY');
       setAdminLoginModalOpen(false);
       setAccessDeniedMessage(
@@ -168,11 +332,11 @@ function VincentianShell() {
     // If an admin logs out while on the ADMIN route, immediately redirect to LITURGY
     if (activeRoute === 'ADMIN' && !adminAccess.canEditCms && adminAccess.status !== 'loading') {
       setActiveRoute('LITURGY');
-      if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') {
-        window.history.replaceState(null, '', '/');
+      if (resolveAdminPathIntent(pathname) !== 'PUBLIC') {
+        syncBrowserUrl('/phung-vu', 'replace');
       }
     }
-  }, [adminAccess, pathnameTick, activeRoute, prefs.primaryLanguage]);
+  }, [adminAccess, pathnameTick, activeRoute, adminRouteTab, prefs.primaryLanguage]);
 
   // Auto-open Admin workspace once Google sign-in succeeds inside the discreet login modal
   useEffect(() => {
@@ -181,10 +345,10 @@ function VincentianShell() {
       setAccessDeniedMessage(null);
       setActiveRoute('ADMIN');
       if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) !== 'ADMIN') {
-        window.history.replaceState(null, '', '/admin');
+        syncBrowserUrl(buildAdminPath(adminRouteTab), 'replace');
       }
     }
-  }, [adminLoginModalOpen, adminAccess.canEditCms]);
+  }, [adminLoginModalOpen, adminAccess.canEditCms, adminRouteTab]);
 
   // Discreet Admin entry: 5 quick clicks or 800ms press-and-hold on the brand logo
   const triggerDiscreetAdminEntry = useCallback(() => {
@@ -336,16 +500,23 @@ function VincentianShell() {
 
   const [simulation, setSimulation] = useState<SimulatedContext>(() => {
     const initialSnap = getLocalClockSnapshot(new Date(), detectDeviceTimezone());
+    const urlDateISO =
+      initialParsed.main === 'LITURGY' && initialParsed.dateISO
+        ? initialParsed.dateISO
+        : initialDeepLink &&
+            (initialDeepLink.kind === 'HOUR' || initialDeepLink.kind === 'MASS') &&
+            initialDeepLink.dateISO
+          ? initialDeepLink.dateISO
+          : null;
+
     if (
-      initialDeepLink &&
-      (initialDeepLink.kind === 'HOUR' || initialDeepLink.kind === 'MASS') &&
-      initialDeepLink.dateISO &&
-      isValidLocalDateISO(initialDeepLink.dateISO) &&
-      initialDeepLink.dateISO !== initialSnap.localDateISO
+      urlDateISO &&
+      isValidLocalDateISO(urlDateISO) &&
+      urlDateISO !== initialSnap.localDateISO
     ) {
       return {
         enabled: true,
-        dateISO: initialDeepLink.dateISO,
+        dateISO: urlDateISO,
         timeHHMM: '07:30',
         ianaTimezone: initialSnap.ianaTimezone,
       };
@@ -397,12 +568,82 @@ function VincentianShell() {
 
   const handleOpenSaintInHeritage = (saintId: string) => {
     const found = cms.saints.find((s) => s.id === saintId);
+    const saintSlug = found ? getSaintRouteSlug(found) : null;
+    setActiveRoute('HERITAGE');
+    setHeritageSubTab('SAINTS');
+    setHeritageSaintSlug(saintSlug);
     setHeritageFocusNonce((n) => n + 1);
-    navigateRoute('HERITAGE');
-    if (found) {
+    syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS', saintSlug }), 'push');
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && found) {
       setSelectedSaint(found);
+    } else {
+      setSelectedSaint(null);
     }
   };
+
+  const handleSelectSaintFromHeritageMobile = (saint: SaintProfile) => {
+    const saintSlug = getSaintRouteSlug(saint);
+    setHeritageSaintSlug(saintSlug);
+    setSelectedSaint(saint);
+    syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS', saintSlug }), 'push');
+  };
+
+  const handleSelectSaintSlugDesktop = (saint: SaintProfile) => {
+    const saintSlug = getSaintRouteSlug(saint);
+    setHeritageSaintSlug(saintSlug);
+    syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS', saintSlug }), 'push');
+  };
+
+  const handleHeritageSubTabChange = (nextSubTab: HeritageSubTab) => {
+    setHeritageSubTab(nextSubTab);
+    if (nextSubTab !== 'SAINTS') {
+      setHeritageSaintSlug(null);
+      setSelectedSaint(null);
+    }
+    syncBrowserUrl(buildHeritagePath({ subTab: nextSubTab }), 'push');
+  };
+
+  const handleCloseSaintModal = () => {
+    setSelectedSaint(null);
+    if (activeRoute === 'HERITAGE' && heritageSaintSlug) {
+      setHeritageSaintSlug(null);
+      syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS' }), 'push');
+    }
+  };
+
+  const handlePrayerRouteChange = useCallback(
+    (next: { category: PrayerCategory | 'ALL'; prayerSlug: string | null }) => {
+      setPrayerRouteCategory(next.category);
+      setPrayerRouteSlug(next.prayerSlug);
+      syncBrowserUrl(
+        buildPrayersPath({
+          category: next.category,
+          prayerSlug: next.prayerSlug,
+        }),
+        'push'
+      );
+    },
+    []
+  );
+
+  const handleLiturgyUrlSync = useCallback(
+    (next: { dateISO: string; subModule: LiturgySubModule; hour?: LiturgicalHourType | null }) => {
+      syncBrowserUrl(
+        buildLiturgyPath({
+          dateISO: next.dateISO,
+          subModule: next.subModule,
+          hour: next.hour ?? null,
+        }),
+        'push'
+      );
+    },
+    []
+  );
+
+  const handleAdminTabChange = useCallback((nextTab: AdminTabId) => {
+    setAdminRouteTab(nextTab);
+    syncBrowserUrl(buildAdminPath(nextTab), 'push');
+  }, []);
 
   const handleResetSimulation = useCallback(() => {
     const tz = detectDeviceTimezone();
@@ -413,7 +654,10 @@ function VincentianShell() {
       timeHHMM: snap.localTimeDisplay,
       ianaTimezone: tz,
     });
-  }, []);
+    if (activeRoute === 'LITURGY') {
+      syncBrowserUrl('/phung-vu', 'push');
+    }
+  }, [activeRoute]);
 
   const handleJumpToFeastDate = (month: number, day: number) => {
     const tz = detectDeviceTimezone();
@@ -422,13 +666,16 @@ function VincentianShell() {
     const safeDay = Math.min(Math.max(1, day), maxDay);
     const mm = String(month).padStart(2, '0');
     const dd = String(safeDay).padStart(2, '0');
+    const targetDateISO = `${year}-${mm}-${dd}`;
     setSimulation({
       enabled: true,
-      dateISO: `${year}-${mm}-${dd}`,
+      dateISO: targetDateISO,
       timeHHMM: '07:30',
       ianaTimezone: tz,
     });
+    setSelectedSaint(null);
     setActiveRoute('LITURGY');
+    syncBrowserUrl(buildLiturgyPath({ dateISO: targetDateISO }), 'push');
   };
 
   const handleJumpToDateISO = useCallback((dateISO: string) => {
@@ -604,9 +851,15 @@ function VincentianShell() {
               onResetSimulation={handleResetSimulation}
               onOpenSaintProfile={handleOpenSaintById}
               onOpenSaintInHeritage={handleOpenSaintInHeritage}
-              onOpenSimulator={adminAccess.canEditCms ? () => navigateRoute('ADMIN') : undefined}
+              onOpenSimulator={
+                adminAccess.canEditCms
+                  ? () => navigateRoute('ADMIN', { adminTab: 'SIMULATOR' })
+                  : undefined
+              }
               onJumpToDateISO={handleJumpToDateISO}
               deepLinkRequest={deepLinkRequest}
+              routeLiturgyState={routeLiturgyState}
+              onLiturgyUrlSync={handleLiturgyUrlSync}
               distractionFree={isDistractionFreeActive}
               onToggleDistractionFree={() => setDistractionFree((prev) => !prev)}
             />
@@ -615,23 +868,37 @@ function VincentianShell() {
 
         {activeRoute === 'HERITAGE' && (
           <HeritageWorkspace
-            onSelectSaint={(saint) => setSelectedSaint(saint)}
+            onSelectSaint={handleSelectSaintFromHeritageMobile}
             onJumpToFeastDate={handleJumpToFeastDate}
-            forcedSubTab="SAINTS"
+            forcedSubTab={heritageSubTab}
             forcedSubTabNonce={heritageFocusNonce}
+            selectedSaintSlug={heritageSaintSlug}
+            onSelectSaintSlug={handleSelectSaintSlugDesktop}
+            onSubTabChange={handleHeritageSubTabChange}
           />
         )}
 
         {activeRoute === 'PRAYERS' && (
-          <HeritagePrayersView initialPrayerRef={initialPrayerRef} />
+          <HeritagePrayersView
+            initialCategory={prayerRouteCategory}
+            initialPrayerRef={prayerRouteSlug}
+            routeSyncNonce={prayerRouteNonce}
+            onRouteChange={handlePrayerRouteChange}
+          />
         )}
 
         {activeRoute === 'ADMIN' && adminAccess.canEditCms && (
           <AdminCmsWorkspace
             simulation={simulation}
+            activeTabFromUrl={adminRouteTab}
+            onAdminTabChange={handleAdminTabChange}
             onApplySimulation={(nextSim) => {
               setSimulation(nextSim);
-              navigateRoute('LITURGY');
+              setActiveRoute('LITURGY');
+              syncBrowserUrl(
+                buildLiturgyPath({ dateISO: nextSim.enabled ? nextSim.dateISO : null }),
+                'push'
+              );
             }}
             onResetSimulation={handleResetSimulation}
             onLogoutAdmin={handleLogoutAdminAndExit}
@@ -725,7 +992,7 @@ function VincentianShell() {
       <DailyNotificationModal />
       <SaintProfileModal
         saint={selectedSaint}
-        onClose={() => setSelectedSaint(null)}
+        onClose={handleCloseSaintModal}
         onJumpToFeastDate={handleJumpToFeastDate}
       />
       <AdminLoginModal
@@ -739,6 +1006,7 @@ function VincentianShell() {
         errorMessage={cloudSyncStatus === 'error' ? cloudSyncMessage : null}
       />
       <NotificationToastBanner onOpenTarget={openNotificationTarget} />
+      <CopyLinkToast />
       <OfflineBanner />
     </div>
   );

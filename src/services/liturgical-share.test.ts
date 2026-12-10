@@ -7,7 +7,7 @@ import {
   shareLiturgicalContent,
 } from './liturgical-share';
 
-test('buildShareDeepLink and parseShareDeepLink round-trip Liturgy of the Hours with psalm & hymn', () => {
+test('buildShareDeepLink and parseShareDeepLink round-trip Liturgy of the Hours as clean nested URL', () => {
   const url = buildShareDeepLink(
     {
       kind: 'HOUR',
@@ -21,16 +21,17 @@ test('buildShareDeepLink and parseShareDeepLink round-trip Liturgy of the Hours 
   );
   assert.equal(
     url,
-    'https://vinhson.app/?view=liturgy&tab=hours&date=2026-09-27&hour=MORNING_PRAYER&branch=CM&lang=vi&psalm=99'
+    'https://vinhson.app/phung-vu/2026-09-27/kinh-sang?psalm=99'
   );
 
-  const parsed = parseShareDeepLink(new URL(url).search);
+  const parsedUrl = new URL(url);
+  const parsed = parseShareDeepLink(parsedUrl.search, parsedUrl.pathname);
   assert.deepEqual(parsed, {
     kind: 'HOUR',
     dateISO: '2026-09-27',
     hour: 'MORNING_PRAYER',
-    branchCode: 'CM',
-    lang: 'vi',
+    branchCode: undefined,
+    lang: undefined,
     invitatoryPsalm: '99',
     complineHymn: undefined,
     sectionId: undefined,
@@ -42,48 +43,76 @@ test('buildShareDeepLink and parseShareDeepLink round-trip Mass Readings with sp
     {
       kind: 'MASS',
       dateISO: '2026-09-27',
-      mode: 'PROPER',
+      mode: 'SEASONAL',
       branchCode: 'DC',
       lang: 'en',
       readingId: 'gospel-vincent',
     },
     'https://vinhson.app'
   );
+  assert.equal(
+    url,
+    'https://vinhson.app/phung-vu/2026-09-27/bai-doc?mode=SEASONAL&reading=gospel-vincent&branch=DC&lang=en'
+  );
 
-  const parsed = parseShareDeepLink(new URL(url).search);
+  const parsedUrl = new URL(url);
+  const parsed = parseShareDeepLink(parsedUrl.search, parsedUrl.pathname);
   assert.deepEqual(parsed, {
     kind: 'MASS',
     dateISO: '2026-09-27',
-    mode: 'PROPER',
+    mode: 'SEASONAL',
     branchCode: 'DC',
     lang: 'en',
     readingId: 'gospel-vincent',
   });
 });
 
-test('buildShareDeepLink and parseShareDeepLink round-trip Vincentian Prayers by slug', () => {
-  const url = buildShareDeepLink(
+test('buildShareDeepLink and parseShareDeepLink round-trip Vincentian Prayers and Saints as clean nested URLs', () => {
+  const prayerUrl = buildShareDeepLink(
     {
       kind: 'PRAYER',
+      category: 'DAILY_PRAYER',
       prayerSlug: 'kinh-thanh-giuse-vinh-son',
       lang: 'vi',
     },
     'https://vinhson.app'
   );
   assert.equal(
-    url,
-    'https://vinhson.app/?view=prayers&prayer=kinh-thanh-giuse-vinh-son&lang=vi'
+    prayerUrl,
+    'https://vinhson.app/kinh-nguyen/kinh-hang-ngay/kinh-thanh-giuse-vinh-son'
+  );
+  const parsedPrayerUrl = new URL(prayerUrl);
+  assert.deepEqual(
+    parseShareDeepLink(parsedPrayerUrl.search, parsedPrayerUrl.pathname),
+    {
+      kind: 'PRAYER',
+      category: 'DAILY_PRAYER',
+      prayerSlug: 'kinh-thanh-giuse-vinh-son',
+      lang: undefined,
+    }
   );
 
-  const parsed = parseShareDeepLink(new URL(url).search);
-  assert.deepEqual(parsed, {
-    kind: 'PRAYER',
-    prayerSlug: 'kinh-thanh-giuse-vinh-son',
-    lang: 'vi',
-  });
+  const saintUrl = buildShareDeepLink(
+    {
+      kind: 'SAINT',
+      saintSlug: 'thanh-vinh-son-phaolo',
+      lang: 'vi',
+    },
+    'https://vinhson.app'
+  );
+  assert.equal(saintUrl, 'https://vinhson.app/di-san/thanh-vinh-son-phaolo');
+  const parsedSaintUrl = new URL(saintUrl);
+  assert.deepEqual(
+    parseShareDeepLink(parsedSaintUrl.search, parsedSaintUrl.pathname),
+    {
+      kind: 'SAINT',
+      saintSlug: 'thanh-vinh-son-phaolo',
+      lang: undefined,
+    }
+  );
 });
 
-test('parseShareDeepLink supports legacy ?open= notification links and rejects invalid params', () => {
+test('parseShareDeepLink supports legacy ?view= and ?open= notification links and rejects invalid params', () => {
   assert.deepEqual(parseShareDeepLink('?open=morning-prayer'), {
     kind: 'HOUR',
     dateISO: '',
@@ -93,6 +122,14 @@ test('parseShareDeepLink supports legacy ?open= notification links and rejects i
     kind: 'MASS',
     dateISO: '',
   });
+  assert.deepEqual(
+    parseShareDeepLink('?view=prayers&prayer=kinh-thanh-giuse-vinh-son&lang=vi'),
+    {
+      kind: 'PRAYER',
+      prayerSlug: 'kinh-thanh-giuse-vinh-son',
+      lang: 'vi',
+    }
+  );
   assert.equal(parseShareDeepLink('?view=liturgy&tab=hours&hour=INVALID'), null);
   assert.equal(parseShareDeepLink('?view=prayers'), null);
 });
@@ -117,7 +154,7 @@ test('shareLiturgicalContent invokes navigator.share when available and handles 
   assert.deepEqual(sharedData, {
     title: 'Kinh Dâng Ngày',
     text: 'Gia Đình Vinh Sơn — Lạy Chúa là Thiên Chúa Toàn Năng...',
-    url: 'https://vinhson.app/?view=prayers&prayer=kinh-dang-ngay-vinh-son&lang=vi',
+    url: 'https://vinhson.app/kinh-nguyen/kinh-dang-ngay-vinh-son',
   });
 
   const abortErr = new Error('User cancelled');

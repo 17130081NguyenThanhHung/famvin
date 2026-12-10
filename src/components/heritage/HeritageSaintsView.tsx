@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Calendar, MapPin, Search, X } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
@@ -9,6 +9,8 @@ import {
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
 import { isRichHtmlContent } from '../../lib/rich-text-sanitizer';
+import { findSaintBySlug, getSaintRouteSlug } from '../../lib/slug';
+import { buildHeritagePath } from '../../services/app-router';
 import {
   filterAndSortHeritageSaints,
   formatSaintFeastDate,
@@ -20,6 +22,7 @@ import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saint
 import { resolvePageBanner } from '../../services/page-banners';
 import type { CanonizationRank, SaintProfile } from '../../types/heritage';
 import { CompactEditorialBanner } from '../common/CompactEditorialBanner';
+import { CopyLinkButton } from '../common/CopyLinkButton';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 import { VincentianMissalModal } from '../liturgy/VincentianMissalModal';
 import { SaintPortraitFrame } from './SaintPortraitFrame';
@@ -27,6 +30,9 @@ import { SaintPortraitFrame } from './SaintPortraitFrame';
 interface HeritageSaintsViewProps {
   onSelectSaint: (saint: SaintProfile) => void;
   onJumpToFeastDate?: (month: number, day: number) => void;
+  selectedSaintSlug?: string | null;
+  focusNonce?: number;
+  onSelectSaintSlug?: (saint: SaintProfile) => void;
 }
 
 const RANK_ORDER: CanonizationRank[] = ['SAINT', 'BLESSED', 'VENERABLE', 'SERVANT_OF_GOD'];
@@ -58,6 +64,9 @@ function formatMonthGroupHeading(month: number | null, lang: string): string {
 export function HeritageSaintsView({
   onSelectSaint,
   onJumpToFeastDate,
+  selectedSaintSlug,
+  focusNonce,
+  onSelectSaintSlug,
 }: HeritageSaintsViewProps) {
   const { cms } = useAppData();
   const { prefs } = useStudio();
@@ -72,9 +81,43 @@ export function HeritageSaintsView({
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<SaintSortMode>('FEAST_DATE');
   const [missalOpen, setMissalOpen] = useState(false);
-  // Leave empty initially so activeSaint defaults to the first saint in calendar-year order (Jan -> Dec)
-  const [selectedSaintId, setSelectedSaintId] = useState<string>('');
+  // Pre-resolve deep-linked saint slug if provided, otherwise default to first saint in Jan -> Dec order
+  const [selectedSaintId, setSelectedSaintId] = useState<string>(() => {
+    if (selectedSaintSlug) {
+      const matched = findSaintBySlug(cms.saints, selectedSaintSlug);
+      if (matched) return matched.id;
+    }
+    return '';
+  });
   const [activeMissalFeast, setActiveMissalFeast] = useState<VincentianMissalFeast | null>(null);
+  const splitDetailRef = useRef<HTMLElement | null>(null);
+  const lastScrolledSlugKeyRef = useRef<string>('');
+
+  // Sync deep-linked / popstate saint slug into active selection and scroll smoothly to the profile
+  useEffect(() => {
+    if (!selectedSaintSlug) return;
+    const matched = findSaintBySlug(cms.saints, selectedSaintSlug);
+    if (!matched) return;
+
+    setSelectedSaintId(matched.id);
+    setQuery('');
+    setRankFilter('ALL');
+    setBranchFilter('ALL');
+    setCountryFilter('ALL');
+    setMonthFilter('ALL');
+
+    const scrollKey = `${matched.id}|${focusNonce ?? 0}`;
+    if (lastScrolledSlugKeyRef.current !== scrollKey && typeof window !== 'undefined') {
+      lastScrolledSlugKeyRef.current = scrollKey;
+      window.requestAnimationFrame(() => {
+        const row = document.querySelector<HTMLElement>(`[data-saint-id="${matched.id}"]`);
+        row?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        if (window.innerWidth >= 768 && splitDetailRef.current) {
+          splitDetailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+  }, [selectedSaintSlug, focusNonce, cms.saints]);
 
   const distinctCountries = useMemo(() => {
     const map = new Map<string, string>();
@@ -220,7 +263,18 @@ export function HeritageSaintsView({
         key={saint.id}
         type="button"
         data-saint-id={saint.id}
-        onClick={() => setSelectedSaintId(saint.id)}
+        data-saint-slug={getSaintRouteSlug(saint)}
+        onClick={() => {
+          setSelectedSaintId(saint.id);
+          lastScrolledSlugKeyRef.current = `${saint.id}|${focusNonce ?? 0}`;
+          onSelectSaintSlug?.(saint);
+          if (typeof window !== 'undefined' && splitDetailRef.current) {
+            const rect = splitDetailRef.current.getBoundingClientRect();
+            if (rect.top < 72 || rect.top > window.innerHeight * 0.45) {
+              splitDetailRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }
+        }}
         className="w-full text-left px-3.5 py-3 transition-colors min-h-[72px] flex items-center gap-3 border-b last:border-b-0"
         style={{
           backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
@@ -550,8 +604,10 @@ export function HeritageSaintsView({
         {/* Right Column (~65%): Inline Saint Profile Detail */}
         {activeSaint && activeSaintLoc ? (
           <article
+            ref={splitDetailRef}
             data-testid="saints-split-detail"
-            className="md:col-span-8 rounded-2xl border p-6 lg:p-8 space-y-6"
+            data-active-saint-slug={getSaintRouteSlug(activeSaint)}
+            className="md:col-span-8 rounded-2xl border p-6 lg:p-8 space-y-6 scroll-mt-24"
             style={{
               backgroundColor: 'var(--v-bg-elevated)',
               borderColor: 'var(--v-border)',
@@ -572,11 +628,22 @@ export function HeritageSaintsView({
               />
 
               <div className="space-y-2 flex-1 min-w-0">
-                <div
-                  className="text-xs font-semibold uppercase tracking-wider"
-                  style={{ color: 'var(--v-accent)' }}
-                >
-                  {activeRankLabel} · {uiLabel(lang, 'branchPrefix')} {activeSaint.branchCode}
+                <div className="flex items-start justify-between gap-3">
+                  <div
+                    className="text-xs font-semibold uppercase tracking-wider pt-1"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {activeRankLabel} · {uiLabel(lang, 'branchPrefix')} {activeSaint.branchCode}
+                  </div>
+                  <CopyLinkButton
+                    compact
+                    testId="heritage-saint-copy-link-btn"
+                    path={buildHeritagePath({
+                      subTab: 'SAINTS',
+                      saintSlug: getSaintRouteSlug(activeSaint),
+                    })}
+                    contextTitle={activeSaintLoc.fullName}
+                  />
                 </div>
                 <h3 className="text-2xl lg:text-3xl font-semibold leading-tight font-editorial">
                   {activeSaintLoc.fullName}

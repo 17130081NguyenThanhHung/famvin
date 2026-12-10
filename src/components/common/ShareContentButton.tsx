@@ -7,6 +7,7 @@ import {
   shareLiturgicalContent,
   type ShareDeepLinkTarget,
 } from '../../services/liturgical-share';
+import { emitCopyLinkToast } from './CopyLinkToast';
 
 interface ShareContentButtonProps {
   target: ShareDeepLinkTarget;
@@ -50,6 +51,7 @@ export function ShareContentButton({
       setStatus('shared');
     } else if (result.outcome === 'copied') {
       setStatus('copied');
+      emitCopyLinkToast(lang, result.url);
     } else if (result.outcome === 'failed') {
       setStatus('failed');
     }

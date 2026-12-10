@@ -92,6 +92,8 @@ interface AdminCmsWorkspaceProps {
   onApplySimulation: (sim: SimulatedContext) => void;
   onResetSimulation: () => void;
   onLogoutAdmin?: () => Promise<void> | void;
+  activeTabFromUrl?: AdminTabId | null;
+  onAdminTabChange?: (tab: AdminTabId) => void;
 }
 
 const PRESET_TIMEZONES = [
@@ -188,6 +190,8 @@ export function AdminCmsWorkspace({
   onApplySimulation,
   onResetSimulation,
   onLogoutAdmin,
+  activeTabFromUrl,
+  onAdminTabChange,
 }: AdminCmsWorkspaceProps) {
   const {
     cms,
@@ -218,7 +222,11 @@ export function AdminCmsWorkspace({
   const bi = (vi: string, en: string) => (isVi ? vi : en);
 
   const visibleTabIds = useMemo(() => getVisibleAdminTabs(adminAccess), [adminAccess]);
-  const [activeTab, setActiveTab] = useState<AdminTab>('ANALYTICS');
+  const [activeTab, setActiveTab] = useState<AdminTab>(() =>
+    activeTabFromUrl && canAccessAdminTab(adminAccess, activeTabFromUrl)
+      ? activeTabFromUrl
+      : 'ANALYTICS'
+  );
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pendingDeleteTarget, setPendingDeleteTarget] = useState<{
     collection: DeletableCollectionKey;
@@ -229,12 +237,25 @@ export function AdminCmsWorkspace({
   const [restoreConfirmMode, setRestoreConfirmMode] = useState<'PRAYERS' | 'FULL_CMS' | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
 
+  // Sync activeTab whenever URL /admin/:tab changes (e.g. direct deep link, F5 reload, or Back/Forward)
+  useEffect(() => {
+    if (activeTabFromUrl && canAccessAdminTab(adminAccess, activeTabFromUrl)) {
+      setActiveTab(activeTabFromUrl);
+    }
+  }, [activeTabFromUrl, adminAccess]);
+
   // Clamp activeTab immediately whenever adminAccess changes
   useEffect(() => {
     if (visibleTabIds.length > 0 && !canAccessAdminTab(adminAccess, activeTab)) {
       setActiveTab(visibleTabIds[0]);
     }
   }, [adminAccess, activeTab, visibleTabIds]);
+
+  const handleSelectAdminTab = (tab: AdminTab) => {
+    if (!canAccessAdminTab(adminAccess, tab)) return;
+    setActiveTab(tab);
+    onAdminTabChange?.(tab);
+  };
 
   // 1. Simulator state — keep synced with live local clock when simulation is disabled
   const [simDate, setSimDate] = useState(() =>
@@ -908,7 +929,7 @@ export function AdminCmsWorkspace({
           id="admin-mobile-tab-select"
           data-testid="admin-mobile-tab-select"
           value={safeActiveTab}
-          onChange={(e) => setActiveTab(e.target.value as AdminTab)}
+          onChange={(e) => handleSelectAdminTab(e.target.value as AdminTab)}
           className="w-full rounded-xl border px-3.5 py-2.5 text-sm font-semibold min-h-[44px]"
           style={{
             backgroundColor: 'var(--v-bg-elevated)',
@@ -942,7 +963,7 @@ export function AdminCmsWorkspace({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectAdminTab(tab.id)}
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 min-h-[44px]"
               style={{
                 backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
@@ -971,7 +992,7 @@ export function AdminCmsWorkspace({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleSelectAdminTab(tab.id)}
               className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 min-h-[44px]"
               style={{
                 backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
@@ -998,11 +1019,7 @@ export function AdminCmsWorkspace({
           analyticsLastSyncedAt={analyticsLastSyncedAt}
           onRefreshAnalytics={refreshAnalytics}
           onPublishCloud={publishCmsToCloud}
-          onNavigateTab={(tab) => {
-            if (canAccessAdminTab(adminAccess, tab)) {
-              setActiveTab(tab);
-            }
-          }}
+          onNavigateTab={(tab) => handleSelectAdminTab(tab)}
         />
       )}
 

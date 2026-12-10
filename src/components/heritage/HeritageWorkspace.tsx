@@ -3,18 +3,20 @@ import { BookOpen, Globe2, History, Sparkles } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import type { SaintProfile } from '../../types/heritage';
+import type { HeritageSubTab } from '../../services/app-router';
 import { HeritageLibraryView } from './HeritageLibraryView';
 import { HeritageSaintsView } from './HeritageSaintsView';
 import { HeritageSuperiorsView } from './HeritageSuperiorsView';
 import { HeritageProvincesView } from './HeritageProvincesView';
-
-type HeritageSubTab = 'LIBRARY' | 'SAINTS' | 'SUPERIORS' | 'PROVINCES';
 
 interface HeritageWorkspaceProps {
   onSelectSaint: (saint: SaintProfile) => void;
   onJumpToFeastDate?: (month: number, day: number) => void;
   forcedSubTab?: HeritageSubTab;
   forcedSubTabNonce?: number;
+  selectedSaintSlug?: string | null;
+  onSelectSaintSlug?: (saint: SaintProfile) => void;
+  onSubTabChange?: (subTab: HeritageSubTab) => void;
 }
 
 export function HeritageWorkspace({
@@ -22,6 +24,9 @@ export function HeritageWorkspace({
   onJumpToFeastDate,
   forcedSubTab,
   forcedSubTabNonce,
+  selectedSaintSlug,
+  onSelectSaintSlug,
+  onSubTabChange,
 }: HeritageWorkspaceProps) {
   const { cms, t } = useAppData();
   const { prefs } = useStudio();
@@ -60,7 +65,7 @@ export function HeritageWorkspace({
   const [activeTab, setActiveTab] = useState<HeritageSubTab>(forcedSubTab ?? 'SAINTS');
 
   React.useEffect(() => {
-    if (forcedSubTab && forcedSubTabNonce) {
+    if (forcedSubTab && forcedSubTabNonce !== undefined) {
       setActiveTab(forcedSubTab);
     }
   }, [forcedSubTab, forcedSubTabNonce]);
@@ -68,6 +73,11 @@ export function HeritageWorkspace({
   const effectiveTab = tabs.some((tab) => tab.id === activeTab)
     ? activeTab
     : tabs[0]?.id ?? 'SAINTS';
+
+  const handleTabClick = (tabId: HeritageSubTab) => {
+    setActiveTab(tabId);
+    onSubTabChange?.(tabId);
+  };
 
   return (
     <div className="space-y-6 pb-10">
@@ -85,7 +95,7 @@ export function HeritageWorkspace({
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabClick(tab.id)}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
               style={{
                 backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
@@ -104,6 +114,9 @@ export function HeritageWorkspace({
         <HeritageSaintsView
           onSelectSaint={onSelectSaint}
           onJumpToFeastDate={onJumpToFeastDate}
+          selectedSaintSlug={selectedSaintSlug}
+          focusNonce={forcedSubTabNonce}
+          onSelectSaintSlug={onSelectSaintSlug}
         />
       )}
       {effectiveTab === 'SUPERIORS' && <HeritageSuperiorsView />}

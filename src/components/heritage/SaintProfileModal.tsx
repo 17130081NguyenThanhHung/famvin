@@ -9,7 +9,10 @@ import {
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
 import { isRichHtmlContent } from '../../lib/rich-text-sanitizer';
+import { getSaintRouteSlug } from '../../lib/slug';
+import { buildHeritagePath } from '../../services/app-router';
 import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
+import { CopyLinkButton } from '../common/CopyLinkButton';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 import { SaintPortraitFrame } from './SaintPortraitFrame';
 
@@ -88,23 +91,34 @@ export function SaintProfileModal({
         }}
       >
         <div
-          className="sticky top-0 z-10 flex items-center justify-between gap-4 px-6 py-4 border-b"
+          className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-b"
           style={{
             backgroundColor: 'var(--v-bg-elevated)',
             borderColor: 'var(--v-border)',
           }}
         >
-          <div className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--v-accent)' }}>
+          <div className="text-xs font-semibold uppercase tracking-wider truncate" style={{ color: 'var(--v-accent)' }}>
             {rankLabel} · {uiLabel(lang, 'branchPrefix')} {saint.branchCode}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={uiLabel(lang, 'close')}
-            className="p-2 rounded-lg hover:opacity-75 min-h-[40px] min-w-[40px] flex items-center justify-center"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <CopyLinkButton
+              compact
+              testId="saint-modal-copy-link-btn"
+              path={buildHeritagePath({
+                subTab: 'SAINTS',
+                saintSlug: getSaintRouteSlug(saint),
+              })}
+              contextTitle={loc.fullName}
+            />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={uiLabel(lang, 'close')}
+              className="p-2 rounded-lg hover:opacity-75 min-h-[40px] min-w-[40px] flex items-center justify-center"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         <div className="p-6 sm:p-8 space-y-6">

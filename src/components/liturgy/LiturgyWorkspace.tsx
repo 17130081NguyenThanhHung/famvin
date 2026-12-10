@@ -69,6 +69,11 @@ import {
   MOBILE_HEADER_HEIGHT_PX,
   shouldScrollToCanvasOnHourChange,
 } from '../../services/mobile-reader-navigation';
+import {
+  buildLiturgyPath,
+  type LiturgySubModule,
+} from '../../services/app-router';
+import { CopyLinkButton } from '../common/CopyLinkButton';
 import { ShareContentButton } from '../common/ShareContentButton';
 import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
@@ -153,6 +158,16 @@ interface LiturgyWorkspaceProps {
   onOpenSimulator?: () => void;
   onJumpToDateISO?: (dateISO: string) => void;
   deepLinkRequest?: { target: ShareDeepLinkTarget; nonce: number } | null;
+  routeLiturgyState?: {
+    subModule: LiturgySubModule;
+    hour: LiturgicalHourType | null;
+    nonce: number;
+  } | null;
+  onLiturgyUrlSync?: (next: {
+    dateISO: string;
+    subModule: LiturgySubModule;
+    hour?: LiturgicalHourType | null;
+  }) => void;
   distractionFree?: boolean;
   onToggleDistractionFree?: () => void;
 }
@@ -196,6 +211,8 @@ export function LiturgyWorkspace({
   onOpenSimulator,
   onJumpToDateISO,
   deepLinkRequest,
+  routeLiturgyState,
+  onLiturgyUrlSync,
   distractionFree = false,
   onToggleDistractionFree,
 }: LiturgyWorkspaceProps) {
@@ -223,8 +240,12 @@ export function LiturgyWorkspace({
 
   const [nowInstant, setNowInstant] = useState<Date>(() => new Date());
   const [deviceTz, setDeviceTz] = useState<string>(() => detectDeviceTimezone());
-  const [activeSubModule, setActiveSubModule] = useState<'HOURS' | 'MASS' | 'BOOKMARKS'>('HOURS');
-  const [manualHourOverride, setManualHourOverride] = useState<LiturgicalHourType | null>(null);
+  const [activeSubModule, setActiveSubModule] = useState<LiturgySubModule>(
+    () => routeLiturgyState?.subModule ?? 'HOURS'
+  );
+  const [manualHourOverride, setManualHourOverride] = useState<LiturgicalHourType | null>(
+    () => routeLiturgyState?.hour ?? null
+  );
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [massReadingMode, setMassReadingMode] = useState<'PROPER' | 'SEASONAL'>('PROPER');
   const [kpvBookOpen, setKpvBookOpen] = useState(false);
@@ -400,6 +421,16 @@ export function LiturgyWorkspace({
     resolvedDay.isFirstVespersActive,
   ]);
 
+  // Sync nested pathname changes (e.g. browser Back/Forward or direct /phung-vu/:date/:hour)
+  useEffect(() => {
+    if (!routeLiturgyState) return;
+    setActiveSubModule(routeLiturgyState.subModule);
+    setManualHourOverride(routeLiturgyState.hour);
+    if (routeLiturgyState.hour) {
+      skipNextDayHourResetRef.current = true;
+    }
+  }, [routeLiturgyState]);
+
   // Honor shared deep-link & notification requests
   useEffect(() => {
     if (!deepLinkRequest) return;
@@ -413,6 +444,7 @@ export function LiturgyWorkspace({
     } else if (target.kind === 'HOUR') {
       setActiveSubModule('HOURS');
       setManualHourOverride(target.hour);
+      skipNextDayHourResetRef.current = true;
       if (target.invitatoryPsalm) {
         setInvitatoryPsalm(target.invitatoryPsalm);
       }
@@ -577,11 +609,25 @@ export function LiturgyWorkspace({
 
   const handleSelectHour = (hourId: LiturgicalHourType) => {
     setManualHourOverride(hourId);
+    onLiturgyUrlSync?.({
+      dateISO: resolvedDay.localDateISO,
+      subModule: 'HOURS',
+      hour: hourId,
+    });
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
         scrollToReadingCanvasStart('smooth', false);
       });
     }
+  };
+
+  const handleSelectSubModule = (nextSubModule: LiturgySubModule) => {
+    setActiveSubModule(nextSubModule);
+    onLiturgyUrlSync?.({
+      dateISO: resolvedDay.localDateISO,
+      subModule: nextSubModule,
+      hour: nextSubModule === 'HOURS' ? currentHour : null,
+    });
   };
 
   const verbatimRequestKey = useMemo(
@@ -1557,7 +1603,13 @@ export function LiturgyWorkspace({
                       onClick={() => {
                         const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
                         const prev = new Date(Date.UTC(y, m - 1, d - 1));
-                        onJumpToDateISO(prev.toISOString().slice(0, 10));
+                        const nextISO = prev.toISOString().slice(0, 10);
+                        onJumpToDateISO(nextISO);
+                        onLiturgyUrlSync?.({
+                          dateISO: nextISO,
+                          subModule: activeSubModule,
+                          hour: activeSubModule === 'HOURS' ? manualHourOverride : null,
+                        });
                       }}
                       aria-label={lang === 'vi' ? 'Ngày trước' : 'Previous day'}
                       className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
@@ -1581,6 +1633,11 @@ export function LiturgyWorkspace({
                         onChange={(e) => {
                           if (e.target.value) {
                             onJumpToDateISO(e.target.value);
+                            onLiturgyUrlSync?.({
+                              dateISO: e.target.value,
+                              subModule: activeSubModule,
+                              hour: activeSubModule === 'HOURS' ? manualHourOverride : null,
+                            });
                           }
                         }}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -1593,7 +1650,13 @@ export function LiturgyWorkspace({
                       onClick={() => {
                         const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
                         const next = new Date(Date.UTC(y, m - 1, d + 1));
-                        onJumpToDateISO(next.toISOString().slice(0, 10));
+                        const nextISO = next.toISOString().slice(0, 10);
+                        onJumpToDateISO(nextISO);
+                        onLiturgyUrlSync?.({
+                          dateISO: nextISO,
+                          subModule: activeSubModule,
+                          hour: activeSubModule === 'HOURS' ? manualHourOverride : null,
+                        });
                       }}
                       aria-label={lang === 'vi' ? 'Ngày kế tiếp' : 'Next day'}
                       className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
@@ -1861,7 +1924,7 @@ export function LiturgyWorkspace({
               type="button"
               role="tab"
               aria-selected={activeSubModule === 'HOURS'}
-              onClick={() => setActiveSubModule('HOURS')}
+              onClick={() => handleSelectSubModule('HOURS')}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
               style={{
                 backgroundColor:
@@ -1882,7 +1945,7 @@ export function LiturgyWorkspace({
               type="button"
               role="tab"
               aria-selected={activeSubModule === 'MASS'}
-              onClick={() => setActiveSubModule('MASS')}
+              onClick={() => handleSelectSubModule('MASS')}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
               style={{
                 backgroundColor:
@@ -1902,7 +1965,7 @@ export function LiturgyWorkspace({
             type="button"
             role="tab"
             aria-selected={activeSubModule === 'BOOKMARKS'}
-            onClick={() => setActiveSubModule('BOOKMARKS')}
+            onClick={() => handleSelectSubModule('BOOKMARKS')}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
             style={{
               backgroundColor:
@@ -2081,19 +2144,15 @@ export function LiturgyWorkspace({
                         ? uiLabel(lang, 'layoutFocus')
                         : uiLabel(lang, 'layoutStudy')}
                   </p>
-                  <ShareContentButton
-                    target={{
-                      kind: 'HOUR',
+                  <CopyLinkButton
+                    compact
+                    testId="liturgy-hour-copy-link-btn"
+                    path={buildLiturgyPath({
                       dateISO: resolvedDay.localDateISO,
+                      subModule: 'HOURS',
                       hour: currentHour,
-                      branchCode: prefs.branchCode,
-                      lang,
-                      invitatoryPsalm: invitatoryPsalmSectionId ? invitatoryPsalm : undefined,
-                      complineHymn:
-                        currentHour === 'NIGHT_PRAYER' ? effectiveComplineHymn : undefined,
-                    }}
-                    title={`${getHourLabel(currentHour, lang)} — ${displayedCelebration.title}`}
-                    subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
+                    })}
+                    contextTitle={`${getHourLabel(currentHour, lang)} — ${displayedCelebration.title}`}
                   />
                   {onToggleDistractionFree && !distractionFree && (
                     <button
@@ -2478,16 +2537,14 @@ export function LiturgyWorkspace({
                       {uiLabel(lang, 'lentAlleluiaNote')}
                     </p>
                   )}
-                  <ShareContentButton
-                    target={{
-                      kind: 'MASS',
+                  <CopyLinkButton
+                    compact
+                    testId="liturgy-mass-copy-link-btn"
+                    path={buildLiturgyPath({
                       dateISO: resolvedDay.localDateISO,
-                      mode: massReadingMode,
-                      branchCode: prefs.branchCode,
-                      lang,
-                    }}
-                    title={`${t('tabMass', lang)} — ${displayedCelebration.title}`}
-                    subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
+                      subModule: 'MASS',
+                    })}
+                    contextTitle={`${t('tabMass', lang)} — ${displayedCelebration.title}`}
                   />
                   {onToggleDistractionFree && !distractionFree && (
                     <button

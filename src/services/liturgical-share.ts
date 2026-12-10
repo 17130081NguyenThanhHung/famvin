@@ -1,6 +1,14 @@
 import type { LiturgicalHourType } from '../types/liturgy';
+import type { PrayerCategory } from '../types/heritage';
 import type { InvitatoryPsalmId } from '../data/invitatory-psalms';
 import type { ComplineHymnId } from '../data/hour-supplements';
+import {
+  buildAbsoluteAppUrl,
+  buildHeritagePath,
+  buildLiturgyPath,
+  buildPrayersPath,
+  parseAppPathname,
+} from './app-router';
 
 export type ShareDeepLinkTarget =
   | {
@@ -24,6 +32,12 @@ export type ShareDeepLinkTarget =
   | {
       kind: 'PRAYER';
       prayerSlug: string;
+      category?: PrayerCategory;
+      lang?: string;
+    }
+  | {
+      kind: 'SAINT';
+      saintSlug: string;
       lang?: string;
     };
 
@@ -53,22 +67,24 @@ const VALID_PSALMS = new Set<InvitatoryPsalmId>(['94', '99', '66', '23']);
 const VALID_COMPLINE_HYMNS = new Set<ComplineHymnId>(['1', '2', 'easter']);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Builds an absolute or relative shareable deep-link URL for specific liturgical content. */
+/**
+ * Builds a clean, readable nested deep-link URL for liturgical hours, Mass readings,
+ * Vincentian prayers, or Saint profiles. Optional extra parameters (psalm, hymn,
+ * readingId, sectionId, mode) are appended as concise query params only when needed.
+ */
 export function buildShareDeepLink(
   target: ShareDeepLinkTarget,
   origin?: string
 ): string {
+  let pathname = '/phung-vu';
   const params = new URLSearchParams();
 
   if (target.kind === 'HOUR') {
-    params.set('view', 'liturgy');
-    params.set('tab', 'hours');
-    if (ISO_DATE_RE.test(target.dateISO)) {
-      params.set('date', target.dateISO);
-    }
-    params.set('hour', target.hour);
-    if (target.branchCode) params.set('branch', target.branchCode);
-    if (target.lang) params.set('lang', target.lang);
+    pathname = buildLiturgyPath({
+      dateISO: ISO_DATE_RE.test(target.dateISO) ? target.dateISO : null,
+      subModule: 'HOURS',
+      hour: target.hour,
+    });
     if (target.invitatoryPsalm && VALID_PSALMS.has(target.invitatoryPsalm)) {
       params.set('psalm', target.invitatoryPsalm);
     }
@@ -76,37 +92,60 @@ export function buildShareDeepLink(
       params.set('hymn', target.complineHymn);
     }
     if (target.sectionId) params.set('section', target.sectionId);
-  } else if (target.kind === 'MASS') {
-    params.set('view', 'liturgy');
-    params.set('tab', 'mass');
-    if (ISO_DATE_RE.test(target.dateISO)) {
-      params.set('date', target.dateISO);
+    if (target.branchCode && target.branchCode !== 'CM') {
+      params.set('branch', target.branchCode);
     }
-    if (target.mode) params.set('mode', target.mode);
-    if (target.branchCode) params.set('branch', target.branchCode);
-    if (target.lang) params.set('lang', target.lang);
+    if (target.lang && target.lang !== 'vi') {
+      params.set('lang', target.lang);
+    }
+  } else if (target.kind === 'MASS') {
+    pathname = buildLiturgyPath({
+      dateISO: ISO_DATE_RE.test(target.dateISO) ? target.dateISO : null,
+      subModule: 'MASS',
+    });
+    if (target.mode && target.mode !== 'PROPER') params.set('mode', target.mode);
     if (target.readingId) params.set('reading', target.readingId);
+    if (target.branchCode && target.branchCode !== 'CM') {
+      params.set('branch', target.branchCode);
+    }
+    if (target.lang && target.lang !== 'vi') {
+      params.set('lang', target.lang);
+    }
+  } else if (target.kind === 'PRAYER') {
+    pathname = buildPrayersPath({
+      category: target.category ?? null,
+      prayerSlug: target.prayerSlug,
+    });
+    if (target.lang && target.lang !== 'vi') {
+      params.set('lang', target.lang);
+    }
   } else {
-    params.set('view', 'prayers');
-    params.set('prayer', target.prayerSlug);
-    if (target.lang) params.set('lang', target.lang);
+    pathname = buildHeritagePath({
+      subTab: 'SAINTS',
+      saintSlug: target.saintSlug,
+    });
+    if (target.lang && target.lang !== 'vi') {
+      params.set('lang', target.lang);
+    }
   }
 
-  const base =
-    origin !== undefined
-      ? origin.replace(/\/+$/, '')
-      : typeof window !== 'undefined'
-        ? `${window.location.origin}${window.location.pathname.replace(/\/+$/, '')}`
-        : '';
-
-  return `${base}/?${params.toString()}`;
+  const query = params.toString();
+  return buildAbsoluteAppUrl(query ? `${pathname}?${query}` : pathname, origin);
 }
 
-/** Parses URL query string into a validated ShareDeepLinkTarget (also handles legacy ?open= links). */
-export function parseShareDeepLink(search: string): ShareDeepLinkTarget | null {
+/**
+ * Parses either a legacy query-string deep link (`?view=liturgy&...`, `?open=...`)
+ * OR a modern nested path + optional search string into a validated ShareDeepLinkTarget.
+ */
+export function parseShareDeepLink(
+  search: string,
+  pathname: string = '/'
+): ShareDeepLinkTarget | null {
   const params = new URLSearchParams(search);
+  const lang = params.get('lang')?.trim() || undefined;
+  const branchCode = params.get('branch')?.trim() || undefined;
 
-  // Legacy notification shortcut params (?open=morning-prayer / ?open=mass-readings)
+  // 1. Legacy notification shortcut params (?open=morning-prayer / ?open=mass-readings)
   const openShortcut = params.get('open');
   if (openShortcut === 'morning-prayer') {
     return {
@@ -122,10 +161,8 @@ export function parseShareDeepLink(search: string): ShareDeepLinkTarget | null {
     };
   }
 
+  // 2. Legacy query-based deep links (?view=liturgy / ?view=prayers)
   const view = params.get('view');
-  const lang = params.get('lang')?.trim() || undefined;
-  const branchCode = params.get('branch')?.trim() || undefined;
-
   if (view === 'prayers') {
     const prayerSlug = params.get('prayer')?.trim();
     if (!prayerSlug) return null;
@@ -177,6 +214,57 @@ export function parseShareDeepLink(search: string): ShareDeepLinkTarget | null {
     }
   }
 
+  // 3. Modern clean nested path deep links (/phung-vu/..., /di-san/..., /kinh-nguyen/...)
+  if (pathname && pathname !== '/') {
+    const parsed = parseAppPathname(pathname);
+    if (parsed.main === 'LITURGY') {
+      if (parsed.subModule === 'MASS') {
+        const rawMode = params.get('mode');
+        const mode =
+          rawMode === 'PROPER' || rawMode === 'SEASONAL' ? rawMode : undefined;
+        const readingId = params.get('reading')?.trim() || undefined;
+        return {
+          kind: 'MASS',
+          dateISO: parsed.dateISO ?? '',
+          mode,
+          branchCode,
+          lang,
+          readingId,
+        };
+      }
+      if (parsed.hour) {
+        const rawPsalm = params.get('psalm') as InvitatoryPsalmId | null;
+        const rawHymn = params.get('hymn') as ComplineHymnId | null;
+        const sectionId = params.get('section')?.trim() || undefined;
+        return {
+          kind: 'HOUR',
+          dateISO: parsed.dateISO ?? '',
+          hour: parsed.hour,
+          branchCode,
+          lang,
+          invitatoryPsalm:
+            rawPsalm && VALID_PSALMS.has(rawPsalm) ? rawPsalm : undefined,
+          complineHymn:
+            rawHymn && VALID_COMPLINE_HYMNS.has(rawHymn) ? rawHymn : undefined,
+          sectionId,
+        };
+      }
+    } else if (parsed.main === 'PRAYERS' && parsed.prayerSlug) {
+      return {
+        kind: 'PRAYER',
+        prayerSlug: parsed.prayerSlug,
+        category: parsed.category ?? undefined,
+        lang,
+      };
+    } else if (parsed.main === 'HERITAGE' && parsed.saintSlug) {
+      return {
+        kind: 'SAINT',
+        saintSlug: parsed.saintSlug,
+        lang,
+      };
+    }
+  }
+
   return null;
 }
 
@@ -205,7 +293,7 @@ export function buildSharePayload(params: {
 }
 
 /** Copies a string to clipboard using Clipboard API with a hidden textarea fallback. */
-async function copyTextToClipboard(text: string): Promise<boolean> {
+export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
     try {
       await navigator.clipboard.writeText(text);

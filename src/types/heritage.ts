@@ -18,6 +18,7 @@ export type PrayerCategory =
 export interface SaintProfile {
   id: string;
   slug: string;
+  slugsByLang?: Record<string, string>;
   canonizationRank: CanonizationRank;
   branchCode: string;
   countryCode: string;
@@ -131,6 +132,7 @@ export interface GlobalProvinceItem {
 export interface VincentianPrayerItem {
   id: string;
   slug: string;
+  slugsByLang?: Record<string, string>;
   category: PrayerCategory;
   branchCode?: string;
   translations: Record<

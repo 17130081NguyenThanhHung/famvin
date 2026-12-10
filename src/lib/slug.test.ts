@@ -19,33 +19,55 @@ test('toSlug converts Vietnamese diacritics, đ/Đ, punctuation, and whitespace 
   assert.equal(toSlug(''), '');
 });
 
-test('getSaintRouteSlug and findSaintBySlug resolve canonical Vietnamese and legacy seed slugs across INITIAL_SAINTS', () => {
+test('getSaintRouteSlug and findSaintBySlug resolve localized slugs across vi, en, fr, es, it, la', () => {
   const vincent = findSaintBySlug(INITIAL_SAINTS, 'thanh-vinh-son-phaolo');
   assert.ok(vincent, 'Expected to find St. Vincent de Paul by Vietnamese slug');
   assert.equal(vincent.slug, 'st-vincent-de-paul');
-  assert.equal(getSaintRouteSlug(vincent), 'thanh-vinh-son-phaolo');
+  assert.equal(getSaintRouteSlug(vincent, 'vi'), 'thanh-vinh-son-phaolo');
+  assert.equal(getSaintRouteSlug(vincent, 'en'), 'st-vincent-de-paul');
+  assert.equal(getSaintRouteSlug(vincent, 'fr'), 'saint-vincent-de-paul');
+
+  // Bi-directional reverse resolution from all language variants back to the same saint ID
+  assert.equal(findSaintBySlug(INITIAL_SAINTS, 'st-vincent-de-paul')?.id, vincent.id);
+  assert.equal(findSaintBySlug(INITIAL_SAINTS, 'saint-vincent-de-paul')?.id, vincent.id);
+  assert.equal(findSaintBySlug(INITIAL_SAINTS, getSaintRouteSlug(vincent, 'es'))?.id, vincent.id);
+  assert.equal(findSaintBySlug(INITIAL_SAINTS, getSaintRouteSlug(vincent, 'it'))?.id, vincent.id);
+  assert.equal(findSaintBySlug(INITIAL_SAINTS, getSaintRouteSlug(vincent, 'la'))?.id, vincent.id);
 
   const havlik = findSaintBySlug(INITIAL_SAINTS, 'chan-phuoc-jan-havlik');
   assert.ok(havlik, 'Expected to find Bl. Jan Havlik by Vietnamese slug');
   assert.equal(havlik.slug, 'bl-jan-havlik');
-  assert.equal(getSaintRouteSlug(havlik), 'chan-phuoc-jan-havlik');
+  assert.equal(getSaintRouteSlug(havlik, 'vi'), 'chan-phuoc-jan-havlik');
+  assert.equal(getSaintRouteSlug(havlik, 'en'), 'bl-jan-havlik');
+  assert.equal(findSaintBySlug(INITIAL_SAINTS, getSaintRouteSlug(havlik, 'fr'))?.id, havlik.id);
 
-  // Legacy English seed slug still resolves cleanly
-  assert.equal(findSaintBySlug(INITIAL_SAINTS, 'st-louise-de-marillac')?.slug, 'st-louise-de-marillac');
-
-  // Every seeded saint resolves back to itself via its canonical Vietnamese route slug
+  // Every seeded saint resolves back to itself across vi, en, fr, es, it, la
+  const langs = ['vi', 'en', 'fr', 'es', 'it', 'la'] as const;
   for (const saint of INITIAL_SAINTS) {
-    const slug = getSaintRouteSlug(saint);
-    assert.ok(slug.length > 0, `Empty slug for saint ${saint.id}`);
-    assert.equal(findSaintBySlug(INITIAL_SAINTS, slug)?.id, saint.id);
+    for (const lang of langs) {
+      const slug = getSaintRouteSlug(saint, lang);
+      assert.ok(slug.length > 0, `Empty slug for saint ${saint.id} (${lang})`);
+      assert.equal(
+        findSaintBySlug(INITIAL_SAINTS, slug)?.id,
+        saint.id,
+        `Failed round-trip for saint ${saint.id} in ${lang} via slug "${slug}"`
+      );
+    }
   }
 });
 
-test('getPrayerRouteSlug and findPrayerBySlug resolve canonical Vietnamese and legacy slugs across INITIAL_PRAYERS', () => {
+test('getPrayerRouteSlug and findPrayerBySlug resolve localized slugs across languages for INITIAL_PRAYERS', () => {
+  const langs = ['vi', 'en', 'fr', 'es', 'it', 'la'] as const;
   for (const prayer of INITIAL_PRAYERS) {
-    const slug = getPrayerRouteSlug(prayer);
-    assert.ok(slug.length > 0, `Empty slug for prayer ${prayer.id}`);
-    assert.equal(findPrayerBySlug(INITIAL_PRAYERS, slug)?.id, prayer.id);
+    for (const lang of langs) {
+      const slug = getPrayerRouteSlug(prayer, lang);
+      assert.ok(slug.length > 0, `Empty slug for prayer ${prayer.id} (${lang})`);
+      assert.equal(
+        findPrayerBySlug(INITIAL_PRAYERS, slug)?.id,
+        prayer.id,
+        `Failed round-trip for prayer ${prayer.id} in ${lang} via slug "${slug}"`
+      );
+    }
     assert.equal(findPrayerBySlug(INITIAL_PRAYERS, prayer.slug)?.id, prayer.id);
   }
 });

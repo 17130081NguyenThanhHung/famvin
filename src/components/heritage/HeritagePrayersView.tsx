@@ -160,7 +160,7 @@ export function HeritagePrayersView({
     if (chosen) {
       onRouteChange?.({
         category: chosen.category,
-        prayerSlug: getPrayerRouteSlug(chosen),
+        prayerSlug: getPrayerRouteSlug(chosen, lang),
       });
     }
 
@@ -458,7 +458,8 @@ export function HeritagePrayersView({
                     testId="prayer-copy-link-btn"
                     path={buildPrayersPath({
                       category: activePrayer.category,
-                      prayerSlug: getPrayerRouteSlug(activePrayer),
+                      prayerSlug: getPrayerRouteSlug(activePrayer, lang),
+                      lang,
                     })}
                     contextTitle={primaryLoc.title}
                   />

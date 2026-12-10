@@ -52,7 +52,7 @@ test('buildShareDeepLink and parseShareDeepLink round-trip Mass Readings with /:
   );
   assert.equal(
     url,
-    'https://vinhson.app/en/phung-vu/2026-09-27/bai-doc?mode=SEASONAL&reading=gospel-vincent&branch=DC'
+    'https://vinhson.app/en/liturgy/2026-09-27/readings?mode=SEASONAL&reading=gospel-vincent&branch=DC'
   );
 
   const parsedUrl = new URL(url);

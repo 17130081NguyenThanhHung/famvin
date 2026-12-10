@@ -24,7 +24,12 @@ import { HeritagePrayersView } from './components/heritage/HeritagePrayersView';
 import { SaintProfileModal } from './components/heritage/SaintProfileModal';
 import { AdminCmsWorkspace } from './components/admin/AdminCmsWorkspace';
 import { AdminLoginModal } from './components/admin/AdminLoginModal';
-import { findSaintBySlug, getSaintRouteSlug } from './lib/slug';
+import {
+  findPrayerBySlug,
+  findSaintBySlug,
+  getPrayerRouteSlug,
+  getSaintRouteSlug,
+} from './lib/slug';
 import type { AdminTabId } from './services/admin-auth';
 import {
   evaluateAdminRouteGuard,
@@ -40,11 +45,11 @@ import {
   buildPrayersPath,
   detectBrowserNavigationType,
   extractLangFromPathname,
-  localizeAppPath,
   parseAppPathname,
   resolveInitialBootRoute,
   stripLangQueryParam,
   syncBrowserUrl,
+  translateAppPathname,
   type HeritageSubTab,
   type InitialBootRouteResolution,
   type LiturgySubModule,
@@ -95,6 +100,8 @@ function VincentianShell() {
       pathname,
       search,
       navigationType: detectBrowserNavigationType(),
+      saints: cms.saints,
+      prayers: cms.prayers,
       extraLangs: activeLangCodes,
     });
     initialRouteRef.current = {
@@ -236,18 +243,51 @@ function VincentianShell() {
     document.documentElement.lang = prefs.primaryLanguage || 'vi';
   }, [localizedBrandTitle, prefs.primaryLanguage]);
 
-  // Keep browser URL synchronized IN PLACE when the user switches UI language
-  // (e.g. /di-san/thanh-vinh-son-phaolo <-> /en/di-san/thanh-vinh-son-phaolo)
+  // Keep browser URL fully translated IN PLACE when the user switches UI language
+  // (e.g. /di-san/thanh-vinh-son-phaolo <-> /en/heritage/st-vincent-de-paul <-> /fr/heritage/saint-vincent-de-paul)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const extracted = extractLangFromPathname(window.location.pathname, activeLangCodes);
     const currentUrlLang = extracted.lang ?? DEFAULT_ROUTE_LANG;
     const targetLang = prefs.primaryLanguage || DEFAULT_ROUTE_LANG;
     if (currentUrlLang === targetLang) return;
-    const nextPath = localizeAppPath(window.location.pathname, targetLang, activeLangCodes);
+    const nextPath = translateAppPathname({
+      pathname: window.location.pathname,
+      targetLang,
+      saints: cms.saints,
+      prayers: cms.prayers,
+      extraLangs: activeLangCodes,
+    });
     const cleanedSearch = stripLangQueryParam(window.location.search);
     syncBrowserUrl(`${nextPath}${cleanedSearch}`, 'push');
-  }, [prefs.primaryLanguage, activeLangCodes]);
+
+    if (activeRoute === 'HERITAGE' && heritageSaintSlug) {
+      const matchedSaint = findSaintBySlug(cms.saints, heritageSaintSlug);
+      if (matchedSaint) {
+        const nextSlug = getSaintRouteSlug(matchedSaint, targetLang);
+        if (nextSlug !== heritageSaintSlug) {
+          setHeritageSaintSlug(nextSlug);
+        }
+      }
+    }
+    if (activeRoute === 'PRAYERS' && prayerRouteSlug) {
+      const matchedPrayer = findPrayerBySlug(cms.prayers, prayerRouteSlug);
+      if (matchedPrayer) {
+        const nextSlug = getPrayerRouteSlug(matchedPrayer, targetLang);
+        if (nextSlug !== prayerRouteSlug) {
+          setPrayerRouteSlug(nextSlug);
+        }
+      }
+    }
+  }, [
+    prefs.primaryLanguage,
+    activeLangCodes,
+    cms.saints,
+    cms.prayers,
+    activeRoute,
+    heritageSaintSlug,
+    prayerRouteSlug,
+  ]);
 
   // On Mobile (< 768px), open SaintProfileModal automatically when landing directly on /di-san/:saintSlug
   useEffect(() => {
@@ -652,7 +692,7 @@ function VincentianShell() {
 
   const handleOpenSaintInHeritage = (saintId: string) => {
     const found = cms.saints.find((s) => s.id === saintId);
-    const saintSlug = found ? getSaintRouteSlug(found) : null;
+    const saintSlug = found ? getSaintRouteSlug(found, prefs.primaryLanguage) : null;
     setActiveRoute('HERITAGE');
     setHeritageSubTab('SAINTS');
     setHeritageSaintSlug(saintSlug);
@@ -669,7 +709,7 @@ function VincentianShell() {
   };
 
   const handleSelectSaintFromHeritageMobile = (saint: SaintProfile) => {
-    const saintSlug = getSaintRouteSlug(saint);
+    const saintSlug = getSaintRouteSlug(saint, prefs.primaryLanguage);
     setHeritageSaintSlug(saintSlug);
     setSelectedSaint(saint);
     syncBrowserUrl(
@@ -679,7 +719,7 @@ function VincentianShell() {
   };
 
   const handleSelectSaintSlugDesktop = (saint: SaintProfile) => {
-    const saintSlug = getSaintRouteSlug(saint);
+    const saintSlug = getSaintRouteSlug(saint, prefs.primaryLanguage);
     setHeritageSaintSlug(saintSlug);
     syncBrowserUrl(
       buildHeritagePath({ subTab: 'SAINTS', saintSlug, lang: prefs.primaryLanguage }),

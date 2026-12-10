@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Link2 } from 'lucide-react';
+import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { buildAbsoluteAppUrl, localizeAppPath } from '../../services/app-router';
+import { buildAbsoluteAppUrl, translateAppPathname } from '../../services/app-router';
 import { copyTextToClipboard } from '../../services/liturgical-share';
 import { emitCopyLinkToast } from './CopyLinkToast';
 
 interface CopyLinkButtonProps {
-  /** Relative app path (e.g. "/di-san/thanh-vinh-son-phaolo") or full URL */
+  /** Relative app path (e.g. "/di-san/thanh-vinh-son-phaolo" or "/en/heritage/st-vincent-de-paul") or full URL */
   path: string;
   /** Accessible context title for screen readers */
   contextTitle?: string;
@@ -20,6 +21,7 @@ export function CopyLinkButton({
   compact = false,
   testId,
 }: CopyLinkButtonProps) {
+  const { cms } = useAppData();
   const { prefs } = useStudio();
   const lang = prefs.primaryLanguage;
   const isVi = lang === 'vi';
@@ -35,7 +37,14 @@ export function CopyLinkButton({
 
   const resolvedUrl = /^https?:\/\//i.test(path)
     ? path
-    : buildAbsoluteAppUrl(localizeAppPath(path, lang));
+    : buildAbsoluteAppUrl(
+        translateAppPathname({
+          pathname: path,
+          targetLang: lang,
+          saints: cms.saints,
+          prayers: cms.prayers,
+        })
+      );
 
   const defaultLabel = isVi ? 'Sao chép link' : 'Copy link';
   const copiedLabel = isVi ? 'Đã sao chép' : 'Copied';

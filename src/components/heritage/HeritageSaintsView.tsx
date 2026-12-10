@@ -263,7 +263,7 @@ export function HeritageSaintsView({
         key={saint.id}
         type="button"
         data-saint-id={saint.id}
-        data-saint-slug={getSaintRouteSlug(saint)}
+        data-saint-slug={getSaintRouteSlug(saint, lang)}
         onClick={() => {
           setSelectedSaintId(saint.id);
           lastScrolledSlugKeyRef.current = `${saint.id}|${focusNonce ?? 0}`;
@@ -606,7 +606,7 @@ export function HeritageSaintsView({
           <article
             ref={splitDetailRef}
             data-testid="saints-split-detail"
-            data-active-saint-slug={getSaintRouteSlug(activeSaint)}
+            data-active-saint-slug={getSaintRouteSlug(activeSaint, lang)}
             className="md:col-span-8 rounded-2xl border p-6 lg:p-8 space-y-6 scroll-mt-24"
             style={{
               backgroundColor: 'var(--v-bg-elevated)',
@@ -640,7 +640,8 @@ export function HeritageSaintsView({
                     testId="heritage-saint-copy-link-btn"
                     path={buildHeritagePath({
                       subTab: 'SAINTS',
-                      saintSlug: getSaintRouteSlug(activeSaint),
+                      saintSlug: getSaintRouteSlug(activeSaint, lang),
+                      lang,
                     })}
                     contextTitle={activeSaintLoc.fullName}
                   />

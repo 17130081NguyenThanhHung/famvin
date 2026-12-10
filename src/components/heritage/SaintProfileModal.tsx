@@ -106,7 +106,8 @@ export function SaintProfileModal({
               testId="saint-modal-copy-link-btn"
               path={buildHeritagePath({
                 subTab: 'SAINTS',
-                saintSlug: getSaintRouteSlug(saint),
+                saintSlug: getSaintRouteSlug(saint, lang),
+                lang,
               })}
               contextTitle={loc.fullName}
             />

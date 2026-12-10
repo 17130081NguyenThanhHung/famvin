@@ -1,7 +1,17 @@
 import { isValidLocalDateISO } from '../engine/timezone-clock';
-import { toSlug } from '../lib/slug';
+import {
+  findPrayerBySlug,
+  findSaintBySlug,
+  getPrayerRouteSlug,
+  getSaintRouteSlug,
+  toSlug,
+} from '../lib/slug';
 import type { AdminTabId } from './admin-auth';
-import type { PrayerCategory } from '../types/heritage';
+import type {
+  PrayerCategory,
+  SaintProfile,
+  VincentianPrayerItem,
+} from '../types/heritage';
 import type { LiturgicalHourType } from '../types/liturgy';
 
 export const DEFAULT_ROUTE_LANG = 'vi';
@@ -25,21 +35,7 @@ export const BUILTIN_ROUTE_LANG_CODES = [
 
 const BUILTIN_ROUTE_LANG_SET = new Set<string>(BUILTIN_ROUTE_LANG_CODES);
 
-const RESERVED_ROOT_SEGMENTS = new Set<string>([
-  'phung-vu',
-  'liturgy',
-  'di-san',
-  'heritage',
-  'kinh-nguyen',
-  'prayers',
-  'admin',
-  'login',
-  'admin-login',
-  'assets',
-  'data',
-  'api',
-]);
-
+export type LocalizedDictLang = 'vi' | 'en' | 'fr' | 'es' | 'it' | 'la';
 export type MainRoute = 'LITURGY' | 'HERITAGE' | 'PRAYERS' | 'ADMIN';
 export type LiturgySubModule = 'HOURS' | 'MASS' | 'BOOKMARKS';
 export type HeritageSubTab = 'LIBRARY' | 'SAINTS' | 'SUPERIORS' | 'PROVINCES';
@@ -49,6 +45,391 @@ export type BrowserNavigationType =
   | 'back_forward'
   | 'prerender'
   | 'unknown';
+
+/**
+ * Localized Route Dictionary: maps every top-level section to its canonical URL slug per language.
+ */
+export const ROOT_SEGMENTS_BY_LANG: Record<LocalizedDictLang, Record<MainRoute, string>> = {
+  vi: {
+    LITURGY: 'phung-vu',
+    HERITAGE: 'di-san',
+    PRAYERS: 'kinh-nguyen',
+    ADMIN: 'admin',
+  },
+  en: {
+    LITURGY: 'liturgy',
+    HERITAGE: 'heritage',
+    PRAYERS: 'prayers',
+    ADMIN: 'admin',
+  },
+  fr: {
+    LITURGY: 'liturgie',
+    HERITAGE: 'heritage',
+    PRAYERS: 'prieres',
+    ADMIN: 'admin',
+  },
+  es: {
+    LITURGY: 'liturgia',
+    HERITAGE: 'patrimonio',
+    PRAYERS: 'oraciones',
+    ADMIN: 'admin',
+  },
+  it: {
+    LITURGY: 'liturgia',
+    HERITAGE: 'patrimonio',
+    PRAYERS: 'preghiere',
+    ADMIN: 'admin',
+  },
+  la: {
+    LITURGY: 'liturgia',
+    HERITAGE: 'hereditas',
+    PRAYERS: 'preces',
+    ADMIN: 'admin',
+  },
+};
+
+export const LITURGY_SUBMODULE_SLUGS_BY_LANG: Record<
+  LocalizedDictLang,
+  { MASS: string; BOOKMARKS: string }
+> = {
+  vi: { MASS: 'bai-doc', BOOKMARKS: 'da-luu' },
+  en: { MASS: 'readings', BOOKMARKS: 'bookmarks' },
+  fr: { MASS: 'lectures', BOOKMARKS: 'favoris' },
+  es: { MASS: 'lecturas', BOOKMARKS: 'marcadores' },
+  it: { MASS: 'letture', BOOKMARKS: 'segnalibri' },
+  la: { MASS: 'lectiones', BOOKMARKS: 'signa' },
+};
+
+export const HOUR_SLUGS_BY_LANG: Record<
+  LocalizedDictLang,
+  Record<LiturgicalHourType, string>
+> = {
+  vi: {
+    OFFICE_OF_READINGS: 'kinh-sach',
+    MORNING_PRAYER: 'kinh-sang',
+    MIDDAY_TERCE: 'gio-ba',
+    MIDDAY_SEXT: 'gio-sau',
+    MIDDAY_NONE: 'gio-chin',
+    EVENING_PRAYER_1: 'kinh-chieu-1',
+    EVENING_PRAYER_2: 'kinh-chieu',
+    NIGHT_PRAYER: 'kinh-toi',
+  },
+  en: {
+    OFFICE_OF_READINGS: 'office-of-readings',
+    MORNING_PRAYER: 'morning-prayer',
+    MIDDAY_TERCE: 'midmorning',
+    MIDDAY_SEXT: 'midday',
+    MIDDAY_NONE: 'midafternoon',
+    EVENING_PRAYER_1: 'first-vespers',
+    EVENING_PRAYER_2: 'evening-prayer',
+    NIGHT_PRAYER: 'night-prayer',
+  },
+  fr: {
+    OFFICE_OF_READINGS: 'office-des-lectures',
+    MORNING_PRAYER: 'laudes',
+    MIDDAY_TERCE: 'tierce',
+    MIDDAY_SEXT: 'sexte',
+    MIDDAY_NONE: 'none',
+    EVENING_PRAYER_1: 'premieres-vepres',
+    EVENING_PRAYER_2: 'vepres',
+    NIGHT_PRAYER: 'complies',
+  },
+  es: {
+    OFFICE_OF_READINGS: 'oficio-de-lectura',
+    MORNING_PRAYER: 'laudes',
+    MIDDAY_TERCE: 'tercia',
+    MIDDAY_SEXT: 'sexta',
+    MIDDAY_NONE: 'nona',
+    EVENING_PRAYER_1: 'primeras-visperas',
+    EVENING_PRAYER_2: 'visperas',
+    NIGHT_PRAYER: 'completas',
+  },
+  it: {
+    OFFICE_OF_READINGS: 'ufficio-delle-letture',
+    MORNING_PRAYER: 'lodi',
+    MIDDAY_TERCE: 'terza',
+    MIDDAY_SEXT: 'sesta',
+    MIDDAY_NONE: 'nona',
+    EVENING_PRAYER_1: 'primi-vespri',
+    EVENING_PRAYER_2: 'vespri',
+    NIGHT_PRAYER: 'compieta',
+  },
+  la: {
+    OFFICE_OF_READINGS: 'officium-lectionis',
+    MORNING_PRAYER: 'laudes',
+    MIDDAY_TERCE: 'tertia',
+    MIDDAY_SEXT: 'sexta',
+    MIDDAY_NONE: 'nona',
+    EVENING_PRAYER_1: 'vesperae-1',
+    EVENING_PRAYER_2: 'vesperae',
+    NIGHT_PRAYER: 'completorium',
+  },
+};
+
+export const HERITAGE_SUBTAB_SLUGS_BY_LANG: Record<
+  LocalizedDictLang,
+  Record<HeritageSubTab, string | null>
+> = {
+  vi: {
+    SAINTS: null,
+    LIBRARY: 'thu-vien',
+    SUPERIORS: 'be-tren-tong-quyen',
+    PROVINCES: 'hien-dien-toan-cau',
+  },
+  en: {
+    SAINTS: null,
+    LIBRARY: 'library',
+    SUPERIORS: 'superiors-general',
+    PROVINCES: 'global-presence',
+  },
+  fr: {
+    SAINTS: null,
+    LIBRARY: 'bibliotheque',
+    SUPERIORS: 'superieurs-generaux',
+    PROVINCES: 'presence-mondiale',
+  },
+  es: {
+    SAINTS: null,
+    LIBRARY: 'biblioteca',
+    SUPERIORS: 'superiores-generales',
+    PROVINCES: 'presencia-global',
+  },
+  it: {
+    SAINTS: null,
+    LIBRARY: 'biblioteca',
+    SUPERIORS: 'superiori-generali',
+    PROVINCES: 'presenza-globale',
+  },
+  la: {
+    SAINTS: null,
+    LIBRARY: 'bibliotheca',
+    SUPERIORS: 'superiores-generales',
+    PROVINCES: 'praesentia-mundialis',
+  },
+};
+
+export const PRAYER_CATEGORY_SLUGS_BY_LANG: Record<
+  LocalizedDictLang,
+  Record<PrayerCategory, string>
+> = {
+  vi: {
+    DAILY_PRAYER: 'kinh-hang-ngay',
+    MIRACULOUS_MEDAL_NOVENA: 'tuan-cuu-nhat',
+    LITANY: 'kinh-cau',
+    COMMUNITY_RITE: 'nghi-thuc-cong-doan',
+  },
+  en: {
+    DAILY_PRAYER: 'daily-prayers',
+    MIRACULOUS_MEDAL_NOVENA: 'miraculous-medal-novena',
+    LITANY: 'litanies',
+    COMMUNITY_RITE: 'community-rites',
+  },
+  fr: {
+    DAILY_PRAYER: 'prieres-quotidiennes',
+    MIRACULOUS_MEDAL_NOVENA: 'neuvaine',
+    LITANY: 'litanies',
+    COMMUNITY_RITE: 'rites-communautaires',
+  },
+  es: {
+    DAILY_PRAYER: 'oraciones-diarias',
+    MIRACULOUS_MEDAL_NOVENA: 'novena',
+    LITANY: 'letanias',
+    COMMUNITY_RITE: 'ritos-comunitarios',
+  },
+  it: {
+    DAILY_PRAYER: 'preghiere-quotidiane',
+    MIRACULOUS_MEDAL_NOVENA: 'novena',
+    LITANY: 'litanie',
+    COMMUNITY_RITE: 'riti-comunitari',
+  },
+  la: {
+    DAILY_PRAYER: 'preces-cotidianae',
+    MIRACULOUS_MEDAL_NOVENA: 'novena',
+    LITANY: 'litaniae',
+    COMMUNITY_RITE: 'ritus-communitatis',
+  },
+};
+
+export const ADMIN_TAB_SLUGS_BY_LANG: Record<
+  LocalizedDictLang,
+  Record<AdminTabId, string>
+> = {
+  vi: {
+    ANALYTICS: 'thong-ke',
+    LITURGY_EDITOR: 'phung-vu',
+    PRAYER_EDITOR: 'kinh-nguyen',
+    BRANCHES_RULES: 'nhanh-hoi-dong',
+    HERITAGE_CRUD: 'di-san',
+    TRANSLATOR: 'ngon-ngu',
+    SIMULATOR: 'gia-lap',
+    SYSTEM_CLOUD: 'cai-dat',
+    ADMIN_TEAM: 'phan-quyen',
+  },
+  en: {
+    ANALYTICS: 'analytics',
+    LITURGY_EDITOR: 'liturgy',
+    PRAYER_EDITOR: 'prayers',
+    BRANCHES_RULES: 'branches',
+    HERITAGE_CRUD: 'heritage',
+    TRANSLATOR: 'languages',
+    SIMULATOR: 'simulator',
+    SYSTEM_CLOUD: 'settings',
+    ADMIN_TEAM: 'team',
+  },
+  fr: {
+    ANALYTICS: 'statistiques',
+    LITURGY_EDITOR: 'liturgie',
+    PRAYER_EDITOR: 'prieres',
+    BRANCHES_RULES: 'branches',
+    HERITAGE_CRUD: 'heritage',
+    TRANSLATOR: 'langues',
+    SIMULATOR: 'simulateur',
+    SYSTEM_CLOUD: 'parametres',
+    ADMIN_TEAM: 'equipe',
+  },
+  es: {
+    ANALYTICS: 'estadisticas',
+    LITURGY_EDITOR: 'liturgia',
+    PRAYER_EDITOR: 'oraciones',
+    BRANCHES_RULES: 'ramas',
+    HERITAGE_CRUD: 'patrimonio',
+    TRANSLATOR: 'idiomas',
+    SIMULATOR: 'simulador',
+    SYSTEM_CLOUD: 'ajustes',
+    ADMIN_TEAM: 'equipo',
+  },
+  it: {
+    ANALYTICS: 'statistiche',
+    LITURGY_EDITOR: 'liturgia',
+    PRAYER_EDITOR: 'preghiere',
+    BRANCHES_RULES: 'rami',
+    HERITAGE_CRUD: 'patrimonio',
+    TRANSLATOR: 'lingue',
+    SIMULATOR: 'simulatore',
+    SYSTEM_CLOUD: 'impostazioni',
+    ADMIN_TEAM: 'squadra',
+  },
+  la: {
+    ANALYTICS: 'statistica',
+    LITURGY_EDITOR: 'liturgia',
+    PRAYER_EDITOR: 'preces',
+    BRANCHES_RULES: 'rami',
+    HERITAGE_CRUD: 'hereditas',
+    TRANSLATOR: 'linguae',
+    SIMULATOR: 'simulator',
+    SYSTEM_CLOUD: 'configurationes',
+    ADMIN_TEAM: 'administratores',
+  },
+};
+
+// Legacy exports kept for backward compatibility
+export const HOUR_TO_SLUG = HOUR_SLUGS_BY_LANG.vi;
+export const PRAYER_CATEGORY_TO_SLUG = PRAYER_CATEGORY_SLUGS_BY_LANG.vi;
+export const HERITAGE_SUBTAB_TO_SLUG = HERITAGE_SUBTAB_SLUGS_BY_LANG.vi;
+export const ADMIN_TAB_TO_SLUG = ADMIN_TAB_SLUGS_BY_LANG.vi;
+
+function resolveDictLang(lang?: string | null): LocalizedDictLang {
+  const norm = normalizeRouteLang(lang);
+  if (
+    norm === 'vi' ||
+    norm === 'en' ||
+    norm === 'fr' ||
+    norm === 'es' ||
+    norm === 'it' ||
+    norm === 'la'
+  ) {
+    return norm;
+  }
+  return 'en';
+}
+
+// Build complete multi-language reverse lookup maps + legacy aliases
+const ROOT_SLUG_TO_MAIN: Record<string, MainRoute> = {};
+for (const table of Object.values(ROOT_SEGMENTS_BY_LANG)) {
+  for (const [routeKey, slug] of Object.entries(table)) {
+    ROOT_SLUG_TO_MAIN[slug] = routeKey as MainRoute;
+  }
+}
+
+const MASS_SUBMODULE_SLUGS = new Set<string>([
+  'bai-doc',
+  'bai-doc-thanh-le',
+  'thanh-le',
+  'mass',
+  'mass-readings',
+  ...Object.values(LITURGY_SUBMODULE_SLUGS_BY_LANG).map((entry) => entry.MASS),
+]);
+
+const BOOKMARKS_SUBMODULE_SLUGS = new Set<string>([
+  'da-luu',
+  'bookmarks',
+  ...Object.values(LITURGY_SUBMODULE_SLUGS_BY_LANG).map((entry) => entry.BOOKMARKS),
+]);
+
+const SLUG_TO_HOUR: Record<string, LiturgicalHourType> = {
+  'terce': 'MIDDAY_TERCE',
+  'sext': 'MIDDAY_SEXT',
+  'none': 'MIDDAY_NONE',
+  'kinh-chieu-i': 'EVENING_PRAYER_1',
+  'kinh-chieu-2': 'EVENING_PRAYER_2',
+  'kinh-chieu-ii': 'EVENING_PRAYER_2',
+  'second-vespers': 'EVENING_PRAYER_2',
+  'vespers': 'EVENING_PRAYER_2',
+  'compline': 'NIGHT_PRAYER',
+};
+for (const table of Object.values(HOUR_SLUGS_BY_LANG)) {
+  for (const [hourKey, slug] of Object.entries(table)) {
+    SLUG_TO_HOUR[slug] = hourKey as LiturgicalHourType;
+  }
+}
+
+const SLUG_TO_PRAYER_CATEGORY: Record<string, PrayerCategory> = {
+  'daily-prayer': 'DAILY_PRAYER',
+  'tuan-cuu-nhat-anh-phep-la': 'MIRACULOUS_MEDAL_NOVENA',
+  'cuu-nhat': 'MIRACULOUS_MEDAL_NOVENA',
+  'novena': 'MIRACULOUS_MEDAL_NOVENA',
+  'litany': 'LITANY',
+  'nghi-thuc': 'COMMUNITY_RITE',
+  'community-rite': 'COMMUNITY_RITE',
+};
+for (const table of Object.values(PRAYER_CATEGORY_SLUGS_BY_LANG)) {
+  for (const [catKey, slug] of Object.entries(table)) {
+    SLUG_TO_PRAYER_CATEGORY[slug] = catKey as PrayerCategory;
+  }
+}
+
+const SLUG_TO_HERITAGE_SUBTAB: Record<string, HeritageSubTab> = {
+  'superiors': 'SUPERIORS',
+  'provinces': 'PROVINCES',
+};
+for (const table of Object.values(HERITAGE_SUBTAB_SLUGS_BY_LANG)) {
+  for (const [tabKey, slug] of Object.entries(table)) {
+    if (slug) {
+      SLUG_TO_HERITAGE_SUBTAB[slug] = tabKey as HeritageSubTab;
+    }
+  }
+}
+
+const SLUG_TO_ADMIN_TAB: Record<string, AdminTabId> = {
+  'nhanh': 'BRANCHES_RULES',
+  'bien-dich': 'TRANSLATOR',
+  'translator': 'TRANSLATOR',
+  'he-thong': 'SYSTEM_CLOUD',
+};
+for (const table of Object.values(ADMIN_TAB_SLUGS_BY_LANG)) {
+  for (const [tabKey, slug] of Object.entries(table)) {
+    SLUG_TO_ADMIN_TAB[slug] = tabKey as AdminTabId;
+  }
+}
+
+const RESERVED_ROOT_SEGMENTS = new Set<string>([
+  ...Object.keys(ROOT_SLUG_TO_MAIN),
+  'login',
+  'admin-login',
+  'assets',
+  'data',
+  'api',
+]);
 
 export type ParsedAppRoute =
   | {
@@ -90,112 +471,6 @@ export interface InitialBootRouteResolution {
   isUnknownRoute: boolean;
 }
 
-export const HOUR_TO_SLUG: Record<LiturgicalHourType, string> = {
-  OFFICE_OF_READINGS: 'kinh-sach',
-  MORNING_PRAYER: 'kinh-sang',
-  MIDDAY_TERCE: 'gio-ba',
-  MIDDAY_SEXT: 'gio-sau',
-  MIDDAY_NONE: 'gio-chin',
-  EVENING_PRAYER_1: 'kinh-chieu-1',
-  EVENING_PRAYER_2: 'kinh-chieu',
-  NIGHT_PRAYER: 'kinh-toi',
-};
-
-const SLUG_TO_HOUR: Record<string, LiturgicalHourType> = {
-  'kinh-sach': 'OFFICE_OF_READINGS',
-  'office-of-readings': 'OFFICE_OF_READINGS',
-  'kinh-sang': 'MORNING_PRAYER',
-  'morning-prayer': 'MORNING_PRAYER',
-  'gio-ba': 'MIDDAY_TERCE',
-  'terce': 'MIDDAY_TERCE',
-  'gio-sau': 'MIDDAY_SEXT',
-  'sext': 'MIDDAY_SEXT',
-  'gio-chin': 'MIDDAY_NONE',
-  'none': 'MIDDAY_NONE',
-  'kinh-chieu-1': 'EVENING_PRAYER_1',
-  'kinh-chieu-i': 'EVENING_PRAYER_1',
-  'kinh-chieu': 'EVENING_PRAYER_2',
-  'kinh-chieu-2': 'EVENING_PRAYER_2',
-  'kinh-chieu-ii': 'EVENING_PRAYER_2',
-  'evening-prayer': 'EVENING_PRAYER_2',
-  'kinh-toi': 'NIGHT_PRAYER',
-  'night-prayer': 'NIGHT_PRAYER',
-  'compline': 'NIGHT_PRAYER',
-};
-
-export const PRAYER_CATEGORY_TO_SLUG: Record<PrayerCategory, string> = {
-  DAILY_PRAYER: 'kinh-hang-ngay',
-  MIRACULOUS_MEDAL_NOVENA: 'tuan-cuu-nhat',
-  LITANY: 'kinh-cau',
-  COMMUNITY_RITE: 'nghi-thuc-cong-doan',
-};
-
-const SLUG_TO_PRAYER_CATEGORY: Record<string, PrayerCategory> = {
-  'kinh-hang-ngay': 'DAILY_PRAYER',
-  'daily-prayer': 'DAILY_PRAYER',
-  'tuan-cuu-nhat': 'MIRACULOUS_MEDAL_NOVENA',
-  'tuan-cuu-nhat-anh-phep-la': 'MIRACULOUS_MEDAL_NOVENA',
-  'cuu-nhat': 'MIRACULOUS_MEDAL_NOVENA',
-  'novena': 'MIRACULOUS_MEDAL_NOVENA',
-  'kinh-cau': 'LITANY',
-  'litany': 'LITANY',
-  'nghi-thuc-cong-doan': 'COMMUNITY_RITE',
-  'nghi-thuc': 'COMMUNITY_RITE',
-  'community-rite': 'COMMUNITY_RITE',
-};
-
-export const HERITAGE_SUBTAB_TO_SLUG: Record<HeritageSubTab, string | null> = {
-  SAINTS: null,
-  LIBRARY: 'thu-vien',
-  SUPERIORS: 'be-tren-tong-quyen',
-  PROVINCES: 'hien-dien-toan-cau',
-};
-
-const SLUG_TO_HERITAGE_SUBTAB: Record<string, HeritageSubTab> = {
-  'thu-vien': 'LIBRARY',
-  'library': 'LIBRARY',
-  'be-tren-tong-quyen': 'SUPERIORS',
-  'superiors': 'SUPERIORS',
-  'hien-dien-toan-cau': 'PROVINCES',
-  'provinces': 'PROVINCES',
-};
-
-export const ADMIN_TAB_TO_SLUG: Record<AdminTabId, string> = {
-  ANALYTICS: 'thong-ke',
-  LITURGY_EDITOR: 'phung-vu',
-  PRAYER_EDITOR: 'kinh-nguyen',
-  BRANCHES_RULES: 'nhanh-hoi-dong',
-  HERITAGE_CRUD: 'di-san',
-  TRANSLATOR: 'ngon-ngu',
-  SIMULATOR: 'gia-lap',
-  SYSTEM_CLOUD: 'cai-dat',
-  ADMIN_TEAM: 'phan-quyen',
-};
-
-const SLUG_TO_ADMIN_TAB: Record<string, AdminTabId> = {
-  'thong-ke': 'ANALYTICS',
-  'analytics': 'ANALYTICS',
-  'phung-vu': 'LITURGY_EDITOR',
-  'liturgy': 'LITURGY_EDITOR',
-  'kinh-nguyen': 'PRAYER_EDITOR',
-  'prayers': 'PRAYER_EDITOR',
-  'nhanh-hoi-dong': 'BRANCHES_RULES',
-  'nhanh': 'BRANCHES_RULES',
-  'branches': 'BRANCHES_RULES',
-  'di-san': 'HERITAGE_CRUD',
-  'heritage': 'HERITAGE_CRUD',
-  'ngon-ngu': 'TRANSLATOR',
-  'bien-dich': 'TRANSLATOR',
-  'translator': 'TRANSLATOR',
-  'gia-lap': 'SIMULATOR',
-  'simulator': 'SIMULATOR',
-  'cai-dat': 'SYSTEM_CLOUD',
-  'he-thong': 'SYSTEM_CLOUD',
-  'settings': 'SYSTEM_CLOUD',
-  'phan-quyen': 'ADMIN_TEAM',
-  'team': 'ADMIN_TEAM',
-};
-
 export function normalizeRouteLang(lang?: string | null): string {
   const cleaned = (lang ?? '').trim().toLowerCase();
   if (!cleaned || !/^[a-z]{2}(?:-[a-z]{2})?$/.test(cleaned)) {
@@ -234,10 +509,6 @@ function splitPathSegments(pathname: string): string[] {
 
 /**
  * Extracts an optional leading language prefix (`/:lang/...`) from a browser pathname.
- * Examples:
- * - `/en/di-san/thanh-vinh-son-phaolo` -> `{ lang: 'en', strippedPathname: '/di-san/thanh-vinh-son-phaolo', hasExplicitPrefix: true }`
- * - `/en` -> `{ lang: 'en', strippedPathname: '/', hasExplicitPrefix: true }`
- * - `/di-san/thanh-vinh-son-phaolo` -> `{ lang: null, strippedPathname: '/di-san/thanh-vinh-son-phaolo', hasExplicitPrefix: false }`
  */
 export function extractLangFromPathname(
   pathname: string,
@@ -264,10 +535,9 @@ export function extractLangFromPathname(
 }
 
 /**
- * Applies or removes the `/:lang` prefix according to canonical i18n URL rules:
- * - Vietnamese (`vi`, default): clean path without prefix (`/`, `/di-san/...`, `/phung-vu/...`).
- * - Other languages (`en`, `fr`, `es`, `it`, `la`, ...): prefixed (`/en`, `/en/di-san/...`, `/fr/kinh-nguyen`).
- * Idempotent: safely replaces any existing language prefix.
+ * Applies or removes the `/:lang` prefix on an already-built path:
+ * - Vietnamese (`vi`, default): clean path without prefix (`/`, `/di-san/...`).
+ * - Other languages (`en`, `fr`, `es`, `it`, `la`, ...): prefixed (`/en`, `/en/heritage/...`).
  */
 export function localizeAppPath(
   pathname: string,
@@ -286,7 +556,7 @@ export function localizeAppPath(
 }
 
 /**
- * Returns the canonical homepage path for a language (`/` for `vi`, `/en` for `en`, `/fr` for `fr`, ...).
+ * Returns the canonical homepage path for a language (`/` for `vi`, `/en` for `en`, `/fr` for `fr`, `/la` for `la`, ...).
  */
 export function buildHomePath(lang?: string | null): string {
   return localizeAppPath('/', lang);
@@ -306,8 +576,13 @@ export function stripLangQueryParam(search: string): string {
   return next ? `?${next}` : '';
 }
 
-export function hourTypeToSlug(hour: LiturgicalHourType): string {
-  return HOUR_TO_SLUG[hour] ?? 'kinh-sang';
+export function rootSegmentForLang(route: MainRoute, lang?: string | null): string {
+  return ROOT_SEGMENTS_BY_LANG[resolveDictLang(lang)][route];
+}
+
+export function hourTypeToSlug(hour: LiturgicalHourType, lang?: string | null): string {
+  const dict = HOUR_SLUGS_BY_LANG[resolveDictLang(lang)];
+  return dict[hour] ?? dict.MORNING_PRAYER;
 }
 
 export function slugToHourType(slug: string | null | undefined): LiturgicalHourType | null {
@@ -316,8 +591,8 @@ export function slugToHourType(slug: string | null | undefined): LiturgicalHourT
   return SLUG_TO_HOUR[key] ?? null;
 }
 
-export function prayerCategoryToSlug(category: PrayerCategory): string {
-  return PRAYER_CATEGORY_TO_SLUG[category];
+export function prayerCategoryToSlug(category: PrayerCategory, lang?: string | null): string {
+  return PRAYER_CATEGORY_SLUGS_BY_LANG[resolveDictLang(lang)][category];
 }
 
 export function slugToPrayerCategory(slug: string | null | undefined): PrayerCategory | null {
@@ -326,8 +601,13 @@ export function slugToPrayerCategory(slug: string | null | undefined): PrayerCat
   return SLUG_TO_PRAYER_CATEGORY[key] ?? null;
 }
 
-export function adminTabToSlug(tab: AdminTabId): string {
-  return ADMIN_TAB_TO_SLUG[tab] ?? 'thong-ke';
+export function heritageSubTabToSlug(subTab: HeritageSubTab, lang?: string | null): string | null {
+  return HERITAGE_SUBTAB_SLUGS_BY_LANG[resolveDictLang(lang)][subTab];
+}
+
+export function adminTabToSlug(tab: AdminTabId, lang?: string | null): string {
+  const dict = ADMIN_TAB_SLUGS_BY_LANG[resolveDictLang(lang)];
+  return dict[tab] ?? dict.ANALYTICS;
 }
 
 export function slugToAdminTab(slug: string | null | undefined): AdminTabId | null {
@@ -340,10 +620,10 @@ function parseLiturgyTailSegment(
   seg: string
 ): { subModule: LiturgySubModule; hour: LiturgicalHourType | null } | null {
   const norm = toSlug(seg);
-  if (norm === 'bai-doc' || norm === 'bai-doc-thanh-le' || norm === 'thanh-le' || norm === 'mass') {
+  if (MASS_SUBMODULE_SLUGS.has(norm)) {
     return { subModule: 'MASS', hour: null };
   }
-  if (norm === 'da-luu' || norm === 'bookmarks') {
+  if (BOOKMARKS_SUBMODULE_SLUGS.has(norm)) {
     return { subModule: 'BOOKMARKS', hour: null };
   }
   const matchedHour = SLUG_TO_HOUR[norm];
@@ -355,7 +635,7 @@ function parseLiturgyTailSegment(
 
 /**
  * Checks whether a pathname matches one of the recognized application routes
- * (with or without a leading `/:lang` prefix).
+ * in ANY supported language (with or without a leading `/:lang` prefix).
  */
 export function isKnownAppPathname(pathname: string, extraLangs?: string[]): boolean {
   const { strippedPathname } = extractLangFromPathname(pathname, extraLangs);
@@ -366,7 +646,9 @@ export function isKnownAppPathname(pathname: string, extraLangs?: string[]): boo
   if (root === 'login' || root === 'admin-login') {
     return segments.length === 1;
   }
-  if (root === 'phung-vu' || root === 'liturgy') {
+
+  const matchedMain = ROOT_SLUG_TO_MAIN[root];
+  if (matchedMain === 'LITURGY') {
     const seg1 = segments[1];
     const seg2 = segments[2];
     if (!seg1) return true;
@@ -376,13 +658,13 @@ export function isKnownAppPathname(pathname: string, extraLangs?: string[]): boo
     }
     return parseLiturgyTailSegment(seg1) !== null;
   }
-  if (root === 'di-san' || root === 'heritage') {
+  if (matchedMain === 'HERITAGE') {
     return segments.length <= 2;
   }
-  if (root === 'kinh-nguyen' || root === 'prayers') {
+  if (matchedMain === 'PRAYERS') {
     return segments.length <= 3;
   }
-  if (root === 'admin') {
+  if (matchedMain === 'ADMIN') {
     if (!segments[1]) return true;
     return slugToAdminTab(segments[1]) !== null;
   }
@@ -390,8 +672,8 @@ export function isKnownAppPathname(pathname: string, extraLangs?: string[]): boo
 }
 
 /**
- * Parses a browser pathname (with optional `/:lang` prefix) into a strongly-typed
- * multi-level route descriptor.
+ * Parses a browser pathname in ANY supported language (with or without `/:lang` prefix)
+ * into a strongly-typed logical route descriptor (`routeKey` + sub-module/item slug + `lang`).
  */
 export function parseAppPathname(
   pathname: string,
@@ -404,8 +686,9 @@ export function parseAppPathname(
   }
 
   const root = toSlug(segments[0]);
+  const matchedMain = ROOT_SLUG_TO_MAIN[root];
 
-  if (root === 'phung-vu' || root === 'liturgy') {
+  if (matchedMain === 'LITURGY') {
     const seg1 = segments[1];
     const seg2 = segments[2];
     if (!seg1) {
@@ -428,7 +711,7 @@ export function parseAppPathname(
       return { main: 'LITURGY', subModule: 'HOURS', dateISO: seg1, hour: null, lang };
     }
 
-    // Shorthand: /phung-vu/kinh-sang or /phung-vu/bai-doc
+    // Shorthand: /phung-vu/kinh-sang, /en/liturgy/readings, /fr/liturgie/lectures, /la/liturgia/lectiones
     const directTail = parseLiturgyTailSegment(seg1);
     if (directTail) {
       return {
@@ -443,7 +726,7 @@ export function parseAppPathname(
     return { main: 'LITURGY', subModule: 'HOURS', dateISO: null, hour: null, lang };
   }
 
-  if (root === 'di-san' || root === 'heritage') {
+  if (matchedMain === 'HERITAGE') {
     const seg1 = segments[1];
     if (!seg1) {
       return { main: 'HERITAGE', subTab: 'SAINTS', saintSlug: null, lang };
@@ -456,7 +739,7 @@ export function parseAppPathname(
     return { main: 'HERITAGE', subTab: 'SAINTS', saintSlug: normSeg1, lang };
   }
 
-  if (root === 'kinh-nguyen' || root === 'prayers') {
+  if (matchedMain === 'PRAYERS') {
     const seg1 = segments[1];
     const seg2 = segments[2];
     if (!seg1) {
@@ -473,7 +756,7 @@ export function parseAppPathname(
       };
     }
 
-    // Direct /kinh-nguyen/:prayerSlug
+    // Direct /kinh-nguyen/:prayerSlug or /en/prayers/:prayerSlug
     return {
       main: 'PRAYERS',
       category: null,
@@ -482,7 +765,7 @@ export function parseAppPathname(
     };
   }
 
-  if (root === 'admin') {
+  if (matchedMain === 'ADMIN') {
     const seg1 = segments[1];
     return {
       main: 'ADMIN',
@@ -495,8 +778,11 @@ export function parseAppPathname(
 }
 
 /**
- * Builds canonical nested paths for each of the 4 main workspaces,
- * automatically prefixing non-default languages (`en`, `fr`, `es`, `it`, `la`, ...).
+ * Builds canonical localized nested paths for Liturgy:
+ * - vi: `/phung-vu`, `/phung-vu/2026-12-10/kinh-sang`, `/phung-vu/2026-12-10/bai-doc`
+ * - en: `/en/liturgy`, `/en/liturgy/2026-12-10/morning-prayer`, `/en/liturgy/2026-12-10/readings`
+ * - fr: `/fr/liturgie`, `/fr/liturgie/2026-12-10/laudes`, `/fr/liturgie/2026-12-10/lectures`
+ * - la: `/la/liturgia`, `/la/liturgia/2026-12-10/laudes`, `/la/liturgia/2026-12-10/lectiones`
  */
 export function buildLiturgyPath(options?: {
   dateISO?: string | null;
@@ -504,69 +790,183 @@ export function buildLiturgyPath(options?: {
   hour?: LiturgicalHourType | null;
   lang?: string | null;
 }): string {
+  const lang = options?.lang;
+  const dictLang = resolveDictLang(lang);
+  const root = rootSegmentForLang('LITURGY', lang);
+  const subDict = LITURGY_SUBMODULE_SLUGS_BY_LANG[dictLang];
+
   const dateISO =
     options?.dateISO && isValidLocalDateISO(options.dateISO) ? options.dateISO : null;
   const subModule = options?.subModule ?? 'HOURS';
 
-  let base = '/phung-vu';
+  let base = `/${root}`;
   if (subModule === 'MASS') {
-    base = dateISO ? `/phung-vu/${dateISO}/bai-doc` : '/phung-vu/bai-doc';
+    base = dateISO ? `/${root}/${dateISO}/${subDict.MASS}` : `/${root}/${subDict.MASS}`;
   } else if (subModule === 'BOOKMARKS') {
-    base = dateISO ? `/phung-vu/${dateISO}/da-luu` : '/phung-vu/da-luu';
+    base = dateISO
+      ? `/${root}/${dateISO}/${subDict.BOOKMARKS}`
+      : `/${root}/${subDict.BOOKMARKS}`;
   } else if (dateISO && options?.hour) {
-    base = `/phung-vu/${dateISO}/${hourTypeToSlug(options.hour)}`;
+    base = `/${root}/${dateISO}/${hourTypeToSlug(options.hour, lang)}`;
   } else if (dateISO) {
-    base = `/phung-vu/${dateISO}`;
+    base = `/${root}/${dateISO}`;
   } else if (options?.hour) {
-    base = `/phung-vu/${hourTypeToSlug(options.hour)}`;
+    base = `/${root}/${hourTypeToSlug(options.hour, lang)}`;
   }
 
-  return localizeAppPath(base, options?.lang);
+  return localizeAppPath(base, lang);
 }
 
+/**
+ * Builds canonical localized nested paths for Heritage:
+ * - vi: `/di-san`, `/di-san/thanh-vinh-son-phaolo`, `/di-san/thu-vien`
+ * - en: `/en/heritage`, `/en/heritage/st-vincent-de-paul`, `/en/heritage/library`
+ * - fr: `/fr/heritage`, `/fr/heritage/saint-vincent-de-paul`, `/fr/heritage/bibliotheque`
+ * - es: `/es/patrimonio`, `/es/patrimonio/san-vincent-de-paul`, `/es/patrimonio/biblioteca`
+ * - la: `/la/hereditas`, `/la/hereditas/sanctus-vincent-de-paul`, `/la/hereditas/bibliotheca`
+ */
 export function buildHeritagePath(options?: {
   subTab?: HeritageSubTab;
   saintSlug?: string | null;
   lang?: string | null;
 }): string {
+  const lang = options?.lang;
+  const root = rootSegmentForLang('HERITAGE', lang);
   const subTab = options?.subTab ?? 'SAINTS';
-  let base = '/di-san';
+  let base = `/${root}`;
   if (subTab !== 'SAINTS') {
-    const slug = HERITAGE_SUBTAB_TO_SLUG[subTab];
-    base = slug ? `/di-san/${slug}` : '/di-san';
+    const slug = heritageSubTabToSlug(subTab, lang);
+    base = slug ? `/${root}/${slug}` : `/${root}`;
   } else {
     const saintSlug = options?.saintSlug ? toSlug(options.saintSlug) : '';
-    base = saintSlug ? `/di-san/${saintSlug}` : '/di-san';
+    base = saintSlug ? `/${root}/${saintSlug}` : `/${root}`;
   }
-  return localizeAppPath(base, options?.lang);
+  return localizeAppPath(base, lang);
 }
 
+/**
+ * Builds canonical localized nested paths for Prayers:
+ * - vi: `/kinh-nguyen`, `/kinh-nguyen/tuan-cuu-nhat/tuan-cuu-nhat-anh-phep-la`
+ * - en: `/en/prayers`, `/en/prayers/miraculous-medal-novena/...`
+ * - fr: `/fr/prieres`, `/fr/prieres/neuvaine/...`
+ * - es: `/es/oraciones`, `/es/oraciones/novena/...`
+ * - la: `/la/preces`, `/la/preces/novena/...`
+ */
 export function buildPrayersPath(options?: {
   category?: PrayerCategory | 'ALL' | null;
   prayerSlug?: string | null;
   lang?: string | null;
 }): string {
+  const lang = options?.lang;
+  const root = rootSegmentForLang('PRAYERS', lang);
   const category =
     options?.category && options.category !== 'ALL' ? options.category : null;
   const prayerSlug = options?.prayerSlug ? toSlug(options.prayerSlug) : '';
 
-  let base = '/kinh-nguyen';
+  let base = `/${root}`;
   if (category && prayerSlug) {
-    base = `/kinh-nguyen/${prayerCategoryToSlug(category)}/${prayerSlug}`;
+    base = `/${root}/${prayerCategoryToSlug(category, lang)}/${prayerSlug}`;
   } else if (category) {
-    base = `/kinh-nguyen/${prayerCategoryToSlug(category)}`;
+    base = `/${root}/${prayerCategoryToSlug(category, lang)}`;
   } else if (prayerSlug) {
-    base = `/kinh-nguyen/${prayerSlug}`;
+    base = `/${root}/${prayerSlug}`;
   }
-  return localizeAppPath(base, options?.lang);
+  return localizeAppPath(base, lang);
 }
 
 export function buildAdminPath(
   tab?: AdminTabId | null,
   lang?: string | null
 ): string {
-  const base = tab ? `/admin/${adminTabToSlug(tab)}` : '/admin';
+  const root = rootSegmentForLang('ADMIN', lang);
+  const base = tab ? `/${root}/${adminTabToSlug(tab, lang)}` : `/${root}`;
   return localizeAppPath(base, lang);
+}
+
+/**
+ * Bi-directionally translates ANY app pathname into the canonical URL for `targetLang`:
+ * - Translates language prefix (`/` vs `/en`, `/fr`, `/es`, `/it`, `/la`, ...)
+ * - Translates root section slug (`di-san` <-> `heritage` <-> `patrimonio` <-> `hereditas`)
+ * - Translates sub-module / hour / sub-tab / category slugs (`kinh-sang` <-> `morning-prayer` <-> `laudes`)
+ * - Resolves Saint & Prayer items via internal ID and re-emits their localized detail slug
+ *   (e.g. `/di-san/thanh-vinh-son-phaolo` <-> `/en/heritage/st-vincent-de-paul` <-> `/fr/heritage/saint-vincent-de-paul`)
+ */
+export function translateAppPathname(options: {
+  pathname: string;
+  targetLang: string;
+  saints?: readonly SaintProfile[];
+  prayers?: readonly VincentianPrayerItem[];
+  extraLangs?: string[];
+}): string {
+  const { pathname, targetLang, saints, prayers, extraLangs } = options;
+  const extracted = extractLangFromPathname(pathname, extraLangs);
+  const strippedNorm = extracted.strippedPathname.toLowerCase().replace(/\/+$/, '') || '/';
+
+  // 1. Bare homepage (`/` or `/en` or `/fr`) -> clean target home (`/` or `/en` ...)
+  if (strippedNorm === '/') {
+    return buildHomePath(targetLang);
+  }
+
+  // 2. Discreet login path
+  if (strippedNorm === '/login' || strippedNorm === '/admin-login') {
+    return localizeAppPath(strippedNorm, targetLang, extraLangs);
+  }
+
+  // 3. Unknown route -> target home
+  if (!isKnownAppPathname(pathname, extraLangs)) {
+    return buildHomePath(targetLang);
+  }
+
+  const parsed = parseAppPathname(pathname, extraLangs);
+
+  if (parsed.main === 'LITURGY') {
+    return buildLiturgyPath({
+      dateISO: parsed.dateISO,
+      subModule: parsed.subModule,
+      hour: parsed.hour,
+      lang: targetLang,
+    });
+  }
+
+  if (parsed.main === 'HERITAGE') {
+    if (parsed.subTab === 'SAINTS' && parsed.saintSlug) {
+      const matchedSaint = saints ? findSaintBySlug(saints, parsed.saintSlug) : undefined;
+      const nextSlug = matchedSaint
+        ? getSaintRouteSlug(matchedSaint, targetLang)
+        : parsed.saintSlug;
+      return buildHeritagePath({
+        subTab: 'SAINTS',
+        saintSlug: nextSlug,
+        lang: targetLang,
+      });
+    }
+    return buildHeritagePath({
+      subTab: parsed.subTab,
+      lang: targetLang,
+    });
+  }
+
+  if (parsed.main === 'PRAYERS') {
+    let nextPrayerSlug = parsed.prayerSlug;
+    let nextCategory = parsed.category;
+    if (parsed.prayerSlug && prayers) {
+      const matchedPrayer = findPrayerBySlug(prayers, parsed.prayerSlug);
+      if (matchedPrayer) {
+        nextPrayerSlug = getPrayerRouteSlug(matchedPrayer, targetLang);
+        if (!nextCategory && matchedPrayer.category) {
+          nextCategory = matchedPrayer.category;
+        }
+      }
+    }
+    return buildPrayersPath({
+      category: nextCategory,
+      prayerSlug: nextPrayerSlug,
+      lang: targetLang,
+    });
+  }
+
+  // ADMIN
+  return buildAdminPath(parsed.adminTab, targetLang);
 }
 
 /**
@@ -609,7 +1009,7 @@ function hasDeepLinkQueryParams(search?: string): boolean {
 /**
  * Distinguishes shared detail deep links (a specific Saint profile, Prayer,
  * specific Liturgical date/hour/Mass reading, or Admin workspace) from top-level
- * listing pages (`/di-san`, `/kinh-nguyen`, `/phung-vu`, category lists).
+ * listing pages (`/di-san`, `/en/heritage`, `/en/prayers`, `/phung-vu`, category lists).
  */
 export function isDetailDeepLinkRoute(
   parsed: ParsedAppRoute,
@@ -628,23 +1028,17 @@ export function isDetailDeepLinkRoute(
 }
 
 /**
- * Resolves the initial boot route, language, and any canonical URL replacement:
- * - Direct deep links (e.g. `/di-san/thanh-vinh-son-phaolo`, `/en/kinh-nguyen`, `/en/di-san`)
- *   render the exact target page in the URL's language.
- * - Browser Reload (F5) on a non-detail listing page (e.g. `/di-san`, `/en/kinh-nguyen`, `/phung-vu`)
- *   smoothly returns to the clean homepage for the active language (`/` or `/en`) without 404/blank page.
- * - Browser Reload on a detail page (e.g. `/en/di-san/thanh-vinh-son-phaolo`, `/phung-vu/2026-12-10/kinh-chieu`,
- *   `/admin/di-san`) preserves the detail view cleanly.
- * - Unrecognized paths (e.g. `/en/does-not-exist`) gracefully recover to the language homepage (`/en`).
- * - Redundant `/vi/...` prefixes and legacy `?lang=en` query params are normalized cleanly.
+ * Resolves the initial boot route, language, and any canonical URL replacement.
  */
 export function resolveInitialBootRoute(options: {
   pathname: string;
   search: string;
   navigationType: BrowserNavigationType;
+  saints?: readonly SaintProfile[];
+  prayers?: readonly VincentianPrayerItem[];
   extraLangs?: string[];
 }): InitialBootRouteResolution {
-  const { pathname, search, navigationType, extraLangs } = options;
+  const { pathname, search, navigationType, saints, prayers, extraLangs } = options;
   const extracted = extractLangFromPathname(pathname, extraLangs);
   const params = new URLSearchParams(search || '');
   const queryLangRaw = params.get('lang')?.trim().toLowerCase() || null;
@@ -717,19 +1111,21 @@ export function resolveInitialBootRoute(options: {
   }
 
   // 4. Direct navigation or Reload on a detail route: preserve exact view,
-  //    normalizing redundant `/vi/...` or legacy `?lang=en` cleanly
-  const canonicalPath = localizeAppPath(extracted.strippedPathname, effectiveLang, extraLangs);
+  //    normalizing redundant `/vi/...`, legacy `?lang=en`, or cross-language slugs cleanly
+  const canonicalPath = translateAppPathname({
+    pathname,
+    targetLang: effectiveLang,
+    saints,
+    prayers,
+    extraLangs,
+  });
   const cleanedSearch = stripLangQueryParam(search);
   const desired = `${canonicalPath}${cleanedSearch}`;
   const current = `${pathname || '/'}${search || ''}`;
-  const needsCanonicalNormalize =
-    (extracted.hasExplicitPrefix && extracted.lang === DEFAULT_ROUTE_LANG) ||
-    Boolean(queryLang);
-
   return {
     parsed: { ...parsed, lang: effectiveLangTag },
     effectiveLang,
-    shouldReplaceUrl: needsCanonicalNormalize && desired !== current ? desired : null,
+    shouldReplaceUrl: desired !== current ? desired : null,
     redirectedFromReload: false,
     isUnknownRoute: false,
   };

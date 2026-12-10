@@ -2141,6 +2141,7 @@ export function LiturgyWorkspace({
                       dateISO: resolvedDay.localDateISO,
                       subModule: 'HOURS',
                       hour: currentHour,
+                      lang,
                     })}
                     contextTitle={`${getHourLabel(currentHour, lang)} — ${displayedCelebration.title}`}
                   />
@@ -2533,6 +2534,7 @@ export function LiturgyWorkspace({
                     path={buildLiturgyPath({
                       dateISO: resolvedDay.localDateISO,
                       subModule: 'MASS',
+                      lang,
                     })}
                     contextTitle={`${t('tabMass', lang)} — ${displayedCelebration.title}`}
                   />

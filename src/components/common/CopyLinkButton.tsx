@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Link2 } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
-import { buildAbsoluteAppUrl } from '../../services/app-router';
+import { buildAbsoluteAppUrl, localizeAppPath } from '../../services/app-router';
 import { copyTextToClipboard } from '../../services/liturgical-share';
 import { emitCopyLinkToast } from './CopyLinkToast';
 
@@ -33,8 +33,9 @@ export function CopyLinkButton({
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  const resolvedUrl =
-    /^https?:\/\//i.test(path) ? path : buildAbsoluteAppUrl(path);
+  const resolvedUrl = /^https?:\/\//i.test(path)
+    ? path
+    : buildAbsoluteAppUrl(localizeAppPath(path, lang));
 
   const defaultLabel = isVi ? 'Sao chép link' : 'Copy link';
   const copiedLabel = isVi ? 'Đã sao chép' : 'Copied';

@@ -128,7 +128,6 @@ import {
   MIN_PRAYER_FONT_SIZE_PX,
 } from '../../services/typography-preferences';
 import {
-  appendCommemorationToHourItems,
   ensureUniqueHourSectionIds,
   mergeCmsProperOverridesIntoBaseSections,
   parseLocalDateParts,
@@ -136,12 +135,16 @@ import {
   type VerbatimHourResolution,
 } from '../../lib/kpv-book-loader';
 import {
-  findMissalFeastByDate,
+  findMissalFeastForCelebration,
   getMissalFeastPrayers,
   loadVincentianMissal,
   missalFeastToMassReadings,
   type VincentianMissalArchive,
 } from '../../lib/vincentian-missal-loader';
+import {
+  assembleVincentianMemorialHourSections,
+  isVincentianProperCelebration,
+} from '../../services/vincentian-calendar-audit';
 
 export interface SimulatedContext {
   enabled: boolean;
@@ -421,13 +424,16 @@ export function LiturgyWorkspace({
     resolvedDay.isFirstVespersActive,
   ]);
 
-  // Sync nested pathname changes (e.g. browser Back/Forward or direct /phung-vu/:date/:hour)
+  // Sync nested pathname changes (e.g. browser Back/Forward, Logo home reset, or direct /phung-vu/:date/:hour)
   useEffect(() => {
     if (!routeLiturgyState) return;
     setActiveSubModule(routeLiturgyState.subModule);
     setManualHourOverride(routeLiturgyState.hour);
     if (routeLiturgyState.hour) {
       skipNextDayHourResetRef.current = true;
+    } else {
+      setNowInstant(new Date());
+      setDeviceTz(detectDeviceTimezone());
     }
   }, [routeLiturgyState]);
 
@@ -1020,88 +1026,57 @@ export function LiturgyWorkspace({
         lang
       );
 
-      // When a Lent / Dec 17-24 Commemoration is active, enrich with CMS slot overrides or
-      // Vincentian Missal proper Collect / Reading II (if authored/available for that Saint)
+      // Enrich Vincentian Memorials (e.g., 10/12 Bl. Marc Antonio Durando in Early Advent)
+      // AND Late Advent / Lent Commemorations (e.g., 18/12 Bl. Giulia Nemesia Valle)
+      // with Office of Readings Reading II (Biography) and Proper Collect from CMS / Vincentian Missal / Heritage.
       let finalSections = realigned;
-      if (isCommemorationActive && activeOption && currentHour !== 'NIGHT_PRAYER') {
-        const commSlug = activeOption.celebrationSlug;
-        const vSlots = cms.hourSlotOverrides?.[makeVincentianLayerKey(commSlug)];
-        const gSlots = cms.hourSlotOverrides?.[makeFeastLayerKey(commSlug)];
-        const slotHour =
-          vSlots?.[currentHour] ??
-          vSlots?.MORNING_PRAYER ??
-          gSlots?.[currentHour] ??
-          gSlots?.MORNING_PRAYER;
-        const oorSlots = vSlots?.OFFICE_OF_READINGS ?? gSlots?.OFFICE_OF_READINGS;
+      const targetSlug =
+        isCommemorationActive && activeOption
+          ? activeOption.celebrationSlug
+          : displayedCelebration.slug;
+      const targetTitle =
+        isCommemorationActive && activeOption ? activeOption.title : displayedCelebration.title;
+      const targetLinkedSaintIds =
+        isCommemorationActive && activeOption
+          ? activeOption.linkedSaintIds
+          : displayedCelebration.linkedSaintIds;
+      const targetCelebrationRecord = cms.celebrations.find((c) => c.slug === targetSlug);
+      const isTargetVincentianProper =
+        activeOption?.optionType === 'PROPER_CONGREGATION' ||
+        isVincentianProperCelebration(targetCelebrationRecord);
 
-        const cmsProperBundle = cms.hoursContent?.[commSlug];
-        const cmsPrayerSec =
-          cmsProperBundle?.[currentHour]?.find((s) =>
-            /lời\s*nguyện|prayer|collect/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
-          ) ??
-          cmsProperBundle?.MORNING_PRAYER?.find((s) =>
-            /lời\s*nguyện|prayer|collect/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
-          );
-        const cmsReading2Sec = cmsProperBundle?.OFFICE_OF_READINGS?.find((s) =>
-          /bài\s+đọc\s+(?:2|ii)|second\s+reading/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
-        );
-        const cmsResp2Sec = cmsProperBundle?.OFFICE_OF_READINGS?.find((s) =>
-          /xướng\s+đáp\s+(?:2|ii)|second\s+responsory/i.test(s.titleByLang[lang] ?? s.titleByLang.vi ?? '')
-        );
-
-        const missalFeastForComm =
-          activeOption.optionType === 'PROPER_CONGREGATION'
-            ? findMissalFeastByDate(missalArchive, resolvedDay.localDateISO)
-            : null;
-        const missalCollectPart = missalFeastForComm
-          ? getMissalFeastPrayers(missalFeastForComm).find((p) => p.partType === 'COLLECT')
+      if (
+        currentHour !== 'NIGHT_PRAYER' &&
+        targetSlug &&
+        targetSlug !== 'seasonal-default' &&
+        (isCommemorationActive || isTargetVincentianProper)
+      ) {
+        const missalFeastForHour = isTargetVincentianProper
+          ? findMissalFeastForCelebration(
+              missalArchive,
+              resolvedDay.localDateISO,
+              targetLinkedSaintIds
+            )
           : null;
-        const missalCollectBlocks =
-          missalCollectPart &&
-          (missalCollectPart.paragraphs?.length || missalCollectPart.lines?.length)
-            ? (missalCollectPart.paragraphs ?? missalCollectPart.lines ?? []).map((txt) => ({
-                type: 'paragraph' as const,
-                text: txt,
-              }))
-            : null;
+        const saintsForHour = (Array.isArray(targetLinkedSaintIds) ? targetLinkedSaintIds : [])
+          .map((id) => (Array.isArray(cms.saints) ? cms.saints : []).find((s) => s.id === id))
+          .filter((s): s is (typeof cms.saints)[number] => Boolean(s));
 
-        const slotTextToBlocks = (slot?: { textByLang?: Record<string, string> }) => {
-          const raw = (slot?.textByLang?.[lang] ?? slot?.textByLang?.vi ?? '').trim();
-          if (!raw) return null;
-          return raw
-            .split(/\n{2,}/)
-            .map((p) => p.trim())
-            .filter(Boolean)
-            .map((text) => ({ type: 'paragraph' as const, text }));
-        };
-
-        const cmsSlotCollectBlocks =
-          slotTextToBlocks(slotHour?.slot_prayer) ??
-          cmsPrayerSec?.blocksByLang?.[lang] ??
-          cmsPrayerSec?.blocksByLang?.vi ??
-          missalCollectBlocks;
-        const cmsReading2Blocks =
-          slotTextToBlocks(oorSlots?.slot_reading_2) ??
-          cmsReading2Sec?.blocksByLang?.[lang] ??
-          cmsReading2Sec?.blocksByLang?.vi ??
-          null;
-        const cmsResp2Blocks =
-          slotTextToBlocks(oorSlots?.slot_responsory_2) ??
-          cmsResp2Sec?.blocksByLang?.[lang] ??
-          cmsResp2Sec?.blocksByLang?.vi ??
-          null;
-
-        if (cmsSlotCollectBlocks?.length || cmsReading2Blocks?.length) {
-          finalSections = appendCommemorationToHourItems({
-            sections: realigned,
-            activeHour: currentHour,
-            saintTitle: activeOption.title,
-            lang,
-            collectBlocks: cmsSlotCollectBlocks,
-            reading2Blocks: cmsReading2Blocks,
-            responsory2Blocks: cmsResp2Blocks,
-          });
-        }
+        const assembled = assembleVincentianMemorialHourSections({
+          sections: realigned,
+          activeHour: currentHour,
+          celebrationSlug: targetSlug,
+          celebrationTitle: targetTitle,
+          linkedSaintIds: targetLinkedSaintIds,
+          lang,
+          isCommemoration: isCommemorationActive,
+          isVincentianProper: isTargetVincentianProper,
+          hourSlotOverrides: cms.hourSlotOverrides,
+          hoursContent: cms.hoursContent,
+          missalFeast: missalFeastForHour,
+          linkedSaints: saintsForHour,
+        });
+        finalSections = assembled.sections;
       }
 
       return {
@@ -1131,6 +1106,11 @@ export function LiturgyWorkspace({
     resolvedDay.localDateISO,
     isCommemorationActive,
     activeOption,
+    displayedCelebration.slug,
+    displayedCelebration.title,
+    displayedCelebration.linkedSaintIds,
+    cms.celebrations,
+    cms.saints,
     cms.hourSlotOverrides,
     cms.hoursContent,
     missalArchive,
@@ -1145,14 +1125,24 @@ export function LiturgyWorkspace({
     [resolvedDay.localDateISO]
   );
 
-  // Match current date against the 32 verbatim feasts in Sách Lễ Gia Đình Vinh Sơn (PDF)
+  // Match current celebration against the 32 verbatim feasts in Sách Lễ Gia Đình Vinh Sơn (PDF)
   const activeMissalFeast = useMemo(() => {
     const isSeasonalOption =
       activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
       displayedCelebration.slug === 'seasonal-default';
-    if (isSeasonalOption) return null;
-    return findMissalFeastByDate(missalArchive, resolvedDay.localDateISO);
-  }, [missalArchive, resolvedDay.localDateISO, activeOption?.optionType, displayedCelebration.slug]);
+    if (isSeasonalOption && !isCommemorationActive) return null;
+    const saintIds = isCommemorationActive && activeOption
+      ? activeOption.linkedSaintIds
+      : displayedCelebration.linkedSaintIds;
+    return findMissalFeastForCelebration(missalArchive, resolvedDay.localDateISO, saintIds);
+  }, [
+    missalArchive,
+    resolvedDay.localDateISO,
+    activeOption,
+    isCommemorationActive,
+    displayedCelebration.slug,
+    displayedCelebration.linkedSaintIds,
+  ]);
 
   // Resolve Mass readings (Proper vs Seasonal Weekday toggle, plus Second Reading & Lent Alleluia rules)
   const safeMassContent = cms.massContent && typeof cms.massContent === 'object' ? cms.massContent : {};

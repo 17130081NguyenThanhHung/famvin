@@ -1502,7 +1502,25 @@ export function AdminCmsWorkspace({
             </form>
           </section>
 
-          <AdminVincentianFeastEditor lang={lang} onNotify={showToast} />
+          <div className="lg:col-span-2">
+            <AdminVincentianFeastEditor
+              lang={lang}
+              onNotify={showToast}
+              onPreviewFeastInLiturgy={(month, day) => {
+                const tz = detectDeviceTimezone();
+                const year = getLocalClockSnapshot(new Date(), tz).year;
+                const maxDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+                const safeDay = Math.min(Math.max(1, day), maxDay);
+                const dateISO = `${year}-${String(month).padStart(2, '0')}-${String(safeDay).padStart(2, '0')}`;
+                onApplySimulation({
+                  enabled: true,
+                  dateISO,
+                  timeHHMM: '07:30',
+                  ianaTimezone: tz,
+                });
+              }}
+            />
+          </div>
         </div>
       )}
 

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { CopyLinkToast } from './components/common/CopyLinkToast';
+import { HeaderLanguageSwitcher } from './components/common/HeaderLanguageSwitcher';
 import { OfflineBanner } from './components/common/PWAInstallControl';
 import { NotificationToastBanner } from './components/common/NotificationToastBanner';
 import { AppDataProvider, useAppData } from './context/AppDataContext';
@@ -31,13 +32,21 @@ import {
   resolveAdminPathIntent,
 } from './services/admin-route-guard';
 import {
+  DEFAULT_ROUTE_LANG,
   buildAdminPath,
   buildHeritagePath,
+  buildHomePath,
   buildLiturgyPath,
   buildPrayersPath,
+  detectBrowserNavigationType,
+  extractLangFromPathname,
+  localizeAppPath,
   parseAppPathname,
+  resolveInitialBootRoute,
+  stripLangQueryParam,
   syncBrowserUrl,
   type HeritageSubTab,
+  type InitialBootRouteResolution,
   type LiturgySubModule,
   type MainRoute,
   type ParsedAppRoute,
@@ -69,20 +78,48 @@ function VincentianShell() {
   } = useAppData();
   const { prefs, updatePrefs, setStudioDrawerOpen } = useStudio();
 
+  const activeLangCodes = React.useMemo(
+    () => cms.languages.map((l) => l.code),
+    [cms.languages]
+  );
+
   const initialRouteRef = useRef<{
+    boot: InitialBootRouteResolution;
     parsed: ParsedAppRoute;
     deepLink: ShareDeepLinkTarget | null;
   } | null>(null);
   if (initialRouteRef.current === null) {
     const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
     const search = typeof window !== 'undefined' ? window.location.search : '';
+    const boot = resolveInitialBootRoute({
+      pathname,
+      search,
+      navigationType: detectBrowserNavigationType(),
+      extraLangs: activeLangCodes,
+    });
     initialRouteRef.current = {
-      parsed: parseAppPathname(pathname),
-      deepLink: parseShareDeepLink(search, pathname),
+      boot,
+      parsed: boot.parsed,
+      deepLink:
+        boot.redirectedFromReload || boot.isUnknownRoute
+          ? null
+          : parseShareDeepLink(search, pathname),
     };
   }
+  const initialBoot = initialRouteRef.current.boot;
   const initialParsed = initialRouteRef.current.parsed;
   const initialDeepLink = initialRouteRef.current.deepLink;
+
+  // Apply canonical URL replacement on boot (e.g. Reload on listing page -> clean home,
+  // 404 recovery -> home, redundant /vi prefix removal, or legacy ?lang= upgrade)
+  const appliedBootUrlReplaceRef = useRef(false);
+  useEffect(() => {
+    if (appliedBootUrlReplaceRef.current) return;
+    appliedBootUrlReplaceRef.current = true;
+    if (initialBoot.shouldReplaceUrl) {
+      syncBrowserUrl(initialBoot.shouldReplaceUrl, 'replace');
+    }
+  }, [initialBoot.shouldReplaceUrl]);
 
   const [activeRoute, setActiveRoute] = useState<MainRoute>(() => {
     if (initialParsed.main === 'HERITAGE') return 'HERITAGE';
@@ -173,15 +210,16 @@ function VincentianShell() {
       }
       if (typeof window !== 'undefined') {
         if (!options?.skipUrlSync) {
+          const lang = prefs.primaryLanguage;
           if (nextRoute === 'ADMIN') {
             const targetTab = options?.adminTab ?? adminRouteTab;
-            syncBrowserUrl(buildAdminPath(targetTab), 'push');
+            syncBrowserUrl(buildAdminPath(targetTab, lang), 'push');
           } else if (nextRoute === 'HERITAGE') {
-            syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS' }), 'push');
+            syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS', lang }), 'push');
           } else if (nextRoute === 'PRAYERS') {
-            syncBrowserUrl(buildPrayersPath(), 'push');
+            syncBrowserUrl(buildPrayersPath({ lang }), 'push');
           } else {
-            syncBrowserUrl('/phung-vu', 'push');
+            syncBrowserUrl(buildLiturgyPath({ lang }), 'push');
           }
         }
         window.scrollTo({ top: 0, behavior: 'auto' });
@@ -198,6 +236,19 @@ function VincentianShell() {
     document.documentElement.lang = prefs.primaryLanguage || 'vi';
   }, [localizedBrandTitle, prefs.primaryLanguage]);
 
+  // Keep browser URL synchronized IN PLACE when the user switches UI language
+  // (e.g. /di-san/thanh-vinh-son-phaolo <-> /en/di-san/thanh-vinh-son-phaolo)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const extracted = extractLangFromPathname(window.location.pathname, activeLangCodes);
+    const currentUrlLang = extracted.lang ?? DEFAULT_ROUTE_LANG;
+    const targetLang = prefs.primaryLanguage || DEFAULT_ROUTE_LANG;
+    if (currentUrlLang === targetLang) return;
+    const nextPath = localizeAppPath(window.location.pathname, targetLang, activeLangCodes);
+    const cleanedSearch = stripLangQueryParam(window.location.search);
+    syncBrowserUrl(`${nextPath}${cleanedSearch}`, 'push');
+  }, [prefs.primaryLanguage, activeLangCodes]);
+
   // On Mobile (< 768px), open SaintProfileModal automatically when landing directly on /di-san/:saintSlug
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -209,14 +260,20 @@ function VincentianShell() {
     }
   }, [activeRoute, heritageSaintSlug, cms.saints]);
 
-  // Listen for browser back/forward navigation across all 4 nested route trees
+  // Listen for browser back/forward navigation across all 4 nested route trees & languages
   useEffect(() => {
     const onPopState = () => {
       setPathnameTick((n) => n + 1);
       const pathname = window.location.pathname;
       const search = window.location.search;
+      const extracted = extractLangFromPathname(pathname, activeLangCodes);
+      const targetUrlLang = extracted.lang ?? DEFAULT_ROUTE_LANG;
+      if (targetUrlLang !== latestStateRef.current.prefs.primaryLanguage) {
+        updatePrefs({ primaryLanguage: targetUrlLang });
+      }
+
       const adminIntent = resolveAdminPathIntent(pathname);
-      const parsed = parseAppPathname(pathname);
+      const parsed = parseAppPathname(pathname, activeLangCodes);
 
       if (adminIntent === 'ADMIN') {
         if (parsed.main === 'ADMIN') {
@@ -285,7 +342,7 @@ function VincentianShell() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [cms.saints]);
+  }, [cms.saints, activeLangCodes, updatePrefs]);
 
   // Strict route guard for /admin/* and /login (blocks guests & non-admins immediately; preserves /admin/:tab on F5)
   useEffect(() => {
@@ -300,11 +357,11 @@ function VincentianShell() {
       setAdminLoginModalOpen(false);
       setAccessDeniedMessage(null);
       setActiveRoute('ADMIN');
-      const parsed = parseAppPathname(pathname);
+      const parsed = parseAppPathname(pathname, activeLangCodes);
       if (parsed.main === 'ADMIN' && parsed.adminTab) {
         setAdminRouteTab(parsed.adminTab);
       } else if (resolveAdminPathIntent(pathname) !== 'ADMIN') {
-        syncBrowserUrl(buildAdminPath(adminRouteTab), 'replace');
+        syncBrowserUrl(buildAdminPath(adminRouteTab, prefs.primaryLanguage), 'replace');
       }
       return;
     }
@@ -314,7 +371,7 @@ function VincentianShell() {
       return;
     }
     if (decision.action === 'REDIRECT_DENIED') {
-      syncBrowserUrl('/phung-vu', 'replace');
+      syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'replace');
       setActiveRoute('LITURGY');
       setAdminLoginModalOpen(false);
       setAccessDeniedMessage(
@@ -333,10 +390,10 @@ function VincentianShell() {
     if (activeRoute === 'ADMIN' && !adminAccess.canEditCms && adminAccess.status !== 'loading') {
       setActiveRoute('LITURGY');
       if (resolveAdminPathIntent(pathname) !== 'PUBLIC') {
-        syncBrowserUrl('/phung-vu', 'replace');
+        syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'replace');
       }
     }
-  }, [adminAccess, pathnameTick, activeRoute, adminRouteTab, prefs.primaryLanguage]);
+  }, [adminAccess, pathnameTick, activeRoute, adminRouteTab, prefs.primaryLanguage, activeLangCodes]);
 
   // Auto-open Admin workspace once Google sign-in succeeds inside the discreet login modal
   useEffect(() => {
@@ -345,10 +402,10 @@ function VincentianShell() {
       setAccessDeniedMessage(null);
       setActiveRoute('ADMIN');
       if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) !== 'ADMIN') {
-        syncBrowserUrl(buildAdminPath(adminRouteTab), 'replace');
+        syncBrowserUrl(buildAdminPath(adminRouteTab, prefs.primaryLanguage), 'replace');
       }
     }
-  }, [adminLoginModalOpen, adminAccess.canEditCms, adminRouteTab]);
+  }, [adminLoginModalOpen, adminAccess.canEditCms, adminRouteTab, prefs.primaryLanguage]);
 
   // Discreet Admin entry: 5 quick clicks or 800ms press-and-hold on the brand logo
   const triggerDiscreetAdminEntry = useCallback(() => {
@@ -379,6 +436,33 @@ function VincentianShell() {
     }
   };
 
+  // Logo / Brand click: jump straight to Today's Liturgy Home in active language,
+  // reset to real-time liturgical hour, and scroll smoothly to top.
+  const handleLogoResetToHome = useCallback(() => {
+    const tz = detectDeviceTimezone();
+    const snap = getLocalClockSnapshot(new Date(), tz);
+    setSimulation({
+      enabled: false,
+      dateISO: snap.localDateISO,
+      timeHHMM: snap.localTimeDisplay,
+      ianaTimezone: tz,
+    });
+    setActiveRoute('LITURGY');
+    setSelectedSaint(null);
+    setDistractionFree(false);
+    setAccessDeniedMessage(null);
+    setDeepLinkRequest(null);
+    setRouteLiturgyState((prev) => ({
+      subModule: 'HOURS',
+      hour: null,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [prefs.primaryLanguage]);
+
   const handleLogoClick = () => {
     if (logoHoldTriggeredRef.current) {
       logoHoldTriggeredRef.current = false;
@@ -390,23 +474,23 @@ function VincentianShell() {
       triggerDiscreetAdminEntry();
       return;
     }
-    navigateRoute('LITURGY');
+    handleLogoResetToHome();
   };
 
   const handleCloseAdminLoginModal = useCallback(() => {
     setAdminLoginModalOpen(false);
     if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) === 'LOGIN') {
-      window.history.replaceState(null, '', '/');
+      syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'replace');
     }
-  }, []);
+  }, [prefs.primaryLanguage]);
 
   const handleLogoutAdminAndExit = useCallback(async () => {
     await logoutAdmin();
     setActiveRoute('LITURGY');
     if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') {
-      window.history.replaceState(null, '', '/');
+      syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'replace');
     }
-  }, [logoutAdmin]);
+  }, [logoutAdmin, prefs.primaryLanguage]);
 
   // Exit Distraction-Free Mode automatically when leaving Liturgy or pressing Escape
   useEffect(() => {
@@ -573,7 +657,10 @@ function VincentianShell() {
     setHeritageSubTab('SAINTS');
     setHeritageSaintSlug(saintSlug);
     setHeritageFocusNonce((n) => n + 1);
-    syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS', saintSlug }), 'push');
+    syncBrowserUrl(
+      buildHeritagePath({ subTab: 'SAINTS', saintSlug, lang: prefs.primaryLanguage }),
+      'push'
+    );
     if (typeof window !== 'undefined' && window.innerWidth < 768 && found) {
       setSelectedSaint(found);
     } else {
@@ -585,13 +672,19 @@ function VincentianShell() {
     const saintSlug = getSaintRouteSlug(saint);
     setHeritageSaintSlug(saintSlug);
     setSelectedSaint(saint);
-    syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS', saintSlug }), 'push');
+    syncBrowserUrl(
+      buildHeritagePath({ subTab: 'SAINTS', saintSlug, lang: prefs.primaryLanguage }),
+      'push'
+    );
   };
 
   const handleSelectSaintSlugDesktop = (saint: SaintProfile) => {
     const saintSlug = getSaintRouteSlug(saint);
     setHeritageSaintSlug(saintSlug);
-    syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS', saintSlug }), 'push');
+    syncBrowserUrl(
+      buildHeritagePath({ subTab: 'SAINTS', saintSlug, lang: prefs.primaryLanguage }),
+      'push'
+    );
   };
 
   const handleHeritageSubTabChange = (nextSubTab: HeritageSubTab) => {
@@ -600,14 +693,20 @@ function VincentianShell() {
       setHeritageSaintSlug(null);
       setSelectedSaint(null);
     }
-    syncBrowserUrl(buildHeritagePath({ subTab: nextSubTab }), 'push');
+    syncBrowserUrl(
+      buildHeritagePath({ subTab: nextSubTab, lang: prefs.primaryLanguage }),
+      'push'
+    );
   };
 
   const handleCloseSaintModal = () => {
     setSelectedSaint(null);
     if (activeRoute === 'HERITAGE' && heritageSaintSlug) {
       setHeritageSaintSlug(null);
-      syncBrowserUrl(buildHeritagePath({ subTab: 'SAINTS' }), 'push');
+      syncBrowserUrl(
+        buildHeritagePath({ subTab: 'SAINTS', lang: prefs.primaryLanguage }),
+        'push'
+      );
     }
   };
 
@@ -619,11 +718,12 @@ function VincentianShell() {
         buildPrayersPath({
           category: next.category,
           prayerSlug: next.prayerSlug,
+          lang: prefs.primaryLanguage,
         }),
         'push'
       );
     },
-    []
+    [prefs.primaryLanguage]
   );
 
   const handleLiturgyUrlSync = useCallback(
@@ -633,17 +733,21 @@ function VincentianShell() {
           dateISO: next.dateISO,
           subModule: next.subModule,
           hour: next.hour ?? null,
+          lang: prefs.primaryLanguage,
         }),
         'push'
       );
     },
-    []
+    [prefs.primaryLanguage]
   );
 
-  const handleAdminTabChange = useCallback((nextTab: AdminTabId) => {
-    setAdminRouteTab(nextTab);
-    syncBrowserUrl(buildAdminPath(nextTab), 'push');
-  }, []);
+  const handleAdminTabChange = useCallback(
+    (nextTab: AdminTabId) => {
+      setAdminRouteTab(nextTab);
+      syncBrowserUrl(buildAdminPath(nextTab, prefs.primaryLanguage), 'push');
+    },
+    [prefs.primaryLanguage]
+  );
 
   const handleResetSimulation = useCallback(() => {
     const tz = detectDeviceTimezone();
@@ -655,9 +759,14 @@ function VincentianShell() {
       ianaTimezone: tz,
     });
     if (activeRoute === 'LITURGY') {
-      syncBrowserUrl('/phung-vu', 'push');
+      setRouteLiturgyState((prev) => ({
+        subModule: 'HOURS',
+        hour: null,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
     }
-  }, [activeRoute]);
+  }, [activeRoute, prefs.primaryLanguage]);
 
   const handleJumpToFeastDate = (month: number, day: number) => {
     const tz = detectDeviceTimezone();
@@ -675,7 +784,10 @@ function VincentianShell() {
     });
     setSelectedSaint(null);
     setActiveRoute('LITURGY');
-    syncBrowserUrl(buildLiturgyPath({ dateISO: targetDateISO }), 'push');
+    syncBrowserUrl(
+      buildLiturgyPath({ dateISO: targetDateISO, lang: prefs.primaryLanguage }),
+      'push'
+    );
   };
 
   const handleJumpToDateISO = useCallback((dateISO: string) => {
@@ -719,21 +831,26 @@ function VincentianShell() {
           borderColor: 'var(--v-border)',
         }}
       >
-        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 lg:h-16 flex items-center justify-between gap-3 sm:gap-6 lg:gap-8">
-          {/* Zone 1: Official CM Seal + Single-line Brand Wordmark (supports discreet 5-click / hold Admin entry) */}
+        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-14 lg:h-16 flex items-center justify-between gap-2 sm:gap-6 lg:gap-8">
+          {/* Zone 1: Official CM Seal + Single-line Brand Wordmark (resets to Today's Liturgy Home; supports discreet 5-click / hold Admin entry) */}
           <button
             type="button"
             data-testid="brand-logo-trigger"
+            title={
+              prefs.primaryLanguage === 'vi'
+                ? 'Về trang chủ Phụng Vụ hôm nay'
+                : 'Return to Today’s Liturgy Home'
+            }
             onClick={handleLogoClick}
             onPointerDown={handleLogoPointerDown}
             onPointerUp={clearLogoHoldTimer}
             onPointerLeave={clearLogoHoldTimer}
             onPointerCancel={clearLogoHoldTimer}
-            className="inline-flex items-center gap-2 sm:gap-3 min-w-0 text-left group select-none min-h-[44px]"
+            className="inline-flex items-center gap-1.5 sm:gap-3 min-w-0 text-left group select-none min-h-[44px] cursor-pointer"
             style={{ color: 'var(--v-text-primary)' }}
           >
             <span
-              className="w-9 h-10 sm:w-10 sm:h-11 lg:w-11 lg:h-12 overflow-hidden flex items-center justify-center shrink-0"
+              className="w-8 h-9 sm:w-10 sm:h-11 lg:w-11 lg:h-12 overflow-hidden flex items-center justify-center shrink-0"
               aria-hidden="true"
             >
               <img
@@ -742,7 +859,7 @@ function VincentianShell() {
                 className="w-full h-full object-contain scale-[1.48] drop-shadow-xs transition-transform group-hover:scale-[1.54]"
               />
             </span>
-            <span className="font-editorial text-lg sm:text-xl lg:text-2xl font-semibold tracking-tight truncate">
+            <span className="font-editorial text-[16px] sm:text-xl lg:text-2xl font-semibold tracking-tight truncate">
               {localizedBrandTitle}
             </span>
           </button>
@@ -773,19 +890,24 @@ function VincentianShell() {
             })}
           </nav>
 
-          {/* Zone 3: Header Utilities (Studio Customization) */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Zone 3: Header Utilities (In-Place Language Switcher + Studio Customization) */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <HeaderLanguageSwitcher
+              languages={cms.languages}
+              activeLang={prefs.primaryLanguage}
+              onSelectLang={(nextLang) => updatePrefs({ primaryLanguage: nextLang })}
+            />
             <button
               type="button"
               data-testid="open-studio-btn"
               onClick={() => setStudioDrawerOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 min-h-[44px]"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 min-h-[44px]"
               style={{
                 backgroundColor: 'var(--v-accent)',
                 color: 'var(--v-accent-contrast)',
               }}
             >
-              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
               <span>{t('btnStudio', prefs.primaryLanguage)}</span>
             </button>
           </div>
@@ -896,7 +1018,10 @@ function VincentianShell() {
               setSimulation(nextSim);
               setActiveRoute('LITURGY');
               syncBrowserUrl(
-                buildLiturgyPath({ dateISO: nextSim.enabled ? nextSim.dateISO : null }),
+                buildLiturgyPath({
+                  dateISO: nextSim.enabled ? nextSim.dateISO : null,
+                  lang: prefs.primaryLanguage,
+                }),
                 'push'
               );
             }}

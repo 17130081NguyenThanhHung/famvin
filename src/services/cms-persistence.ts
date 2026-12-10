@@ -32,8 +32,9 @@ import {
   sanitizePageBannersBundle,
   type PageBannersBundle,
 } from './page-banners';
+import { isVincentianProperCelebration } from './vincentian-calendar-audit';
 
-export const CURRENT_CATALOG_REVISION = 2;
+export const CURRENT_CATALOG_REVISION = 3;
 
 /**
  * Exact IDs newly introduced in Catalog Revision 2 (complete 51-milestone Vincentian Family calendar).
@@ -92,6 +93,20 @@ const V2_NEW_CATALOG_IDS: ReadonlySet<string> = new Set([
   'ov-ssvp-louise',
   'ov-vf-louise',
 ]);
+
+/**
+ * Legacy Missal-print dates from v1/v2 snapshots that must be normalized to the canonical
+ * Vincentian Family Proper Calendar dates during the one-time v2 -> v3 upgrade
+ * (only when the celebration still holds the legacy date, preserving any custom Admin edits).
+ */
+const V3_LEGACY_DATE_MIGRATIONS: Readonly<
+  Record<string, { legacyMonth: number; legacyDay: number; canonicalMonth: number; canonicalDay: number }>
+> = {
+  'cel-ceferino-malla': { legacyMonth: 5, legacyDay: 5, canonicalMonth: 8, canonicalDay: 2 },
+  'cel-contardo-ferrini': { legacyMonth: 10, legacyDay: 17, canonicalMonth: 10, canonicalDay: 20 },
+  'cel-enrichetta-alfieri': { legacyMonth: 11, legacyDay: 23, canonicalMonth: 11, canonicalDay: 26 },
+  'cel-giulia-nemesia-valle': { legacyMonth: 12, legacyDay: 12, canonicalMonth: 12, canonicalDay: 18 },
+};
 
 export interface PersistentCmsState {
   version: number;
@@ -211,7 +226,8 @@ function resolveEntityArray<T extends { id: string }>(
   deletedSet: Set<string>,
   preserveDeletions: boolean,
   preserveDefaultOrderWhenSeeding = false,
-  upgradeNewCatalogEntries = false
+  upgradeNewCatalogEntries = false,
+  upgradePredicate?: (item: T) => boolean
 ): T[] {
   if (!Array.isArray(incoming)) {
     return defaults.filter((item) => !deletedSet.has(item.id));
@@ -221,15 +237,16 @@ function resolveEntityArray<T extends { id: string }>(
 
   // Once the CMS dataset is initialized (published to Cloud or modified/deleted by Admin),
   // NEVER auto-resurrect deleted default items from code.
-  // Only when a newer built-in catalog revision ships, append ONLY newly-introduced allow-listed IDs
-  // that are neither already present nor listed in deletedIds.
+  // Only when a newer built-in catalog revision ships, append ONLY allow-listed newly introduced IDs
+  // (or canonical Vincentian celebrations on v2->v3 sync) that are neither present nor listed in deletedIds.
   if (preserveDeletions) {
     if (!upgradeNewCatalogEntries) {
       return filteredIncoming;
     }
     const seen = new Set(filteredIncoming.map((item) => item.id));
+    const isAllowedAddition = upgradePredicate ?? ((item: T) => V2_NEW_CATALOG_IDS.has(item.id));
     const additions = defaults.filter(
-      (item) => V2_NEW_CATALOG_IDS.has(item.id) && !seen.has(item.id) && !deletedSet.has(item.id)
+      (item) => isAllowedAddition(item) && !seen.has(item.id) && !deletedSet.has(item.id)
     );
     return additions.length > 0 ? [...filteredIncoming, ...additions] : filteredIncoming;
   }
@@ -391,7 +408,8 @@ export function hydrateCmsSnapshot(
     typeof snap.catalogRevision === 'number' && Number.isFinite(snap.catalogRevision)
       ? Math.floor(snap.catalogRevision)
       : 1;
-  const shouldUpgradeVincentianCatalog = incomingCatalogRev < CURRENT_CATALOG_REVISION;
+  const shouldUpgradeV2Catalog = incomingCatalogRev < 2;
+  const shouldUpgradeVincentianCelebrations = incomingCatalogRev < CURRENT_CATALOG_REVISION;
 
   const hydratedSuperiors = mergeSuperiorsWithEnrichedDefaults(
     defaults.superiors,
@@ -433,7 +451,7 @@ export function hydrateCmsSnapshot(
       deletedSet,
       isInitialized,
       false,
-      shouldUpgradeVincentianCatalog
+      shouldUpgradeV2Catalog
     ),
     celebrations: resolveEntityArray(
       defaults.celebrations,
@@ -441,12 +459,28 @@ export function hydrateCmsSnapshot(
       deletedSet,
       isInitialized,
       false,
-      shouldUpgradeVincentianCatalog
-    ),
+      shouldUpgradeVincentianCelebrations,
+      (item) => V2_NEW_CATALOG_IDS.has(item.id) || isVincentianProperCelebration(item)
+    ).map((cel) => {
+      if (!shouldUpgradeVincentianCelebrations) return cel;
+      const mig = V3_LEGACY_DATE_MIGRATIONS[cel.id];
+      if (
+        mig &&
+        Number(cel.fixedMonth) === mig.legacyMonth &&
+        Number(cel.fixedDay) === mig.legacyDay
+      ) {
+        return {
+          ...cel,
+          fixedMonth: mig.canonicalMonth,
+          fixedDay: mig.canonicalDay,
+        };
+      }
+      return cel;
+    }),
     saints: mergeSaintsWithEnrichedDefaults(defaults.saints, snap.saints, {
       deletedIds: deletedSet,
       preserveDeletions: isInitialized,
-      upgradeNewCatalogEntries: shouldUpgradeVincentianCatalog,
+      upgradeNewCatalogEntries: shouldUpgradeV2Catalog,
       newCatalogIds: V2_NEW_CATALOG_IDS,
     }),
     books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized, false, false),

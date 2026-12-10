@@ -10,14 +10,19 @@ import {
   resolveAdminAccessState,
 } from './admin-auth';
 
-test('resolveAdminPathIntent classifies /admin, /login, and public paths', () => {
+test('resolveAdminPathIntent classifies /admin, /login, localized /:lang/admin, and public paths', () => {
   assert.equal(resolveAdminPathIntent('/admin'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/admin/'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/admin/prayers'), 'ADMIN');
+  assert.equal(resolveAdminPathIntent('/en/admin'), 'ADMIN');
+  assert.equal(resolveAdminPathIntent('/fr/admin/di-san'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/login'), 'LOGIN');
   assert.equal(resolveAdminPathIntent('/admin-login/'), 'LOGIN');
+  assert.equal(resolveAdminPathIntent('/en/login'), 'LOGIN');
   assert.equal(resolveAdminPathIntent('/'), 'PUBLIC');
+  assert.equal(resolveAdminPathIntent('/en'), 'PUBLIC');
   assert.equal(resolveAdminPathIntent('/liturgy'), 'PUBLIC');
+  assert.equal(resolveAdminPathIntent('/en/di-san'), 'PUBLIC');
 });
 
 test('evaluateAdminRouteGuard blocks guests and non-admins on /admin and opens modal on /login', () => {

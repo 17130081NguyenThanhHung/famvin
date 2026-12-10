@@ -84,6 +84,7 @@ export function buildShareDeepLink(
       dateISO: ISO_DATE_RE.test(target.dateISO) ? target.dateISO : null,
       subModule: 'HOURS',
       hour: target.hour,
+      lang: target.lang,
     });
     if (target.invitatoryPsalm && VALID_PSALMS.has(target.invitatoryPsalm)) {
       params.set('psalm', target.invitatoryPsalm);
@@ -95,38 +96,29 @@ export function buildShareDeepLink(
     if (target.branchCode && target.branchCode !== 'CM') {
       params.set('branch', target.branchCode);
     }
-    if (target.lang && target.lang !== 'vi') {
-      params.set('lang', target.lang);
-    }
   } else if (target.kind === 'MASS') {
     pathname = buildLiturgyPath({
       dateISO: ISO_DATE_RE.test(target.dateISO) ? target.dateISO : null,
       subModule: 'MASS',
+      lang: target.lang,
     });
     if (target.mode && target.mode !== 'PROPER') params.set('mode', target.mode);
     if (target.readingId) params.set('reading', target.readingId);
     if (target.branchCode && target.branchCode !== 'CM') {
       params.set('branch', target.branchCode);
     }
-    if (target.lang && target.lang !== 'vi') {
-      params.set('lang', target.lang);
-    }
   } else if (target.kind === 'PRAYER') {
     pathname = buildPrayersPath({
       category: target.category ?? null,
       prayerSlug: target.prayerSlug,
+      lang: target.lang,
     });
-    if (target.lang && target.lang !== 'vi') {
-      params.set('lang', target.lang);
-    }
   } else {
     pathname = buildHeritagePath({
       subTab: 'SAINTS',
       saintSlug: target.saintSlug,
+      lang: target.lang,
     });
-    if (target.lang && target.lang !== 'vi') {
-      params.set('lang', target.lang);
-    }
   }
 
   const query = params.toString();
@@ -135,14 +127,15 @@ export function buildShareDeepLink(
 
 /**
  * Parses either a legacy query-string deep link (`?view=liturgy&...`, `?open=...`)
- * OR a modern nested path + optional search string into a validated ShareDeepLinkTarget.
+ * OR a modern nested path (with or without `/:lang` prefix) + optional search string
+ * into a validated ShareDeepLinkTarget.
  */
 export function parseShareDeepLink(
   search: string,
   pathname: string = '/'
 ): ShareDeepLinkTarget | null {
   const params = new URLSearchParams(search);
-  const lang = params.get('lang')?.trim() || undefined;
+  const queryLang = params.get('lang')?.trim() || undefined;
   const branchCode = params.get('branch')?.trim() || undefined;
 
   // 1. Legacy notification shortcut params (?open=morning-prayer / ?open=mass-readings)
@@ -169,7 +162,7 @@ export function parseShareDeepLink(
     return {
       kind: 'PRAYER',
       prayerSlug,
-      lang,
+      lang: queryLang,
     };
   }
 
@@ -188,7 +181,7 @@ export function parseShareDeepLink(
         dateISO,
         mode,
         branchCode,
-        lang,
+        lang: queryLang,
         readingId,
       };
     }
@@ -204,7 +197,7 @@ export function parseShareDeepLink(
         dateISO,
         hour: rawHour,
         branchCode,
-        lang,
+        lang: queryLang,
         invitatoryPsalm:
           rawPsalm && VALID_PSALMS.has(rawPsalm) ? rawPsalm : undefined,
         complineHymn:
@@ -214,9 +207,10 @@ export function parseShareDeepLink(
     }
   }
 
-  // 3. Modern clean nested path deep links (/phung-vu/..., /di-san/..., /kinh-nguyen/...)
+  // 3. Modern clean nested path deep links (/phung-vu/..., /en/di-san/..., /fr/kinh-nguyen/...)
   if (pathname && pathname !== '/') {
     const parsed = parseAppPathname(pathname);
+    const resolvedLang = parsed.lang ?? queryLang;
     if (parsed.main === 'LITURGY') {
       if (parsed.subModule === 'MASS') {
         const rawMode = params.get('mode');
@@ -228,7 +222,7 @@ export function parseShareDeepLink(
           dateISO: parsed.dateISO ?? '',
           mode,
           branchCode,
-          lang,
+          lang: resolvedLang,
           readingId,
         };
       }
@@ -241,7 +235,7 @@ export function parseShareDeepLink(
           dateISO: parsed.dateISO ?? '',
           hour: parsed.hour,
           branchCode,
-          lang,
+          lang: resolvedLang,
           invitatoryPsalm:
             rawPsalm && VALID_PSALMS.has(rawPsalm) ? rawPsalm : undefined,
           complineHymn:
@@ -254,13 +248,13 @@ export function parseShareDeepLink(
         kind: 'PRAYER',
         prayerSlug: parsed.prayerSlug,
         category: parsed.category ?? undefined,
-        lang,
+        lang: resolvedLang,
       };
     } else if (parsed.main === 'HERITAGE' && parsed.saintSlug) {
       return {
         kind: 'SAINT',
         saintSlug: parsed.saintSlug,
-        lang,
+        lang: resolvedLang,
       };
     }
   }

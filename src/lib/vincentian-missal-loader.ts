@@ -220,6 +220,33 @@ export function findMissalFeastBySaint(
   return archive.feasts.find((f) => f.mmdd === mmdd) ?? null;
 }
 
+/**
+ * Resolves a Vincentian Missal feast for a liturgical celebration using linked saint IDs first
+ * (handling dates where the Vincentian Calendar differs from the Missal print date, such as
+ * 18/12 Bl. Giulia Nemesia Valle -> Missal 12-12, 20/10 Bl. Contardo Ferrini -> Missal 10-17,
+ * 02/08 Bl. Ceferino Giménez Malla -> Missal 05-05, 26/11 Bl. Enrichetta Alfieri -> Missal 11-23),
+ * then falling back to exact local date (`MM-DD`) lookup.
+ */
+export function findMissalFeastForCelebration(
+  archive: VincentianMissalArchive | null | undefined,
+  localDateISO: string,
+  linkedSaintIds?: string[] | null
+): VincentianMissalFeast | null {
+  if (!archive || !Array.isArray(archive.feasts)) return null;
+
+  if (Array.isArray(linkedSaintIds)) {
+    for (const saintId of linkedSaintIds) {
+      const mappedMmdd = SAINT_ID_TO_MISSAL_MMDD[saintId];
+      if (mappedMmdd) {
+        const matched = archive.feasts.find((f) => f.mmdd === mappedMmdd);
+        if (matched) return matched;
+      }
+    }
+  }
+
+  return findMissalFeastByDate(archive, localDateISO);
+}
+
 const READING_PART_TYPES = new Set<MissalMassPartType>([
   'ENTRANCE_ANTIPHON',
   'FIRST_READING',

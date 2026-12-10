@@ -1909,7 +1909,52 @@ export async function resolveVerbatimPdfHourSections(params: {
       if (hasSanctoraleDate) {
         const monthData = await loadSanctoraleMonth(lookupMonth);
         const candidates = monthData.entriesByDate[lookupMmdd] ?? [];
-        const entry = pickBestSanctoraleCandidate(candidates, displayedTitle, displayedSlug);
+        const pickedEntry = pickBestSanctoraleCandidate(candidates, displayedTitle, displayedSlug);
+
+        // Verify token overlap so a Vincentian Proper Blessed sharing a date with a General Roman saint
+        // (e.g., a Vincentian Blessed vs a different Roman saint) never grabs the wrong Roman entry.
+        // Note: Some solemnities in the extracted KPV PDF carry a generic rank heading as `title`
+        // (e.g., 12-08 'Lễ trọng'); if the PDF entry has no specific name tokens, accept it.
+        let entry: KpvSanctoraleEntry | undefined;
+        if (pickedEntry) {
+          const genericStopwords = new Set([
+            'thanh',
+            'chan',
+            'phuoc',
+            'le',
+            'linh',
+            'muc',
+            'giam',
+            'tu',
+            'dao',
+            'trinh',
+            'nu',
+            'saint',
+            'blessed',
+            'nho',
+            'kinh',
+            'trong',
+            'buoc',
+            'cac',
+            'ngay',
+            'thang',
+          ]);
+          const extractNameTokens = (raw: string): string[] =>
+            normalizeDiacritics(raw)
+              .split(/[^a-z0-9]+/)
+              .filter((tok) => tok.length >= 3 && !genericStopwords.has(tok));
+
+          const targetTokens = extractNameTokens(`${displayedTitle ?? ''} ${displayedSlug ?? ''}`);
+          const pickedTokens = extractNameTokens(pickedEntry.title ?? '');
+          const normPicked = normalizeDiacritics(pickedEntry.title ?? '');
+          const hasTokenOverlap =
+            targetTokens.length === 0 ||
+            pickedTokens.length === 0 ||
+            targetTokens.some((tok) => normPicked.includes(tok));
+          if (hasTokenOverlap) {
+            entry = pickedEntry;
+          }
+        }
 
         if (entry) {
           const lookupHour: LiturgicalHourType =
@@ -2052,6 +2097,91 @@ export async function resolveVerbatimPdfHourSections(params: {
               `${displayedTitle ?? displayedSlug} (${commonItem.title}) — Các Giờ Kinh Phụng Vụ`
             );
           }
+        }
+      }
+
+      // 4c. Vincentian Proper Memorials not in General Roman Sanctorale PDF (e.g., 10/12 Bl. Marc Antonio Durando in Early Advent):
+      // Compose from Seasonal Weekday base (in Advent/Lent/Easter) or 4-Week Psalter, and fill missing Collect
+      // from the inferred Common of Saints (Pastors / Religious / Martyrs / Virgins) so every hour is complete;
+      // any Proper Collect & Office of Readings Reading II from CMS or Vincentian Missal will overlay cleanly in LiturgyWorkspace.
+      if (!isProperHighRank && displayedSlug !== 'seasonal-default') {
+        let baseSections: PdfHourSection[] = [];
+        let baseNote = '';
+
+        if (
+          effectiveSeason === 'ADVENT' ||
+          effectiveSeason === 'LENT' ||
+          effectiveSeason === 'EASTER'
+        ) {
+          const seasonalBaseLabel =
+            resolvedDay.seasonalContextTitle ||
+            (effectiveSeason === 'ADVENT'
+              ? 'Mùa Vọng'
+              : effectiveSeason === 'LENT'
+                ? 'Mùa Chay'
+                : 'Mùa Phục Sinh');
+          const seasonalBase = await resolveSeasonalEntrySections(seasonalBaseLabel);
+          if (seasonalBase && seasonalBase.sections.length > 0) {
+            baseSections = seasonalBase.sections;
+            baseNote = seasonalBaseLabel;
+          }
+        }
+
+        if (baseSections.length === 0) {
+          const psalterBase = await loadPsalterBaseHour(
+            effectivePsalterWeek,
+            dayOfWeek,
+            activeHour
+          );
+          baseSections = psalterBase.sections;
+          baseNote = psalterBase.label;
+        }
+
+        if (baseSections.length > 0) {
+          let composedSections = [...baseSections];
+          const inferredCommon = inferCommonSlugForCelebration({
+            title: displayedTitle,
+            slug: displayedSlug,
+            color: resolvedDay.primaryCelebration.color,
+          });
+          let commonLabel = '';
+          if (inferredCommon) {
+            const commons = await loadCommons();
+            const commonItem = commons.items[inferredCommon];
+            const commonMorning = commonItem?.hours?.MORNING_PRAYER ?? [];
+            const commonCollect = commonMorning.find((s) =>
+              CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
+            );
+            if (commonCollect && Array.isArray(commonCollect.blocks) && commonCollect.blocks.length > 0) {
+              commonLabel = commonItem.title;
+              const collectIdx = composedSections.findIndex((s) =>
+                CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
+              );
+              const fallbackCollectSec: PdfHourSection = {
+                ...commonCollect,
+                id: `common-collect-${inferredCommon}-${displayedSlug}`,
+                title: 'Lời nguyện',
+              };
+              if (collectIdx >= 0) {
+                composedSections[collectIdx] = fallbackCollectSec;
+              } else {
+                const ketThucIdx = composedSections.findIndex((s) =>
+                  KET_THUC_TITLE_RE.test((s?.title ?? '').trim())
+                );
+                if (ketThucIdx >= 0) {
+                  composedSections.splice(ketThucIdx, 0, fallbackCollectSec);
+                } else {
+                  composedSections.push(fallbackCollectSec);
+                }
+              }
+            }
+          }
+
+          return finalize(
+            composedSections,
+            `vf-memorial-${displayedSlug}-${activeHour}`,
+            `${displayedTitle ?? displayedSlug} (${baseNote}${commonLabel ? ` · ${commonLabel}` : ''}) — Các Giờ Kinh Phụng Vụ`
+          );
         }
       }
     }

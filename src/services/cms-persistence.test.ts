@@ -307,3 +307,38 @@ test('sparse hourSlotOverrides and celebrationCommonRefs round-trip cleanly thro
   assert.equal(hydrated.celebrationCommonRefs?.['st-vincent-de-paul'], 'THANH_MUC_TU');
 });
 
+test('catalogRevision v2 -> v3 upgrade restores missing Vincentian feasts (e.g., 10/12 Durando & 18/12 Giulia) while honoring deletedIds tombstones', () => {
+  const defaults = createDefaults();
+  const tombstonedId = 'cel-rosalie-rendu';
+
+  const v2Snap: Partial<PersistentCmsState> = {
+    version: 8,
+    catalogRevision: 2,
+    isInitialized: true,
+    deletedIds: [tombstonedId],
+    celebrations: defaults.celebrations
+      .filter((c) => c.id !== 'cel-durando' && c.id !== tombstonedId)
+      .map((c) =>
+        c.id === 'cel-giulia-nemesia-valle' ? { ...c, fixedMonth: 12, fixedDay: 12 } : c
+      ),
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, v2Snap, { fromCloud: true });
+  assert.equal(hydrated.catalogRevision, 3);
+  assert.equal(
+    hydrated.celebrations.some((c) => c.id === 'cel-durando'),
+    true,
+    'Missing 10/12 Bl. Marc Antonio Durando celebration must be synced on v2 -> v3 upgrade'
+  );
+  const giulia = hydrated.celebrations.find((c) => c.id === 'cel-giulia-nemesia-valle');
+  assert.ok(giulia, 'Bl. Giulia Nemesia Valle celebration must be present');
+  assert.equal(giulia.fixedMonth, 12);
+  assert.equal(giulia.fixedDay, 18, 'Legacy 12/12 date must migrate to canonical 18/12');
+  assert.equal(
+    hydrated.celebrations.some((c) => c.id === tombstonedId),
+    false,
+    'Explicitly deleted celebration in deletedIds must remain deleted'
+  );
+});
+
+

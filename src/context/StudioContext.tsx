@@ -4,6 +4,11 @@ import { useAppData } from './AppDataContext';
 import type { DailyNotificationSchedule } from '../services/daily-notification-scheduler';
 import { dailyPushNotificationService } from '../services/push-notification-service';
 import {
+  DEFAULT_ROUTE_LANG,
+  extractLangFromPathname,
+  isRouteLangSegment,
+} from '../services/app-router';
+import {
   DEFAULT_PRAYER_FONT_SIZE_PX,
   DEFAULT_PRAYER_FONT_SLUG,
   DEFAULT_PRAYER_LINE_HEIGHT,
@@ -11,6 +16,23 @@ import {
   clampPrayerLineHeight,
   getDefaultTypographyPatch,
 } from '../services/typography-preferences';
+
+function resolveInitialLanguageFromLocation(): string {
+  if (typeof window === 'undefined') return DEFAULT_ROUTE_LANG;
+  const extracted = extractLangFromPathname(window.location.pathname);
+  if (extracted.lang) {
+    return extracted.lang;
+  }
+  try {
+    const queryLang = new URLSearchParams(window.location.search).get('lang')?.trim().toLowerCase();
+    if (queryLang && isRouteLangSegment(queryLang)) {
+      return queryLang;
+    }
+  } catch {
+    // ignore
+  }
+  return DEFAULT_ROUTE_LANG;
+}
 
 const DEFAULT_PREFERENCES: StudioPreferences = {
   branchCode: 'CM',
@@ -122,6 +144,7 @@ const StudioContext = createContext<StudioContextValue | null>(null);
 export function StudioProvider({ children }: { children: React.ReactNode }) {
   const { cms } = useAppData();
   const [prefs, setPrefs] = useState<StudioPreferences>(() => {
+    const urlLang = resolveInitialLanguageFromLocation();
     try {
       const saved = localStorage.getItem('vincentian_studio_prefs_v2');
       if (saved) {
@@ -129,6 +152,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         return {
           ...DEFAULT_PREFERENCES,
           ...parsed,
+          primaryLanguage: urlLang,
           fontSizePx: clampPrayerFontSizePx(parsed.fontSizePx ?? DEFAULT_PREFERENCES.fontSizePx),
           lineHeight: clampPrayerLineHeight(parsed.lineHeight ?? DEFAULT_PREFERENCES.lineHeight),
         };
@@ -136,7 +160,10 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    return DEFAULT_PREFERENCES;
+    return {
+      ...DEFAULT_PREFERENCES,
+      primaryLanguage: urlLang,
+    };
   });
   const [dayLiturgicalColor, setDayLiturgicalColor] = useState<LiturgicalColor>('GREEN');
   const [isStudioDrawerOpen, setStudioDrawerOpen] = useState(false);

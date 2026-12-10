@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/:lang(vi|en|fr|es|it|la|pt|de|pl|ko|ja|zh|tl|id)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:lang(vi|en|fr|es|it|la|pt|de|pl|ko|ja|zh|tl|id)/((?!assets/|src/assets/|data/|api/).*)",
+      "destination": "/index.html"
+    },
+    {
       "source": "/((?!assets/|src/assets/|data/|api/|sw\\.js$|sw-notifications\\.js$|registerSW\\.js$|workbox-.*\\.js$|manifest\\.json$|manifest\\.webmanifest$|icon\\.svg$|apple-touch-icon\\.png$|pwa-.*\\.png$|favicon\\.ico$|robots\\.txt$|sitemap\\.xml$).*)",
       "destination": "/index.html"
     }

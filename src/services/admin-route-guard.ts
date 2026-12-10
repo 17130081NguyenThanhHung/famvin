@@ -1,4 +1,5 @@
 import type { AdminAccessState } from './admin-auth';
+import { extractLangFromPathname } from './app-router';
 
 export type AdminPathIntent = 'ADMIN' | 'LOGIN' | 'PUBLIC';
 
@@ -13,10 +14,12 @@ export const SECRET_LOGO_CLICK_THRESHOLD = 5;
 export const SECRET_LOGO_WINDOW_MS = 2500;
 
 /**
- * Classifies a browser pathname into ADMIN (/admin*), LOGIN (/login*), or PUBLIC.
+ * Classifies a browser pathname (with or without leading `/:lang` prefix) into
+ * ADMIN (/admin*), LOGIN (/login*), or PUBLIC.
  */
 export function resolveAdminPathIntent(pathname: string): AdminPathIntent {
-  const normalized = pathname.trim().toLowerCase().replace(/\/+$/, '') || '/';
+  const { strippedPathname } = extractLangFromPathname(pathname);
+  const normalized = strippedPathname.trim().toLowerCase().replace(/\/+$/, '') || '/';
   if (normalized === '/admin' || normalized.startsWith('/admin/')) {
     return 'ADMIN';
   }

@@ -11,6 +11,7 @@ import {
   mergeCanonicalCelebrations,
   mergeCanonicalRanks,
 } from '../data/roman-vietnam-sanctorale';
+import { parseFlexibleDayMonth } from '../services/vincentian-calendar-audit';
 import type {
   BranchOverrideRecord,
   CelebrationRecord,
@@ -236,12 +237,21 @@ export function resolveFixedCelebrationDateForYear(
   cel: CelebrationRecord,
   year: number,
   effectiveRankCode: string
-): { observedDateISO: string; transferredFromISO?: string } | null {
-  if (cel.celebrationType !== 'FIXED_DATE' || !cel.fixedMonth || !cel.fixedDay) {
+): { observedDateISO: string; transferredFromISO?: string; month: number; day: number } | null {
+  if (cel.celebrationType !== 'FIXED_DATE') {
     return null;
   }
 
-  const originalDate = new Date(Date.UTC(year, cel.fixedMonth - 1, cel.fixedDay));
+  const parsed = parseFlexibleDayMonth({
+    fixedMonth: cel.fixedMonth,
+    fixedDay: cel.fixedDay,
+    feastDate: (cel as unknown as { feastDate?: string }).feastDate,
+  });
+  if (!parsed) {
+    return null;
+  }
+
+  const originalDate = new Date(Date.UTC(year, parsed.month - 1, parsed.day));
   const originalISO = toISODateUTC(originalDate);
 
   const isSolemnity =
@@ -250,7 +260,7 @@ export function resolveFixedCelebrationDateForYear(
     effectiveRankCode === 'SOLEMNITY_PROPER';
 
   if (!isSolemnity || cel.transferRule === 'NONE') {
-    return { observedDateISO: originalISO };
+    return { observedDateISO: originalISO, month: parsed.month, day: parsed.day };
   }
 
   const easter = calculateEasterSundayUTC(year);
@@ -264,6 +274,8 @@ export function resolveFixedCelebrationDateForYear(
       return {
         observedDateISO: toISODateUTC(addDaysUTC(easter, -8)),
         transferredFromISO: originalISO,
+        month: parsed.month,
+        day: parsed.day,
       };
     }
     // If Mar 19 falls on a Sunday of Lent: transferred to Monday Mar 20
@@ -271,9 +283,11 @@ export function resolveFixedCelebrationDateForYear(
       return {
         observedDateISO: toISODateUTC(addDaysUTC(originalDate, 1)),
         transferredFromISO: originalISO,
+        month: parsed.month,
+        day: parsed.day,
       };
     }
-    return { observedDateISO: originalISO };
+    return { observedDateISO: originalISO, month: parsed.month, day: parsed.day };
   }
 
   // Rule 2: Annunciation (Mar 25)
@@ -283,6 +297,8 @@ export function resolveFixedCelebrationDateForYear(
       return {
         observedDateISO: toISODateUTC(addDaysUTC(easter, 8)),
         transferredFromISO: originalISO,
+        month: parsed.month,
+        day: parsed.day,
       };
     }
     // If Mar 25 falls on a Sunday of Lent: transferred to Monday Mar 26
@@ -290,9 +306,11 @@ export function resolveFixedCelebrationDateForYear(
       return {
         observedDateISO: toISODateUTC(addDaysUTC(originalDate, 1)),
         transferredFromISO: originalISO,
+        month: parsed.month,
+        day: parsed.day,
       };
     }
-    return { observedDateISO: originalISO };
+    return { observedDateISO: originalISO, month: parsed.month, day: parsed.day };
   }
 
   // Rule 3: Standard Solemnities falling on a Sunday of Advent, Lent, or Easter (precedence weight 3)
@@ -306,10 +324,12 @@ export function resolveFixedCelebrationDateForYear(
     return {
       observedDateISO: toISODateUTC(addDaysUTC(originalDate, 1)),
       transferredFromISO: originalISO,
+      month: parsed.month,
+      day: parsed.day,
     };
   }
 
-  return { observedDateISO: originalISO };
+  return { observedDateISO: originalISO, month: parsed.month, day: parsed.day };
 }
 
 function evaluateCandidatesForDate(
@@ -363,12 +383,16 @@ function evaluateCandidatesForDate(
     const baseEffectiveRankCode = ov?.overrideRankCode ?? cel.baseRankCode ?? 'WEEKDAY';
     let matches = false;
     let transferredFromISO: string | undefined;
+    let resolvedSourceMonth = cel.fixedMonth;
+    let resolvedSourceDay = cel.fixedDay;
 
     if (cel.celebrationType === 'FIXED_DATE') {
       const resolvedFixed = resolveFixedCelebrationDateForYear(cel, year, baseEffectiveRankCode);
       if (resolvedFixed && resolvedFixed.observedDateISO === dateISO) {
         matches = true;
         transferredFromISO = resolvedFixed.transferredFromISO;
+        resolvedSourceMonth = resolvedFixed.month;
+        resolvedSourceDay = resolvedFixed.day;
       }
     } else if (cel.celebrationType === 'MOVEABLE' && cel.moveableFormula) {
       matches = seasonal.moveableFeastKeys.includes(cel.moveableFormula);
@@ -418,8 +442,8 @@ function evaluateCandidatesForDate(
       isVietnamProper: Boolean(cel.isVietnamProper || cel.calendarScope === 'LOCAL'),
       isCommemoration,
       transferredFromISO,
-      sourceMonth: cel.fixedMonth,
-      sourceDay: cel.fixedDay,
+      sourceMonth: resolvedSourceMonth,
+      sourceDay: resolvedSourceDay,
     });
   }
 

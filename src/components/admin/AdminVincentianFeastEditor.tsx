@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, CloudUpload, Save, Search, Sparkles } from 'lucide-react';
+import {
+  Calendar,
+  CheckCircle2,
+  CloudUpload,
+  ExternalLink,
+  Save,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import type {
   BranchOverrideRecord,
@@ -8,10 +16,19 @@ import type {
   LiturgicalColor,
 } from '../../types/liturgy';
 import { LITURGICAL_COLOR_NAMES, pickLocalized } from '../../lib/i18n';
+import {
+  loadVincentianMissal,
+  type VincentianMissalArchive,
+} from '../../lib/vincentian-missal-loader';
+import {
+  auditVincentianFeastConnections,
+  type VincentianFeastConnectionAudit,
+} from '../../services/vincentian-calendar-audit';
 
 interface AdminVincentianFeastEditorProps {
   lang: string;
   onNotify: (message: string) => void;
+  onPreviewFeastInLiturgy?: (month: number, day: number) => void;
 }
 
 const MANAGED_BRANCH_CODES = ['CM', 'DC', 'SSVP', 'JMV', 'VINCENTIAN_FAMILY'];
@@ -41,51 +58,75 @@ function extractProperCollectVi(
 export function AdminVincentianFeastEditor({
   lang,
   onNotify,
+  onPreviewFeastInLiturgy,
 }: AdminVincentianFeastEditorProps) {
   const { cms, updateCms, publishCmsToCloud, cloudSyncStatus } = useAppData();
   const bi = (viText: string, enText: string) => (lang === 'vi' ? viText : enText);
 
-  const vincentianCelebrations = useMemo(() => {
-    return cms.celebrations
-      .filter(
-        (c) =>
-          c.celebrationType === 'FIXED_DATE' &&
-          (c.calendarScope === 'VINCENTIAN_FAMILY' ||
-            c.calendarScope === 'BRANCH_SPECIFIC' ||
-            c.id === 'cel-vincent' ||
-            c.id === 'cel-conversion-paul')
-      )
-      .sort((a, b) => {
-        const am = a.fixedMonth ?? 13;
-        const bm = b.fixedMonth ?? 13;
-        if (am !== bm) return am - bm;
-        return (a.fixedDay ?? 32) - (b.fixedDay ?? 32);
-      });
-  }, [cms.celebrations]);
+  const [missalArchive, setMissalArchive] = useState<VincentianMissalArchive | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadVincentianMissal().then((archive) => {
+      if (active) setMissalArchive(archive);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const feastAudits: VincentianFeastConnectionAudit[] = useMemo(
+    () =>
+      auditVincentianFeastConnections({
+        celebrations: cms.celebrations,
+        saints: cms.saints,
+        hoursContent: cms.hoursContent,
+        hourSlotOverrides: cms.hourSlotOverrides,
+        missalArchive,
+      }),
+    [cms.celebrations, cms.saints, cms.hoursContent, cms.hourSlotOverrides, missalArchive]
+  );
+
+  const connectedCount = useMemo(
+    () => feastAudits.filter((item) => item.isConnectedToHours).length,
+    [feastAudits]
+  );
+  const missalConnectedCount = useMemo(
+    () => feastAudits.filter((item) => item.hasMissalProper).length,
+    [feastAudits]
+  );
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedMonth, setSelectedMonth] = useState<number>(0); // 0 = All months
   const [selectedId, setSelectedId] = useState<string>(
-    () => vincentianCelebrations[0]?.id ?? ''
+    () => feastAudits[0]?.celebration.id ?? ''
   );
 
-  const filteredCelebrations = useMemo(() => {
+  const filteredAudits = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return vincentianCelebrations;
-    return vincentianCelebrations.filter((c) => {
+    return feastAudits.filter((item) => {
+      if (selectedMonth > 0 && item.month !== selectedMonth) return false;
+      if (!q) return true;
+      const c = item.celebration;
       const viTitle = (c.translations.vi?.title ?? '').toLowerCase();
       const enTitle = (c.translations.en?.title ?? '').toLowerCase();
-      const dateStr = formatDayMonth(c.fixedDay, c.fixedMonth);
-      return viTitle.includes(q) || enTitle.includes(q) || dateStr.includes(q) || c.slug.includes(q);
+      return (
+        viTitle.includes(q) ||
+        enTitle.includes(q) ||
+        item.ddmm.includes(q) ||
+        `${item.day}/${item.month}`.includes(q) ||
+        c.slug.toLowerCase().includes(q)
+      );
     });
-  }, [vincentianCelebrations, searchQuery]);
+  }, [feastAudits, searchQuery, selectedMonth]);
 
-  const selectedCelebration: CelebrationRecord | undefined = useMemo(
+  const selectedAudit = useMemo(
     () =>
-      vincentianCelebrations.find((c) => c.id === selectedId) ??
-      filteredCelebrations[0] ??
-      vincentianCelebrations[0],
-    [vincentianCelebrations, filteredCelebrations, selectedId]
+      feastAudits.find((a) => a.celebration.id === selectedId) ??
+      filteredAudits[0] ??
+      feastAudits[0],
+    [feastAudits, filteredAudits, selectedId]
   );
+  const selectedCelebration: CelebrationRecord | undefined = selectedAudit?.celebration;
 
   const primarySaint = useMemo(() => {
     if (!selectedCelebration?.linkedSaintIds?.length) return undefined;
@@ -285,23 +326,93 @@ export function AdminVincentianFeastEditor({
             <Sparkles className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
             <h3 className="font-editorial text-lg font-semibold">
               {bi(
-                `Biên tập Lịch Riêng Các Thánh & Chân Phước Gia Đình Vinh Sơn (${vincentianCelebrations.length} mốc lễ)`,
-                `Vincentian Family Saints & Feasts Editor (${vincentianCelebrations.length} milestones)`
+                `Kiểm tra & Biên tập Lịch Riêng Gia Đình Vinh Sơn (${feastAudits.length} ngày lễ)`,
+                `Vincentian Family Proper Calendar Inspector & Editor (${feastAudits.length} feasts)`
               )}
             </h3>
           </div>
           <p className="text-xs sm:text-sm mt-1" style={{ color: 'var(--v-text-muted)' }}>
             {bi(
-              'Chỉnh sửa ngày mừng lễ (kể cả ngày tùy chọn như Chân phước Contardo Ferrini 20/10 · 17/10 · 26/10), nâng bậc theo từng nhánh dòng, tiểu sử tóm tắt và Lời nguyện riêng.',
-              'Edit feast dates (including optional dates such as Bl. Contardo Ferrini Oct 20 / Oct 17 / Oct 26), branch rank overrides, saint summary biography, and proper Collect.'
+              'Tra cứu nhanh theo thứ tự Tháng 1 → Tháng 12, kiểm tra trạng thái kết nối Giờ Kinh & Sách Lễ, chỉnh sửa bậc lễ và mở xem thử trực tiếp trong trang Phụng Vụ.',
+              'Inspect feasts chronologically (Jan–Dec), verify Hours & Missal connection status, edit branch ranks, and preview directly in Liturgy.'
             )}
           </p>
         </div>
+
+        {/* Summary Connection Counters */}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-semibold"
+            style={{
+              backgroundColor: 'color-mix(in srgb, #15803d 12%, var(--v-bg-secondary))',
+              borderColor: 'color-mix(in srgb, #15803d 30%, var(--v-border))',
+              color: '#15803d',
+            }}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {bi(
+                `Đã kết nối Giờ Kinh: ${connectedCount}/${feastAudits.length}`,
+                `Connected to Hours: ${connectedCount}/${feastAudits.length}`
+              )}
+            </span>
+          </span>
+          {missalConnectedCount > 0 && (
+            <span
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-medium"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                borderColor: 'var(--v-border)',
+                color: 'var(--v-text-muted)',
+              }}
+            >
+              {bi(
+                `Sách Lễ GĐVS: ${missalConnectedCount} lễ`,
+                `Vincentian Missal: ${missalConnectedCount}`
+              )}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Month Quick Filter Strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <button
+          type="button"
+          onClick={() => setSelectedMonth(0)}
+          className="px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+          style={{
+            backgroundColor: selectedMonth === 0 ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+            borderColor: selectedMonth === 0 ? 'var(--v-accent)' : 'var(--v-border)',
+            color: selectedMonth === 0 ? 'var(--v-accent-contrast)' : 'var(--v-text-muted)',
+          }}
+        >
+          {bi(`Tất cả (${feastAudits.length})`, `All (${feastAudits.length})`)}
+        </button>
+        {Array.from({ length: 12 }, (_, idx) => idx + 1).map((m) => {
+          const count = feastAudits.filter((a) => a.month === m).length;
+          const active = selectedMonth === m;
+          return (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setSelectedMonth(m)}
+              className="px-2.5 py-1 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors"
+              style={{
+                backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
+                color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-muted)',
+              }}
+            >
+              {bi(`Th.${m}`, `M${m}`)} ({count})
+            </button>
+          );
+        })}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left: Searchable chronological catalog of all Vincentian feasts */}
-        <div className="lg:col-span-5 space-y-2.5">
+        {/* Left: Searchable chronological catalog of all Vincentian feasts with connection status & 1-click Preview */}
+        <div className="lg:col-span-6 space-y-2.5">
           <div className="relative">
             <Search
               className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
@@ -314,8 +425,8 @@ export function AdminVincentianFeastEditor({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={bi(
-                'Tìm theo tên thánh hoặc ngày (vd: 20/10, 09/05, Contardo)...',
-                'Search by saint name or date (e.g. 20/10, Contardo)...'
+                'Tìm theo tên thánh hoặc ngày (vd: 10/12, 18/12, Durando, 27/09)...',
+                'Search by saint name or date (e.g. 10/12, Durando, 27/09)...'
               )}
               className="w-full rounded-xl border pl-9 pr-3 py-2 text-sm min-h-[42px]"
               style={{
@@ -327,38 +438,95 @@ export function AdminVincentianFeastEditor({
           </div>
 
           <div
-            className="max-h-[460px] overflow-y-auto rounded-xl border divide-y"
+            data-testid="vincentian-feast-inspector-list"
+            className="max-h-[520px] overflow-y-auto rounded-xl border divide-y"
             style={{ borderColor: 'var(--v-border)' }}
           >
-            {filteredCelebrations.map((cel) => {
+            {filteredAudits.map((audit) => {
+              const cel = audit.celebration;
               const active = cel.id === selectedCelebration.id;
               const title = pickLocalized(cel.translations, lang)?.title ?? cel.slug;
               return (
-                <button
+                <div
                   key={cel.id}
-                  type="button"
-                  onClick={() => setSelectedId(cel.id)}
-                  className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 transition-colors"
+                  className="px-3 py-2.5 flex items-center justify-between gap-2 transition-colors"
                   style={{
                     backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
-                    color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
                     borderColor: 'var(--v-border)',
                   }}
                 >
-                  <span
-                    className="text-xs font-mono font-bold px-2 py-0.5 rounded shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(cel.id)}
+                    className="flex-1 min-w-0 text-left flex items-start gap-2.5"
                     style={{
-                      backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-                      color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-muted)',
+                      color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
                     }}
                   >
-                    {formatDayMonth(cel.fixedDay, cel.fixedMonth)}
-                  </span>
-                  <span className="text-xs sm:text-sm font-medium truncate">{title}</span>
-                </button>
+                    <span
+                      className="text-xs font-mono font-bold px-2 py-0.5 rounded shrink-0 mt-0.5"
+                      style={{
+                        backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                        color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-muted)',
+                      }}
+                    >
+                      {audit.ddmm}
+                    </span>
+                    <span className="min-w-0 flex-1 space-y-1">
+                      <span className="block text-xs sm:text-sm font-medium truncate">
+                        {title}
+                      </span>
+                      <span className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span
+                          className="inline-flex items-center gap-1 font-semibold"
+                          style={{
+                            color: audit.isConnectedToHours ? '#15803d' : 'var(--v-rubric)',
+                          }}
+                        >
+                          <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>{bi(audit.statusLabelVi, audit.statusLabelEn)}</span>
+                        </span>
+                        {audit.hasProperCollect && (
+                          <span style={{ color: 'var(--v-text-muted)' }}>
+                            · {bi('Có Lời nguyện riêng', 'Proper Collect')}
+                          </span>
+                        )}
+                        {audit.adventMode === 'PRIVILEGED_COMMEMORATION' && (
+                          <span style={{ color: 'var(--v-accent)' }}>
+                            · {bi('Kỷ niệm (17–24/12)', 'Commemoration (Dec 17–24)')}
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+
+                  {onPreviewFeastInLiturgy && audit.isConnectedToHours && (
+                    <button
+                      type="button"
+                      data-testid={`preview-feast-${cel.slug}`}
+                      aria-label={bi(
+                        `Mở xem thử ${title} trong Phụng Vụ`,
+                        `Preview ${title} in Liturgy`
+                      )}
+                      onClick={() => onPreviewFeastInLiturgy(audit.month, audit.day)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold shrink-0 transition-opacity hover:opacity-85 min-h-[34px]"
+                      style={{
+                        borderColor: 'var(--v-accent)',
+                        color: 'var(--v-accent)',
+                        backgroundColor: 'var(--v-bg-elevated)',
+                      }}
+                    >
+                      <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span className="hidden sm:inline">
+                        {bi('Mở xem thử trong Phụng Vụ', 'Preview in Liturgy')}
+                      </span>
+                      <span className="sm:hidden">{bi('Xem thử', 'Preview')}</span>
+                    </button>
+                  )}
+                </div>
               );
             })}
-            {filteredCelebrations.length === 0 && (
+            {filteredAudits.length === 0 && (
               <p className="p-4 text-xs text-center" style={{ color: 'var(--v-text-muted)' }}>
                 {bi('Không tìm thấy ngày lễ phù hợp.', 'No matching feasts found.')}
               </p>
@@ -368,48 +536,70 @@ export function AdminVincentianFeastEditor({
 
         {/* Right: Detailed editor for the selected Vincentian celebration */}
         <div
-          className="lg:col-span-7 rounded-xl border p-4 sm:p-5 space-y-4"
+          className="lg:col-span-6 rounded-xl border p-4 sm:p-5 space-y-4"
           style={{
             borderColor: 'var(--v-border)',
             backgroundColor: 'var(--v-bg-secondary)',
           }}
         >
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--v-border)' }}>
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
-              <span className="font-semibold text-sm">
+            <div className="flex items-center gap-2 min-w-0">
+              <Calendar className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+              <span className="font-semibold text-sm truncate">
                 {formatDayMonth(editDay, editMonth)} · {selectedCelebration.slug}
               </span>
             </div>
-            {selectedCelebration.optionalDates && selectedCelebration.optionalDates.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
-                  {bi('Chọn nhanh ngày tùy chọn:', 'Optional dates:')}
-                </span>
-                {selectedCelebration.optionalDates.map((opt) => {
-                  const isSelected = editMonth === opt.month && editDay === opt.day;
-                  return (
-                    <button
-                      key={`${opt.month}-${opt.day}`}
-                      type="button"
-                      onClick={() => {
-                        setEditMonth(opt.month);
-                        setEditDay(opt.day);
-                      }}
-                      title={opt.note}
-                      className="px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors"
-                      style={{
-                        borderColor: isSelected ? 'var(--v-accent)' : 'var(--v-border)',
-                        backgroundColor: isSelected ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
-                        color: isSelected ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
-                      }}
-                    >
-                      {formatDayMonth(opt.day, opt.month)}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {onPreviewFeastInLiturgy && (
+                <button
+                  type="button"
+                  data-testid="preview-selected-feast-btn"
+                  onClick={() => onPreviewFeastInLiturgy(editMonth, editDay)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--v-accent)',
+                    color: 'var(--v-accent-contrast)',
+                  }}
+                >
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {bi(
+                      `Mở xem thử trong Phụng Vụ (${formatDayMonth(editDay, editMonth)})`,
+                      `Preview in Liturgy (${formatDayMonth(editDay, editMonth)})`
+                    )}
+                  </span>
+                </button>
+              )}
+              {selectedCelebration.optionalDates && selectedCelebration.optionalDates.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi('Chọn nhanh ngày tùy chọn:', 'Optional dates:')}
+                  </span>
+                  {selectedCelebration.optionalDates.map((opt) => {
+                    const isSelected = editMonth === opt.month && editDay === opt.day;
+                    return (
+                      <button
+                        key={`${opt.month}-${opt.day}`}
+                        type="button"
+                        onClick={() => {
+                          setEditMonth(opt.month);
+                          setEditDay(opt.day);
+                        }}
+                        title={opt.note}
+                        className="px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors"
+                        style={{
+                          borderColor: isSelected ? 'var(--v-accent)' : 'var(--v-border)',
+                          backgroundColor: isSelected ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
+                          color: isSelected ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
+                        }}
+                      >
+                        {formatDayMonth(opt.day, opt.month)}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Date, Base Rank & Vestment Color */}

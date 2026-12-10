@@ -38,7 +38,7 @@ test('buildShareDeepLink and parseShareDeepLink round-trip Liturgy of the Hours 
   });
 });
 
-test('buildShareDeepLink and parseShareDeepLink round-trip Mass Readings with specific readingId', () => {
+test('buildShareDeepLink and parseShareDeepLink round-trip Mass Readings with /:lang prefix and readingId', () => {
   const url = buildShareDeepLink(
     {
       kind: 'MASS',
@@ -52,7 +52,7 @@ test('buildShareDeepLink and parseShareDeepLink round-trip Mass Readings with sp
   );
   assert.equal(
     url,
-    'https://vinhson.app/phung-vu/2026-09-27/bai-doc?mode=SEASONAL&reading=gospel-vincent&branch=DC&lang=en'
+    'https://vinhson.app/en/phung-vu/2026-09-27/bai-doc?mode=SEASONAL&reading=gospel-vincent&branch=DC'
   );
 
   const parsedUrl = new URL(url);
@@ -65,6 +65,13 @@ test('buildShareDeepLink and parseShareDeepLink round-trip Mass Readings with sp
     lang: 'en',
     readingId: 'gospel-vincent',
   });
+
+  // Legacy ?lang=en links continue to parse cleanly
+  const legacyParsed = parseShareDeepLink(
+    '?mode=SEASONAL&reading=gospel-vincent&branch=DC&lang=en',
+    '/phung-vu/2026-09-27/bai-doc'
+  );
+  assert.deepEqual(legacyParsed, parsed);
 });
 
 test('buildShareDeepLink and parseShareDeepLink round-trip Vincentian Prayers and Saints as clean nested URLs', () => {

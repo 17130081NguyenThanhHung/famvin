@@ -29,6 +29,38 @@ export function formatAntiphonLabel(rawLabel?: string): string {
   return `${cleaned}:`;
 }
 
+const GOSPEL_ANTIPHON_LEADING_DAY_WITH_DC_RE =
+  /^(?:[1-7]\s*[.\-–—]\s*)?(?:ĐC|Điệp\s+ca)\s*[:.]\s*/i;
+
+const GOSPEL_ANTIPHON_LEADING_DAY_NUM_RE = /^[1-7]\s*[.\-–—]\s+/;
+
+const GOSPEL_CANTICLE_FULL_BODY_TEXT_RE =
+  /Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa,?\s*giờ\s+đây|Blessed\s+be\s+the\s+Lord|My\s+soul\s+proclaims|Lord,\s+now\s+you\s+let\s+your\s+servant/i;
+
+/**
+ * Cleans Gospel Canticle (Benedictus / Magnificat / Nunc Dimittis) antiphon text by
+ * rejoining hyphenated PDF wraps and stripping weekday/sequence prefixes like
+ * "1.", "2.", ..., "7.", "4-", "6 -", or "2- ĐC:".
+ */
+export function cleanGospelCanticleAntiphonText(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+    .replace(GOSPEL_ANTIPHON_LEADING_DAY_WITH_DC_RE, '')
+    .replace(GOSPEL_ANTIPHON_LEADING_DAY_NUM_RE, '')
+    .replace(/-\s+(?=[a-zà-ỹđ])/g, '-')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function cleanGospelCanticleAntiphonLabel(rawLabel?: string): string {
+  const stripped = (rawLabel ?? 'ĐC')
+    .trim()
+    .replace(/^[1-7]\s*[.\-–—]\s*/, '');
+  return formatAntiphonLabel(stripped || 'ĐC');
+}
+
 /**
  * Normalizes spacing in liturgical headings like "Ca vịnhTv 23" -> "Ca vịnh · Tv 23"
  * and "Ca vinh" -> "Ca vịnh" without altering any prayer wording.
@@ -489,9 +521,14 @@ function markPreAntiphonEpigraphs(
  * 5. Intercessions (`Lời cầu`) split into clean individual lines for invitation, response, and each petition.
  * 6. Poetic line breaks in `verse` blocks are strictly preserved.
  */
+export interface NormalizeDisplayBlocksOptions {
+  sundayCycle?: 'A' | 'B' | 'C';
+}
+
 export function normalizeDisplayBlocks(
   blocks: StructuredLiturgyBlock[],
-  sectionTitle?: string
+  sectionTitle?: string,
+  options?: NormalizeDisplayBlocksOptions
 ): StructuredLiturgyBlock[] {
   const result: StructuredLiturgyBlock[] = [];
 
@@ -743,6 +780,12 @@ export function normalizeDisplayBlocks(
     return formatResponsoryBlocks(withEpigraphs);
   }
 
+  // Post-pass 4: Normalize Gospel Canticle (Benedictus / Magnificat / Nunc Dimittis)
+  // opening antiphons into clean styled `antiphon` blocks with weekday numbers (1.-7. / 1--7-) stripped.
+  if (sectionTitle && GOSPEL_CANTICLE_BODY_RE.test(sectionTitle.trim())) {
+    return normalizeGospelCanticleAntiphonBlocks(withEpigraphs, sectionTitle, options?.sundayCycle);
+  }
+
   return withEpigraphs;
 }
 
@@ -982,12 +1025,11 @@ export function isPsalmOrCanticleUnitForClosure(
 }
 
 /**
- * Extracts a Sunday cycle (A / B / C) antiphon from multi-cycle seasonal "Tc Tin Mừng" text blocks.
+ * Parses Sunday cycle (A / B / C) antiphons from multi-cycle seasonal "Tc Tin Mừng" text lines.
  */
-function extractSeasonalCycleAntiphon(
-  lines: string[],
-  sundayCycle?: 'A' | 'B' | 'C'
-): AntiphonRef | null {
+function extractAllSeasonalCycleAntiphons(
+  lines: string[]
+): Array<{ cycle: 'A' | 'B' | 'C'; label: string; text: string }> {
   const byCycle: Record<string, string[]> = {};
   let active: 'A' | 'B' | 'C' | null = null;
   for (const raw of lines) {
@@ -1003,20 +1045,131 @@ function extractSeasonalCycleAntiphon(
       byCycle[active].push(ln);
     }
   }
-  const availableKeys = Object.keys(byCycle);
-  if (availableKeys.length === 0) return null;
-  const chosen =
-    (sundayCycle && byCycle[sundayCycle] ? sundayCycle : availableKeys[0]) as 'A' | 'B' | 'C';
-  const text = byCycle[chosen]
-    .join(' ')
-    .replace(/-\s+(?=[a-zà-ỹđ])/gi, '-')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-  if (!text) return null;
-  return {
-    label: sundayCycle && byCycle[sundayCycle] ? `ĐC (Năm ${chosen}):` : 'ĐC:',
-    text,
-  };
+  const order: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
+  const out: Array<{ cycle: 'A' | 'B' | 'C'; label: string; text: string }> = [];
+  for (const cycle of order) {
+    if (!byCycle[cycle]) continue;
+    const text = cleanGospelCanticleAntiphonText(byCycle[cycle].join(' '));
+    if (!text) continue;
+    out.push({ cycle, label: `ĐC (Năm ${cycle}):`, text });
+  }
+  return out;
+}
+
+/**
+ * Extracts a single Sunday cycle (A / B / C) antiphon from multi-cycle seasonal "Tc Tin Mừng" text blocks.
+ */
+function extractSeasonalCycleAntiphon(
+  lines: string[],
+  sundayCycle?: 'A' | 'B' | 'C'
+): AntiphonRef | null {
+  const all = extractAllSeasonalCycleAntiphons(lines);
+  if (all.length === 0) return null;
+  const matched = sundayCycle ? all.find((c) => c.cycle === sundayCycle) : undefined;
+  if (matched) {
+    return { label: matched.label, text: matched.text };
+  }
+  return { label: 'ĐC:', text: all[0].text };
+}
+
+/**
+ * Normalizes opening antiphon blocks inside Gospel Canticle sections (`Tc Tin Mừng`,
+ * `Benedictus`, `Magnificat`, `Nunc Dimittis`):
+ * - Cleans weekday numbering prefixes (`1.`..`7.`, `1-`..`7-`, `2- ĐC:`) on existing `antiphon` blocks.
+ * - Promotes bare `verse` / `paragraph` opening antiphons in `Tc Tin Mừng` sections into real
+ *   `type: 'antiphon'` blocks so they render in the exact same styled `AntiphonBox` as the closing ĐC:.
+ * - Resolves Sunday A / B / C multi-cycle antiphons cleanly into styled `antiphon` cards.
+ */
+function normalizeGospelCanticleAntiphonBlocks(
+  blocks: StructuredLiturgyBlock[],
+  sectionTitle: string,
+  sundayCycle?: 'A' | 'B' | 'C'
+): StructuredLiturgyBlock[] {
+  if (!blocks || blocks.length === 0) return blocks;
+
+  const hasExistingAntiphon = blocks.some(
+    (b) => b.type === 'antiphon' && Boolean(b.text && b.text.trim())
+  );
+  const joinedAllText = blocks.map((b) => blockPlainText(b)).join('\n');
+  const containsCanticleBody = GOSPEL_CANTICLE_FULL_BODY_TEXT_RE.test(joinedAllText);
+
+  // If the section already contains typed antiphon blocks OR contains the full canticle verses,
+  // simply sanitize any existing `antiphon` block's label and text without altering canticle verses.
+  if (hasExistingAntiphon || containsCanticleBody) {
+    return blocks.map((b) => {
+      if (b.type !== 'antiphon' || !b.text) return b;
+      return {
+        ...b,
+        label: cleanGospelCanticleAntiphonLabel(b.label),
+        text: cleanGospelCanticleAntiphonText(b.text),
+      };
+    });
+  }
+
+  // Only promote bare verse/paragraph blocks in dedicated Gospel Canticle antiphon sections
+  // (e.g. "Tc Tin Mừng", "Tc Tin Mừng ĐC", "Tc Tin Mừng ĐC thay đổi mỗi ngày.", "Điệp ca Thánh ca Tin Mừng").
+  if (!GOSPEL_CANTICLE_ANTIPHON_SECTION_RE.test(sectionTitle.trim())) {
+    return blocks;
+  }
+
+  const allLines: string[] = [];
+  for (const b of blocks) {
+    if (b.type !== 'verse' && b.type !== 'paragraph') continue;
+    if (b.lines && b.lines.length > 0) {
+      allLines.push(...b.lines);
+    } else if (b.text) {
+      allLines.push(...b.text.split(/\r?\n/));
+    }
+  }
+
+  const cleanLines = allLines
+    .map((l) => l.trim())
+    .filter((l) => Boolean(l) && !PAGE_REFERENCE_PLACEHOLDER_RE.test(l));
+
+  if (cleanLines.length === 0) return blocks;
+
+  // Guard against mislabeled intercession sections (e.g. "Lời cầu thay đổi mỗi ngày.")
+  if (/^Lời\s+cầu\b/i.test(cleanLines[0])) {
+    return blocks;
+  }
+
+  // Check multi-cycle Sunday A / B / C antiphons
+  const cycleAntiphons = extractAllSeasonalCycleAntiphons(cleanLines);
+  if (cycleAntiphons.length > 0) {
+    if (sundayCycle) {
+      const matched = cycleAntiphons.find((c) => c.cycle === sundayCycle);
+      if (matched) {
+        return [
+          {
+            type: 'antiphon',
+            role: 'ALL',
+            label: matched.label,
+            text: matched.text,
+          },
+        ];
+      }
+    }
+    return cycleAntiphons.map((c) => ({
+      type: 'antiphon',
+      role: 'ALL',
+      label: c.label,
+      text: c.text,
+    }));
+  }
+
+  const cleanedText = cleanGospelCanticleAntiphonText(cleanLines.join(' '));
+  if (!cleanedText || PAGE_REFERENCE_PLACEHOLDER_RE.test(cleanedText)) {
+    return blocks;
+  }
+
+  return [
+    {
+      type: 'antiphon',
+      role: 'ALL',
+      label: 'ĐC:',
+      text: cleanedText,
+    },
+  ];
 }
 
 /**
@@ -1031,12 +1184,14 @@ export function extractOpeningAntiphonFromBlocks(
   options?: { allowFallbackText?: boolean; sundayCycle?: 'A' | 'B' | 'C' }
 ): AntiphonRef | null {
   if (!blocks || blocks.length === 0) return null;
-  const normalized = normalizeDisplayBlocks(blocks, sectionTitle);
+  const normalized = normalizeDisplayBlocks(blocks, sectionTitle, {
+    sundayCycle: options?.sundayCycle,
+  });
   for (const block of normalized) {
     if (block.type === 'antiphon' && block.text && block.text.trim().length > 0) {
       return {
-        label: formatAntiphonLabel(block.label || 'ĐC'),
-        text: block.text.trim(),
+        label: cleanGospelCanticleAntiphonLabel(block.label || 'ĐC'),
+        text: cleanGospelCanticleAntiphonText(block.text),
       };
     }
   }
@@ -1060,12 +1215,7 @@ export function extractOpeningAntiphonFromBlocks(
   const cycleAnt = extractSeasonalCycleAntiphon(cleanLines, options.sundayCycle);
   if (cycleAnt) return cycleAnt;
 
-  const joined = cleanLines
-    .join(' ')
-    .replace(/^[1-7]\.\s+/, '')
-    .replace(/-\s+(?=[a-zà-ỹđ])/gi, '-')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  const joined = cleanGospelCanticleAntiphonText(cleanLines.join(' '));
   if (!joined || PAGE_REFERENCE_PLACEHOLDER_RE.test(joined)) return null;
   return { label: 'ĐC:', text: joined };
 }

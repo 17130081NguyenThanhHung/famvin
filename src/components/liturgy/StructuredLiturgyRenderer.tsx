@@ -20,6 +20,7 @@ interface StructuredLiturgyRendererProps {
   sectionCitation?: string;
   closingAntiphon?: AntiphonRef | null;
   secondaryClosingAntiphon?: AntiphonRef | null;
+  sundayCycle?: 'A' | 'B' | 'C';
   enablePsalmodyClosure?: boolean;
   overrideLang?: string;
   overrideShowRubrics?: boolean;
@@ -72,6 +73,59 @@ function SafeInlineText({
   );
 }
 
+/**
+ * Unified styled antiphon card (`ĐC:` bold liturgical red label + italic body,
+ * subtle cream surface + 3px liturgical red left accent bar).
+ * Shared identically by opening antiphons and closing repeated antiphons across
+ * Psalms, Invitatory, and Gospel Canticles (Benedictus / Magnificat / Nunc Dimittis).
+ */
+export function AntiphonBox({
+  label,
+  text,
+  html,
+  showRubrics,
+}: {
+  label?: string;
+  text?: string;
+  html?: string;
+  showRubrics: boolean;
+}) {
+  const antLabel = formatAntiphonLabel(label);
+  return (
+    <div
+      data-liturgy-block="antiphon"
+      className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
+      style={{
+        backgroundColor: 'var(--v-bg-secondary)',
+        borderTopColor: 'var(--v-border)',
+        borderRightColor: 'var(--v-border)',
+        borderBottomColor: 'var(--v-border)',
+        borderLeftColor: 'var(--v-rubric)',
+      }}
+    >
+      {html ? (
+        <SafeRichTextRenderer
+          html={html}
+          className="font-reader space-y-1.5 leading-relaxed"
+          hideRubrics={!showRubrics}
+        />
+      ) : (
+        <p className="font-reader m-0 leading-relaxed">
+          <span
+            className="font-semibold tracking-wide mr-2 not-italic"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            {antLabel}
+          </span>
+          <span className="italic">
+            <SafeInlineText text={text} showRubrics={showRubrics} />
+          </span>
+        </p>
+      )}
+    </div>
+  );
+}
+
 function SingleBlockView({
   block,
   lang,
@@ -85,25 +139,7 @@ function SingleBlockView({
 }) {
   if (block.html) {
     if (block.type === 'antiphon') {
-      return (
-        <div
-          data-liturgy-block="antiphon"
-          className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
-          style={{
-            backgroundColor: 'var(--v-bg-secondary)',
-            borderTopColor: 'var(--v-border)',
-            borderRightColor: 'var(--v-border)',
-            borderBottomColor: 'var(--v-border)',
-            borderLeftColor: 'var(--v-rubric)',
-          }}
-        >
-          <SafeRichTextRenderer
-            html={block.html}
-            className="font-reader space-y-1.5 leading-relaxed"
-            hideRubrics={!showRubrics}
-          />
-        </div>
-      );
+      return <AntiphonBox label={block.label} html={block.html} showRubrics={showRubrics} />;
     }
 
     if (block.type === 'doxology') {
@@ -250,32 +286,7 @@ function SingleBlockView({
   }
 
   if (block.type === 'antiphon') {
-    const antLabel = formatAntiphonLabel(block.label);
-    return (
-      <div
-        data-liturgy-block="antiphon"
-        className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
-        style={{
-          backgroundColor: 'var(--v-bg-secondary)',
-          borderTopColor: 'var(--v-border)',
-          borderRightColor: 'var(--v-border)',
-          borderBottomColor: 'var(--v-border)',
-          borderLeftColor: 'var(--v-rubric)',
-        }}
-      >
-        <p className="font-reader m-0 leading-relaxed">
-          <span
-            className="font-semibold tracking-wide mr-2 not-italic"
-            style={{ color: 'var(--v-rubric)' }}
-          >
-            {antLabel}
-          </span>
-          <span className="italic">
-            <SafeInlineText text={block.text} showRubrics={showRubrics} />
-          </span>
-        </p>
-      </div>
-    );
+    return <AntiphonBox label={block.label} text={block.text} showRubrics={showRubrics} />;
   }
 
   if (block.type === 'response') {
@@ -470,6 +481,7 @@ export function StructuredLiturgyRenderer({
   sectionCitation,
   closingAntiphon,
   secondaryClosingAntiphon,
+  sundayCycle,
   enablePsalmodyClosure = true,
   overrideLang,
   overrideShowRubrics,
@@ -479,7 +491,7 @@ export function StructuredLiturgyRenderer({
   const effectiveShowRubrics = overrideShowRubrics ?? prefs.showRubrics;
 
   const normalizedPrimary = useMemo(() => {
-    const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle);
+    const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle, { sundayCycle });
     if (!enablePsalmodyClosure) return normalized;
     return enrichPsalmCanticleClosingBlocks(normalized, {
       sectionTitle,
@@ -493,12 +505,13 @@ export function StructuredLiturgyRenderer({
     sectionCitation,
     effectiveLang,
     closingAntiphon,
+    sundayCycle,
     enablePsalmodyClosure,
   ]);
 
   const normalizedSecondary = useMemo(() => {
     if (!secondaryBlocks) return undefined;
-    const normalized = normalizeDisplayBlocks(secondaryBlocks, sectionTitle);
+    const normalized = normalizeDisplayBlocks(secondaryBlocks, sectionTitle, { sundayCycle });
     if (!enablePsalmodyClosure) return normalized;
     return enrichPsalmCanticleClosingBlocks(normalized, {
       sectionTitle,
@@ -513,6 +526,7 @@ export function StructuredLiturgyRenderer({
     prefs.secondaryLanguage,
     secondaryClosingAntiphon,
     closingAntiphon,
+    sundayCycle,
     enablePsalmodyClosure,
   ]);
 

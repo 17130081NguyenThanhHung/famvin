@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cleanGospelCanticleAntiphonText,
   enrichPsalmCanticleClosingBlocks,
   formatAntiphonLabel,
   isDanielThreeYoungMenCanticle,
@@ -1390,6 +1391,191 @@ test('Scripture Reading normalizer strips weekday prefixes, extracts parenthetic
   }
   assert.ok(readingCount >= 200, `Expected full KPV archive sweep to validate >=200 readings, checked ${readingCount}`);
 });
+
+test('Gospel Canticle opening antiphons normalize into ĐC: antiphon blocks, strip weekday numbers (1.-7., 1--7-, 2- ĐC:), and match closing ĐC: word-for-word', () => {
+  // 1. Exact Thursday Advent case: "5. Tôi đợi chờ Chúa cứu độ tôi..."
+  const sections = [
+    {
+      id: 'tc-ant',
+      title: 'Tc Tin Mừng',
+      blocks: [
+        {
+          type: 'verse' as const,
+          role: 'CHOIR_1' as const,
+          lines: [
+            '5. Tôi đợi chờ Chúa cứu độ tôi',
+            'và khi Người gần tới, lòng tôi càng hy vọng.',
+          ],
+        },
+      ],
+    },
+    {
+      id: 'ben',
+      title: 'Thánh ca Tin Mừng "Chúc tụng Đức Chúa" (Benedictus)',
+      blocks: [
+        { type: 'rubric' as const, text: 'Benedictus' },
+        { type: 'verse' as const, lines: ['Chúc tụng Đức Chúa là Thiên Chúa Ít-ra-en,'] },
+      ],
+    },
+  ];
+
+  const openingBlocks = normalizeDisplayBlocks(sections[0].blocks, sections[0].title);
+  assert.equal(openingBlocks.length, 1);
+  assert.equal(openingBlocks[0].type, 'antiphon');
+  assert.equal(openingBlocks[0].label, 'ĐC:');
+  assert.equal(
+    openingBlocks[0].text,
+    'Tôi đợi chờ Chúa cứu độ tôi và khi Người gần tới, lòng tôi càng hy vọng.'
+  );
+
+  const closingRef = resolveClosingAntiphonForSection(
+    sections,
+    1,
+    (s) => s.title,
+    (s) => s.blocks
+  );
+  const benEnriched = enrichPsalmCanticleClosingBlocks(
+    normalizeDisplayBlocks(sections[1].blocks, sections[1].title),
+    { sectionTitle: sections[1].title, lang: 'vi', fallbackAntiphon: closingRef }
+  );
+  const closingBlock = benEnriched[benEnriched.length - 1];
+  assert.equal(closingBlock.type, 'antiphon');
+  assert.equal(closingBlock.label, openingBlocks[0].label);
+  assert.equal(
+    closingBlock.text,
+    openingBlocks[0].text,
+    'Opening ĐC: and closing ĐC: must match word-for-word'
+  );
+
+  // 2. All weekday prefix variants (1.-7., 4-, 6 -, 7-, 2- ĐC:, 5. ĐC:, unnumbered)
+  assert.equal(
+    cleanGospelCanticleAntiphonText('1. Hãy ngước đầu lên.'),
+    'Hãy ngước đầu lên.'
+  );
+  assert.equal(
+    cleanGospelCanticleAntiphonText('4- Khi ăn chay, anh em chớ làm bộ rầu rĩ.'),
+    'Khi ăn chay, anh em chớ làm bộ rầu rĩ.'
+  );
+  assert.equal(
+    cleanGospelCanticleAntiphonText('6 - Này Thiên Chúa làm người. Ha- lê-lui-a.'),
+    'Này Thiên Chúa làm người. Ha-lê-lui-a.'
+  );
+  assert.equal(
+    cleanGospelCanticleAntiphonText('7- Chưa hề có ai ăn nói được như ông này.'),
+    'Chưa hề có ai ăn nói được như ông này.'
+  );
+  assert.equal(
+    cleanGospelCanticleAntiphonText('2- ĐC: Mau chạy về báo cho môn đệ biết: Chúa đã sống lại rồi.'),
+    'Mau chạy về báo cho môn đệ biết: Chúa đã sống lại rồi.'
+  );
+  assert.equal(
+    cleanGospelCanticleAntiphonText('5. ĐC: Chúa Giêsu hiện diện, đứng giữa các môn đệ.'),
+    'Chúa Giêsu hiện diện, đứng giữa các môn đệ.'
+  );
+
+  // 3. Easter "2- ĐC:" inside bare verse promotes to clean ĐC: antiphon block
+  const easterOpening = normalizeDisplayBlocks(
+    [
+      {
+        type: 'verse',
+        lines: ['2- ĐC: Mau chạy về báo cho môn đệ biết:', 'Chúa đã sống lại rồi. Haleluia.'],
+      },
+    ],
+    'Tc Tin Mừng'
+  );
+  assert.equal(easterOpening.length, 1);
+  assert.equal(easterOpening[0].type, 'antiphon');
+  assert.equal(easterOpening[0].label, 'ĐC:');
+  assert.equal(
+    easterOpening[0].text,
+    'Mau chạy về báo cho môn đệ biết: Chúa đã sống lại rồi. Haleluia.'
+  );
+
+  // 4. Multi-cycle Sunday A/B/C: with sundayCycle picks exact cycle; without renders all 3 as antiphon blocks
+  const sundayBlocks: StructuredLiturgyBlock[] = [
+    {
+      type: 'verse',
+      lines: [
+        'A Nếu chủ nhà biết được vào canh nào kẻ trộm sẽ đến.',
+        'B Anh em phải canh thức vì anh em không biết khi nào chủ nhà đến.',
+      ],
+    },
+    {
+      type: 'verse',
+      lines: ['C Hãy đứng thẳng và ngẩng đầu lên, vì anh em sắp được giải thoát.'],
+    },
+  ];
+  const sundayYearB = normalizeDisplayBlocks(sundayBlocks, 'Tc Tin Mừng', { sundayCycle: 'B' });
+  assert.equal(sundayYearB.length, 1);
+  assert.equal(sundayYearB[0].type, 'antiphon');
+  assert.equal(sundayYearB[0].label, 'ĐC (Năm B):');
+  assert.ok(sundayYearB[0].text?.startsWith('Anh em phải canh thức'));
+
+  const sundayAllCycles = normalizeDisplayBlocks(sundayBlocks, 'Tc Tin Mừng');
+  assert.equal(sundayAllCycles.length, 3);
+  assert.deepEqual(
+    sundayAllCycles.map((b) => [b.type, b.label]),
+    [
+      ['antiphon', 'ĐC (Năm A):'],
+      ['antiphon', 'ĐC (Năm B):'],
+      ['antiphon', 'ĐC (Năm C):'],
+    ]
+  );
+
+  // 5. Guards: page-ref placeholder is untouched
+  const placeholder = normalizeDisplayBlocks(
+    [{ type: 'paragraph', text: '1-10 11-20 21 – 29 30 - 34' }],
+    'Tc Tin Mừng'
+  );
+  assert.equal(placeholder[0].type, 'paragraph');
+});
+
+test('Full seasonal KPV corpus sweep: every Tc Tin Mừng antiphon section normalizes to antiphon block with zero leading day numbers', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const kpvDir = path.resolve(process.cwd(), 'public/data/kpv-book');
+  let checked = 0;
+
+  for (const file of ['season-advent-christmas.json', 'season-lent.json', 'season-easter.json']) {
+    const raw = JSON.parse(fs.readFileSync(path.join(kpvDir, file), 'utf8')) as Record<string, any>;
+    const walk = (node: any) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (
+        typeof node.title === 'string' &&
+        /^Tc\s+Tin\s+Mừng/i.test(node.title.trim()) &&
+        Array.isArray(node.blocks) &&
+        node.blocks.length > 0
+      ) {
+        const normalized = normalizeDisplayBlocks(node.blocks, node.title);
+        const hasAntiphon = normalized.some((b) => b.type === 'antiphon');
+        assert.ok(hasAntiphon, `${file} (${node.title}) must normalize to antiphon block`);
+        for (const b of normalized) {
+          if (b.type === 'antiphon' && b.text) {
+            assert.equal(
+              /^[1-7]\s*[.\-–—]/.test(b.text),
+              false,
+              `${file}: Opening antiphon must not retain leading day number: "${b.text.slice(0, 60)}"`
+            );
+            assert.equal(
+              /^[1-7]\s*[.\-–—]/.test(b.label ?? ''),
+              false,
+              `${file}: Opening antiphon label must not retain weekday number: "${b.label}"`
+            );
+          }
+        }
+        checked++;
+      }
+      for (const v of Object.values(node)) walk(v);
+    };
+    walk(raw);
+  }
+  assert.ok(checked >= 150, `Expected >=150 seasonal Tc Tin Mừng antiphons checked, got ${checked}`);
+});
+
 
 
 

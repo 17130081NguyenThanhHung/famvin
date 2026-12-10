@@ -2443,6 +2443,7 @@ export function LiturgyWorkspace({
                       sectionCitation={section.citation}
                       closingAntiphon={primaryClosingAntiphon}
                       secondaryClosingAntiphon={secondaryClosingAntiphon}
+                      sundayCycle={resolvedDay.sundayCycle}
                     />
                   </section>
                 );

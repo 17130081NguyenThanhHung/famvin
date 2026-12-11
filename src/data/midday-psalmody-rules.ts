@@ -38,7 +38,7 @@ const SOLEMNITY_OR_FEAST_RANK_RE =
   /^(?:SOLEMNITY|FEAST|TRIDUUM|ASH_WEDNESDAY|HOLY_WEEK|OCTAVE_EASTER|SUNDAY_ADVENT_LENT_EASTER)/i;
 
 const PSALM_SECTION_TITLE_RE =
-  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+)/i;
+  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+)/i;
 
 const STANDALONE_ANTIPHON_SECTION_RE = /^(?:Điệp\s+ca|Antiphon(?:e|a)?|Antífona|Antifona)\s*$/i;
 

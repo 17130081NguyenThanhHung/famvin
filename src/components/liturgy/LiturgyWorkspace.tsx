@@ -126,6 +126,7 @@ import {
   type PresiderRoleOption,
 } from '../../data/morning-evening-fixed-rites';
 import { applyMiddayPsalmodyRulesToHourItems } from '../../data/midday-psalmody-rules';
+import { enforceStrictHourSlotUniqueness } from '../../data/hour-slot-integrity';
 import {
   getHourLabel,
   getIntlLocale,
@@ -1109,8 +1110,12 @@ export function LiturgyWorkspace({
         rankCode: displayedCelebration.rankCode,
         lang,
       });
-      const withFixedRites = applyMorningEveningFixedRitesToHourItems(
+      const withStrictSingleSlots = enforceStrictHourSlotUniqueness(
         withMiddayPsalmody,
+        currentHour
+      );
+      const withFixedRites = applyMorningEveningFixedRitesToHourItems(
+        withStrictSingleSlots,
         currentHour
       );
 

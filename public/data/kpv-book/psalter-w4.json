@@ -13639,19 +13639,14 @@
                 "lines": [
                   "Lúc giờ mười một điểm vừa xong,",
                   "Chiều đã nghiêng nghiêng nhạt nắng hồng,",
-                  "Hãy thả hồn bay miền thanh khí,"
+                  "Hãy thả hồn bay miền thanh khí,",
+                  "Thánh vịnh đàn ca vút thinh không."
                 ]
-              }
-            ]
-          },
-          {
-            "id": "psalter-w4-d5-evening_prayer_2-s2",
-            "title": "Thánh vịnh đàn ca vút thinh không.",
-            "blocks": [
+              },
               {
                 "type": "verse",
-                "role": "CHOIR_1",
-                "stanza": 1,
+                "role": "CHOIR_2",
+                "stanza": 2,
                 "lines": [
                   "Lạy Chúa Kitô, đám thợ này,",
                   "Được gọi mướn làm buổi sáng nay.",
@@ -13661,8 +13656,8 @@
               },
               {
                 "type": "verse",
-                "role": "CHOIR_2",
-                "stanza": 2,
+                "role": "CHOIR_1",
+                "stanza": 3,
                 "lines": [
                   "Chúng con vừa được Chúa gọi vào,",
                   "Công sá đâu còn nghĩ thấp cao!",
@@ -13672,8 +13667,8 @@
               },
               {
                 "type": "verse",
-                "role": "CHOIR_1",
-                "stanza": 3,
+                "role": "CHOIR_2",
+                "stanza": 4,
                 "lines": [
                   "Vinh chúc quỳ dâng Chúa Giêsu,",
                   "Chính là Vua cả rất nhân từ,",

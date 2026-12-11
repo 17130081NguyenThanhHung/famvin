@@ -243,8 +243,8 @@ test('Rule 2 — Continuous single-unit multi-segment psalm (e.g. 2 parts of Tv 
 });
 
 test('Rule 3 — All 28 days × 3 Midday hours in 4-Week Psalter have valid psalms, clean titles, and bumped DATA_SCHEMA_VERSION', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.11.2');
-  assert.equal(DATA_VERSION, '2026.12.11.2');
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.11.3');
+  assert.equal(DATA_VERSION, '2026.12.11.3');
 
   for (const week of [1, 2, 3, 4] as const) {
     const filePath = path.resolve(process.cwd(), `public/data/kpv-book/psalter-w${week}.json`);

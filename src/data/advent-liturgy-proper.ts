@@ -1698,7 +1698,7 @@ function buildIntercessionsBlocks(intercessions: AdventIntercessions): Structure
   ];
 }
 
-const PSALM_SECTION_TITLE_RE = /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+(?!Tin\s+Mừng))/i;
+const PSALM_SECTION_TITLE_RE = /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Tc\s+(?!Tin\s+Mừng))/i;
 const INVITATORY_TV94_TITLE_RE = /^T[Vv]\s*94(?:\s|$|\()/i;
 const GOSPEL_CANTICLE_BODY_RE = /^(?:Thánh\s+ca\s+Tin\s+Mừng|Benedictus|Magnificat)/i;
 const GIAO_DAU_RE = /^Giáo\s+đầu/i;

@@ -924,29 +924,28 @@ function mergePartialSeasonalWithPsalter(
     return seasonalSections;
   }
 
-  const merged = psalterSections.map((s) => ({ ...s, blocks: [...s.blocks] }));
+  let merged = psalterSections.map((s) => ({ ...s, blocks: [...s.blocks] }));
 
-  // Replace matching hymn, antiphons/psalms, reading, or collect from seasonal fragment
-  const seasonalHymn = seasonalSections.find((s) => HYMN_TITLE_RE.test((s.title ?? '').trim()));
-  if (seasonalHymn) {
-    const idx = merged.findIndex((s) => HYMN_TITLE_RE.test((s.title ?? '').trim()));
-    if (idx >= 0) merged[idx] = seasonalHymn;
-  }
+  // Strictly replace single-value slots (never append a second copy when base already has one)
+  const replaceSingleSlot = (matcher: RegExp, fallbackAppend = false) => {
+    const seasonalMatch = seasonalSections.find((s) => matcher.test((s.title ?? '').trim()));
+    if (!seasonalMatch) return;
+    const firstIdx = merged.findIndex((s) => matcher.test((s.title ?? '').trim()));
+    if (firstIdx >= 0) {
+      merged[firstIdx] = seasonalMatch;
+      merged = merged.filter((s, idx) => idx === firstIdx || !matcher.test((s.title ?? '').trim()));
+    } else if (fallbackAppend) {
+      merged.push(seasonalMatch);
+    }
+  };
 
-  const seasonalGiaoDau = seasonalSections.find((s) => GIAO_DAU_TITLE_RE.test((s.title ?? '').trim()));
-  if (seasonalGiaoDau) {
-    const idx = merged.findIndex((s) => GIAO_DAU_TITLE_RE.test((s.title ?? '').trim()));
-    if (idx >= 0) merged[idx] = seasonalGiaoDau;
-  }
-
-  const seasonalCollect = seasonalSections.find((s) =>
-    CLOSING_PRAYER_TITLE_RE.test((s.title ?? '').trim())
-  );
-  if (seasonalCollect) {
-    const idx = merged.findIndex((s) => CLOSING_PRAYER_TITLE_RE.test((s.title ?? '').trim()));
-    if (idx >= 0) merged[idx] = seasonalCollect;
-    else merged.push(seasonalCollect);
-  }
+  replaceSingleSlot(HYMN_TITLE_RE);
+  replaceSingleSlot(GIAO_DAU_TITLE_RE);
+  replaceSingleSlot(/^Lời\s+Chúa\b/i);
+  replaceSingleSlot(/^Xướng\s+đáp\b/i);
+  replaceSingleSlot(/^(?:Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng|Tc\s+Tin\s+Mừng(?:\s+ĐC\b.*|\s*$))/i);
+  replaceSingleSlot(/^Lời\s+cầu\b/i);
+  replaceSingleSlot(CLOSING_PRAYER_TITLE_RE, true);
 
   // If seasonal fragment has 2+ psalms/canticles (excluding Invitatory Tv 94/99 and Gospel Canticle),
   // replace the psalter's psalmody block cleanly instead of duplicating psalms.
@@ -954,7 +953,7 @@ function mergePartialSeasonalWithPsalter(
     const t = title.trim();
     if (/^tv\s*(?:94|99)\b/i.test(t)) return false;
     if (/tc\s*tin\s*mừng|thánh\s*ca\s*tin\s*mừng|benedictus|magnificat/i.test(t)) return false;
-    return /^(?:ca\s*vịnh|tv\s*\d+|tc\s+[a-zđà-ỹ])/i.test(t);
+    return /^(?:ca\s*vịnh|tv\s*\d+|thánh\s*vịnh\s*\d+|tc\s+[a-zđà-ỹ])/i.test(t);
   };
   const seasonalPsalms = seasonalSections.filter((s) => isPsalmodySection(s.title ?? ''));
   if (seasonalPsalms.length >= 2) {
@@ -1000,11 +999,33 @@ export function mergeCmsProperOverridesIntoBaseSections(
     return safeProper;
   }
 
-  const merged = safeBase.map((sec) => ({
+  let merged = safeBase.map((sec) => ({
     ...sec,
     titleByLang: sec.titleByLang ?? {},
     blocksByLang: sec.blocksByLang ?? {},
   }));
+
+  const replaceAllMatching = (
+    matcher: RegExp,
+    replacement: HourSectionItem,
+    fallbackPosition: 'unshift' | 'push'
+  ) => {
+    const firstIdx = merged.findIndex((s) =>
+      matcher.test((s.titleByLang?.vi ?? s.titleByLang?.en ?? '').toLowerCase())
+    );
+    if (firstIdx >= 0) {
+      merged[firstIdx] = replacement;
+      merged = merged.filter(
+        (s, idx) =>
+          idx === firstIdx ||
+          !matcher.test((s.titleByLang?.vi ?? s.titleByLang?.en ?? '').toLowerCase())
+      );
+    } else if (fallbackPosition === 'unshift') {
+      merged.unshift(replacement);
+    } else {
+      merged.push(replacement);
+    }
+  };
 
   for (const rawProper of safeProper) {
     const properSec: HourSectionItem = {
@@ -1014,23 +1035,13 @@ export function mergeCmsProperOverridesIntoBaseSections(
     };
     const title = (properSec.titleByLang.vi ?? properSec.titleByLang.en ?? '').toLowerCase();
     if (/lời\s*nguyện|collect|oratio/i.test(title)) {
-      const idx = merged.findIndex((s) =>
-        /lời\s*nguyện|collect|oratio/i.test((s.titleByLang?.vi ?? s.titleByLang?.en ?? '').toLowerCase())
-      );
-      if (idx >= 0) {
-        merged[idx] = properSec;
-      } else {
-        merged.push(properSec);
-      }
+      replaceAllMatching(/lời\s*nguyện|collect|oratio/i, properSec, 'push');
     } else if (/thánh\s*thi|hymn/i.test(title)) {
-      const idx = merged.findIndex((s) =>
-        /thánh\s*thi|hymn/i.test((s.titleByLang?.vi ?? s.titleByLang?.en ?? '').toLowerCase())
-      );
-      if (idx >= 0) {
-        merged[idx] = properSec;
-      } else {
-        merged.unshift(properSec);
-      }
+      replaceAllMatching(/thánh\s*thi|hymn/i, properSec, 'unshift');
+    } else if (/^lời\s*chúa|short\s*reading/i.test(title)) {
+      replaceAllMatching(/^lời\s*chúa|short\s*reading/i, properSec, 'push');
+    } else if (/^xướng\s*đáp|short\s*responsory/i.test(title)) {
+      replaceAllMatching(/^xướng\s*đáp|short\s*responsory/i, properSec, 'push');
     } else if (/điệp\s*ca|antiphon|benedictus|magnificat/i.test(title)) {
       const idx = merged.findIndex((s) =>
         /tc\s*tin\s*mừng|thánh\s*ca\s*tin\s*mừng|benedictus|magnificat/i.test(

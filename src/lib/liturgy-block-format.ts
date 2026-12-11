@@ -1,10 +1,16 @@
 import type { HourSectionItem, StructuredLiturgyBlock } from '../types/liturgy';
 
 const RED_HEADING_RE =
-  /^(?:Ca\s+[Vv][iị]nh(?:\s*[·•:\-–—/]?\s*.*)?|T[Vv]\s*\d+(?:\s*[A-Za-z])?(?:\s*\(\d+\))?(?:[,.\s\-–—].*)?|Thánh\s+[Vv]ịnh(?:\s+.*)?|Thánh\s+[Tt]hi(?:\s*[·•:\-–—(\s].*)?|Thánh\s+ca(?:\s+.*)?|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ][a-zà-ỹđ]*\s*\d+.*)|(?:Giờ\s+(?:Ba|Sáu|Chín))(?:\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi)?|Mùa\s+(?:Phục\s+Sinh|Chay|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+Phục\s+Sinh|\*?Kết\s+thúc(?:\s*:.*)?|[IVX]{1,4}\.)$/i;
+  /^(?:Ca\s+[Vv][iị]nh(?:\s*[·•:\-–—/]?\s*.*)?|T[Vv]\s*\d+(?:\s*[A-Za-z])?(?:\s*\(\d+\))?(?:[,.\s\-–—].*)?|Thánh\s+[Vv]ịnh\s*(?:\d+(?:\s*[A-Za-z])?(?:\s*\(\d+\))?(?:[,.\s\-–—].*)?|Giáo\s+đầu(?:\s+.*)?)|Thánh\s+[Tt]hi(?:\s*[·•:\-–—(\s].*)?|Thánh\s+ca\s*(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ][a-zà-ỹđ]*\s*\d+.*|“|")|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ][a-zà-ỹđ]*\s*\d+.*)|(?:Giờ\s+(?:Ba|Sáu|Chín))(?:\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi)?|Mùa\s+(?:Phục\s+Sinh|Chay|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+Phục\s+Sinh|\*?Kết\s+thúc(?:\s*:.*)?|[IVX]{1,4}\.)$/i;
+
+const HYMN_SECTION_TITLE_RE =
+  /^(?:Thánh\s+thi|Hymn|Hymne|Himno|Hymnus|Inno)\b/i;
+
+const HYMN_INTERNAL_HEADING_RE =
+  /^(?:Thánh\s+[Tt]hi(?:\s*[·•:\-–—(\s].*)?|(?:Giờ\s+(?:Ba|Sáu|Chín))(?:\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi)?|Mùa\s+(?:Phục\s+Sinh|Chay|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+Phục\s+Sinh|\*?Kết\s+thúc(?:\s*:.*)?|[IVX]{1,4}\.)$/i;
 
 const PSALM_OR_CANTICLE_SECTION_RE =
-  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+|Thánh\s+ca|Ps(?:alm)?\s*\d+)/i;
+  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+|Thánh\s+ca|Ps(?:alm)?\s*\d+)/i;
 
 const INTERCESSIONS_SECTION_RE =
   /^(?:Lời\s+cầu|Intercessions|Prière\s+d['’]intercession|Preces|Intercessioni)/i;
@@ -662,11 +668,16 @@ export function normalizeDisplayBlocks(
         }
       };
 
+      const isHymnSection = Boolean(sectionTitle && HYMN_SECTION_TITLE_RE.test(sectionTitle.trim()));
+
       for (const rawLine of rawLines) {
         const ln = normalizeLiturgicalHeadingText(rawLine);
         if (!ln) continue;
 
-        if (isLiturgicalRedHeading(ln)) {
+        const isHeadingLine = isHymnSection
+          ? HYMN_INTERNAL_HEADING_RE.test(ln)
+          : isLiturgicalRedHeading(ln);
+        if (isHeadingLine) {
           flushVerse();
           flushAntiphon();
           result.push({ type: 'rubric', label: 'HEADING', text: ln });
@@ -870,7 +881,7 @@ const NON_PSALM_CONTAINS_RE =
   /\b(?:Te\s+Deum|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli)\b|&\s*(?:Lời\s+Nguyện|Prayer|Oraison)\b/i;
 
 const PSALM_OR_CANTICLE_CLOSURE_TITLE_RE =
-  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ]*)|Thánh\s+ca|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
+  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ]*)|Thánh\s+ca|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
 
 const PSALM_OR_CANTICLE_CITATION_RE =
   /^(?:T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Ps(?:alm)?\s*\d+|Đn\s*3\s*[,.:]\s*57|Dn\s*3\s*[,.:]\s*57|Lc\s*1\s*[,.:]\s*(?:46|68)|Lc\s*2\s*[,.:]\s*29|(?:Ep|Kh|Pl|Cl|Is|Tb|Xh|Gr|Ed|Kb|Gđt|Kn|Hc|Đnl|1\s*Sm|1\s*Sb|1\s*Pr|1\s*Tm)\s+\d+)/i;
@@ -1484,6 +1495,13 @@ export function enrichPsalmCanticleClosingBlocks(
     return normalizedBlocks;
   }
 
+  // Absolute liturgical rule: Hymns ("Thánh thi") NEVER receive an automatic Doxology ("Sáng Danh")
+  // or repeated Antiphon frame — strip any accidental doxology blocks and end at the final stanza.
+  const trimmedTitle = (options.sectionTitle ?? '').trim();
+  if (trimmedTitle && HYMN_REALIGN_TITLE_RE.test(trimmedTitle)) {
+    return normalizedBlocks.filter((b) => !isDoxologyBlock(b));
+  }
+
   const units = options.keepAsSingleUnit
     ? [normalizedBlocks]
     : splitIntoPsalmUnits(normalizedBlocks);
@@ -1517,9 +1535,10 @@ export function enrichPsalmCanticleClosingBlocks(
 }
 
 const STANDALONE_CA_VINH_RE = /^Ca\s+[Vv][iị]nh$/i;
-const HYMN_REALIGN_TITLE_RE = /^(?:Thánh\s+[Tt]hi|Hymn|Hymne|Himno|Inno)\b/i;
+const HYMN_REALIGN_TITLE_RE =
+  /^(?:Thánh\s+[Tt]hi|Giờ\s+(?:Ba|Sáu|Chín)\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi|Hymn|Hymne|Himno|Inno)\b/i;
 const PSALM_REALIGN_BODY_TITLE_RE =
-  /^(?:Ca\s+[Vv][iị]nh\s*[·•:\-–—]|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh|Tc\s+(?!Tin\s+Mừng(?:\s+ĐC\b.*|\s*$))|Thánh\s+ca\s+(?!Tin\s+Mừng\s*$)|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+)/i;
+  /^(?:Ca\s+[Vv][iị]nh\s*[·•:\-–—]|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Tc\s+(?!Tin\s+Mừng(?:\s+ĐC\b.*|\s*$))|Thánh\s+ca\s+(?!Tin\s+Mừng\s*$)|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+)/i;
 
 function joinCleanAntiphonLines(lines: string[]): string {
   return lines

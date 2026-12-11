@@ -14,6 +14,11 @@ import {
   normalizePdfHourReadingSections,
   realignPdfHourSectionAntiphons,
 } from './liturgy-block-format';
+import {
+  composeAdventHourWithPsalter,
+  getAdventDayKey,
+  getAdventDayProper,
+} from '../data/advent-liturgy-proper';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -1512,7 +1517,11 @@ export async function resolveVerbatimPdfHourSections(params: {
     effectiveSeasonal?.psalterWeek ?? resolvedDay.psalterWeek;
 
   const { month, day, mmdd, dayOfWeek } = parseLocalDateParts(effectiveDateISO);
-  const { dayOfWeek: todayDayOfWeek } = parseLocalDateParts(resolvedDay.localDateISO);
+  const {
+    month: todayMonth,
+    day: todayDay,
+    dayOfWeek: todayDayOfWeek,
+  } = parseLocalDateParts(resolvedDay.localDateISO);
 
   // If a Solemnity was canonically transferred (e.g., Dec 8 -> Dec 9), look up its original Sanctorale date
   const lookupMonth = sourceMonth ?? month;
@@ -1541,6 +1550,49 @@ export async function resolveVerbatimPdfHourSections(params: {
     sourceLabel: string;
     idPrefix: string;
   } | null> => {
+    // Authoritative Advent Day-Key resolution (Weeks I–III, Sundays I–IV, and Dec 17–24):
+    // Always inherits exact 4-Week Psalter psalmody (Ca vịnh) while overlaying each day's
+    // distinct official Vietnamese Các Giờ Kinh Phụng Vụ (HĐGMVN) Invitatory, Advent Hymns,
+    // Short Readings, Short Responsories, Benedictus/Magnificat Antiphons (incl. O-Antiphons),
+    // Intercessions, and Collect — preventing Week I texts from bleeding into Weeks II–III.
+    if (effectiveSeason === 'ADVENT') {
+      const adventDayKey = getAdventDayKey({
+        seasonWeek: effectiveSeasonWeek,
+        month,
+        day,
+        dayOfWeek,
+      });
+      if (adventDayKey) {
+        const psalterBase = await loadPsalterBaseHour(
+          effectivePsalterWeek,
+          dayOfWeek,
+          activeHour
+        );
+        if (psalterBase.sections.length > 0) {
+          const adventProper = getAdventDayProper(adventDayKey);
+          const composed = composeAdventHourWithPsalter({
+            psalterSections: psalterBase.sections,
+            activeHour,
+            dayKey: adventDayKey,
+            effectiveMonth: month,
+            effectiveDay: day,
+            calendarMonth: todayMonth,
+            calendarDay: todayDay,
+          });
+          const cleanAdventLabel =
+            overrideBaseLabel ??
+            (displayedTitle && displayedSlug !== 'seasonal-default'
+              ? displayedTitle
+              : adventProper.titleVi);
+          return {
+            sections: composed,
+            idPrefix: `advent-${adventDayKey}-${activeHour}`,
+            sourceLabel: `${cleanAdventLabel} (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`,
+          };
+        }
+      }
+    }
+
     const seasonLookup = resolveSeasonLookup({
       season: effectiveSeason,
       seasonWeek: effectiveSeasonWeek,

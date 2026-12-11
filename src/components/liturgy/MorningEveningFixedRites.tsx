@@ -1,0 +1,206 @@
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import {
+  getClosingRiteContent,
+  getOurFatherContent,
+  type PresiderRoleOption,
+} from '../../data/morning-evening-fixed-rites';
+
+/**
+ * Renders text with subtle liturgical red cadence slashes (` / `) matching printed breviaries.
+ */
+function CadenceText({ text }: { text: string }) {
+  const parts = text.split(/(\s*\/\s*)/);
+  return (
+    <>
+      {parts.map((part, idx) =>
+        /^\s*\/\s*$/.test(part) ? (
+          <span
+            key={idx}
+            className="mx-1 font-normal select-none"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            /
+          </span>
+        ) : (
+          <React.Fragment key={idx}>{part}</React.Fragment>
+        )
+      )}
+    </>
+  );
+}
+
+/**
+ * Canonical KINH LẠY CHA (Our Father) block between Lời cầu and Lời nguyện
+ * in Morning Prayer (Kinh Sáng) and Evening Prayer (Kinh Chiều).
+ * Collapsed by default like a printed breviary, with a clean "Xem toàn văn" toggle.
+ */
+export function OurFatherSectionBlock({ lang }: { lang: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const content = getOurFatherContent(lang);
+
+  return (
+    <div
+      data-testid="our-father-section"
+      className="py-1 space-y-3"
+    >
+      <div className="flex flex-wrap items-baseline justify-between gap-2.5">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <h3
+            className="font-reader-subheading font-semibold uppercase tracking-wide"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            {content.heading}
+          </h3>
+          <span
+            className="font-reader-rubric italic font-medium"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            {content.rubric}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          data-testid="our-father-toggle-btn"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors hover:opacity-90 cursor-pointer shrink-0"
+          style={{
+            borderColor: 'var(--v-border)',
+            backgroundColor: expanded ? 'var(--v-bg-secondary)' : 'transparent',
+            color: 'var(--v-rubric)',
+          }}
+        >
+          <span>{expanded ? content.collapseLabel : content.expandLabel}</span>
+          {expanded ? (
+            <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      {expanded && (
+        <div
+          data-testid="our-father-full-text"
+          className="px-4 py-3.5 rounded-lg border border-l-[3px] space-y-3"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderTopColor: 'var(--v-border)',
+            borderRightColor: 'var(--v-border)',
+            borderBottomColor: 'var(--v-border)',
+            borderLeftColor: 'var(--v-rubric)',
+          }}
+        >
+          {content.stanzas.map((lines, stanzaIdx) => (
+            <div
+              key={stanzaIdx}
+              className="font-reader leading-relaxed space-y-0.5"
+              style={{ color: 'var(--v-text-primary)' }}
+            >
+              {lines.map((line, lineIdx) => (
+                <p key={lineIdx} className="m-0">
+                  {line}
+                </p>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Canonical KẾT THÚC (Concluding Rite) block at the end of Morning Prayer (Kinh Sáng)
+ * and Evening Prayer (Kinh Chiều) with 1-tap switching between:
+ * - Ordained presider (Chủ sự là linh mục hoặc phó tế — default)
+ * - Lay presider / individual (Chủ sự không phải là linh mục hoặc phó tế)
+ */
+export function ClosingRiteSectionBlock({
+  lang,
+  presiderRole,
+  onSelectRole,
+}: {
+  lang: string;
+  presiderRole: PresiderRoleOption;
+  onSelectRole: (role: PresiderRoleOption) => void;
+}) {
+  const content = getClosingRiteContent(lang);
+  const activeLines = content.linesByRole[presiderRole] ?? content.linesByRole.ordained;
+  const roles: PresiderRoleOption[] = ['ordained', 'lay'];
+
+  return (
+    <div
+      data-testid="closing-rite-section"
+      className="pt-5 border-t space-y-4"
+      style={{ borderColor: 'var(--v-border)' }}
+    >
+      <h3
+        className="font-reader-subheading font-semibold uppercase tracking-wide"
+        style={{ color: 'var(--v-rubric)' }}
+      >
+        {content.heading}
+      </h3>
+
+      {/* Editorial 2-tab selector with prominent liturgical red bottom underline */}
+      <div
+        role="tablist"
+        aria-label={content.heading}
+        className="flex flex-wrap items-stretch gap-x-6 gap-y-2 border-b"
+        style={{ borderColor: 'var(--v-border)' }}
+      >
+        {roles.map((role) => {
+          const isActive = presiderRole === role;
+          return (
+            <button
+              key={role}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              data-testid={`closing-rite-tab-${role}`}
+              onClick={() => onSelectRole(role)}
+              className="relative pb-2.5 text-left font-reader-rubric transition-colors cursor-pointer -mb-px border-b-2"
+              style={{
+                borderBottomColor: isActive ? 'var(--v-rubric)' : 'transparent',
+                color: isActive ? 'var(--v-rubric)' : 'var(--v-text-muted)',
+                fontWeight: isActive ? 600 : 500,
+              }}
+            >
+              {content.tabLabels[role]}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Aligned 2-column rubric dialogue: left red speaker label, right crisp serif text */}
+      <div
+        role="tabpanel"
+        data-testid="closing-rite-dialogue"
+        data-presider-role={presiderRole}
+        className="space-y-2.5 pt-1"
+      >
+        {activeLines.map((line, idx) => (
+          <div
+            key={`${presiderRole}-${idx}`}
+            className="grid grid-cols-[5.75rem_1fr] sm:grid-cols-[6.75rem_1fr] gap-x-3.5 items-baseline"
+          >
+            <span
+              className="font-reader-rubric font-semibold select-none"
+              style={{ color: 'var(--v-rubric)' }}
+            >
+              {line.speakerLabel}
+            </span>
+            <p
+              className="font-reader m-0 leading-relaxed"
+              style={{ color: 'var(--v-text-primary)' }}
+            >
+              <CadenceText text={line.text} />
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

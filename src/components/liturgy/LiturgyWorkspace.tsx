@@ -99,6 +99,10 @@ import { StructuredLiturgyRenderer } from './StructuredLiturgyRenderer';
 import { InvitatoryPsalmSelector } from './InvitatoryPsalmSelector';
 import { ComplineHymnSelector } from './ComplineHymnSelector';
 import { ComplineMarianSelector } from './ComplineMarianSelector';
+import {
+  ClosingRiteSectionBlock,
+  OurFatherSectionBlock,
+} from './MorningEveningFixedRites';
 import { InDayOptionTabs } from './InDayOptionTabs';
 import { KpvBookBrowserModal } from './KpvBookBrowserModal';
 import { VincentianMissalModal } from './VincentianMissalModal';
@@ -115,6 +119,12 @@ import {
   type ComplineHymnId,
   type ComplineMarianId,
 } from '../../data/hour-supplements';
+import {
+  applyMorningEveningFixedRitesToHourItems,
+  loadPresiderRole,
+  savePresiderRole,
+  type PresiderRoleOption,
+} from '../../data/morning-evening-fixed-rites';
 import {
   getHourLabel,
   getIntlLocale,
@@ -265,7 +275,13 @@ export function LiturgyWorkspace({
   const [invitatoryManualChoice, setInvitatoryManualChoice] = useState<InvitatoryPsalmId | null>(null);
   const [complineHymnOverride, setComplineHymnOverride] = useState<ComplineHymnId | null>(null);
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
+  const [presiderRole, setPresiderRole] = useState<PresiderRoleOption>(() => loadPresiderRole());
   const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
+
+  const handleSelectPresiderRole = (role: PresiderRoleOption) => {
+    setPresiderRole(role);
+    savePresiderRole(role);
+  };
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
   const [showFloatingBar, setShowFloatingBar] = useState(false);
   const [bookmarks, setBookmarks] = useState<LiturgicalBookmark[]>(() =>
@@ -992,6 +1008,8 @@ export function LiturgyWorkspace({
     invitatoryPsalmSectionId,
     complineHymnSectionId,
     complineMarianSectionId,
+    ourFatherSectionId,
+    closingRiteSectionId,
   } = useMemo(() => {
     const hasVietnameseHour =
       lang === 'vi' || (prefs.bilingualEnabled && prefs.secondaryLanguage === 'vi');
@@ -1079,13 +1097,19 @@ export function LiturgyWorkspace({
         finalSections = assembled.sections;
       }
 
+      const normalizedReadings = normalizeHourSectionItemReadings(finalSections, lang);
+      const withFixedRites = applyMorningEveningFixedRitesToHourItems(
+        normalizedReadings,
+        currentHour
+      );
+
       return {
-        sections: ensureUniqueHourSectionIds(
-          normalizeHourSectionItemReadings(finalSections, lang)
-        ),
+        sections: ensureUniqueHourSectionIds(withFixedRites.sections),
         invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
         complineHymnSectionId: withCompline.complineHymnSectionId,
         complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
+        ourFatherSectionId: withFixedRites.ourFatherSectionId,
+        closingRiteSectionId: withFixedRites.closingRiteSectionId,
       };
     } catch {
       return {
@@ -1095,6 +1119,8 @@ export function LiturgyWorkspace({
         invitatoryPsalmSectionId: null,
         complineHymnSectionId: null,
         complineMarianSectionId: null,
+        ourFatherSectionId: null,
+        closingRiteSectionId: null,
       };
     }
   }, [
@@ -2372,6 +2398,39 @@ export function LiturgyWorkspace({
                 const isComplineMarianSection =
                   Boolean(complineMarianSectionId) &&
                   section.id === complineMarianSectionId;
+                const isOurFatherSection =
+                  Boolean(ourFatherSectionId) && section.id === ourFatherSectionId;
+                const isClosingRiteSection =
+                  Boolean(closingRiteSectionId) && section.id === closingRiteSectionId;
+
+                if (isOurFatherSection) {
+                  return (
+                    <section
+                      key={section.id}
+                      id={`hour-section-${section.id}`}
+                      className="scroll-mt-24"
+                    >
+                      <OurFatherSectionBlock lang={lang} />
+                    </section>
+                  );
+                }
+
+                if (isClosingRiteSection) {
+                  return (
+                    <section
+                      key={section.id}
+                      id={`hour-section-${section.id}`}
+                      className="scroll-mt-24"
+                    >
+                      <ClosingRiteSectionBlock
+                        lang={lang}
+                        presiderRole={presiderRole}
+                        onSelectRole={handleSelectPresiderRole}
+                      />
+                    </section>
+                  );
+                }
+
                 const bookmarkId = buildPassageBookmarkId({
                   kind: 'HOUR',
                   dateISO: resolvedDay.localDateISO,

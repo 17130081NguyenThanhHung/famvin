@@ -37,7 +37,7 @@ const BUILTIN_ROUTE_LANG_SET = new Set<string>(BUILTIN_ROUTE_LANG_CODES);
 
 export type LocalizedDictLang = 'vi' | 'en' | 'fr' | 'es' | 'it' | 'la';
 export type MainRoute = 'LITURGY' | 'HERITAGE' | 'PRAYERS' | 'ADMIN';
-export type LiturgySubModule = 'HOURS' | 'MASS' | 'BOOKMARKS';
+export type LiturgySubModule = 'HOURS' | 'MISSAL' | 'MASS' | 'BOOKMARKS';
 export type HeritageSubTab = 'LIBRARY' | 'SAINTS' | 'SUPERIORS' | 'PROVINCES';
 export type BrowserNavigationType =
   | 'navigate'
@@ -90,14 +90,14 @@ export const ROOT_SEGMENTS_BY_LANG: Record<LocalizedDictLang, Record<MainRoute, 
 
 export const LITURGY_SUBMODULE_SLUGS_BY_LANG: Record<
   LocalizedDictLang,
-  { MASS: string; BOOKMARKS: string }
+  { MISSAL: string; MASS: string; BOOKMARKS: string }
 > = {
-  vi: { MASS: 'bai-doc', BOOKMARKS: 'da-luu' },
-  en: { MASS: 'readings', BOOKMARKS: 'bookmarks' },
-  fr: { MASS: 'lectures', BOOKMARKS: 'favoris' },
-  es: { MASS: 'lecturas', BOOKMARKS: 'marcadores' },
-  it: { MASS: 'letture', BOOKMARKS: 'segnalibri' },
-  la: { MASS: 'lectiones', BOOKMARKS: 'signa' },
+  vi: { MISSAL: 'sach-le', MASS: 'bai-doc', BOOKMARKS: 'da-luu' },
+  en: { MISSAL: 'missal', MASS: 'readings', BOOKMARKS: 'bookmarks' },
+  fr: { MISSAL: 'missel', MASS: 'lectures', BOOKMARKS: 'favoris' },
+  es: { MISSAL: 'misal', MASS: 'lecturas', BOOKMARKS: 'marcadores' },
+  it: { MISSAL: 'messale', MASS: 'letture', BOOKMARKS: 'segnalibri' },
+  la: { MISSAL: 'missale', MASS: 'lectiones', BOOKMARKS: 'signa' },
 };
 
 export const HOUR_SLUGS_BY_LANG: Record<
@@ -351,6 +351,18 @@ for (const table of Object.values(ROOT_SEGMENTS_BY_LANG)) {
   }
 }
 
+const MISSAL_SUBMODULE_SLUGS = new Set<string>([
+  'sach-le',
+  'sach-le-vinh-son',
+  'missal',
+  'vincentian-missal',
+  'missel',
+  'misal',
+  'messale',
+  'missale',
+  ...Object.values(LITURGY_SUBMODULE_SLUGS_BY_LANG).map((entry) => entry.MISSAL),
+]);
+
 const MASS_SUBMODULE_SLUGS = new Set<string>([
   'bai-doc',
   'bai-doc-thanh-le',
@@ -437,6 +449,7 @@ export type ParsedAppRoute =
       subModule: LiturgySubModule;
       dateISO: string | null;
       hour: LiturgicalHourType | null;
+      missalSaintSlug?: string | null;
       lang: string | null;
     }
   | {
@@ -620,6 +633,9 @@ function parseLiturgyTailSegment(
   seg: string
 ): { subModule: LiturgySubModule; hour: LiturgicalHourType | null } | null {
   const norm = toSlug(seg);
+  if (MISSAL_SUBMODULE_SLUGS.has(norm)) {
+    return { subModule: 'MISSAL', hour: null };
+  }
   if (MASS_SUBMODULE_SLUGS.has(norm)) {
     return { subModule: 'MASS', hour: null };
   }
@@ -651,12 +667,23 @@ export function isKnownAppPathname(pathname: string, extraLangs?: string[]): boo
   if (matchedMain === 'LITURGY') {
     const seg1 = segments[1];
     const seg2 = segments[2];
+    const seg3 = segments[3];
     if (!seg1) return true;
     if (isValidLocalDateISO(seg1)) {
       if (!seg2) return true;
-      return parseLiturgyTailSegment(seg2) !== null;
+      const tail = parseLiturgyTailSegment(seg2);
+      if (!tail) return false;
+      if (tail.subModule === 'MISSAL') {
+        return segments.length <= 4;
+      }
+      return !seg3;
     }
-    return parseLiturgyTailSegment(seg1) !== null;
+    const directTail = parseLiturgyTailSegment(seg1);
+    if (!directTail) return false;
+    if (directTail.subModule === 'MISSAL') {
+      return segments.length <= 3;
+    }
+    return !seg2;
   }
   if (matchedMain === 'HERITAGE') {
     return segments.length <= 2;
@@ -691,6 +718,7 @@ export function parseAppPathname(
   if (matchedMain === 'LITURGY') {
     const seg1 = segments[1];
     const seg2 = segments[2];
+    const seg3 = segments[3];
     if (!seg1) {
       return { main: 'LITURGY', subModule: 'HOURS', dateISO: null, hour: null, lang };
     }
@@ -702,8 +730,11 @@ export function parseAppPathname(
           return {
             main: 'LITURGY',
             subModule: tail.subModule,
-            dateISO: seg1,
+            dateISO: tail.subModule === 'MISSAL' ? null : seg1,
             hour: tail.hour,
+            ...(tail.subModule === 'MISSAL'
+              ? { missalSaintSlug: seg3 ? toSlug(seg3) : null }
+              : {}),
             lang,
           };
         }
@@ -711,7 +742,7 @@ export function parseAppPathname(
       return { main: 'LITURGY', subModule: 'HOURS', dateISO: seg1, hour: null, lang };
     }
 
-    // Shorthand: /phung-vu/kinh-sang, /en/liturgy/readings, /fr/liturgie/lectures, /la/liturgia/lectiones
+    // Shorthand: /phung-vu/sach-le/:saintSlug, /en/liturgy/missal/:saintSlug, /phung-vu/kinh-sang, /en/liturgy/readings
     const directTail = parseLiturgyTailSegment(seg1);
     if (directTail) {
       return {
@@ -719,6 +750,9 @@ export function parseAppPathname(
         subModule: directTail.subModule,
         dateISO: null,
         hour: directTail.hour,
+        ...(directTail.subModule === 'MISSAL'
+          ? { missalSaintSlug: seg2 ? toSlug(seg2) : null }
+          : {}),
         lang,
       };
     }
@@ -788,6 +822,7 @@ export function buildLiturgyPath(options?: {
   dateISO?: string | null;
   subModule?: LiturgySubModule;
   hour?: LiturgicalHourType | null;
+  missalSaintSlug?: string | null;
   lang?: string | null;
 }): string {
   const lang = options?.lang;
@@ -800,7 +835,10 @@ export function buildLiturgyPath(options?: {
   const subModule = options?.subModule ?? 'HOURS';
 
   let base = `/${root}`;
-  if (subModule === 'MASS') {
+  if (subModule === 'MISSAL') {
+    const saintSlug = options?.missalSaintSlug ? toSlug(options.missalSaintSlug) : '';
+    base = saintSlug ? `/${root}/${subDict.MISSAL}/${saintSlug}` : `/${root}/${subDict.MISSAL}`;
+  } else if (subModule === 'MASS') {
     base = dateISO ? `/${root}/${dateISO}/${subDict.MASS}` : `/${root}/${subDict.MASS}`;
   } else if (subModule === 'BOOKMARKS') {
     base = dateISO
@@ -920,10 +958,18 @@ export function translateAppPathname(options: {
   const parsed = parseAppPathname(pathname, extraLangs);
 
   if (parsed.main === 'LITURGY') {
+    let nextMissalSlug = parsed.missalSaintSlug ?? null;
+    if (parsed.subModule === 'MISSAL' && parsed.missalSaintSlug && saints) {
+      const matchedSaint = findSaintBySlug(saints, parsed.missalSaintSlug);
+      if (matchedSaint) {
+        nextMissalSlug = getSaintRouteSlug(matchedSaint, targetLang);
+      }
+    }
     return buildLiturgyPath({
       dateISO: parsed.dateISO,
       subModule: parsed.subModule,
       hour: parsed.hour,
+      missalSaintSlug: nextMissalSlug,
       lang: targetLang,
     });
   }

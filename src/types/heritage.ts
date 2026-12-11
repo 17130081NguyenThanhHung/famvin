@@ -1,4 +1,8 @@
-import type { StructuredLiturgyBlock } from './liturgy';
+import type {
+  CommonOfSaintsCode,
+  LiturgicalColor,
+  StructuredLiturgyBlock,
+} from './liturgy';
 
 export type CanonizationRank = 'SAINT' | 'BLESSED' | 'VENERABLE' | 'SERVANT_OF_GOD';
 export type BookCategory =
@@ -15,6 +19,53 @@ export type PrayerCategory =
   | 'LITANY'
   | 'COMMUNITY_RITE';
 
+/**
+ * Proper Liturgy of the Hours fields stored directly on a unified VincentianSaintRecord.
+ * Syncs automatically into the Liturgy of the Hours slot override layer.
+ */
+export interface SaintLiturgyHoursProper {
+  invitatoryAntiphonByLang?: Record<string, string>;
+  hymnByLang?: Record<string, string>;
+  morningAntiphonByLang?: Record<string, string>;
+  eveningAntiphonByLang?: Record<string, string>;
+  reading2Citation?: string;
+  reading2ByLang?: Record<string, string>;
+  responsory2ByLang?: Record<string, string>;
+  intercessionsByLang?: Record<string, string>;
+  collectByLang?: Record<string, string>;
+}
+
+/**
+ * Proper Vincentian Missal (Sách Lễ Vinh Sơn) fields stored directly on a unified VincentianSaintRecord.
+ * Supports sanitized rich HTML (including liturgical red rubrics) and automatic Common of Saints fallback.
+ */
+export interface SaintMissalProper {
+  commonFallback?: CommonOfSaintsCode;
+  entranceAntiphonCitation?: string;
+  entranceAntiphonByLang?: Record<string, string>;
+  collectByLang?: Record<string, string>;
+  firstReadingCitation?: string;
+  firstReadingIntroByLang?: Record<string, string>;
+  firstReadingByLang?: Record<string, string>;
+  responsorialPsalmCitation?: string;
+  responsorialPsalmResponseByLang?: Record<string, string>;
+  responsorialPsalmByLang?: Record<string, string>;
+  secondReadingCitation?: string;
+  secondReadingIntroByLang?: Record<string, string>;
+  secondReadingByLang?: Record<string, string>;
+  gospelAcclamationCitation?: string;
+  gospelAcclamationByLang?: Record<string, string>;
+  gospelCitation?: string;
+  gospelIntroByLang?: Record<string, string>;
+  gospelByLang?: Record<string, string>;
+  prayerOverOfferingsByLang?: Record<string, string>;
+  prefaceTitleByLang?: Record<string, string>;
+  prefaceByLang?: Record<string, string>;
+  communionAntiphonCitation?: string;
+  communionAntiphonByLang?: Record<string, string>;
+  prayerAfterCommunionByLang?: Record<string, string>;
+}
+
 export interface SaintProfile {
   id: string;
   slug: string;
@@ -28,6 +79,12 @@ export interface SaintProfile {
   deathYear?: number;
   canonizationOrBeatificationYear?: number;
   celebrationSlug?: string;
+  /** Unified liturgical rank code (SOLEMNITY | FEAST | OBL_MEMORIAL | OPT_MEMORIAL) synced to Hours & Missal */
+  liturgicalRankCode?: string;
+  /** Unified liturgical vestment color (WHITE | RED | VIOLET | GREEN) synced to Hours & Missal */
+  liturgicalColor?: LiturgicalColor;
+  /** Default Common of Saints for automatic Hours & Missal inheritance */
+  commonOfSaints?: CommonOfSaintsCode;
   portraitUrl?: string;
   translations: Record<
     string,
@@ -40,7 +97,14 @@ export interface SaintProfile {
       fullBiography: string;
     }
   >;
+  /** Sub-record 2: Proper Liturgy of the Hours overrides */
+  liturgyHours?: SaintLiturgyHoursProper;
+  /** Sub-record 3: Proper Vincentian Missal (Sách Lễ Vinh Sơn) texts */
+  missal?: SaintMissalProper;
 }
+
+/** Semantic Single Source of Truth alias for unified Heritage + Hours + Missal records */
+export type VincentianSaintRecord = SaintProfile;
 
 export interface LibraryChapter {
   id: string;

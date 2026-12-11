@@ -105,7 +105,7 @@ import {
 } from './MorningEveningFixedRites';
 import { InDayOptionTabs } from './InDayOptionTabs';
 import { KpvBookBrowserModal } from './KpvBookBrowserModal';
-import { VincentianMissalModal } from './VincentianMissalModal';
+import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
 import { PWAInstallButton } from '../common/PWAInstallControl';
 import {
   applyInvitatoryPsalmSelectionToHourItems,
@@ -176,12 +176,14 @@ interface LiturgyWorkspaceProps {
   routeLiturgyState?: {
     subModule: LiturgySubModule;
     hour: LiturgicalHourType | null;
+    missalSaintSlug?: string | null;
     nonce: number;
   } | null;
   onLiturgyUrlSync?: (next: {
     dateISO: string;
     subModule: LiturgySubModule;
     hour?: LiturgicalHourType | null;
+    missalSaintSlug?: string | null;
   }) => void;
   distractionFree?: boolean;
   onToggleDistractionFree?: () => void;
@@ -264,7 +266,9 @@ export function LiturgyWorkspace({
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [massReadingMode, setMassReadingMode] = useState<'PROPER' | 'SEASONAL'>('PROPER');
   const [kpvBookOpen, setKpvBookOpen] = useState(false);
-  const [missalBookOpen, setMissalBookOpen] = useState(false);
+  const [selectedMissalSaintSlug, setSelectedMissalSaintSlug] = useState<string | null>(
+    () => routeLiturgyState?.missalSaintSlug ?? null
+  );
   const [missalArchive, setMissalArchive] = useState<VincentianMissalArchive | null>(null);
   const [verbatimPdfState, setVerbatimPdfState] = useState<{
     key: string;
@@ -447,6 +451,9 @@ export function LiturgyWorkspace({
     if (!routeLiturgyState) return;
     setActiveSubModule(routeLiturgyState.subModule);
     setManualHourOverride(routeLiturgyState.hour);
+    if (routeLiturgyState.subModule === 'MISSAL') {
+      setSelectedMissalSaintSlug(routeLiturgyState.missalSaintSlug ?? null);
+    }
     if (routeLiturgyState.hour) {
       skipNextDayHourResetRef.current = true;
     } else {
@@ -651,6 +658,17 @@ export function LiturgyWorkspace({
       dateISO: resolvedDay.localDateISO,
       subModule: nextSubModule,
       hour: nextSubModule === 'HOURS' ? currentHour : null,
+      missalSaintSlug: nextSubModule === 'MISSAL' ? selectedMissalSaintSlug : null,
+    });
+  };
+
+  const handleSelectMissalSaintSlug = (slug: string | null) => {
+    setSelectedMissalSaintSlug(slug);
+    onLiturgyUrlSync?.({
+      dateISO: resolvedDay.localDateISO,
+      subModule: 'MISSAL',
+      hour: null,
+      missalSaintSlug: slug,
     });
   };
 
@@ -1825,20 +1843,6 @@ export function LiturgyWorkspace({
                   <span>{uiLabel(lang, 'openKpvBook')}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setMissalBookOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold transition-colors hover:opacity-85 min-h-[44px]"
-                  style={{
-                    borderColor: 'var(--v-border)',
-                    backgroundColor: 'var(--v-bg-secondary)',
-                    color: 'var(--v-text-primary)',
-                  }}
-                >
-                  <BookOpen className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
-                  <span>{uiLabel(lang, 'openVincentianMissal')}</span>
-                </button>
-
                 <PWAInstallButton label={t('installPwa', lang)} />
               </div>
 
@@ -1932,8 +1936,8 @@ export function LiturgyWorkspace({
       </section>
       )}
 
-      {/* In-day Option Tabs (appears automatically on Memorials / multi-feast days; hidden in Distraction-Free Mode) */}
-      {!distractionFree && (
+      {/* In-day Option Tabs (appears automatically on Memorials / multi-feast days; hidden in Distraction-Free & Missal Modes) */}
+      {!distractionFree && activeSubModule !== 'MISSAL' && (
         <InDayOptionTabs
           title={t('optionTabsTitle', prefs.primaryLanguage)}
           options={resolvedDay.availableOptions}
@@ -1942,7 +1946,7 @@ export function LiturgyWorkspace({
         />
       )}
 
-      {/* Core Liturgical Switch: Liturgy of the Hours vs Daily Mass Readings (hidden in Distraction-Free Mode) */}
+      {/* Core Liturgical Switch: Liturgy of the Hours | Vincentian Missal | Daily Mass Readings | Bookmarks */}
       {!distractionFree && (
       <div
         className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b pb-3"
@@ -1957,6 +1961,7 @@ export function LiturgyWorkspace({
             <button
               type="button"
               role="tab"
+              data-testid="liturgy-tab-hours"
               aria-selected={activeSubModule === 'HOURS'}
               onClick={() => handleSelectSubModule('HOURS')}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
@@ -1974,10 +1979,31 @@ export function LiturgyWorkspace({
             </button>
           )}
 
+          <button
+            type="button"
+            role="tab"
+            data-testid="liturgy-tab-missal"
+            aria-selected={activeSubModule === 'MISSAL'}
+            onClick={() => handleSelectSubModule('MISSAL')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
+            style={{
+              backgroundColor:
+                activeSubModule === 'MISSAL' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+              color:
+                activeSubModule === 'MISSAL'
+                  ? 'var(--v-accent-contrast)'
+                  : 'var(--v-text-primary)',
+            }}
+          >
+            <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{uiLabel(lang, 'openVincentianMissal')}</span>
+          </button>
+
           {cms.moduleVisibility.massReadings && (
             <button
               type="button"
               role="tab"
+              data-testid="liturgy-tab-mass"
               aria-selected={activeSubModule === 'MASS'}
               onClick={() => handleSelectSubModule('MASS')}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
@@ -2132,7 +2158,24 @@ export function LiturgyWorkspace({
         </div>
       )}
 
-      {/* Main Sacred Reading Canvas */}
+      {/* Main Sacred Reading Canvas (or Full-Width Vincentian Missal Workspace) */}
+      {activeSubModule === 'MISSAL' ? (
+        <section
+          ref={readingCanvasRef}
+          data-testid="liturgy-reading-canvas"
+          className="w-full scroll-mt-[128px] lg:scroll-mt-[140px]"
+        >
+          <VincentianMissalWorkspace
+            lang={lang}
+            localDateISO={resolvedDay.localDateISO}
+            activeLinkedSaintIds={displayedCelebration.linkedSaintIds}
+            selectedSaintSlug={selectedMissalSaintSlug}
+            onSelectSaintSlug={handleSelectMissalSaintSlug}
+            onOpenSaintInHeritage={onOpenSaintInHeritage}
+            showRubrics={prefs.showRubrics}
+          />
+        </section>
+      ) : (
       <article
         ref={readingCanvasRef}
         data-testid="liturgy-reading-canvas"
@@ -2639,7 +2682,7 @@ export function LiturgyWorkspace({
                   {uiLabel(lang, 'missalSourcePrefix')}{' '}
                   <button
                     type="button"
-                    onClick={() => setMissalBookOpen(true)}
+                    onClick={() => handleSelectSubModule('MISSAL')}
                     className="underline underline-offset-2 hover:opacity-80 font-medium"
                     style={{ color: 'var(--v-accent)' }}
                   >
@@ -2884,6 +2927,7 @@ export function LiturgyWorkspace({
           </>
         )}
       </article>
+      )}
 
       {/* Compact Floating Action Bar on Mobile & iPad when scrolling through prayers */}
       {showFloatingBar && activeSubModule !== 'BOOKMARKS' && (
@@ -2992,13 +3036,6 @@ export function LiturgyWorkspace({
         initialHour={currentHour}
         initialMonth={Number(resolvedDay.localDateISO.slice(5, 7)) || 9}
         initialSeason={resolvedDay.season}
-      />
-
-      <VincentianMissalModal
-        open={missalBookOpen}
-        onClose={() => setMissalBookOpen(false)}
-        lang={lang}
-        initialMmdd={activeMissalFeast?.mmdd ?? null}
       />
     </div>
   );

@@ -422,3 +422,76 @@ test('resolveInitialBootRoute handles direct localized links, legacy cross-langu
   assert.equal(isDetailDeepLinkRoute(parseAppPathname('/en/heritage')), false);
   assert.equal(isDetailDeepLinkRoute(parseAppPathname('/en/heritage/st-vincent-de-paul')), true);
 });
+
+test('Localized Vincentian Missal routes build, parse, and translate across languages with saint slugs', () => {
+  assert.equal(buildLiturgyPath({ subModule: 'MISSAL', lang: 'vi' }), '/phung-vu/sach-le');
+  assert.equal(
+    buildLiturgyPath({ subModule: 'MISSAL', missalSaintSlug: 'thanh-vinh-son-phaolo', lang: 'vi' }),
+    '/phung-vu/sach-le/thanh-vinh-son-phaolo'
+  );
+  assert.equal(buildLiturgyPath({ subModule: 'MISSAL', lang: 'en' }), '/en/liturgy/missal');
+  assert.equal(
+    buildLiturgyPath({ subModule: 'MISSAL', missalSaintSlug: 'st-vincent-de-paul', lang: 'en' }),
+    '/en/liturgy/missal/st-vincent-de-paul'
+  );
+  assert.equal(
+    buildLiturgyPath({ subModule: 'MISSAL', missalSaintSlug: 'saint-vincent-de-paul', lang: 'fr' }),
+    '/fr/liturgie/missel/saint-vincent-de-paul'
+  );
+
+  assert.deepEqual(parseAppPathname('/phung-vu/sach-le'), {
+    main: 'LITURGY',
+    subModule: 'MISSAL',
+    dateISO: null,
+    hour: null,
+    missalSaintSlug: null,
+    lang: null,
+  });
+  assert.deepEqual(parseAppPathname('/phung-vu/sach-le/thanh-vinh-son-phaolo'), {
+    main: 'LITURGY',
+    subModule: 'MISSAL',
+    dateISO: null,
+    hour: null,
+    missalSaintSlug: 'thanh-vinh-son-phaolo',
+    lang: null,
+  });
+  assert.deepEqual(parseAppPathname('/en/liturgy/missal/st-vincent-de-paul'), {
+    main: 'LITURGY',
+    subModule: 'MISSAL',
+    dateISO: null,
+    hour: null,
+    missalSaintSlug: 'st-vincent-de-paul',
+    lang: 'en',
+  });
+
+  assert.equal(isKnownAppPathname('/phung-vu/sach-le'), true);
+  assert.equal(isKnownAppPathname('/phung-vu/sach-le/thanh-vinh-son-phaolo'), true);
+  assert.equal(isKnownAppPathname('/en/liturgy/missal/st-vincent-de-paul'), true);
+  assert.equal(isDetailDeepLinkRoute(parseAppPathname('/phung-vu/sach-le/thanh-vinh-son-phaolo')), true);
+
+  assert.equal(
+    translateAppPathname({
+      pathname: '/phung-vu/sach-le/thanh-vinh-son-phaolo',
+      targetLang: 'en',
+      saints: INITIAL_SAINTS,
+    }),
+    '/en/liturgy/missal/st-vincent-de-paul'
+  );
+  assert.equal(
+    translateAppPathname({
+      pathname: '/en/liturgy/missal/st-vincent-de-paul',
+      targetLang: 'fr',
+      saints: INITIAL_SAINTS,
+    }),
+    '/fr/liturgie/missel/saint-vincent-de-paul'
+  );
+  assert.equal(
+    translateAppPathname({
+      pathname: '/fr/liturgie/missel/saint-vincent-de-paul',
+      targetLang: 'vi',
+      saints: INITIAL_SAINTS,
+    }),
+    '/phung-vu/sach-le/thanh-vinh-son-phaolo'
+  );
+});
+

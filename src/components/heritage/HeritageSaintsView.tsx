@@ -24,12 +24,12 @@ import type { CanonizationRank, SaintProfile } from '../../types/heritage';
 import { CompactEditorialBanner } from '../common/CompactEditorialBanner';
 import { CopyLinkButton } from '../common/CopyLinkButton';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
-import { VincentianMissalModal } from '../liturgy/VincentianMissalModal';
 import { SaintPortraitFrame } from './SaintPortraitFrame';
 
 interface HeritageSaintsViewProps {
   onSelectSaint: (saint: SaintProfile) => void;
   onJumpToFeastDate?: (month: number, day: number) => void;
+  onOpenSaintInMissal?: (saint?: SaintProfile | null) => void;
   selectedSaintSlug?: string | null;
   focusNonce?: number;
   onSelectSaintSlug?: (saint: SaintProfile) => void;
@@ -64,6 +64,7 @@ function formatMonthGroupHeading(month: number | null, lang: string): string {
 export function HeritageSaintsView({
   onSelectSaint,
   onJumpToFeastDate,
+  onOpenSaintInMissal,
   selectedSaintSlug,
   focusNonce,
   onSelectSaintSlug,
@@ -80,7 +81,6 @@ export function HeritageSaintsView({
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [monthFilter, setMonthFilter] = useState<string>('ALL');
   const [sortBy, setSortBy] = useState<SaintSortMode>('FEAST_DATE');
-  const [missalOpen, setMissalOpen] = useState(false);
   // Pre-resolve deep-linked saint slug if provided, otherwise default to first saint in Jan -> Dec order
   const [selectedSaintId, setSelectedSaintId] = useState<string>(() => {
     if (selectedSaintSlug) {
@@ -334,19 +334,21 @@ export function HeritageSaintsView({
         imageAlt={heritageBanner.imageAlt}
         imagePosition={heritageBanner.imagePosition}
         actionSlot={
-          <button
-            type="button"
-            onClick={() => setMissalOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-opacity hover:opacity-85 min-h-[40px]"
-            style={{
-              borderColor: 'var(--v-accent)',
-              backgroundColor: 'var(--v-accent-soft)',
-              color: 'var(--v-accent)',
-            }}
-          >
-            <BookOpen className="w-4 h-4" aria-hidden="true" />
-            <span>{uiLabel(lang, 'openVincentianMissal')}</span>
-          </button>
+          onOpenSaintInMissal ? (
+            <button
+              type="button"
+              onClick={() => onOpenSaintInMissal(activeSaint)}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold transition-opacity hover:opacity-85 min-h-[40px]"
+              style={{
+                borderColor: 'var(--v-accent)',
+                backgroundColor: 'var(--v-accent-soft)',
+                color: 'var(--v-accent)',
+              }}
+            >
+              <BookOpen className="w-4 h-4" aria-hidden="true" />
+              <span>{uiLabel(lang, 'openVincentianMissal')}</span>
+            </button>
+          ) : undefined
         }
       />
 
@@ -768,12 +770,6 @@ export function HeritageSaintsView({
           </div>
         )}
       </div>
-
-      <VincentianMissalModal
-        open={missalOpen}
-        onClose={() => setMissalOpen(false)}
-        lang={lang}
-      />
     </div>
   );
 }

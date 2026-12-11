@@ -174,13 +174,17 @@ function VincentianShell() {
   const [routeLiturgyState, setRouteLiturgyState] = useState<{
     subModule: LiturgySubModule;
     hour: LiturgicalHourType | null;
+    missalSaintSlug?: string | null;
     nonce: number;
   } | null>(() =>
     initialParsed.main === 'LITURGY' &&
-    (initialParsed.subModule !== 'HOURS' || initialParsed.hour !== null)
+    (initialParsed.subModule !== 'HOURS' ||
+      initialParsed.hour !== null ||
+      Boolean(initialParsed.missalSaintSlug))
       ? {
           subModule: initialParsed.subModule,
           hour: initialParsed.hour,
+          missalSaintSlug: initialParsed.missalSaintSlug ?? null,
           nonce: 1,
         }
       : null
@@ -286,6 +290,27 @@ function VincentianShell() {
         }
       }
     }
+    if (
+      activeRoute === 'LITURGY' &&
+      routeLiturgyState?.subModule === 'MISSAL' &&
+      routeLiturgyState.missalSaintSlug
+    ) {
+      const matchedSaint = findSaintBySlug(cms.saints, routeLiturgyState.missalSaintSlug);
+      if (matchedSaint) {
+        const nextSlug = getSaintRouteSlug(matchedSaint, targetLang);
+        if (nextSlug !== routeLiturgyState.missalSaintSlug) {
+          setRouteLiturgyState((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  missalSaintSlug: nextSlug,
+                  nonce: prev.nonce + 1,
+                }
+              : prev
+          );
+        }
+      }
+    }
   }, [
     prefs.primaryLanguage,
     activeLangCodes,
@@ -294,6 +319,8 @@ function VincentianShell() {
     activeRoute,
     heritageSaintSlug,
     prayerRouteSlug,
+    routeLiturgyState?.subModule,
+    routeLiturgyState?.missalSaintSlug,
   ]);
 
   // On Mobile (< 768px), open SaintProfileModal automatically when landing directly on /di-san/:saintSlug
@@ -379,6 +406,7 @@ function VincentianShell() {
         setRouteLiturgyState((prev) => ({
           subModule: parsed.subModule,
           hour: parsed.hour,
+          missalSaintSlug: parsed.missalSaintSlug ?? null,
           nonce: (prev?.nonce ?? 0) + 1,
         }));
       }
@@ -502,6 +530,7 @@ function VincentianShell() {
     setRouteLiturgyState((prev) => ({
       subModule: 'HOURS',
       hour: null,
+      missalSaintSlug: null,
       nonce: (prev?.nonce ?? 0) + 1,
     }));
     syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
@@ -774,16 +803,56 @@ function VincentianShell() {
   );
 
   const handleLiturgyUrlSync = useCallback(
-    (next: { dateISO: string; subModule: LiturgySubModule; hour?: LiturgicalHourType | null }) => {
+    (next: {
+      dateISO: string;
+      subModule: LiturgySubModule;
+      hour?: LiturgicalHourType | null;
+      missalSaintSlug?: string | null;
+    }) => {
+      if (next.subModule === 'MISSAL') {
+        setRouteLiturgyState((prev) => ({
+          subModule: 'MISSAL',
+          hour: null,
+          missalSaintSlug: next.missalSaintSlug ?? null,
+          nonce: prev?.nonce ?? 1,
+        }));
+      }
       syncBrowserUrl(
         buildLiturgyPath({
           dateISO: next.dateISO,
           subModule: next.subModule,
           hour: next.hour ?? null,
+          missalSaintSlug: next.missalSaintSlug ?? null,
           lang: prefs.primaryLanguage,
         }),
         'push'
       );
+    },
+    [prefs.primaryLanguage]
+  );
+
+  const handleOpenSaintInMissal = useCallback(
+    (saint?: SaintProfile | null) => {
+      const slug = saint ? getSaintRouteSlug(saint, prefs.primaryLanguage) : null;
+      setActiveRoute('LITURGY');
+      setSelectedSaint(null);
+      setRouteLiturgyState((prev) => ({
+        subModule: 'MISSAL',
+        hour: null,
+        missalSaintSlug: slug,
+        nonce: (prev?.nonce ?? 0) + 1,
+      }));
+      syncBrowserUrl(
+        buildLiturgyPath({
+          subModule: 'MISSAL',
+          missalSaintSlug: slug,
+          lang: prefs.primaryLanguage,
+        }),
+        'push'
+      );
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     },
     [prefs.primaryLanguage]
   );
@@ -809,6 +878,7 @@ function VincentianShell() {
       setRouteLiturgyState((prev) => ({
         subModule: 'HOURS',
         hour: null,
+        missalSaintSlug: null,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
       syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
@@ -1039,6 +1109,7 @@ function VincentianShell() {
           <HeritageWorkspace
             onSelectSaint={handleSelectSaintFromHeritageMobile}
             onJumpToFeastDate={handleJumpToFeastDate}
+            onOpenSaintInMissal={handleOpenSaintInMissal}
             forcedSubTab={heritageSubTab}
             forcedSubTabNonce={heritageFocusNonce}
             selectedSaintSlug={heritageSaintSlug}

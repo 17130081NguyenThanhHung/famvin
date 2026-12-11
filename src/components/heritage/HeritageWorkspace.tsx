@@ -12,6 +12,7 @@ import { HeritageProvincesView } from './HeritageProvincesView';
 interface HeritageWorkspaceProps {
   onSelectSaint: (saint: SaintProfile) => void;
   onJumpToFeastDate?: (month: number, day: number) => void;
+  onOpenSaintInMissal?: (saint?: SaintProfile | null) => void;
   forcedSubTab?: HeritageSubTab;
   forcedSubTabNonce?: number;
   selectedSaintSlug?: string | null;
@@ -22,6 +23,7 @@ interface HeritageWorkspaceProps {
 export function HeritageWorkspace({
   onSelectSaint,
   onJumpToFeastDate,
+  onOpenSaintInMissal,
   forcedSubTab,
   forcedSubTabNonce,
   selectedSaintSlug,
@@ -114,6 +116,7 @@ export function HeritageWorkspace({
         <HeritageSaintsView
           onSelectSaint={onSelectSaint}
           onJumpToFeastDate={onJumpToFeastDate}
+          onOpenSaintInMissal={onOpenSaintInMissal}
           selectedSaintSlug={selectedSaintSlug}
           focusNonce={forcedSubTabNonce}
           onSelectSaintSlug={onSelectSaintSlug}

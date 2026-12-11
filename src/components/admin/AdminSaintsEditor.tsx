@@ -1,12 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
   CloudUpload,
   Image as ImageIcon,
   Plus,
+  RotateCcw,
   Save,
+  ScrollText,
+  Sparkles,
   Trash2,
   Upload,
+  UserRound,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { CANONIZATION_RANK_NAMES, pickLocalized } from '../../lib/i18n';
@@ -27,8 +32,24 @@ import {
   type AdminSaintExtendedQualityFilter,
   type AdminSaintSortMode,
 } from '../../services/admin-advanced-filter';
+import { COMMON_OF_SAINTS_LABEL_MAP } from '../../services/liturgical-slot-inheritance';
+import {
+  buildMissalDraftFromCommon,
+  extractSaintLiturgyHoursFromCms,
+  findLinkedCelebrationForSaint,
+  inferCommonOfSaintsForSaint,
+  inferLiturgicalColorForSaint,
+  inferLiturgicalRankForSaint,
+  upsertUnifiedVincentianSaintInCms,
+} from '../../services/vincentian-saint-sync';
 import { isRichHtmlContent, sanitizeRichTextHtml } from '../../lib/rich-text-sanitizer';
-import type { CanonizationRank, SaintProfile } from '../../types/heritage';
+import type {
+  CanonizationRank,
+  SaintLiturgyHoursProper,
+  SaintMissalProper,
+  SaintProfile,
+} from '../../types/heritage';
+import type { CommonOfSaintsCode, LiturgicalColor } from '../../types/liturgy';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
 import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
@@ -39,8 +60,47 @@ interface AdminSaintsEditorProps {
   onNotify: (msg: string) => void;
 }
 
+type SaintEditorTab = 'PROFILE' | 'HOURS' | 'MISSAL';
+
 const RANK_OPTIONS: CanonizationRank[] = ['SAINT', 'BLESSED', 'VENERABLE', 'SERVANT_OF_GOD'];
 const BRANCH_OPTIONS = ['CM', 'DC', 'SSVP', 'JMV', 'VINCENTIAN_FAMILY', 'OTHER_VINCENTIAN'];
+const LITURGICAL_RANK_OPTIONS: { code: string; vi: string; en: string }[] = [
+  { code: 'SOLEMNITY', vi: 'Lễ Trọng', en: 'Solemnity' },
+  { code: 'FEAST', vi: 'Lễ Kính', en: 'Feast' },
+  { code: 'OBL_MEMORIAL', vi: 'Lễ Nhớ Bắt Buộc', en: 'Obligatory Memorial' },
+  { code: 'OPT_MEMORIAL', vi: 'Lễ Nhớ Tự Do', en: 'Optional Memorial' },
+];
+const LITURGICAL_COLOR_OPTIONS: { code: LiturgicalColor; vi: string; en: string }[] = [
+  { code: 'WHITE', vi: 'Trắng', en: 'White' },
+  { code: 'RED', vi: 'Đỏ (Tử Đạo)', en: 'Red (Martyr)' },
+  { code: 'VIOLET', vi: 'Tím', en: 'Violet' },
+  { code: 'GREEN', vi: 'Xanh', en: 'Green' },
+];
+const COMMON_OF_SAINTS_OPTIONS = Object.entries(COMMON_OF_SAINTS_LABEL_MAP) as [
+  CommonOfSaintsCode,
+  string,
+][];
+
+function cleanOptionalText(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  return isRichHtmlContent(trimmed) ? sanitizeRichTextHtml(trimmed) : trimmed;
+}
+
+function mergeLangField(
+  existing: Record<string, string> | undefined,
+  langCode: 'vi' | 'en',
+  nextValue: string
+): Record<string, string> | undefined {
+  const next = { ...(existing ?? {}) };
+  const cleaned = cleanOptionalText(nextValue);
+  if (cleaned) {
+    next[langCode] = cleaned;
+  } else {
+    delete next[langCode];
+  }
+  return Object.keys(next).length > 0 ? next : undefined;
+}
 
 export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   const { cms, updateCms, deleteCmsEntity, publishCmsToCloud, cloudSyncStatus } = useAppData();
@@ -57,6 +117,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   // Leave empty initially so editor selects the first saint in calendar-year order (Jan -> Dec)
   const [selectedId, setSelectedId] = useState<string>('');
   const [editLang, setEditLang] = useState<'vi' | 'en'>('vi');
+  const [activeEditorTab, setActiveEditorTab] = useState<SaintEditorTab>('PROFILE');
   const [uploading, setUploading] = useState(false);
   const [uploadMeta, setUploadMeta] = useState<string>('');
   const [urlError, setUrlError] = useState<string>('');
@@ -128,7 +189,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     [filteredSaints, cms.saints, selectedId]
   );
 
-  // Controlled form fields for currently selected SaintProfile
+  // Controlled form fields for Tab 1 (Heritage Profile + Synced Liturgical Metadata)
   const [canonizationRank, setCanonizationRank] = useState<CanonizationRank>('SAINT');
   const [branchCode, setBranchCode] = useState('CM');
   const [countryCode, setCountryCode] = useState('FR');
@@ -144,6 +205,45 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   const [famousQuote, setFamousQuote] = useState('');
   const [shortBio, setShortBio] = useState('');
   const [fullBiography, setFullBiography] = useState('');
+  const [liturgicalRankCode, setLiturgicalRankCode] = useState<string>('OBL_MEMORIAL');
+  const [liturgicalColor, setLiturgicalColor] = useState<LiturgicalColor>('WHITE');
+  const [commonOfSaints, setCommonOfSaints] = useState<CommonOfSaintsCode>('THANH_MUC_TU');
+
+  // Controlled form fields for Tab 2 (Proper Liturgy of the Hours)
+  const [hrInvitatoryAntiphon, setHrInvitatoryAntiphon] = useState('');
+  const [hrHymn, setHrHymn] = useState('');
+  const [hrMorningAntiphon, setHrMorningAntiphon] = useState('');
+  const [hrEveningAntiphon, setHrEveningAntiphon] = useState('');
+  const [hrReading2Citation, setHrReading2Citation] = useState('');
+  const [hrReading2, setHrReading2] = useState('');
+  const [hrResponsory2, setHrResponsory2] = useState('');
+  const [hrIntercessions, setHrIntercessions] = useState('');
+  const [hrCollect, setHrCollect] = useState('');
+
+  // Controlled form fields for Tab 3 (Proper Vincentian Missal)
+  const [msEntranceCitation, setMsEntranceCitation] = useState('');
+  const [msEntrance, setMsEntrance] = useState('');
+  const [msCollect, setMsCollect] = useState('');
+  const [msReading1Citation, setMsReading1Citation] = useState('');
+  const [msReading1Intro, setMsReading1Intro] = useState('');
+  const [msReading1, setMsReading1] = useState('');
+  const [msPsalmCitation, setMsPsalmCitation] = useState('');
+  const [msPsalmResponse, setMsPsalmResponse] = useState('');
+  const [msPsalm, setMsPsalm] = useState('');
+  const [msReading2Citation, setMsReading2Citation] = useState('');
+  const [msReading2Intro, setMsReading2Intro] = useState('');
+  const [msReading2, setMsReading2] = useState('');
+  const [msAcclamationCitation, setMsAcclamationCitation] = useState('');
+  const [msAcclamation, setMsAcclamation] = useState('');
+  const [msGospelCitation, setMsGospelCitation] = useState('');
+  const [msGospelIntro, setMsGospelIntro] = useState('');
+  const [msGospel, setMsGospel] = useState('');
+  const [msOfferings, setMsOfferings] = useState('');
+  const [msPrefaceTitle, setMsPrefaceTitle] = useState('');
+  const [msPreface, setMsPreface] = useState('');
+  const [msCommunionCitation, setMsCommunionCitation] = useState('');
+  const [msCommunion, setMsCommunion] = useState('');
+  const [msAfterCommunion, setMsAfterCommunion] = useState('');
 
   useEffect(() => {
     if (!selected) return;
@@ -156,6 +256,15 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
         shortBio: '',
         fullBiography: '',
       };
+
+    const linkedCel = findLinkedCelebrationForSaint(selected, cms.celebrations);
+    const extractedHours = extractSaintLiturgyHoursFromCms(
+      selected,
+      cms.celebrations,
+      cms.hourSlotOverrides
+    );
+    const ms = selected.missal ?? {};
+    const pick = (m?: Record<string, string>) => m?.[editLang] ?? '';
 
     setCanonizationRank(selected.canonizationRank);
     setBranchCode(selected.branchCode);
@@ -174,6 +283,46 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     setFamousQuote(loc.famousQuote ?? '');
     setShortBio(loc.shortBio ?? '');
     setFullBiography(loc.fullBiography ?? '');
+    setLiturgicalRankCode(inferLiturgicalRankForSaint(selected, linkedCel));
+    setLiturgicalColor(inferLiturgicalColorForSaint(selected, linkedCel));
+    setCommonOfSaints(inferCommonOfSaintsForSaint(selected));
+
+    // Hydrate Tab 2 (Liturgy of the Hours)
+    setHrInvitatoryAntiphon(pick(extractedHours.invitatoryAntiphonByLang));
+    setHrHymn(pick(extractedHours.hymnByLang));
+    setHrMorningAntiphon(pick(extractedHours.morningAntiphonByLang));
+    setHrEveningAntiphon(pick(extractedHours.eveningAntiphonByLang));
+    setHrReading2Citation(extractedHours.reading2Citation ?? '');
+    setHrReading2(pick(extractedHours.reading2ByLang));
+    setHrResponsory2(pick(extractedHours.responsory2ByLang));
+    setHrIntercessions(pick(extractedHours.intercessionsByLang));
+    setHrCollect(pick(extractedHours.collectByLang));
+
+    // Hydrate Tab 3 (Vincentian Missal)
+    setMsEntranceCitation(ms.entranceAntiphonCitation ?? '');
+    setMsEntrance(pick(ms.entranceAntiphonByLang));
+    setMsCollect(pick(ms.collectByLang));
+    setMsReading1Citation(ms.firstReadingCitation ?? '');
+    setMsReading1Intro(pick(ms.firstReadingIntroByLang));
+    setMsReading1(pick(ms.firstReadingByLang));
+    setMsPsalmCitation(ms.responsorialPsalmCitation ?? '');
+    setMsPsalmResponse(pick(ms.responsorialPsalmResponseByLang));
+    setMsPsalm(pick(ms.responsorialPsalmByLang));
+    setMsReading2Citation(ms.secondReadingCitation ?? '');
+    setMsReading2Intro(pick(ms.secondReadingIntroByLang));
+    setMsReading2(pick(ms.secondReadingByLang));
+    setMsAcclamationCitation(ms.gospelAcclamationCitation ?? '');
+    setMsAcclamation(pick(ms.gospelAcclamationByLang));
+    setMsGospelCitation(ms.gospelCitation ?? '');
+    setMsGospelIntro(pick(ms.gospelIntroByLang));
+    setMsGospel(pick(ms.gospelByLang));
+    setMsOfferings(pick(ms.prayerOverOfferingsByLang));
+    setMsPrefaceTitle(pick(ms.prefaceTitleByLang));
+    setMsPreface(pick(ms.prefaceByLang));
+    setMsCommunionCitation(ms.communionAntiphonCitation ?? '');
+    setMsCommunion(pick(ms.communionAntiphonByLang));
+    setMsAfterCommunion(pick(ms.prayerAfterCommunionByLang));
+
     setUrlError('');
 
     if (selected.portraitUrl?.startsWith('data:image/')) {
@@ -182,7 +331,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     } else {
       setUploadMeta('');
     }
-  }, [selected, editLang]);
+  }, [selected, editLang, cms.celebrations, cms.hourSlotOverrides]);
 
   const handleUploadPortraitFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -214,11 +363,76 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     }
   };
 
+  const handleFillMissalFromCommon = () => {
+    const draft = buildMissalDraftFromCommon(
+      commonOfSaints,
+      fullName.trim() || selected?.translations?.vi?.fullName || 'vị Thánh',
+      editLang
+    );
+    setMsEntranceCitation(draft.entranceAntiphonCitation ?? '');
+    setMsEntrance(draft.entranceAntiphonByLang?.[editLang] ?? '');
+    setMsCollect(draft.collectByLang?.[editLang] ?? '');
+    setMsReading1Citation(draft.firstReadingCitation ?? '');
+    setMsReading1Intro(draft.firstReadingIntroByLang?.[editLang] ?? '');
+    setMsReading1(draft.firstReadingByLang?.[editLang] ?? '');
+    setMsPsalmCitation(draft.responsorialPsalmCitation ?? '');
+    setMsPsalmResponse(draft.responsorialPsalmResponseByLang?.[editLang] ?? '');
+    setMsPsalm(draft.responsorialPsalmByLang?.[editLang] ?? '');
+    setMsAcclamationCitation(draft.gospelAcclamationCitation ?? '');
+    setMsAcclamation(draft.gospelAcclamationByLang?.[editLang] ?? '');
+    setMsGospelCitation(draft.gospelCitation ?? '');
+    setMsGospelIntro(draft.gospelIntroByLang?.[editLang] ?? '');
+    setMsGospel(draft.gospelByLang?.[editLang] ?? '');
+    setMsOfferings(draft.prayerOverOfferingsByLang?.[editLang] ?? '');
+    setMsCommunionCitation(draft.communionAntiphonCitation ?? '');
+    setMsCommunion(draft.communionAntiphonByLang?.[editLang] ?? '');
+    setMsAfterCommunion(draft.prayerAfterCommunionByLang?.[editLang] ?? '');
+    onNotify(
+      bi(
+        `Đã nạp mẫu Sách Lễ từ "${COMMON_OF_SAINTS_LABEL_MAP[commonOfSaints]}". Bạn có thể chỉnh sửa và nhấn Lưu.`,
+        `Loaded Missal template from "${COMMON_OF_SAINTS_LABEL_MAP[commonOfSaints]}". Edit and click Save.`
+      )
+    );
+  };
+
+  const handleClearCustomMissal = () => {
+    setMsEntranceCitation('');
+    setMsEntrance('');
+    setMsCollect('');
+    setMsReading1Citation('');
+    setMsReading1Intro('');
+    setMsReading1('');
+    setMsPsalmCitation('');
+    setMsPsalmResponse('');
+    setMsPsalm('');
+    setMsReading2Citation('');
+    setMsReading2Intro('');
+    setMsReading2('');
+    setMsAcclamationCitation('');
+    setMsAcclamation('');
+    setMsGospelCitation('');
+    setMsGospelIntro('');
+    setMsGospel('');
+    setMsOfferings('');
+    setMsPrefaceTitle('');
+    setMsPreface('');
+    setMsCommunionCitation('');
+    setMsCommunion('');
+    setMsAfterCommunion('');
+    onNotify(
+      bi(
+        'Đã xóa bản văn riêng trên biểu mẫu (khi lưu sẽ quay về Sách Lễ gốc hoặc tự động kế thừa Phần Chung).',
+        'Cleared custom Missal fields (saving will revert to official Missal or Common fallback).'
+      )
+    );
+  };
+
   const applySaveToState = (): boolean => {
     if (!selected) return false;
     const validation = validatePortraitUrl(portraitUrl);
     if (!validation.valid) {
       setUrlError(validation.reason ?? bi('Đường dẫn ảnh không hợp lệ.', 'Invalid portrait URL.'));
+      setActiveEditorTab('PROFILE');
       return false;
     }
     setUrlError('');
@@ -230,46 +444,136 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     const parsedCanon = canonizationYear.trim() ? Number(canonizationYear) || undefined : undefined;
     const cleanName = fullName.trim() || selected.translations[editLang]?.fullName || selected.id;
 
-    updateCms((prev) => ({
-      ...prev,
-      saints: prev.saints.map((item) => {
-        if (item.id !== selected.id) return item;
-        const existingLang = item.translations[editLang] ?? {
-          fullName: cleanName,
-          religiousTitle: '',
-          countryName: '',
-          famousQuote: '',
-          shortBio: '',
-          fullBiography: '',
-        };
-        return {
-          ...item,
-          canonizationRank,
-          branchCode: branchCode.trim() || item.branchCode,
-          countryCode: countryCode.trim().toUpperCase() || item.countryCode,
-          feastDay: safeDay,
-          feastMonth: safeMonth,
-          birthYear: parsedBirth,
-          deathYear: parsedDeath,
-          canonizationOrBeatificationYear: parsedCanon,
-          portraitUrl: portraitUrl.trim() || undefined,
-          translations: {
-            ...item.translations,
-            [editLang]: {
-              ...existingLang,
-              fullName: cleanName,
-              religiousTitle: religiousTitle.trim(),
-              countryName: countryName.trim(),
-              famousQuote: famousQuote.trim(),
-              shortBio: shortBio.trim(),
-              fullBiography: isRichHtmlContent(fullBiography)
-                ? sanitizeRichTextHtml(fullBiography)
-                : fullBiography.trim(),
-            },
+    updateCms((prev) => {
+      const current = prev.saints.find((s) => s.id === selected.id) ?? selected;
+      const existingLang = current.translations[editLang] ?? {
+        fullName: cleanName,
+        religiousTitle: '',
+        countryName: '',
+        famousQuote: '',
+        shortBio: '',
+        fullBiography: '',
+      };
+
+      const prevHours = current.liturgyHours ?? {};
+      const nextLiturgyHours: SaintLiturgyHoursProper = {
+        invitatoryAntiphonByLang: mergeLangField(
+          prevHours.invitatoryAntiphonByLang,
+          editLang,
+          hrInvitatoryAntiphon
+        ),
+        hymnByLang: mergeLangField(prevHours.hymnByLang, editLang, hrHymn),
+        morningAntiphonByLang: mergeLangField(
+          prevHours.morningAntiphonByLang,
+          editLang,
+          hrMorningAntiphon
+        ),
+        eveningAntiphonByLang: mergeLangField(
+          prevHours.eveningAntiphonByLang,
+          editLang,
+          hrEveningAntiphon
+        ),
+        reading2Citation: hrReading2Citation.trim() || undefined,
+        reading2ByLang: mergeLangField(prevHours.reading2ByLang, editLang, hrReading2),
+        responsory2ByLang: mergeLangField(prevHours.responsory2ByLang, editLang, hrResponsory2),
+        intercessionsByLang: mergeLangField(
+          prevHours.intercessionsByLang,
+          editLang,
+          hrIntercessions
+        ),
+        collectByLang: mergeLangField(prevHours.collectByLang, editLang, hrCollect),
+      };
+
+      const prevMs = current.missal ?? {};
+      const nextMissal: SaintMissalProper = {
+        commonFallback: commonOfSaints,
+        entranceAntiphonCitation: msEntranceCitation.trim() || undefined,
+        entranceAntiphonByLang: mergeLangField(prevMs.entranceAntiphonByLang, editLang, msEntrance),
+        collectByLang: mergeLangField(prevMs.collectByLang, editLang, msCollect),
+        firstReadingCitation: msReading1Citation.trim() || undefined,
+        firstReadingIntroByLang: mergeLangField(
+          prevMs.firstReadingIntroByLang,
+          editLang,
+          msReading1Intro
+        ),
+        firstReadingByLang: mergeLangField(prevMs.firstReadingByLang, editLang, msReading1),
+        responsorialPsalmCitation: msPsalmCitation.trim() || undefined,
+        responsorialPsalmResponseByLang: mergeLangField(
+          prevMs.responsorialPsalmResponseByLang,
+          editLang,
+          msPsalmResponse
+        ),
+        responsorialPsalmByLang: mergeLangField(prevMs.responsorialPsalmByLang, editLang, msPsalm),
+        secondReadingCitation: msReading2Citation.trim() || undefined,
+        secondReadingIntroByLang: mergeLangField(
+          prevMs.secondReadingIntroByLang,
+          editLang,
+          msReading2Intro
+        ),
+        secondReadingByLang: mergeLangField(prevMs.secondReadingByLang, editLang, msReading2),
+        gospelAcclamationCitation: msAcclamationCitation.trim() || undefined,
+        gospelAcclamationByLang: mergeLangField(
+          prevMs.gospelAcclamationByLang,
+          editLang,
+          msAcclamation
+        ),
+        gospelCitation: msGospelCitation.trim() || undefined,
+        gospelIntroByLang: mergeLangField(prevMs.gospelIntroByLang, editLang, msGospelIntro),
+        gospelByLang: mergeLangField(prevMs.gospelByLang, editLang, msGospel),
+        prayerOverOfferingsByLang: mergeLangField(
+          prevMs.prayerOverOfferingsByLang,
+          editLang,
+          msOfferings
+        ),
+        prefaceTitleByLang: mergeLangField(prevMs.prefaceTitleByLang, editLang, msPrefaceTitle),
+        prefaceByLang: mergeLangField(prevMs.prefaceByLang, editLang, msPreface),
+        communionAntiphonCitation: msCommunionCitation.trim() || undefined,
+        communionAntiphonByLang: mergeLangField(
+          prevMs.communionAntiphonByLang,
+          editLang,
+          msCommunion
+        ),
+        prayerAfterCommunionByLang: mergeLangField(
+          prevMs.prayerAfterCommunionByLang,
+          editLang,
+          msAfterCommunion
+        ),
+      };
+
+      const nextRecord: SaintProfile = {
+        ...current,
+        canonizationRank,
+        branchCode: branchCode.trim() || current.branchCode,
+        countryCode: countryCode.trim().toUpperCase() || current.countryCode,
+        feastDay: safeDay,
+        feastMonth: safeMonth,
+        birthYear: parsedBirth,
+        deathYear: parsedDeath,
+        canonizationOrBeatificationYear: parsedCanon,
+        portraitUrl: portraitUrl.trim() || undefined,
+        liturgicalRankCode,
+        liturgicalColor,
+        commonOfSaints,
+        liturgyHours: nextLiturgyHours,
+        missal: nextMissal,
+        translations: {
+          ...current.translations,
+          [editLang]: {
+            ...existingLang,
+            fullName: cleanName,
+            religiousTitle: religiousTitle.trim(),
+            countryName: countryName.trim(),
+            famousQuote: famousQuote.trim(),
+            shortBio: shortBio.trim(),
+            fullBiography: isRichHtmlContent(fullBiography)
+              ? sanitizeRichTextHtml(fullBiography)
+              : fullBiography.trim(),
           },
-        };
-      }),
-    }));
+        },
+      };
+
+      return upsertUnifiedVincentianSaintInCms(prev, nextRecord);
+    });
 
     return true;
   };
@@ -310,6 +614,9 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
       countryCode: 'VN',
       feastMonth: 9,
       feastDay: 27,
+      liturgicalRankCode: 'OPT_MEMORIAL',
+      liturgicalColor: 'WHITE',
+      commonOfSaints: 'THANH_MUC_TU',
       translations: {
         vi: {
           fullName: 'Hồ sơ Thánh / Chân phước mới',
@@ -330,20 +637,18 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
       },
     };
 
-    updateCms((prev) => ({
-      ...prev,
-      saints: [newProfile, ...prev.saints],
-    }));
+    updateCms((prev) => upsertUnifiedVincentianSaintInCms(prev, newProfile));
     setQualityFilter('ALL');
     setBranchFilter('ALL');
     setRankFilter('ALL');
     setMonthFilter('ALL');
     setQuery('');
     setSelectedId(newId);
+    setActiveEditorTab('PROFILE');
     onNotify(
       bi(
-        'Đã tạo hồ sơ Thánh / Chân phước mới. Hãy điền thông tin, tải ảnh chân dung và nhấn Lưu.',
-        'Created a new Saint / Blessed profile. Fill in details, upload a portrait, and click Save.'
+        'Đã tạo hồ sơ mới và tự động đồng bộ 3 chiều (Di Sản ↔ Giờ Kinh Phụng Vụ ↔ Sách Lễ Vinh Sơn).',
+        'Created new profile and synced across Heritage, Liturgy of the Hours & Vincentian Missal.'
       )
     );
   };
@@ -781,10 +1086,60 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                 }}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>{bi('Xóa vĩnh viễn hồ sơ', 'Delete Profile')}</span>
+                <span>{bi('Xóa vĩnh viễn (3 chiều)', 'Delete (3-Way Sync)')}</span>
               </button>
             </div>
 
+            {/* 3 Seamless Unified Editor Tabs: Di Sản | Giờ Kinh Phụng Vụ | Sách Lễ Vinh Sơn */}
+            <div
+              role="tablist"
+              aria-label={bi('Phân mục biên tập Thánh Vinh Sơn', 'Unified Saint Editor Tabs')}
+              className="flex items-center gap-1.5 border-b overflow-x-auto scrollbar-none"
+              style={{ borderColor: 'var(--v-border)' }}
+            >
+              {(
+                [
+                  {
+                    id: 'PROFILE' as const,
+                    label: bi('1. Thông tin & Tiểu sử (Di Sản)', '1. Profile & Bio (Heritage)'),
+                    icon: <UserRound className="w-3.5 h-3.5 shrink-0" />,
+                  },
+                  {
+                    id: 'HOURS' as const,
+                    label: bi('2. Phần riêng Giờ Kinh Phụng Vụ', '2. Liturgy of the Hours'),
+                    icon: <ScrollText className="w-3.5 h-3.5 shrink-0" />,
+                  },
+                  {
+                    id: 'MISSAL' as const,
+                    label: bi('3. Phần riêng Sách Lễ Vinh Sơn', '3. Vincentian Missal'),
+                    icon: <BookOpen className="w-3.5 h-3.5 shrink-0" />,
+                  },
+                ]
+              ).map((tab) => {
+                const active = activeEditorTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    data-testid={`admin-saint-tab-${tab.id.toLowerCase()}`}
+                    aria-selected={active}
+                    onClick={() => setActiveEditorTab(tab.id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors min-h-[42px]"
+                    style={{
+                      borderColor: active ? 'var(--v-rubric)' : 'transparent',
+                      color: active ? 'var(--v-rubric)' : 'var(--v-text-muted)',
+                    }}
+                  >
+                    {tab.icon}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {activeEditorTab === 'PROFILE' && (
+            <>
             {/* Portrait Management Card */}
             <div
               className="rounded-xl border p-4 flex flex-col sm:flex-row gap-4 items-start"
@@ -1101,10 +1456,574 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                   )}
                 />
               </div>
+
+              {/* Synced Liturgical Classification (shared across Di Sản, Giờ Kinh & Sách Lễ) */}
+              <div
+                className="sm:col-span-6 rounded-xl border p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  borderColor: 'var(--v-border)',
+                }}
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                  {bi(
+                    'Thiết lập Phụng Vụ đồng bộ 3 chiều (Di Sản ↔ Giờ Kinh Phụng Vụ ↔ Sách Lễ Vinh Sơn)',
+                    '3-Way Synced Liturgical Classification (Heritage ↔ Hours ↔ Missal)'
+                  )}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Bậc lễ', 'Liturgical Rank')}
+                    </label>
+                    <select
+                      value={liturgicalRankCode}
+                      onChange={(e) => setLiturgicalRankCode(e.target.value)}
+                      className="w-full rounded-lg border px-3 py-2 text-sm"
+                      style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+                    >
+                      {LITURGICAL_RANK_OPTIONS.map((opt) => (
+                        <option key={opt.code} value={opt.code}>
+                          {isVi ? opt.vi : opt.en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Màu áo lễ', 'Vestment Color')}
+                    </label>
+                    <select
+                      value={liturgicalColor}
+                      onChange={(e) => setLiturgicalColor(e.target.value as LiturgicalColor)}
+                      className="w-full rounded-lg border px-3 py-2 text-sm"
+                      style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+                    >
+                      {LITURGICAL_COLOR_OPTIONS.map((opt) => (
+                        <option key={opt.code} value={opt.code}>
+                          {isVi ? opt.vi : opt.en}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi('Phần Chung kế thừa', 'Common of Saints Fallback')}
+                    </label>
+                    <select
+                      value={commonOfSaints}
+                      onChange={(e) => setCommonOfSaints(e.target.value as CommonOfSaintsCode)}
+                      className="w-full rounded-lg border px-3 py-2 text-sm"
+                      style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+                    >
+                      {COMMON_OF_SAINTS_OPTIONS.map(([code, label]) => (
+                        <option key={code} value={code}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
             </div>
+            </>
+            )}
+
+            {/* TAB 2: Phần riêng Giờ Kinh Phụng Vụ */}
+            {activeEditorTab === 'HOURS' && (
+              <div data-testid="admin-saint-hours-panel" className="space-y-4">
+                <div
+                  className="rounded-xl border px-4 py-3 text-xs leading-relaxed"
+                  style={{
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    borderColor: 'var(--v-border)',
+                    color: 'var(--v-text-muted)',
+                  }}
+                >
+                  {bi(
+                    `Các mục điền tại đây sẽ tự động đồng bộ vào ngày lễ ${String(feastDay).padStart(2, '0')}/${String(feastMonth).padStart(2, '0')} của Giờ Kinh Phụng Vụ. Các mục để trống sẽ tự động kế thừa từ ${COMMON_OF_SAINTS_LABEL_MAP[commonOfSaints]}.`,
+                    `Fields entered here sync automatically to ${String(feastDay).padStart(2, '0')}/${String(feastMonth).padStart(2, '0')} in Liturgy of the Hours. Blank fields automatically inherit from ${COMMON_OF_SAINTS_LABEL_MAP[commonOfSaints]}.`
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Điệp ca Giáo đầu (Kinh Sáng / Kinh Sách)', 'Invitatory Antiphon')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={hrInvitatoryAntiphon}
+                      onChange={(e) => setHrInvitatoryAntiphon(e.target.value)}
+                      placeholder={bi('Vd: Hãy đến, ta cùng nhau thờ lạy Chúa...', 'e.g. Come, let us worship the Lord...')}
+                      className="w-full rounded-lg border px-3 py-2 text-sm"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Điệp ca Benedictus (Kinh Sáng)', 'Benedictus Antiphon (Morning)')} ({editLang.toUpperCase()})
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={hrMorningAntiphon}
+                      onChange={(e) => setHrMorningAntiphon(e.target.value)}
+                      className="w-full rounded-lg border px-3 py-2 text-sm leading-relaxed"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Điệp ca Magnificat (Kinh Chiều)', 'Magnificat Antiphon (Evening)')} ({editLang.toUpperCase()})
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={hrEveningAntiphon}
+                      onChange={(e) => setHrEveningAntiphon(e.target.value)}
+                      className="w-full rounded-lg border px-3 py-2 text-sm leading-relaxed"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Thánh thi riêng (Kinh Sáng / Kinh Chiều)', 'Proper Hymn')} ({editLang.toUpperCase()})
+                    </label>
+                    <LiturgicalRichTextEditor
+                      value={hrHymn}
+                      onChange={setHrHymn}
+                      lang={lang}
+                      compact
+                      showLiturgicalHelpers
+                      minHeightClass="min-h-[130px]"
+                      ariaLabel={bi('Soạn thảo Thánh thi riêng', 'Proper hymn editor')}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                        {bi('Bài đọc II — Kinh Sách', 'Office of Readings — Second Reading')} ({editLang.toUpperCase()})
+                      </label>
+                      <input
+                        type="text"
+                        value={hrReading2Citation}
+                        onChange={(e) => setHrReading2Citation(e.target.value)}
+                        placeholder={bi('Trích dẫn nguồn (vd: Trích thư Thánh Vinh Sơn...)', 'Source citation...')}
+                        className="rounded-lg border px-2.5 py-1 text-xs min-w-[240px]"
+                        style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                      />
+                    </div>
+                    <LiturgicalRichTextEditor
+                      value={hrReading2}
+                      onChange={setHrReading2}
+                      lang={lang}
+                      compact
+                      showLiturgicalHelpers
+                      minHeightClass="min-h-[160px]"
+                      ariaLabel={bi('Soạn thảo Bài đọc II Kinh Sách', 'Office of Readings second reading editor')}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Xướng đáp II — Kinh Sách', 'Second Responsory')} ({editLang.toUpperCase()})
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={hrResponsory2}
+                      onChange={(e) => setHrResponsory2(e.target.value)}
+                      className="w-full rounded-lg border px-3 py-2 text-sm leading-relaxed"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Lời cầu riêng (Kinh Sáng / Kinh Chiều)', 'Proper Intercessions')} ({editLang.toUpperCase()})
+                    </label>
+                    <LiturgicalRichTextEditor
+                      value={hrIntercessions}
+                      onChange={setHrIntercessions}
+                      lang={lang}
+                      compact
+                      showLiturgicalHelpers
+                      minHeightClass="min-h-[130px]"
+                      ariaLabel={bi('Soạn thảo Lời cầu riêng', 'Proper intercessions editor')}
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider mb-1.5" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Lời nguyện riêng Giờ Kinh', 'Proper Collect (Hours)')} ({editLang.toUpperCase()})
+                    </label>
+                    <LiturgicalRichTextEditor
+                      value={hrCollect}
+                      onChange={setHrCollect}
+                      lang={lang}
+                      compact
+                      showLiturgicalHelpers
+                      minHeightClass="min-h-[120px]"
+                      ariaLabel={bi('Soạn thảo Lời nguyện riêng Giờ Kinh', 'Proper collect editor')}
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: Phần riêng Sách Lễ Vinh Sơn */}
+            {activeEditorTab === 'MISSAL' && (
+              <div data-testid="admin-saint-missal-panel" className="space-y-5">
+                {/* Action Bar: Common of Saints 1-click fill + Reset */}
+                <div
+                  className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3"
+                  style={{
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    borderColor: 'var(--v-border)',
+                  }}
+                >
+                  <div className="space-y-0.5 max-w-xl">
+                    <p className="text-xs font-semibold" style={{ color: 'var(--v-rubric)' }}>
+                      {bi(
+                        'Phần riêng Sách Lễ Vinh Sơn (Hỗ trợ định dạng chữ đỏ phụng vụ #991B1B)',
+                        'Vincentian Missal Proper Texts (Supports liturgical crimson #991B1B)'
+                      )}
+                    </p>
+                    <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                      {bi(
+                        `Nếu để trống, hệ thống tự động ưu tiên Sách Lễ Vinh Sơn gốc hoặc kế thừa từ ${COMMON_OF_SAINTS_LABEL_MAP[commonOfSaints]}.`,
+                        `If left blank, the Missal automatically uses the official printed Missal or inherits from ${COMMON_OF_SAINTS_LABEL_MAP[commonOfSaints]}.`
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="admin-fill-missal-common-btn"
+                      onClick={handleFillMissalFromCommon}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold min-h-[38px]"
+                      style={{
+                        backgroundColor: 'var(--v-accent)',
+                        color: 'var(--v-accent-contrast)',
+                      }}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>{bi('Nạp mẫu từ Phần Chung', 'Load Common Template')}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleClearCustomMissal}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium min-h-[38px]"
+                      style={{
+                        backgroundColor: 'var(--v-bg-elevated)',
+                        borderColor: 'var(--v-border)',
+                        color: 'var(--v-text-muted)',
+                      }}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{bi('Về mặc định', 'Revert Default')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* 1. Ca nhập lễ */}
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Ca nhập lễ', 'Entrance Antiphon')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msEntranceCitation}
+                      onChange={(e) => setMsEntranceCitation(e.target.value)}
+                      placeholder={bi('Trích dẫn (vd: Lc 4, 18)', 'Citation (e.g. Lk 4:18)')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[200px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <LiturgicalRichTextEditor
+                    value={msEntrance}
+                    onChange={setMsEntrance}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[90px]"
+                    ariaLabel={bi('Ca nhập lễ', 'Entrance Antiphon')}
+                  />
+                </div>
+
+                {/* 2. Lời nguyện nhập lễ */}
+                <div className="space-y-1.5">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                    {bi('Lời nguyện nhập lễ', 'Collect')} ({editLang.toUpperCase()})
+                  </label>
+                  <LiturgicalRichTextEditor
+                    value={msCollect}
+                    onChange={setMsCollect}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[110px]"
+                    ariaLabel={bi('Lời nguyện nhập lễ', 'Collect')}
+                  />
+                </div>
+
+                {/* 3. Bài đọc I */}
+                <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Bài đọc I', 'First Reading')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msReading1Citation}
+                      onChange={(e) => setMsReading1Citation(e.target.value)}
+                      placeholder={bi('Trích dẫn (vd: 1 Cr 1, 26-31)', 'Citation')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[200px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={msReading1Intro}
+                    onChange={(e) => setMsReading1Intro(e.target.value)}
+                    placeholder={bi('Lời dẫn bài đọc (vd: Bài trích thư thứ nhất của thánh Phaolô...)', 'Reading introduction...')}
+                    className="w-full rounded-lg border px-3 py-1.5 text-xs italic"
+                    style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                  />
+                  <LiturgicalRichTextEditor
+                    value={msReading1}
+                    onChange={setMsReading1}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[150px]"
+                    ariaLabel={bi('Bài đọc I', 'First Reading')}
+                  />
+                </div>
+
+                {/* 4. Đáp ca */}
+                <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Đáp ca', 'Responsorial Psalm')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msPsalmCitation}
+                      onChange={(e) => setMsPsalmCitation(e.target.value)}
+                      placeholder={bi('Trích dẫn (vd: Tv 111, 1-9)', 'Psalm citation')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[200px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={msPsalmResponse}
+                    onChange={(e) => setMsPsalmResponse(e.target.value)}
+                    placeholder={bi('Câu đáp (Đ.): Phúc thay người kính sợ Chúa Trời.', 'Psalm Response (R.)...')}
+                    className="w-full rounded-lg border px-3 py-1.5 text-xs font-medium"
+                    style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                  />
+                  <LiturgicalRichTextEditor
+                    value={msPsalm}
+                    onChange={setMsPsalm}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[140px]"
+                    ariaLabel={bi('Các khổ Đáp ca', 'Responsorial Psalm stanzas')}
+                  />
+                </div>
+
+                {/* 5. Bài đọc II (tùy chọn) */}
+                <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Bài đọc II (Tùy chọn — Lễ Trọng / Lễ Kính)', 'Second Reading (Optional)')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msReading2Citation}
+                      onChange={(e) => setMsReading2Citation(e.target.value)}
+                      placeholder={bi('Trích dẫn Bài đọc II', 'Citation')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[200px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={msReading2Intro}
+                    onChange={(e) => setMsReading2Intro(e.target.value)}
+                    placeholder={bi('Lời dẫn Bài đọc II (để trống nếu ngày lễ chỉ có 1 bài đọc)', 'Second reading intro (optional)')}
+                    className="w-full rounded-lg border px-3 py-1.5 text-xs italic"
+                    style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                  />
+                  <LiturgicalRichTextEditor
+                    value={msReading2}
+                    onChange={setMsReading2}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[110px]"
+                    ariaLabel={bi('Bài đọc II', 'Second Reading')}
+                  />
+                </div>
+
+                {/* 6. Tung hô Tin Mừng */}
+                <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Tung hô Tin Mừng', 'Gospel Acclamation')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msAcclamationCitation}
+                      onChange={(e) => setMsAcclamationCitation(e.target.value)}
+                      placeholder={bi('Trích dẫn (vd: Lc 4, 18)', 'Citation')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[200px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <LiturgicalRichTextEditor
+                    value={msAcclamation}
+                    onChange={setMsAcclamation}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[85px]"
+                    ariaLabel={bi('Tung hô Tin Mừng', 'Gospel Acclamation')}
+                  />
+                </div>
+
+                {/* 7. Bài Tin Mừng */}
+                <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Bài Tin Mừng', 'Gospel')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msGospelCitation}
+                      onChange={(e) => setMsGospelCitation(e.target.value)}
+                      placeholder={bi('Trích dẫn (vd: Mt 9, 35-38)', 'Citation')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[200px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <input
+                    type="text"
+                    value={msGospelIntro}
+                    onChange={(e) => setMsGospelIntro(e.target.value)}
+                    placeholder={bi('Tin Mừng Chúa Giêsu Kitô theo thánh...', 'A reading from the holy Gospel according to...')}
+                    className="w-full rounded-lg border px-3 py-1.5 text-xs italic"
+                    style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                  />
+                  <LiturgicalRichTextEditor
+                    value={msGospel}
+                    onChange={setMsGospel}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[160px]"
+                    ariaLabel={bi('Bài Tin Mừng', 'Gospel')}
+                  />
+                </div>
+
+                {/* 8. Lời nguyện tiến lễ */}
+                <div className="space-y-1.5 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                    {bi('Lời nguyện tiến lễ', 'Prayer over the Offerings')} ({editLang.toUpperCase()})
+                  </label>
+                  <LiturgicalRichTextEditor
+                    value={msOfferings}
+                    onChange={setMsOfferings}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[100px]"
+                    ariaLabel={bi('Lời nguyện tiến lễ', 'Prayer over the Offerings')}
+                  />
+                </div>
+
+                {/* 9. Kinh Tiền Tụng (tùy chọn) */}
+                <div className="space-y-2 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Kinh Tiền Tụng riêng (Tùy chọn)', 'Proper Preface (Optional)')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msPrefaceTitle}
+                      onChange={(e) => setMsPrefaceTitle(e.target.value)}
+                      placeholder={bi('Tiêu đề Kinh Tiền Tụng...', 'Preface title...')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[220px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <LiturgicalRichTextEditor
+                    value={msPreface}
+                    onChange={setMsPreface}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[110px]"
+                    ariaLabel={bi('Kinh Tiền Tụng', 'Proper Preface')}
+                  />
+                </div>
+
+                {/* 10. Ca hiệp lễ */}
+                <div className="space-y-1.5 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                      {bi('Ca hiệp lễ', 'Communion Antiphon')} ({editLang.toUpperCase()})
+                    </label>
+                    <input
+                      type="text"
+                      value={msCommunionCitation}
+                      onChange={(e) => setMsCommunionCitation(e.target.value)}
+                      placeholder={bi('Trích dẫn (vd: Tv 106, 8-9)', 'Citation')}
+                      className="rounded-lg border px-2.5 py-1 text-xs min-w-[200px]"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+                    />
+                  </div>
+                  <LiturgicalRichTextEditor
+                    value={msCommunion}
+                    onChange={setMsCommunion}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[90px]"
+                    ariaLabel={bi('Ca hiệp lễ', 'Communion Antiphon')}
+                  />
+                </div>
+
+                {/* 11. Lời nguyện hiệp lễ */}
+                <div className="space-y-1.5 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-rubric)' }}>
+                    {bi('Lời nguyện hiệp lễ', 'Prayer after Communion')} ({editLang.toUpperCase()})
+                  </label>
+                  <LiturgicalRichTextEditor
+                    value={msAfterCommunion}
+                    onChange={setMsAfterCommunion}
+                    lang={lang}
+                    compact
+                    showLiturgicalHelpers
+                    minHeightClass="min-h-[100px]"
+                    ariaLabel={bi('Lời nguyện hiệp lễ', 'Prayer after Communion')}
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Save & Cloud Sync Footer */}
-            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
               <button
                 type="submit"
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border text-sm font-semibold min-h-[42px]"
@@ -1115,7 +2034,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                 }}
               >
                 <Save className="w-4 h-4" />
-                <span>{bi('Lưu vào IndexedDB', 'Save to IndexedDB')}</span>
+                <span>{bi('Lưu & Đồng bộ 3 chiều', 'Save & 3-Way Sync')}</span>
               </button>
 
               <button
@@ -1132,7 +2051,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                 <span>
                   {isCloudSyncing
                     ? bi('Đang đồng bộ Cloud...', 'Syncing Cloud...')
-                    : bi('Lưu & Đồng bộ Firestore Cloud', 'Save & Sync Firestore Cloud')}
+                    : bi('Lưu & Xuất bản Firestore Cloud', 'Save & Publish to Cloud')}
                 </span>
               </button>
             </div>
@@ -1145,8 +2064,8 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
           open={deleteModalOpen}
           itemLabel={selected.translations.vi?.fullName || selected.translations.en?.fullName || selected.id}
           description={bi(
-            'Xóa vĩnh viễn hồ sơ Thánh / Chân phước này khỏi Sổ Bộ (IndexedDB & Firestore Cloud).',
-            'Permanently delete this Saint / Blessed profile from the catalog (IndexedDB & Firestore Cloud).'
+            'Xóa vĩnh viễn hồ sơ Thánh / Chân phước này trên cả 3 phân hệ: Di Sản, Lịch Giờ Kinh Phụng Vụ và Sách Lễ Vinh Sơn (IndexedDB & Firestore Cloud).',
+            'Permanently delete this Saint / Blessed across all 3 modules: Heritage, Liturgy of the Hours, and Vincentian Missal (IndexedDB & Firestore Cloud).'
           )}
           lang={lang}
           onCancel={() => setDeleteModalOpen(false)}

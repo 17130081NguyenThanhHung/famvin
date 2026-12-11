@@ -34,6 +34,7 @@ import {
 } from './page-banners';
 import { isVincentianProperCelebration } from './vincentian-calendar-audit';
 import { DATA_SCHEMA_VERSION, needsDataSchemaUpgrade } from './data-schema-version';
+import { deleteUnifiedVincentianSaintFromCms } from './vincentian-saint-sync';
 
 export const CURRENT_CATALOG_REVISION = 3;
 
@@ -553,6 +554,9 @@ export function deleteEntityFromCmsState(
 ): PersistentCmsState {
   const safeId = entityId.trim();
   if (!safeId) return prev;
+  if (collection === 'saints') {
+    return deleteUnifiedVincentianSaintFromCms(prev, safeId);
+  }
   const currentList = prev[collection] as Array<{ id: string }>;
   return {
     ...prev,

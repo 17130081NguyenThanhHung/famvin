@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildInstantForLocalDateTime,
+  getCurrentLiturgicalHour,
   getLocalClockSnapshot,
   isValidLocalDateISO,
   resolveLiturgicalHourFromTime,
@@ -136,15 +137,50 @@ test('Lent disables Alleluia and computes Violet/Rose colors accurately', () => 
   assert.equal(laetare.seasonColor, 'ROSE');
 });
 
-test('Hour resolver maps all 5 liturgical hours accurately', () => {
-  assert.equal(resolveLiturgicalHourFromTime(4.5, false), 'OFFICE_OF_READINGS');
-  assert.equal(resolveLiturgicalHourFromTime(6.0, false), 'MORNING_PRAYER');
-  assert.equal(resolveLiturgicalHourFromTime(9.5, false), 'MIDDAY_TERCE');
-  assert.equal(resolveLiturgicalHourFromTime(12.5, false), 'MIDDAY_SEXT');
-  assert.equal(resolveLiturgicalHourFromTime(15.25, false), 'MIDDAY_NONE');
-  assert.equal(resolveLiturgicalHourFromTime(17.0, false), 'EVENING_PRAYER_2');
-  assert.equal(resolveLiturgicalHourFromTime(16.25, true), 'EVENING_PRAYER_1');
-  assert.equal(resolveLiturgicalHourFromTime(21.0, false), 'NIGHT_PRAYER');
+test('Hour resolver maps all 7 canonical liturgical hours with exact minute boundaries (Asia/Ho_Chi_Minh)', () => {
+  // Kinh Sách: 00:00 -> 04:59
+  assert.equal(resolveLiturgicalHourFromTime(0.0, false), 'OFFICE_OF_READINGS');
+  assert.equal(resolveLiturgicalHourFromTime(4 + 59 / 60, false), 'OFFICE_OF_READINGS');
+  // Kinh Sáng: 05:00 -> 08:29
+  assert.equal(resolveLiturgicalHourFromTime(5.0, false), 'MORNING_PRAYER');
+  assert.equal(resolveLiturgicalHourFromTime(8 + 29 / 60, false), 'MORNING_PRAYER');
+  // Giờ Ba: 08:30 -> 10:59
+  assert.equal(resolveLiturgicalHourFromTime(8.5, false), 'MIDDAY_TERCE');
+  assert.equal(resolveLiturgicalHourFromTime(10 + 59 / 60, false), 'MIDDAY_TERCE');
+  // Giờ Sáu: 11:00 -> 13:59
+  assert.equal(resolveLiturgicalHourFromTime(11.0, false), 'MIDDAY_SEXT');
+  assert.equal(resolveLiturgicalHourFromTime(13 + 59 / 60, false), 'MIDDAY_SEXT');
+  // Giờ Chín: 14:00 -> 16:29
+  assert.equal(resolveLiturgicalHourFromTime(14.0, false), 'MIDDAY_NONE');
+  assert.equal(resolveLiturgicalHourFromTime(16 + 29 / 60, false), 'MIDDAY_NONE');
+  assert.equal(resolveLiturgicalHourFromTime(16 + 29 / 60, true), 'MIDDAY_NONE');
+  // Kinh Chiều: 16:30 -> 18:59
+  assert.equal(resolveLiturgicalHourFromTime(16.5, false), 'EVENING_PRAYER_2');
+  assert.equal(resolveLiturgicalHourFromTime(16.5, true), 'EVENING_PRAYER_1');
+  assert.equal(resolveLiturgicalHourFromTime(18 + 59 / 60, false), 'EVENING_PRAYER_2');
+  assert.equal(resolveLiturgicalHourFromTime(18 + 59 / 60, true), 'EVENING_PRAYER_1');
+  // Kinh Tối: 19:00 -> 23:59 (including exact user scenario 19:43 VN time!)
+  assert.equal(resolveLiturgicalHourFromTime(19.0, false), 'NIGHT_PRAYER');
+  assert.equal(resolveLiturgicalHourFromTime(19.0, true), 'NIGHT_PRAYER');
+  assert.equal(resolveLiturgicalHourFromTime(19 + 43 / 60, false), 'NIGHT_PRAYER');
+  assert.equal(resolveLiturgicalHourFromTime(23 + 59 / 60, false), 'NIGHT_PRAYER');
+
+  // Verify Asia/Ho_Chi_Minh timezone conversion (12:43 UTC = 19:43 VN -> NIGHT_PRAYER, never raw UTC MIDDAY_SEXT)
+  const vn1943 = new Date('2026-12-11T12:43:00Z');
+  assert.equal(
+    getCurrentLiturgicalHour({ instant: vn1943, ianaTimezone: 'Asia/Ho_Chi_Minh' }),
+    'NIGHT_PRAYER'
+  );
+  const vn1859 = new Date('2026-12-11T11:59:00Z');
+  assert.equal(
+    getCurrentLiturgicalHour({ instant: vn1859, ianaTimezone: 'Asia/Ho_Chi_Minh' }),
+    'EVENING_PRAYER_2'
+  );
+  const vn1900 = new Date('2026-12-11T12:00:00Z');
+  assert.equal(
+    getCurrentLiturgicalHour({ instant: vn1900, ianaTimezone: 'Asia/Ho_Chi_Minh' }),
+    'NIGHT_PRAYER'
+  );
 });
 
 test('Timezone rollover handles midnight differences across Asia/Ho_Chi_Minh and Europe/Paris', () => {

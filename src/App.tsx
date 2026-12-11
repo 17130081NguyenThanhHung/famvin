@@ -227,6 +227,14 @@ function VincentianShell() {
         setPrayerRouteSlug(null);
         setPrayerRouteNonce((n) => n + 1);
       }
+      if (nextRoute === 'LITURGY') {
+        setRouteLiturgyState((prev) => ({
+          subModule: 'HOURS',
+          hour: null,
+          missalSaintSlug: null,
+          nonce: (prev?.nonce ?? 0) + 1,
+        }));
+      }
       if (typeof window !== 'undefined') {
         if (!options?.skipUrlSync) {
           const lang = prefs.primaryLanguage;

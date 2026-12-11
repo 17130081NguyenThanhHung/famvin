@@ -85,7 +85,9 @@ import { resolveLiturgicalDaySafe } from '../../engine/precedence-engine';
 import {
   buildInstantForLocalDateTime,
   detectDeviceTimezone,
+  getLocalClockSnapshot,
   isValidLocalDateISO,
+  LITURGICAL_HOUR_TIME_HINTS,
 } from '../../engine/timezone-clock';
 import type {
   HourSectionItem,
@@ -193,14 +195,14 @@ const HOUR_TABS: {
   id: LiturgicalHourType;
   timeHint: string;
 }[] = [
-  { id: 'OFFICE_OF_READINGS', timeHint: '04:00' },
-  { id: 'MORNING_PRAYER', timeHint: '05:30' },
-  { id: 'MIDDAY_TERCE', timeHint: '09:00' },
-  { id: 'MIDDAY_SEXT', timeHint: '12:00' },
-  { id: 'MIDDAY_NONE', timeHint: '15:00' },
-  { id: 'EVENING_PRAYER_1', timeHint: '16:00' },
-  { id: 'EVENING_PRAYER_2', timeHint: '16:30' },
-  { id: 'NIGHT_PRAYER', timeHint: '20:00' },
+  { id: 'OFFICE_OF_READINGS', timeHint: LITURGICAL_HOUR_TIME_HINTS.OFFICE_OF_READINGS },
+  { id: 'MORNING_PRAYER', timeHint: LITURGICAL_HOUR_TIME_HINTS.MORNING_PRAYER },
+  { id: 'MIDDAY_TERCE', timeHint: LITURGICAL_HOUR_TIME_HINTS.MIDDAY_TERCE },
+  { id: 'MIDDAY_SEXT', timeHint: LITURGICAL_HOUR_TIME_HINTS.MIDDAY_SEXT },
+  { id: 'MIDDAY_NONE', timeHint: LITURGICAL_HOUR_TIME_HINTS.MIDDAY_NONE },
+  { id: 'EVENING_PRAYER_1', timeHint: LITURGICAL_HOUR_TIME_HINTS.EVENING_PRAYER_1 },
+  { id: 'EVENING_PRAYER_2', timeHint: LITURGICAL_HOUR_TIME_HINTS.EVENING_PRAYER_2 },
+  { id: 'NIGHT_PRAYER', timeHint: LITURGICAL_HOUR_TIME_HINTS.NIGHT_PRAYER },
 ];
 
 const LENT_ACCLAMATION_BY_LANG: Record<string, string> = {
@@ -357,19 +359,56 @@ export function LiturgyWorkspace({
     };
   }, [dataSyncNonce]);
 
-  // Real-time local clock & automatic IANA timezone re-detection on travel / focus
+  const lastLiveSlotRef = useRef<{ dateISO: string; hour: LiturgicalHourType } | null>(null);
+  const simulationEnabledRef = useRef(simulation.enabled);
+  simulationEnabledRef.current = simulation.enabled;
+  const pinnedRouteHourRef = useRef<LiturgicalHourType | null>(routeLiturgyState?.hour ?? null);
+  pinnedRouteHourRef.current = routeLiturgyState?.hour ?? null;
+
+  // Real-time local clock & automatic IANA timezone re-detection on travel / focus / tab return
   useEffect(() => {
-    const syncClock = () => {
-      setNowInstant(new Date());
-      setDeviceTz(detectDeviceTimezone());
+    const syncClock = (isTabReturn = false) => {
+      const freshNow = new Date();
+      const freshTz = detectDeviceTimezone();
+      setNowInstant(freshNow);
+      setDeviceTz(freshTz);
+
+      const snap = getLocalClockSnapshot(freshNow, freshTz);
+      const prev = lastLiveSlotRef.current;
+      const slotCrossed =
+        prev !== null && (prev.dateISO !== snap.localDateISO || prev.hour !== snap.detectedHour);
+      lastLiveSlotRef.current = { dateISO: snap.localDateISO, hour: snap.detectedHour };
+
+      if (!simulationEnabledRef.current) {
+        // When returning to the browser tab or crossing a real-time liturgical hour boundary,
+        // automatically resync to the current real-time hour unless an explicit URL hour is pinned
+        // during the same slot.
+        if (slotCrossed || (isTabReturn && !pinnedRouteHourRef.current)) {
+          setManualHourOverride(null);
+        }
+      }
     };
-    const interval = window.setInterval(syncClock, 20000);
-    window.addEventListener('focus', syncClock);
-    document.addEventListener('visibilitychange', syncClock);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncClock(true);
+      }
+    };
+    const onWindowFocus = () => {
+      syncClock(true);
+    };
+    const onIntervalTick = () => {
+      syncClock(false);
+    };
+
+    syncClock(false);
+    const interval = window.setInterval(onIntervalTick, 20000);
+    window.addEventListener('focus', onWindowFocus);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.clearInterval(interval);
-      window.removeEventListener('focus', syncClock);
-      document.removeEventListener('visibilitychange', syncClock);
+      window.removeEventListener('focus', onWindowFocus);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, []);
 
@@ -657,9 +696,19 @@ export function LiturgyWorkspace({
     onLiturgyUrlSync?.({
       dateISO: resolvedDay.localDateISO,
       subModule: nextSubModule,
-      hour: nextSubModule === 'HOURS' ? currentHour : null,
+      hour: nextSubModule === 'HOURS' ? manualHourOverride : null,
       missalSaintSlug: nextSubModule === 'MISSAL' ? selectedMissalSaintSlug : null,
     });
+  };
+
+  const handleJumpToTodayLive = () => {
+    const freshNow = new Date();
+    const freshTz = detectDeviceTimezone();
+    setNowInstant(freshNow);
+    setDeviceTz(freshTz);
+    setActiveSubModule('HOURS');
+    setManualHourOverride(null);
+    onResetSimulation();
   };
 
   const handleSelectMissalSaintSlug = (slug: string | null) => {
@@ -1717,6 +1766,41 @@ export function LiturgyWorkspace({
                       <ChevronRight className="w-4 h-4" aria-hidden="true" />
                     </button>
                   )}
+                  <button
+                    type="button"
+                    data-testid="liturgy-today-btn"
+                    onClick={handleJumpToTodayLive}
+                    title={
+                      lang === 'vi'
+                        ? 'Cập nhật về ngày hôm nay và đúng giờ kinh hiện tại'
+                        : 'Jump to today and the current live liturgical hour'
+                    }
+                    className="ml-1 px-2.5 py-1 rounded-md border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors hover:opacity-85 min-h-[32px]"
+                    style={{
+                      borderColor:
+                        simulation.enabled || manualHourOverride !== null
+                          ? 'var(--v-accent)'
+                          : 'var(--v-border)',
+                      backgroundColor:
+                        simulation.enabled || manualHourOverride !== null
+                          ? 'var(--v-accent-soft)'
+                          : 'var(--v-bg-secondary)',
+                      color:
+                        simulation.enabled || manualHourOverride !== null
+                          ? 'var(--v-accent)'
+                          : 'var(--v-text-primary)',
+                    }}
+                  >
+                    {lang === 'vi'
+                      ? 'Hôm nay'
+                      : lang === 'fr'
+                        ? 'Aujourd’hui'
+                        : lang === 'es'
+                          ? 'Hoy'
+                          : lang === 'it'
+                            ? 'Oggi'
+                            : 'Today'}
+                  </button>
                 </div>
                 <span className="inline-flex items-center gap-1.5 tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
                   <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -2130,18 +2214,33 @@ export function LiturgyWorkspace({
                     role="tab"
                     aria-selected={isSelected}
                     data-testid={`hour-tab-${tab.id}`}
+                    data-auto-current={isAutoCurrent ? 'true' : 'false'}
                     onClick={() => handleSelectHour(tab.id)}
-                    className="snap-start px-3.5 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
+                    className="snap-start px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px] flex flex-col items-center justify-center leading-tight gap-0.5"
                     style={{
-                      borderColor: isSelected ? 'var(--v-accent)' : 'var(--v-border)',
+                      borderColor: isSelected
+                        ? 'var(--v-accent)'
+                        : isAutoCurrent
+                          ? 'color-mix(in srgb, var(--v-accent) 45%, var(--v-border))'
+                          : 'var(--v-border)',
                       backgroundColor: isSelected ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
                       color: isSelected ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
                     }}
                   >
                     <span>{getHourLabel(tab.id, lang)}</span>
-                    {isAutoCurrent && (
-                      <span className="ml-1.5 text-[10px] opacity-85 tabular-nums">({tab.timeHint})</span>
-                    )}
+                    <span
+                      className="text-[10px] font-medium tabular-nums"
+                      style={{
+                        opacity: isSelected ? 0.9 : 0.72,
+                        color: isSelected
+                          ? 'var(--v-accent-contrast)'
+                          : isAutoCurrent
+                            ? 'var(--v-accent)'
+                            : 'var(--v-text-muted)',
+                      }}
+                    >
+                      ({tab.timeHint})
+                    </span>
                   </button>
                 );
               })}

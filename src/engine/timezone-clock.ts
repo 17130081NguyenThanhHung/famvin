@@ -12,10 +12,50 @@ export interface LocalClockSnapshot {
   detectedHour: LiturgicalHourType;
 }
 
-export function detectDeviceTimezone(fallback = 'Asia/Ho_Chi_Minh'): string {
+export const DEFAULT_LITURGICAL_TIMEZONE = 'Asia/Ho_Chi_Minh';
+
+export interface LiturgicalHourSlotMeta {
+  id: LiturgicalHourType;
+  startMinutes: number;
+  endMinutes: number;
+  suggestedTime: string;
+}
+
+/**
+ * Canonical 7 liturgical hour windows (local time, default Asia/Ho_Chi_Minh):
+ * - Kinh Sách:  00:00 -> 04:59 (0..299)
+ * - Kinh Sáng:  05:00 -> 08:29 (300..509)
+ * - Giờ Ba:     08:30 -> 10:59 (510..659)
+ * - Giờ Sáu:    11:00 -> 13:59 (660..839)
+ * - Giờ Chín:   14:00 -> 16:29 (840..989)
+ * - Kinh Chiều: 16:30 -> 18:59 (990..1139)
+ * - Kinh Tối:   19:00 -> 23:59 (1140..1439)
+ */
+export const LITURGICAL_HOUR_TIME_HINTS: Record<LiturgicalHourType, string> = {
+  OFFICE_OF_READINGS: '04:00',
+  MORNING_PRAYER: '05:30',
+  MIDDAY_TERCE: '09:00',
+  MIDDAY_SEXT: '12:00',
+  MIDDAY_NONE: '15:00',
+  EVENING_PRAYER_1: '17:00',
+  EVENING_PRAYER_2: '17:00',
+  NIGHT_PRAYER: '19:30',
+};
+
+export function detectDeviceTimezone(fallback = DEFAULT_LITURGICAL_TIMEZONE): string {
   try {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    return tz || fallback;
+    if (
+      tz &&
+      tz !== 'UTC' &&
+      tz !== 'Etc/UTC' &&
+      tz !== 'GMT' &&
+      tz !== 'Etc/GMT' &&
+      isValidIanaTimezone(tz)
+    ) {
+      return tz;
+    }
+    return fallback;
   } catch {
     return fallback;
   }
@@ -53,33 +93,62 @@ export function resolveLiturgicalHourFromTime(
   isFirstVespersApplicable = false
 ): LiturgicalHourType {
   const safeHour = Number.isFinite(hourDecimal) ? hourDecimal : 8.0;
-  if (safeHour >= 4.0 && safeHour < 5.5) return 'OFFICE_OF_READINGS';
-  if (safeHour >= 5.5 && safeHour < 9.0) return 'MORNING_PRAYER';
-  if (safeHour >= 9.0 && safeHour < 12.0) return 'MIDDAY_TERCE';
-  if (safeHour >= 12.0 && safeHour < 15.0) return 'MIDDAY_SEXT';
-  const vespersStart = isFirstVespersApplicable ? 16.0 : 16.5;
-  if (safeHour >= 15.0 && safeHour < vespersStart) return 'MIDDAY_NONE';
-  if (safeHour >= vespersStart && safeHour < 20.0) {
+  // Normalize into 0..1439 minutes to avoid floating-point edge glitches around :30 or :00
+  const rawMinutes = Math.floor(safeHour * 60 + 1e-6);
+  const totalMinutes = ((rawMinutes % 1440) + 1440) % 1440;
+
+  // 00:00 -> 04:59: Kinh Sách
+  if (totalMinutes < 5 * 60) return 'OFFICE_OF_READINGS';
+  // 05:00 -> 08:29: Kinh Sáng
+  if (totalMinutes < 8 * 60 + 30) return 'MORNING_PRAYER';
+  // 08:30 -> 10:59: Giờ Ba
+  if (totalMinutes < 11 * 60) return 'MIDDAY_TERCE';
+  // 11:00 -> 13:59: Giờ Sáu
+  if (totalMinutes < 14 * 60) return 'MIDDAY_SEXT';
+  // 14:00 -> 16:29: Giờ Chín
+  if (totalMinutes < 16 * 60 + 30) return 'MIDDAY_NONE';
+  // 16:30 -> 18:59: Kinh Chiều (I hoặc II)
+  if (totalMinutes < 19 * 60) {
     return isFirstVespersApplicable ? 'EVENING_PRAYER_1' : 'EVENING_PRAYER_2';
   }
+  // 19:00 -> 23:59: Kinh Tối
   return 'NIGHT_PRAYER';
 }
 
-function buildUtcFallbackClockSnapshot(
+/**
+ * Computes the active Liturgical Hour for a given instant in the user's IANA timezone
+ * (defaulting to Asia/Ho_Chi_Minh / UTC+7, never raw UTC).
+ */
+export function getCurrentLiturgicalHour(options?: {
+  instant?: Date;
+  ianaTimezone?: string;
+  isFirstVespersApplicable?: boolean;
+}): LiturgicalHourType {
+  const snap = getLocalClockSnapshot(
+    options?.instant ?? new Date(),
+    options?.ianaTimezone ?? detectDeviceTimezone(DEFAULT_LITURGICAL_TIMEZONE),
+    options?.isFirstVespersApplicable ?? false
+  );
+  return snap.detectedHour;
+}
+
+function buildVietnamFallbackClockSnapshot(
   instant: Date,
   ianaTimezone: string,
   isFirstVespersApplicable: boolean
 ): LocalClockSnapshot {
-  const year = instant.getUTCFullYear();
-  const month = instant.getUTCMonth() + 1;
-  const day = instant.getUTCDate();
-  const hour = instant.getUTCHours();
-  const minute = instant.getUTCMinutes();
-  const dayOfWeek = instant.getUTCDay();
+  // Never fall back to raw UTC — shift to UTC+7 (Asia/Ho_Chi_Minh) when Intl is unavailable
+  const vnShifted = new Date(instant.getTime() + 7 * 60 * 60 * 1000);
+  const year = vnShifted.getUTCFullYear();
+  const month = vnShifted.getUTCMonth() + 1;
+  const day = vnShifted.getUTCDate();
+  const hour = vnShifted.getUTCHours();
+  const minute = vnShifted.getUTCMinutes();
+  const dayOfWeek = vnShifted.getUTCDay();
   const pad = (n: number) => String(n).padStart(2, '0');
   const hourDecimal = hour + minute / 60;
   return {
-    ianaTimezone,
+    ianaTimezone: ianaTimezone || DEFAULT_LITURGICAL_TIMEZONE,
     localDateISO: `${year}-${pad(month)}-${pad(day)}`,
     localTimeDisplay: `${pad(hour)}:${pad(minute)}`,
     year,
@@ -130,7 +199,7 @@ export function getLocalClockSnapshot(
       !Number.isFinite(hour) ||
       !Number.isFinite(minute)
     ) {
-      return buildUtcFallbackClockSnapshot(safeInstant, safeTz, isFirstVespersApplicable);
+      return buildVietnamFallbackClockSnapshot(safeInstant, safeTz, isFirstVespersApplicable);
     }
 
     const weekdayMap: Record<string, number> = {
@@ -161,7 +230,7 @@ export function getLocalClockSnapshot(
       detectedHour: resolveLiturgicalHourFromTime(hourDecimal, isFirstVespersApplicable),
     };
   } catch {
-    return buildUtcFallbackClockSnapshot(safeInstant, safeTz, isFirstVespersApplicable);
+    return buildVietnamFallbackClockSnapshot(safeInstant, safeTz, isFirstVespersApplicable);
   }
 }
 

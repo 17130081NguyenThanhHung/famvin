@@ -534,11 +534,11 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     lang
   );
 
-  // Automatic First Vespers activation after 16:00 local time on eve of Sunday / Solemnity
+  // Automatic First Vespers activation from 16:30 local time on eve of Sunday / Solemnity
   let isFirstVespersActive = false;
   let tomorrowWinner: CandidateCelebration | undefined;
 
-  if (clockInit.hourDecimal >= 16.0) {
+  if (clockInit.hourDecimal >= 16.5) {
     const tomorrowISO = toISODateUTC(addDaysUTC(parseISODateUTC(clockInit.localDateISO), 1));
     const { candidates: tomorrowCandidates } = evaluateCandidatesForDate(
       tomorrowISO,

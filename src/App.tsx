@@ -104,6 +104,7 @@ function VincentianShell() {
       navigationType: detectBrowserNavigationType(),
       saints: cms.saints,
       prayers: cms.prayers,
+      prayerCategories: cms.prayerCategories,
       extraLangs: activeLangCodes,
     });
     initialRouteRef.current = {
@@ -267,6 +268,7 @@ function VincentianShell() {
       targetLang,
       saints: cms.saints,
       prayers: cms.prayers,
+      prayerCategories: cms.prayerCategories,
       extraLangs: activeLangCodes,
     });
     const cleanedSearch = stripLangQueryParam(window.location.search);
@@ -316,6 +318,7 @@ function VincentianShell() {
     activeLangCodes,
     cms.saints,
     cms.prayers,
+    cms.prayerCategories,
     activeRoute,
     heritageSaintSlug,
     prayerRouteSlug,
@@ -347,7 +350,7 @@ function VincentianShell() {
       }
 
       const adminIntent = resolveAdminPathIntent(pathname);
-      const parsed = parseAppPathname(pathname, activeLangCodes);
+      const parsed = parseAppPathname(pathname, activeLangCodes, cms.prayerCategories);
 
       if (adminIntent === 'ADMIN') {
         if (parsed.main === 'ADMIN') {
@@ -417,7 +420,7 @@ function VincentianShell() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [cms.saints, activeLangCodes, updatePrefs]);
+  }, [cms.saints, cms.prayerCategories, activeLangCodes, updatePrefs]);
 
   // Strict route guard for /admin/* and /login (blocks guests & non-admins immediately; preserves /admin/:tab on F5)
   useEffect(() => {
@@ -795,11 +798,12 @@ function VincentianShell() {
           category: next.category,
           prayerSlug: next.prayerSlug,
           lang: prefs.primaryLanguage,
+          prayerCategories: cms.prayerCategories,
         }),
         'push'
       );
     },
-    [prefs.primaryLanguage]
+    [prefs.primaryLanguage, cms.prayerCategories]
   );
 
   const handleLiturgyUrlSync = useCallback(

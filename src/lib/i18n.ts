@@ -1,6 +1,7 @@
 import type { LiturgicalColor, LiturgicalHourType } from '../types/liturgy';
 import type {
   BookCategory,
+  BuiltInPrayerCategory,
   CanonizationRank,
   ConferenceCode,
   PrayerCategory,
@@ -196,7 +197,7 @@ export const PROVINCE_TYPE_NAMES: Record<ProvinceType, Record<SupportedLang, str
   MISSION: { vi: 'Sứ vụ Quốc tế', en: 'International Mission', fr: 'Mission Internationale', es: 'Misión Internacional', it: 'Missione Internazionale' },
 };
 
-export const PRAYER_CATEGORY_NAMES: Record<PrayerCategory, Record<SupportedLang, string>> = {
+export const PRAYER_CATEGORY_NAMES: Record<BuiltInPrayerCategory, Record<SupportedLang, string>> = {
   DAILY_PRAYER: { vi: 'Kinh hằng ngày', en: 'Daily Prayers', fr: 'Prières Quotidiennes', es: 'Oraciones Diarias', it: 'Preghiere Quotidiane' },
   MIRACULOUS_MEDAL_NOVENA: { vi: 'Tuần Cửu Nhật Ảnh Phép Lạ', en: 'Miraculous Medal Novena', fr: 'Neuvaine Médaille Miraculeuse', es: 'Novena Medalla Milagrosa', it: 'Novena Medaglia Miracolosa' },
   LITANY: { vi: 'Kinh Cầu Gia đình Vinh Sơn', en: 'Vincentian Litanies', fr: 'Litanies Vincentiennes', es: 'Letanías Vicencianas', it: 'Litanie Vincenziane' },
@@ -1593,10 +1594,14 @@ export function getHourLabel(hourId: LiturgicalHourType, lang: string): string {
   );
 }
 
-export function getPrayerCategoryLabel(category: PrayerCategory, lang: string): string {
+export function getPrayerCategoryLabel(category: PrayerCategory | null | undefined, lang: string): string {
+  if (!category) {
+    return lang === 'vi' ? 'Các kinh nguyện khác' : 'Other Prayers';
+  }
+  const builtIn = PRAYER_CATEGORY_NAMES[category as BuiltInPrayerCategory];
   return (
     getRuntimeUiOverride(lang, `prayerCat.${category}`) ??
-    pickLocalized(PRAYER_CATEGORY_NAMES[category], lang) ??
+    (builtIn ? pickLocalized(builtIn, lang) : undefined) ??
     category
   );
 }

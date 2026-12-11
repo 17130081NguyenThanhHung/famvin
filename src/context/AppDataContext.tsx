@@ -97,6 +97,7 @@ import {
   countMissingDefaultPrayers,
   deleteEntityFromCmsState,
   deleteHourFromCmsState,
+  deletePrayerCategoryFromCmsState,
   hydrateCmsSnapshot,
   normalizeDeletedIds,
   restoreDefaultPrayersInCmsState,
@@ -105,6 +106,7 @@ import {
   type DeletableCollectionKey,
   type PersistentCmsState,
 } from '../services/cms-persistence';
+import { DEFAULT_PRAYER_CATEGORIES } from '../services/prayer-categories';
 import {
   extractMediaShardsFromPayload,
   readMediaShardManifest,
@@ -143,6 +145,7 @@ const DEFAULT_CMS_STATE: CmsDataState = {
   superiors: INITIAL_SUPERIORS,
   provinces: INITIAL_PROVINCES,
   prayers: INITIAL_PRAYERS,
+  prayerCategories: DEFAULT_PRAYER_CATEGORIES,
   pageBanners: {},
 };
 
@@ -162,6 +165,9 @@ interface AppDataContextValue {
     slug: string,
     hourType: LiturgicalHourType
   ) => Promise<CloudMutationResult>;
+  deleteCmsPrayerCategory: (
+    categoryId: string
+  ) => Promise<CloudMutationResult & { reassignedCount: number }>;
   restoreDefaultPrayers: () => Promise<CloudMutationResult & { restoredCount: number }>;
   missingDefaultPrayersCount: number;
   resetCmsToDefaults: () => Promise<CloudMutationResult>;
@@ -678,6 +684,35 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [adminAccess.canEditCms, persistStateToCloudImmediate]
   );
 
+  const deleteCmsPrayerCategory = useCallback(
+    async (categoryId: string): Promise<CloudMutationResult & { reassignedCount: number }> => {
+      if (!adminAccess.canEditCms) {
+        const error = 'Chỉ Quản trị viên đã xác thực mới có quyền xóa danh mục kinh nguyện.';
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(error);
+        return { cloudSynced: false, error, reassignedCount: 0 };
+      }
+      const prev = cmsRef.current;
+      const { nextState, reassignedCount } = deletePrayerCategoryFromCmsState(prev, categoryId);
+      const next: CmsDataState = {
+        ...nextState,
+        version: prev.version + 1,
+      };
+      cmsRef.current = next;
+      setCms(next);
+      const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('DATA_ENTRY');
+      setLocalAnalyticsMap(nextAnalyticsMap);
+      const cloudResult = await persistStateToCloudImmediate(
+        next,
+        reassignedCount > 0
+          ? `Đã xóa danh mục và chuyển ${reassignedCount} bài kinh sang mục "Chưa phân loại" (đã đồng bộ Cloud).`
+          : 'Đã xóa danh mục kinh nguyện và đồng bộ lên Firestore Cloud.'
+      );
+      return { ...cloudResult, reassignedCount };
+    },
+    [adminAccess.canEditCms, persistStateToCloudImmediate]
+  );
+
   const restoreDefaultPrayers = useCallback(async (): Promise<
     CloudMutationResult & { restoredCount: number }
   > => {
@@ -1002,6 +1037,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       updateCms,
       deleteCmsEntity,
       deleteCmsHour,
+      deleteCmsPrayerCategory,
       restoreDefaultPrayers,
       missingDefaultPrayersCount,
       resetCmsToDefaults,
@@ -1041,6 +1077,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       updateCms,
       deleteCmsEntity,
       deleteCmsHour,
+      deleteCmsPrayerCategory,
       restoreDefaultPrayers,
       missingDefaultPrayersCount,
       resetCmsToDefaults,

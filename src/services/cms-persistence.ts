@@ -15,6 +15,7 @@ import type {
 import type {
   GlobalProvinceItem,
   LibraryBook,
+  PrayerCategoryRecord,
   SaintProfile,
   SuperiorGeneralProfile,
   VincentianPrayerItem,
@@ -35,6 +36,12 @@ import {
 import { isVincentianProperCelebration } from './vincentian-calendar-audit';
 import { DATA_SCHEMA_VERSION, needsDataSchemaUpgrade } from './data-schema-version';
 import { deleteUnifiedVincentianSaintFromCms } from './vincentian-saint-sync';
+import {
+  DEFAULT_PRAYER_CATEGORIES,
+  deletePrayerCategoryPreservingPrayers,
+  makePrayerCategoryDeletionId,
+  sanitizePrayerCategories,
+} from './prayer-categories';
 
 export const CURRENT_CATALOG_REVISION = 3;
 
@@ -135,6 +142,8 @@ export interface PersistentCmsState {
   superiors: SuperiorGeneralProfile[];
   provinces: GlobalProvinceItem[];
   prayers: VincentianPrayerItem[];
+  /** Admin-managed dynamic Prayer Treasury categories */
+  prayerCategories?: PrayerCategoryRecord[];
   /** Admin-customizable editorial hero banners (Heritage & Prayers pages) */
   pageBanners?: PageBannersBundle;
 }
@@ -387,6 +396,7 @@ export function hydrateCmsSnapshot(
   if (!snap || typeof snap !== 'object') {
     return {
       ...defaults,
+      prayerCategories: sanitizePrayerCategories(defaults.prayerCategories, DEFAULT_PRAYER_CATEGORIES),
       catalogRevision: CURRENT_CATALOG_REVISION,
       dataSchemaVersion: DATA_SCHEMA_VERSION,
       isInitialized: Boolean(defaults.isInitialized),
@@ -497,6 +507,26 @@ export function hydrateCmsSnapshot(
     provinces: resolveEntityArray(defaults.provinces, snap.provinces, deletedSet, isInitialized, false, false),
     superiors: hydratedSuperiors,
     prayers: hydratedPrayers,
+    prayerCategories: (() => {
+      const defaultCats = sanitizePrayerCategories(
+        defaults.prayerCategories,
+        DEFAULT_PRAYER_CATEGORIES
+      );
+      const isTombstoned = (id: string) =>
+        deletedSet.has(id) || deletedSet.has(makePrayerCategoryDeletionId(id));
+      if (!Array.isArray(snap.prayerCategories)) {
+        return defaultCats.filter((c) => !isTombstoned(c.id));
+      }
+      const sanitizedIncoming = sanitizePrayerCategories(snap.prayerCategories, []).filter(
+        (c) => !isTombstoned(c.id)
+      );
+      if (isInitialized) {
+        return sanitizedIncoming;
+      }
+      const seen = new Set(sanitizedIncoming.map((c) => c.id));
+      const additions = defaultCats.filter((c) => !seen.has(c.id) && !isTombstoned(c.id));
+      return sanitizePrayerCategories([...sanitizedIncoming, ...additions], []);
+    })(),
     hoursContent: applyHourDeletions(snap.hoursContent, defaults.hoursContent, deletedSet, isInitialized),
     hourSlotOverrides: sanitizeHourSlotOverrides(snap.hourSlotOverrides ?? defaults.hourSlotOverrides),
     celebrationCommonRefs: sanitizeCelebrationCommonRefs(
@@ -538,6 +568,10 @@ export function serializeCmsPayload(state: PersistentCmsState): Record<string, u
     superiors: state.superiors,
     provinces: state.provinces,
     prayers: state.prayers,
+    prayerCategories: sanitizePrayerCategories(
+      state.prayerCategories,
+      DEFAULT_PRAYER_CATEGORIES
+    ),
     pageBanners: sanitizePageBannersBundle(state.pageBanners),
   };
 }
@@ -563,6 +597,37 @@ export function deleteEntityFromCmsState(
     isInitialized: true,
     deletedIds: addDeletedIds(prev.deletedIds, [safeId]),
     [collection]: currentList.filter((item) => item.id !== safeId),
+  };
+}
+
+/**
+ * Pure state transition for deleting a Prayer Category safely:
+ * - Removes the category and tombstones it in `deletedIds` so F5 / Cloud sync never resurrects it.
+ * - Preserves 100% of every prayer's content and moves prayers in the deleted category to `categoryId: null`.
+ */
+export function deletePrayerCategoryFromCmsState(
+  prev: PersistentCmsState,
+  categoryId: string
+): { nextState: PersistentCmsState; reassignedCount: number } {
+  const safeId = categoryId.trim();
+  if (!safeId) {
+    return { nextState: prev, reassignedCount: 0 };
+  }
+  const currentCategories = sanitizePrayerCategories(
+    prev.prayerCategories,
+    DEFAULT_PRAYER_CATEGORIES
+  );
+  const { nextCategories, nextPrayers, reassignedCount } =
+    deletePrayerCategoryPreservingPrayers(currentCategories, prev.prayers, safeId);
+  return {
+    reassignedCount,
+    nextState: {
+      ...prev,
+      isInitialized: true,
+      deletedIds: addDeletedIds(prev.deletedIds, [makePrayerCategoryDeletionId(safeId)]),
+      prayerCategories: nextCategories,
+      prayers: nextPrayers,
+    },
   };
 }
 

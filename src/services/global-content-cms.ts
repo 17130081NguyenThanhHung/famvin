@@ -8,7 +8,11 @@ import {
   UI_LABELS,
   type SupportedLang,
 } from '../lib/i18n';
-import type { BookCategory, CanonizationRank, PrayerCategory } from '../types/heritage';
+import type {
+  BookCategory,
+  BuiltInPrayerCategory,
+  CanonizationRank,
+} from '../types/heritage';
 import type { LanguageItem, LiturgicalColor, LiturgicalHourType } from '../types/liturgy';
 
 export type GlobalContentSectionId =
@@ -240,7 +244,7 @@ export function getDefaultGlobalText(key: string, lang: string): string {
   }
 
   if (key.startsWith('prayerCat.')) {
-    const id = key.slice('prayerCat.'.length) as PrayerCategory;
+    const id = key.slice('prayerCat.'.length) as BuiltInPrayerCategory;
     const map = PRAYER_CATEGORY_NAMES[id];
     if (map) return map[safeLang] ?? (lang === 'vi' ? map.vi : map.en);
   }

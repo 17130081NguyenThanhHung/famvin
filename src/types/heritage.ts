@@ -13,11 +13,27 @@ export type BookCategory =
   | 'SPIRITUALITY';
 export type ConferenceCode = 'ASPAC' | 'COVIAM' | 'CLAPVI' | 'CEVIM' | 'NCV';
 export type ProvinceType = 'GENERAL_CURIA' | 'PROVINCE' | 'VICE_PROVINCE' | 'REGION' | 'MISSION';
-export type PrayerCategory =
+export type BuiltInPrayerCategory =
   | 'DAILY_PRAYER'
   | 'MIRACULOUS_MEDAL_NOVENA'
   | 'LITANY'
   | 'COMMUNITY_RITE';
+
+export type PrayerCategory = BuiltInPrayerCategory | (string & {});
+
+export interface PrayerCategoryRecord {
+  id: string;
+  slug: string;
+  slugsByLang?: Record<string, string>;
+  sortOrder: number;
+  translations: Record<
+    string,
+    {
+      name: string;
+      description?: string;
+    }
+  >;
+}
 
 /**
  * Proper Liturgy of the Hours fields stored directly on a unified VincentianSaintRecord.
@@ -197,7 +213,10 @@ export interface VincentianPrayerItem {
   id: string;
   slug: string;
   slugsByLang?: Record<string, string>;
-  category: PrayerCategory;
+  /** Stable dynamic category ID (`null` when uncategorized) */
+  categoryId?: string | null;
+  /** Legacy/mirrored category ID kept in sync with `categoryId` (`null` when uncategorized) */
+  category: PrayerCategory | null;
   branchCode?: string;
   translations: Record<
     string,

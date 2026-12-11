@@ -2,9 +2,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronRight, Search, X } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { getPrayerCategoryLabel, pickLocalized, uiLabel } from '../../lib/i18n';
+import { pickLocalized, uiLabel } from '../../lib/i18n';
 import { findPrayerBySlug, getPrayerRouteSlug } from '../../lib/slug';
 import { buildPrayersPath } from '../../services/app-router';
+import {
+  DEFAULT_PRAYER_CATEGORIES,
+  UNCATEGORIZED_PRAYER_CATEGORY_ID,
+  countPrayersInCategory,
+  findPrayerCategoryBySlug,
+  getDynamicPrayerCategoryLabel,
+  isUncategorizedCategorySlug,
+  resolvePrayerCategoryId,
+  sortPrayerCategories,
+} from '../../services/prayer-categories';
 import type { PrayerCategory } from '../../types/heritage';
 import {
   computePrayerSelectionTransition,
@@ -15,13 +25,6 @@ import { resolvePageBanner } from '../../services/page-banners';
 import { CompactEditorialBanner } from '../common/CompactEditorialBanner';
 import { CopyLinkButton } from '../common/CopyLinkButton';
 import { StructuredLiturgyRenderer } from '../liturgy/StructuredLiturgyRenderer';
-
-const CATEGORY_KEYS: PrayerCategory[] = [
-  'DAILY_PRAYER',
-  'MIRACULOUS_MEDAL_NOVENA',
-  'LITANY',
-  'COMMUNITY_RITE',
-];
 
 interface HeritagePrayersViewProps {
   initialCategory?: PrayerCategory | 'ALL' | null;
@@ -43,25 +46,63 @@ export function HeritagePrayersView({
   const { prefs } = useStudio();
   const lang = prefs.primaryLanguage;
 
+  const dynamicCategories = useMemo(
+    () => sortPrayerCategories(cms.prayerCategories ?? DEFAULT_PRAYER_CATEGORIES),
+    [cms.prayerCategories]
+  );
+
+  const uncategorizedCount = useMemo(
+    () =>
+      countPrayersInCategory(
+        cms.prayers,
+        UNCATEGORIZED_PRAYER_CATEGORY_ID,
+        dynamicCategories
+      ),
+    [cms.prayers, dynamicCategories]
+  );
+
   const [categoryFilter, setCategoryFilter] = useState<PrayerCategory | 'ALL'>(() => {
     if (initialCategory && initialCategory !== 'ALL') return initialCategory;
     if (initialPrayerRef) {
       const matched = findPrayerBySlug(cms.prayers, initialPrayerRef);
-      if (matched) return matched.category;
+      if (matched) {
+        return (
+          resolvePrayerCategoryId(matched, dynamicCategories) ??
+          UNCATEGORIZED_PRAYER_CATEGORY_ID
+        );
+      }
+      if (isUncategorizedCategorySlug(initialPrayerRef)) {
+        return UNCATEGORIZED_PRAYER_CATEGORY_ID;
+      }
+      const matchedCat = findPrayerCategoryBySlug(dynamicCategories, initialPrayerRef);
+      if (matchedCat) return matchedCat.id;
     }
     return 'ALL';
   });
   const [searchQuery, setSearchQuery] = useState('');
-  const [mobileView, setMobileView] = useState<PrayerMobileViewMode>(() =>
-    resolveInitialPrayerMobileView(initialPrayerRef)
-  );
+  const [mobileView, setMobileView] = useState<PrayerMobileViewMode>(() => {
+    if (
+      initialPrayerRef &&
+      !findPrayerBySlug(cms.prayers, initialPrayerRef) &&
+      (isUncategorizedCategorySlug(initialPrayerRef) ||
+        Boolean(findPrayerCategoryBySlug(dynamicCategories, initialPrayerRef)))
+    ) {
+      return 'LIST';
+    }
+    return resolveInitialPrayerMobileView(initialPrayerRef);
+  });
   const [selectedId, setSelectedId] = useState<string>(() => {
     if (initialPrayerRef) {
       const matched = findPrayerBySlug(cms.prayers, initialPrayerRef);
       if (matched) return matched.id;
     }
     if (initialCategory && initialCategory !== 'ALL') {
-      const firstInCat = cms.prayers.find((p) => p.category === initialCategory);
+      const firstInCat = cms.prayers.find((p) => {
+        const eff = resolvePrayerCategoryId(p, dynamicCategories);
+        return initialCategory === UNCATEGORIZED_PRAYER_CATEGORY_ID
+          ? eff === null
+          : eff === initialCategory;
+      });
       if (firstInCat) return firstInCat.id;
     }
     return cms.prayers[0]?.id ?? '';
@@ -74,10 +115,30 @@ export function HeritagePrayersView({
     if (initialPrayerRef) {
       const matched = findPrayerBySlug(cms.prayers, initialPrayerRef);
       if (matched) {
-        setCategoryFilter(initialCategory && initialCategory !== 'ALL' ? initialCategory : matched.category);
+        const effCat =
+          resolvePrayerCategoryId(matched, dynamicCategories) ??
+          UNCATEGORIZED_PRAYER_CATEGORY_ID;
+        setCategoryFilter(initialCategory && initialCategory !== 'ALL' ? initialCategory : effCat);
         setSearchQuery('');
         setSelectedId(matched.id);
         setMobileView('READER');
+        return;
+      }
+      if (isUncategorizedCategorySlug(initialPrayerRef)) {
+        setCategoryFilter(UNCATEGORIZED_PRAYER_CATEGORY_ID);
+        setSearchQuery('');
+        setMobileView('LIST');
+        return;
+      }
+      const matchedDynamicCat = findPrayerCategoryBySlug(dynamicCategories, initialPrayerRef);
+      if (matchedDynamicCat) {
+        setCategoryFilter(matchedDynamicCat.id);
+        setSearchQuery('');
+        setMobileView('LIST');
+        const firstInCat = cms.prayers.find(
+          (p) => resolvePrayerCategoryId(p, dynamicCategories) === matchedDynamicCat.id
+        );
+        if (firstInCat) setSelectedId(firstInCat.id);
         return;
       }
     }
@@ -89,17 +150,37 @@ export function HeritagePrayersView({
       const firstMatch =
         nextCat === 'ALL'
           ? cms.prayers[0]
-          : cms.prayers.find((p) => p.category === nextCat) ?? cms.prayers[0];
+          : cms.prayers.find((p) => {
+              const eff = resolvePrayerCategoryId(p, dynamicCategories);
+              return nextCat === UNCATEGORIZED_PRAYER_CATEGORY_ID
+                ? eff === null
+                : eff === nextCat;
+            }) ?? cms.prayers[0];
       if (firstMatch) {
         setSelectedId(firstMatch.id);
       }
     }
-  }, [initialCategory, initialPrayerRef, routeSyncNonce, cms.prayers]);
+  }, [initialCategory, initialPrayerRef, routeSyncNonce, cms.prayers, dynamicCategories]);
+
+  // If the selected category no longer exists after Cloud/Admin sync, reset cleanly to ALL
+  useEffect(() => {
+    if (categoryFilter === 'ALL') return;
+    if (categoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID) {
+      if (uncategorizedCount === 0) setCategoryFilter('ALL');
+      return;
+    }
+    if (!dynamicCategories.some((c) => c.id === categoryFilter)) {
+      setCategoryFilter('ALL');
+    }
+  }, [categoryFilter, dynamicCategories, uncategorizedCount]);
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return cms.prayers.filter((p) => {
-      if (categoryFilter !== 'ALL' && p.category !== categoryFilter) {
+      const effCat = resolvePrayerCategoryId(p, dynamicCategories);
+      if (categoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID) {
+        if (effCat !== null) return false;
+      } else if (categoryFilter !== 'ALL' && effCat !== categoryFilter) {
         return false;
       }
       if (!q) return true;
@@ -120,7 +201,7 @@ export function HeritagePrayersView({
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [cms.prayers, categoryFilter, searchQuery, lang]);
+  }, [cms.prayers, categoryFilter, dynamicCategories, searchQuery, lang]);
 
   const activePrayer =
     filtered.find((p) => p.id === selectedId) ?? filtered[0] ?? null;
@@ -158,8 +239,11 @@ export function HeritagePrayersView({
 
     const chosen = cms.prayers.find((p) => p.id === transition.selectedId);
     if (chosen) {
+      const chosenCategory =
+        resolvePrayerCategoryId(chosen, dynamicCategories) ??
+        UNCATEGORIZED_PRAYER_CATEGORY_ID;
       onRouteChange?.({
-        category: chosen.category,
+        category: chosenCategory,
         prayerSlug: getPrayerRouteSlug(chosen, lang),
       });
     }
@@ -273,7 +357,7 @@ export function HeritagePrayersView({
       <div
         className={`${
           isMobileReaderActive ? 'hidden md:flex' : 'flex'
-        } flex-col md:flex-row md:items-center gap-3`}
+        } flex-col md:flex-row md:items-start gap-3`}
       >
         <div className="relative w-full md:w-80 shrink-0">
           <Search
@@ -307,7 +391,7 @@ export function HeritagePrayersView({
           )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto md:overflow-visible md:flex-wrap scrollbar-none pb-1 md:pb-0 min-w-0 flex-1">
           <button
             type="button"
             onClick={() => handleSelectCategory('ALL')}
@@ -323,15 +407,21 @@ export function HeritagePrayersView({
             {uiLabel(lang, 'all')} ({cms.prayers.length})
           </button>
 
-          {CATEGORY_KEYS.map((cat) => {
-            const active = categoryFilter === cat;
-            const count = cms.prayers.filter((p) => p.category === cat).length;
+          {dynamicCategories.map((cat) => {
+            const active = categoryFilter === cat.id;
+            const count = countPrayersInCategory(cms.prayers, cat.id, dynamicCategories);
+            const catLabel = getDynamicPrayerCategoryLabel(
+              cat.id,
+              dynamicCategories,
+              lang,
+              'READER'
+            );
             return (
               <button
-                key={cat}
+                key={cat.id}
                 type="button"
-                data-prayer-category={cat}
-                onClick={() => handleSelectCategory(cat)}
+                data-prayer-category={cat.id}
+                onClick={() => handleSelectCategory(cat.id)}
                 className="px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 min-h-[44px]"
                 style={{
                   borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
@@ -339,10 +429,42 @@ export function HeritagePrayersView({
                   color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
                 }}
               >
-                {getPrayerCategoryLabel(cat, lang)} ({count})
+                {catLabel} ({count})
               </button>
             );
           })}
+
+          {uncategorizedCount > 0 && (
+            <button
+              type="button"
+              data-prayer-category={UNCATEGORIZED_PRAYER_CATEGORY_ID}
+              data-testid="reader-other-prayers-tab"
+              onClick={() => handleSelectCategory(UNCATEGORIZED_PRAYER_CATEGORY_ID)}
+              className="px-3.5 py-2 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 min-h-[44px]"
+              style={{
+                borderColor:
+                  categoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID
+                    ? 'var(--v-accent)'
+                    : 'var(--v-border)',
+                backgroundColor:
+                  categoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID
+                    ? 'var(--v-accent-soft)'
+                    : 'var(--v-bg-elevated)',
+                color:
+                  categoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID
+                    ? 'var(--v-accent)'
+                    : 'var(--v-text-primary)',
+              }}
+            >
+              {getDynamicPrayerCategoryLabel(
+                UNCATEGORIZED_PRAYER_CATEGORY_ID,
+                dynamicCategories,
+                lang,
+                'READER'
+              )}{' '}
+              ({uncategorizedCount})
+            </button>
+          )}
         </div>
       </div>
 
@@ -411,7 +533,12 @@ export function HeritagePrayersView({
                       className="text-[11px] font-semibold uppercase tracking-wider"
                       style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
                     >
-                      {getPrayerCategoryLabel(prayer.category, lang)}
+                      {getDynamicPrayerCategoryLabel(
+                        resolvePrayerCategoryId(prayer, dynamicCategories),
+                        dynamicCategories,
+                        lang,
+                        'READER'
+                      )}
                     </div>
                     <div className="text-base font-semibold font-editorial mt-0.5 leading-snug">
                       {loc.title}
@@ -447,7 +574,12 @@ export function HeritagePrayersView({
                       className="font-reader-tag font-semibold uppercase tracking-widest"
                       style={{ color: 'var(--v-rubric)' }}
                     >
-                      {getPrayerCategoryLabel(activePrayer.category, lang)}
+                      {getDynamicPrayerCategoryLabel(
+                        resolvePrayerCategoryId(activePrayer, dynamicCategories),
+                        dynamicCategories,
+                        lang,
+                        'READER'
+                      )}
                     </p>
                     <h2 className="font-reader-title font-semibold mt-1">
                       {primaryLoc.title}
@@ -457,9 +589,12 @@ export function HeritagePrayersView({
                     compact
                     testId="prayer-copy-link-btn"
                     path={buildPrayersPath({
-                      category: activePrayer.category,
+                      category:
+                        resolvePrayerCategoryId(activePrayer, dynamicCategories) ??
+                        UNCATEGORIZED_PRAYER_CATEGORY_ID,
                       prayerSlug: getPrayerRouteSlug(activePrayer, lang),
                       lang,
+                      prayerCategories: dynamicCategories,
                     })}
                     contextTitle={primaryLoc.title}
                   />

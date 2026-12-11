@@ -5,6 +5,7 @@ import {
   CloudUpload,
   Eye,
   EyeOff,
+  FolderCog,
   Moon,
   PanelRightClose,
   PanelRightOpen,
@@ -23,7 +24,7 @@ import {
   loadEditorDraft,
   saveEditorDraft,
 } from '../../lib/offline-db';
-import { HOUR_LABELS, PRAYER_CATEGORY_NAMES, pickLocalized } from '../../lib/i18n';
+import { HOUR_LABELS, pickLocalized } from '../../lib/i18n';
 import {
   blocksToEditorText,
   buildPsalterHourKey,
@@ -44,7 +45,20 @@ import {
 import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
 import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
+import { PrayerCategoriesManagerModal } from './PrayerCategoriesManagerModal';
 import { makeHourDeletionId, removeDeletedIds } from '../../services/cms-persistence';
+import {
+  DEFAULT_PRAYER_CATEGORIES,
+  UNCATEGORIZED_PRAYER_CATEGORY_ID,
+  countPrayersInCategory,
+  getDynamicPrayerCategoryLabel,
+  makePrayerCategoryDeletionId,
+  reorderPrayerCategoryInList,
+  resolvePrayerCategoryId,
+  sortPrayerCategories,
+  upsertPrayerCategoryInList,
+  type UpsertPrayerCategoryInput,
+} from '../../services/prayer-categories';
 import {
   filterAndSortAdminPrayers,
   scoreKeywordFields,
@@ -97,13 +111,6 @@ const HOUR_OPTIONS: LiturgicalHourType[] = [
   'NIGHT_PRAYER',
 ];
 
-const PRAYER_CATEGORIES: PrayerCategory[] = [
-  'DAILY_PRAYER',
-  'MIRACULOUS_MEDAL_NOVENA',
-  'LITANY',
-  'COMMUNITY_RITE',
-];
-
 interface WorkingHourDraft {
   targetType: 'PSALTER' | 'CELEBRATION';
   psalterWeek: 1 | 2 | 3 | 4;
@@ -117,7 +124,7 @@ interface WorkingHourDraft {
 interface WorkingPrayerDraft {
   prayerId: string | null; // null = creating new prayer
   slug: string;
-  category: PrayerCategory;
+  category: PrayerCategory | null;
   titleByLang: Record<string, string>;
   rubricByLang: Record<string, string>;
   bodyByLang: Record<string, string>;
@@ -167,11 +174,17 @@ export function LiturgicalVisualEditor({
     updateCms,
     deleteCmsEntity,
     deleteCmsHour,
+    deleteCmsPrayerCategory,
     publishCmsToCloud,
     cloudSyncStatus,
   } = useAppData();
   const isVi = lang === 'vi';
   const bi = (vi: string, en: string) => (isVi ? vi : en);
+
+  const dynamicPrayerCategories = useMemo(
+    () => sortPrayerCategories(cms.prayerCategories ?? DEFAULT_PRAYER_CATEGORIES),
+    [cms.prayerCategories]
+  );
 
   const [editLang, setEditLang] = useState<string>('vi');
   const [previewSurface, setPreviewSurface] = useState<'parchment' | 'softDark'>('parchment');
@@ -180,6 +193,7 @@ export function LiturgicalVisualEditor({
   const [smartPasteOpen, setSmartPasteOpen] = useState<boolean>(false);
   const [rawPasteBuffer, setRawPasteBuffer] = useState<string>('');
   const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState<boolean>(false);
   const [mobilePane, setMobilePane] = useState<'EDIT' | 'PREVIEW'>('EDIT');
   const [tabletPreviewCollapsed, setTabletPreviewCollapsed] = useState<boolean>(false);
 
@@ -209,11 +223,12 @@ export function LiturgicalVisualEditor({
   // Working state for PRAYERS mode
   const [prayerDraft, setPrayerDraft] = useState<WorkingPrayerDraft>(() => {
     const first = cms.prayers[0];
+    const firstDefaultCat = dynamicPrayerCategories[0]?.id ?? null;
     if (!first) {
       return {
         prayerId: null,
         slug: '',
-        category: 'DAILY_PRAYER',
+        category: firstDefaultCat,
         titleByLang: { vi: '', en: '', la: '' },
         rubricByLang: { vi: '', en: '', la: '' },
         bodyByLang: { vi: '', en: '', la: '' },
@@ -222,7 +237,7 @@ export function LiturgicalVisualEditor({
     return {
       prayerId: first.id,
       slug: first.slug,
-      category: first.category,
+      category: resolvePrayerCategoryId(first, dynamicPrayerCategories),
       titleByLang: {
         vi: first.translations.vi?.title ?? '',
         en: first.translations.en?.title ?? '',
@@ -351,14 +366,37 @@ export function LiturgicalVisualEditor({
       });
   }, [cms.hoursContent, cms.celebrations, lang, searchQuery, isVi]);
 
+  const uncategorizedPrayersCount = useMemo(
+    () =>
+      countPrayersInCategory(
+        cms.prayers,
+        UNCATEGORIZED_PRAYER_CATEGORY_ID,
+        dynamicPrayerCategories
+      ),
+    [cms.prayers, dynamicPrayerCategories]
+  );
+
+  // If the active category filter was deleted or uncategorized count dropped to 0, reset cleanly to ALL
+  useEffect(() => {
+    if (prayerCategoryFilter === 'ALL') return;
+    if (prayerCategoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID) {
+      if (uncategorizedPrayersCount === 0) setPrayerCategoryFilter('ALL');
+      return;
+    }
+    if (!dynamicPrayerCategories.some((c) => c.id === prayerCategoryFilter)) {
+      setPrayerCategoryFilter('ALL');
+    }
+  }, [prayerCategoryFilter, dynamicPrayerCategories, uncategorizedPrayersCount]);
+
   const filteredPrayers = useMemo(
     () =>
       filterAndSortAdminPrayers(cms.prayers, {
         query: searchQuery,
         category: prayerCategoryFilter,
+        categories: dynamicPrayerCategories,
         sortBy: prayerSortBy,
       }),
-    [cms.prayers, searchQuery, prayerCategoryFilter, prayerSortBy]
+    [cms.prayers, searchQuery, prayerCategoryFilter, dynamicPrayerCategories, prayerSortBy]
   );
 
   const hasActivePrayerFilters =
@@ -366,6 +404,74 @@ export function LiturgicalVisualEditor({
   const handleResetPrayerFilters = () => {
     setSearchQuery('');
     setPrayerCategoryFilter('ALL');
+  };
+
+  const handleUpsertPrayerCategory = (input: UpsertPrayerCategoryInput) => {
+    const { nextCategories, record, isNew } = upsertPrayerCategoryInList(
+      dynamicPrayerCategories,
+      input
+    );
+    updateCms((prev) => ({
+      ...prev,
+      deletedIds: removeDeletedIds(prev.deletedIds, [
+        record.id,
+        makePrayerCategoryDeletionId(record.id),
+      ]),
+      prayerCategories: nextCategories,
+    }));
+    const displayName = record.translations.vi?.name ?? record.translations.en?.name ?? record.slug;
+    onNotify(
+      isNew
+        ? bi(
+            `Đã thêm danh mục mới “${displayName}” (/kinh-nguyen/${record.slug}). Nhấn "Xuất bản Cloud" để đồng bộ.`,
+            `Added category “${displayName}” (/kinh-nguyen/${record.slug}). Publish to Cloud to sync.`
+          )
+        : bi(
+            `Đã cập nhật danh mục “${displayName}”. Toàn bộ bài kinh thuộc danh mục đã tự động cập nhật tên mới.`,
+            `Updated category “${displayName}”. Linked prayers now reflect the updated name.`
+          )
+    );
+  };
+
+  const handleReorderPrayerCategory = (categoryId: string, direction: 'UP' | 'DOWN') => {
+    const nextCategories = reorderPrayerCategoryInList(
+      dynamicPrayerCategories,
+      categoryId,
+      direction
+    );
+    updateCms((prev) => ({
+      ...prev,
+      prayerCategories: nextCategories,
+    }));
+  };
+
+  const handleDeletePrayerCategory = async (categoryId: string) => {
+    const label = getDynamicPrayerCategoryLabel(
+      categoryId,
+      dynamicPrayerCategories,
+      lang,
+      'ADMIN'
+    );
+    const result = await deleteCmsPrayerCategory(categoryId);
+    if (prayerCategoryFilter === categoryId) {
+      setPrayerCategoryFilter(
+        result.reassignedCount > 0 ? UNCATEGORIZED_PRAYER_CATEGORY_ID : 'ALL'
+      );
+    }
+    if (prayerDraft.category === categoryId) {
+      setPrayerDraft((prev) => ({ ...prev, category: null }));
+    }
+    onNotify(
+      result.reassignedCount > 0
+        ? bi(
+            `Đã xóa danh mục “${label}”. ${result.reassignedCount} bài kinh được giữ nguyên nội dung và chuyển sang mục “Chưa phân loại”.`,
+            `Deleted category “${label}”. ${result.reassignedCount} prayer(s) were preserved and moved to “Uncategorized”.`
+          )
+        : bi(
+            `Đã xóa danh mục “${label}” khỏi Kho Kinh Nguyện.`,
+            `Deleted category “${label}” from the Prayer Treasury.`
+          )
+    );
   };
 
   const loadHourFromCms = (slug: string, hourType: LiturgicalHourType, targetType: 'PSALTER' | 'CELEBRATION') => {
@@ -397,7 +503,7 @@ export function LiturgicalVisualEditor({
     setPrayerDraft({
       prayerId: prayer.id,
       slug: prayer.slug,
-      category: prayer.category,
+      category: resolvePrayerCategoryId(prayer, dynamicPrayerCategories),
       titleByLang,
       rubricByLang,
       bodyByLang,
@@ -407,10 +513,16 @@ export function LiturgicalVisualEditor({
   };
 
   const handleStartNewPrayer = () => {
+    const initialCat =
+      prayerCategoryFilter !== 'ALL' &&
+      prayerCategoryFilter !== UNCATEGORIZED_PRAYER_CATEGORY_ID &&
+      dynamicPrayerCategories.some((c) => c.id === prayerCategoryFilter)
+        ? prayerCategoryFilter
+        : dynamicPrayerCategories[0]?.id ?? null;
     setPrayerDraft({
       prayerId: null,
       slug: '',
-      category: 'DAILY_PRAYER',
+      category: initialCat,
       titleByLang: { vi: '', en: '', la: '' },
       rubricByLang: { vi: '', en: '', la: '' },
       bodyByLang: { vi: '', en: '', la: '' },
@@ -578,10 +690,16 @@ export function LiturgicalVisualEditor({
       const nextId = prayerDraft.prayerId ?? `prayer-cms-${Date.now()}`;
       const nextSlug =
         prayerDraft.slug.trim() || slugifyTitle(viTitle || activeTitle || nextId);
+      const normalizedCategoryId =
+        prayerDraft.category &&
+        dynamicPrayerCategories.some((c) => c.id === prayerDraft.category)
+          ? prayerDraft.category
+          : null;
       const record: VincentianPrayerItem = {
         id: nextId,
         slug: nextSlug,
-        category: prayerDraft.category,
+        categoryId: normalizedCategoryId,
+        category: normalizedCategoryId,
         translations,
       };
 
@@ -705,19 +823,35 @@ export function LiturgicalVisualEditor({
             />
 
             {mode === 'PRAYERS' && (
-              <button
-                type="button"
-                onClick={handleStartNewPrayer}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px] whitespace-nowrap"
-                style={{
-                  borderColor: 'var(--v-accent)',
-                  backgroundColor: 'var(--v-accent-soft)',
-                  color: 'var(--v-accent)',
-                }}
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>{bi('Thêm bài kinh mới', 'New Prayer')}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="manage-prayer-categories-btn"
+                  onClick={() => setCategoryManagerOpen(true)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px] whitespace-nowrap"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  <FolderCog className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                  <span>{bi('Quản lý danh mục', 'Manage Categories')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartNewPrayer}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[40px] whitespace-nowrap"
+                  style={{
+                    borderColor: 'var(--v-accent)',
+                    backgroundColor: 'var(--v-accent-soft)',
+                    color: 'var(--v-accent)',
+                  }}
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>{bi('Thêm bài kinh mới', 'New Prayer')}</span>
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -942,14 +1076,20 @@ export function LiturgicalVisualEditor({
                 >
                   {bi('Tất cả nhóm', 'All Groups')} ({cms.prayers.length})
                 </button>
-                {PRAYER_CATEGORIES.map((cat) => {
-                  const active = prayerCategoryFilter === cat;
-                  const count = cms.prayers.filter((p) => p.category === cat).length;
+                {dynamicPrayerCategories.map((cat) => {
+                  const active = prayerCategoryFilter === cat.id;
+                  const count = countPrayersInCategory(cms.prayers, cat.id, dynamicPrayerCategories);
+                  const catLabel = getDynamicPrayerCategoryLabel(
+                    cat.id,
+                    dynamicPrayerCategories,
+                    lang,
+                    'ADMIN'
+                  );
                   return (
                     <button
-                      key={cat}
+                      key={cat.id}
                       type="button"
-                      onClick={() => setPrayerCategoryFilter(cat)}
+                      onClick={() => setPrayerCategoryFilter(cat.id)}
                       className="px-3 py-1.5 rounded-lg border text-xs font-medium min-h-[36px] whitespace-nowrap transition-colors"
                       style={{
                         borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
@@ -957,13 +1097,40 @@ export function LiturgicalVisualEditor({
                         color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
                       }}
                     >
-                      {pickLocalized(PRAYER_CATEGORY_NAMES[cat], lang) ?? cat}{' '}
+                      {catLabel}{' '}
                       <span className="font-mono tabular-nums text-[11px]" style={{ opacity: active ? 0.9 : 0.7 }}>
                         ({count})
                       </span>
                     </button>
                   );
                 })}
+                {uncategorizedPrayersCount > 0 && (
+                  <button
+                    type="button"
+                    data-testid="admin-uncategorized-filter-btn"
+                    onClick={() => setPrayerCategoryFilter(UNCATEGORIZED_PRAYER_CATEGORY_ID)}
+                    className="px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] whitespace-nowrap transition-colors"
+                    style={{
+                      borderColor:
+                        prayerCategoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID
+                          ? '#B45309'
+                          : '#D9770666',
+                      backgroundColor:
+                        prayerCategoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID
+                          ? '#B45309'
+                          : '#FEF3C7',
+                      color:
+                        prayerCategoryFilter === UNCATEGORIZED_PRAYER_CATEGORY_ID
+                          ? '#FFFFFF'
+                          : '#92400E',
+                    }}
+                  >
+                    {bi('Chưa phân loại', 'Uncategorized')}{' '}
+                    <span className="font-mono tabular-nums text-[11px]">
+                      ({uncategorizedPrayersCount})
+                    </span>
+                  </button>
+                )}
               </div>
 
               <select
@@ -990,7 +1157,14 @@ export function LiturgicalVisualEditor({
               activeSummaryParts={[
                 ...(searchQuery.trim() ? [`“${searchQuery.trim()}”`] : []),
                 ...(prayerCategoryFilter !== 'ALL'
-                  ? [pickLocalized(PRAYER_CATEGORY_NAMES[prayerCategoryFilter], lang) ?? prayerCategoryFilter]
+                  ? [
+                      getDynamicPrayerCategoryLabel(
+                        prayerCategoryFilter,
+                        dynamicPrayerCategories,
+                        lang,
+                        'ADMIN'
+                      ),
+                    ]
                   : []),
               ]}
               hasActiveFilters={hasActivePrayerFilters}
@@ -1026,7 +1200,13 @@ export function LiturgicalVisualEditor({
                 {filteredPrayers.map((p) => {
                   const active = prayerDraft.prayerId === p.id;
                   const title = pickLocalized(p.translations, lang)?.title ?? p.slug;
-                  const catLabel = pickLocalized(PRAYER_CATEGORY_NAMES[p.category], lang) ?? p.category;
+                  const resolvedCatId = resolvePrayerCategoryId(p, dynamicPrayerCategories);
+                  const catLabel = getDynamicPrayerCategoryLabel(
+                    resolvedCatId,
+                    dynamicPrayerCategories,
+                    lang,
+                    'ADMIN'
+                  );
                   const langs = Object.keys(p.translations)
                     .filter((lc) => (p.translations[lc]?.blocks?.length ?? 0) > 0)
                     .map((lc) => lc.toUpperCase())
@@ -1050,10 +1230,19 @@ export function LiturgicalVisualEditor({
                       </div>
                       <div
                         className="text-[11px] truncate mt-0.5 flex items-center justify-between gap-2"
-                        style={{ color: 'var(--v-text-muted)' }}
+                        style={{ color: resolvedCatId ? 'var(--v-text-muted)' : '#92400E' }}
                       >
-                        <span className="truncate">{catLabel}</span>
-                        {langs && <span className="font-mono text-[10px] shrink-0">{langs}</span>}
+                        <span className={resolvedCatId ? 'truncate' : 'truncate font-medium'}>
+                          {catLabel}
+                        </span>
+                        {langs && (
+                          <span
+                            className="font-mono text-[10px] shrink-0"
+                            style={{ color: 'var(--v-text-muted)' }}
+                          >
+                            {langs}
+                          </span>
+                        )}
                       </div>
                     </button>
                   );
@@ -1302,12 +1491,14 @@ export function LiturgicalVisualEditor({
                     {bi('Danh mục Kho Kinh Nguyện', 'Prayer Category')}
                   </label>
                   <select
-                    value={prayerDraft.category}
+                    aria-label={bi('Danh mục Kho Kinh Nguyện', 'Prayer Category')}
+                    value={prayerDraft.category ?? ''}
                     onChange={(e) => {
+                      const nextVal = e.target.value.trim();
                       setIsDirty(true);
                       setPrayerDraft((prev) => ({
                         ...prev,
-                        category: e.target.value as PrayerCategory,
+                        category: nextVal ? nextVal : null,
                       }));
                     }}
                     className="w-full rounded-lg border px-3 py-2 text-xs min-h-[40px]"
@@ -1316,9 +1507,12 @@ export function LiturgicalVisualEditor({
                       borderColor: 'var(--v-border)',
                     }}
                   >
-                    {PRAYER_CATEGORIES.map((cat) => (
-                      <option key={cat} value={cat}>
-                        {pickLocalized(PRAYER_CATEGORY_NAMES[cat], lang) ?? cat}
+                    <option value="">
+                      {bi('— Chưa phân loại —', '— Uncategorized —')}
+                    </option>
+                    {dynamicPrayerCategories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {getDynamicPrayerCategoryLabel(cat.id, dynamicPrayerCategories, lang, 'ADMIN')}
                       </option>
                     ))}
                   </select>
@@ -1679,8 +1873,12 @@ export function LiturgicalVisualEditor({
                     className="text-xs font-semibold uppercase tracking-widest"
                     style={{ color: 'var(--v-accent)' }}
                   >
-                    {pickLocalized(PRAYER_CATEGORY_NAMES[prayerDraft.category], editLang) ??
-                      prayerDraft.category}
+                    {getDynamicPrayerCategoryLabel(
+                      prayerDraft.category,
+                      dynamicPrayerCategories,
+                      editLang,
+                      'READER'
+                    )}
                   </p>
                   <h3 className="font-editorial text-2xl font-semibold">
                     {prayerDraft.titleByLang[editLang]?.trim() ||
@@ -1713,6 +1911,20 @@ export function LiturgicalVisualEditor({
           </div>
         </section>
       </div>
+
+      {/* Dynamic Prayer Categories Manager Modal */}
+      {mode === 'PRAYERS' && (
+        <PrayerCategoriesManagerModal
+          open={categoryManagerOpen}
+          lang={lang}
+          categories={dynamicPrayerCategories}
+          prayers={cms.prayers}
+          onClose={() => setCategoryManagerOpen(false)}
+          onUpsertCategory={handleUpsertPrayerCategory}
+          onReorderCategory={handleReorderPrayerCategory}
+          onDeleteCategory={handleDeletePrayerCategory}
+        />
+      )}
 
       {/* 2-Step Confirmation Modal for Deletion */}
       <TwoStepDeleteModal

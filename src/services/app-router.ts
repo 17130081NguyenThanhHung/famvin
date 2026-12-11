@@ -8,11 +8,21 @@ import {
 } from '../lib/slug';
 import type { AdminTabId } from './admin-auth';
 import type {
+  BuiltInPrayerCategory,
   PrayerCategory,
+  PrayerCategoryRecord,
   SaintProfile,
   VincentianPrayerItem,
 } from '../types/heritage';
 import type { LiturgicalHourType } from '../types/liturgy';
+import {
+  UNCATEGORIZED_PRAYER_CATEGORY_ID,
+  findPrayerCategoryBySlug,
+  getPrayerCategoryRouteSlug,
+  getUncategorizedRouteSlug,
+  isUncategorizedCategorySlug,
+  resolvePrayerCategoryId,
+} from './prayer-categories';
 
 export const DEFAULT_ROUTE_LANG = 'vi';
 
@@ -210,7 +220,7 @@ export const HERITAGE_SUBTAB_SLUGS_BY_LANG: Record<
 
 export const PRAYER_CATEGORY_SLUGS_BY_LANG: Record<
   LocalizedDictLang,
-  Record<PrayerCategory, string>
+  Record<BuiltInPrayerCategory, string>
 > = {
   vi: {
     DAILY_PRAYER: 'kinh-hang-ngay',
@@ -604,12 +614,39 @@ export function slugToHourType(slug: string | null | undefined): LiturgicalHourT
   return SLUG_TO_HOUR[key] ?? null;
 }
 
-export function prayerCategoryToSlug(category: PrayerCategory, lang?: string | null): string {
-  return PRAYER_CATEGORY_SLUGS_BY_LANG[resolveDictLang(lang)][category];
+export function prayerCategoryToSlug(
+  category: PrayerCategory,
+  lang?: string | null,
+  prayerCategories?: readonly PrayerCategoryRecord[]
+): string {
+  if (category === UNCATEGORIZED_PRAYER_CATEGORY_ID) {
+    return getUncategorizedRouteSlug(lang);
+  }
+  if (prayerCategories && prayerCategories.length > 0) {
+    const dynamicMatch = prayerCategories.find((c) => c.id === category);
+    if (dynamicMatch) {
+      return getPrayerCategoryRouteSlug(dynamicMatch, lang);
+    }
+  }
+  const dict = PRAYER_CATEGORY_SLUGS_BY_LANG[resolveDictLang(lang)];
+  const builtIn = dict[category as BuiltInPrayerCategory];
+  return builtIn ?? toSlug(category);
 }
 
-export function slugToPrayerCategory(slug: string | null | undefined): PrayerCategory | null {
+export function slugToPrayerCategory(
+  slug: string | null | undefined,
+  prayerCategories?: readonly PrayerCategoryRecord[]
+): PrayerCategory | null {
   if (!slug) return null;
+  if (isUncategorizedCategorySlug(slug)) {
+    return UNCATEGORIZED_PRAYER_CATEGORY_ID;
+  }
+  if (prayerCategories && prayerCategories.length > 0) {
+    const dynamicMatch = findPrayerCategoryBySlug(prayerCategories, slug);
+    if (dynamicMatch) {
+      return dynamicMatch.id;
+    }
+  }
   const key = toSlug(slug);
   return SLUG_TO_PRAYER_CATEGORY[key] ?? null;
 }
@@ -704,7 +741,8 @@ export function isKnownAppPathname(pathname: string, extraLangs?: string[]): boo
  */
 export function parseAppPathname(
   pathname: string,
-  extraLangs?: string[]
+  extraLangs?: string[],
+  prayerCategories?: readonly PrayerCategoryRecord[]
 ): ParsedAppRoute {
   const { lang, strippedPathname } = extractLangFromPathname(pathname, extraLangs);
   const segments = splitPathSegments(strippedPathname);
@@ -780,12 +818,23 @@ export function parseAppPathname(
       return { main: 'PRAYERS', category: null, prayerSlug: null, lang };
     }
 
-    const matchedCategory = slugToPrayerCategory(seg1);
+    const matchedCategory = slugToPrayerCategory(seg1, prayerCategories);
     if (matchedCategory) {
       return {
         main: 'PRAYERS',
         category: matchedCategory,
         prayerSlug: seg2 ? toSlug(seg2) : null,
+        lang,
+      };
+    }
+
+    // If a 2-segment path arrived with a custom dynamic category slug before hydration,
+    // still preserve the prayer slug in segment 2 so the prayer resolves immediately.
+    if (seg2) {
+      return {
+        main: 'PRAYERS',
+        category: null,
+        prayerSlug: toSlug(seg2),
         lang,
       };
     }
@@ -894,6 +943,7 @@ export function buildPrayersPath(options?: {
   category?: PrayerCategory | 'ALL' | null;
   prayerSlug?: string | null;
   lang?: string | null;
+  prayerCategories?: readonly PrayerCategoryRecord[];
 }): string {
   const lang = options?.lang;
   const root = rootSegmentForLang('PRAYERS', lang);
@@ -903,9 +953,9 @@ export function buildPrayersPath(options?: {
 
   let base = `/${root}`;
   if (category && prayerSlug) {
-    base = `/${root}/${prayerCategoryToSlug(category, lang)}/${prayerSlug}`;
+    base = `/${root}/${prayerCategoryToSlug(category, lang, options?.prayerCategories)}/${prayerSlug}`;
   } else if (category) {
-    base = `/${root}/${prayerCategoryToSlug(category, lang)}`;
+    base = `/${root}/${prayerCategoryToSlug(category, lang, options?.prayerCategories)}`;
   } else if (prayerSlug) {
     base = `/${root}/${prayerSlug}`;
   }
@@ -934,9 +984,10 @@ export function translateAppPathname(options: {
   targetLang: string;
   saints?: readonly SaintProfile[];
   prayers?: readonly VincentianPrayerItem[];
+  prayerCategories?: readonly PrayerCategoryRecord[];
   extraLangs?: string[];
 }): string {
-  const { pathname, targetLang, saints, prayers, extraLangs } = options;
+  const { pathname, targetLang, saints, prayers, prayerCategories, extraLangs } = options;
   const extracted = extractLangFromPathname(pathname, extraLangs);
   const strippedNorm = extracted.strippedPathname.toLowerCase().replace(/\/+$/, '') || '/';
 
@@ -955,7 +1006,7 @@ export function translateAppPathname(options: {
     return buildHomePath(targetLang);
   }
 
-  const parsed = parseAppPathname(pathname, extraLangs);
+  const parsed = parseAppPathname(pathname, extraLangs, prayerCategories);
 
   if (parsed.main === 'LITURGY') {
     let nextMissalSlug = parsed.missalSaintSlug ?? null;
@@ -999,8 +1050,11 @@ export function translateAppPathname(options: {
       const matchedPrayer = findPrayerBySlug(prayers, parsed.prayerSlug);
       if (matchedPrayer) {
         nextPrayerSlug = getPrayerRouteSlug(matchedPrayer, targetLang);
-        if (!nextCategory && matchedPrayer.category) {
-          nextCategory = matchedPrayer.category;
+        if (!nextCategory) {
+          const resolvedCat = resolvePrayerCategoryId(matchedPrayer, prayerCategories);
+          if (resolvedCat) {
+            nextCategory = resolvedCat;
+          }
         }
       }
     }
@@ -1008,6 +1062,7 @@ export function translateAppPathname(options: {
       category: nextCategory,
       prayerSlug: nextPrayerSlug,
       lang: targetLang,
+      prayerCategories,
     });
   }
 
@@ -1082,9 +1137,10 @@ export function resolveInitialBootRoute(options: {
   navigationType: BrowserNavigationType;
   saints?: readonly SaintProfile[];
   prayers?: readonly VincentianPrayerItem[];
+  prayerCategories?: readonly PrayerCategoryRecord[];
   extraLangs?: string[];
 }): InitialBootRouteResolution {
-  const { pathname, search, navigationType, saints, prayers, extraLangs } = options;
+  const { pathname, search, navigationType, saints, prayers, prayerCategories, extraLangs } = options;
   const extracted = extractLangFromPathname(pathname, extraLangs);
   const params = new URLSearchParams(search || '');
   const queryLangRaw = params.get('lang')?.trim().toLowerCase() || null;
@@ -1095,7 +1151,7 @@ export function resolveInitialBootRoute(options: {
 
   const effectiveLang = normalizeRouteLang(extracted.lang ?? queryLang ?? DEFAULT_ROUTE_LANG);
   const effectiveLangTag = effectiveLang === DEFAULT_ROUTE_LANG ? null : effectiveLang;
-  const parsed = parseAppPathname(pathname, extraLangs);
+  const parsed = parseAppPathname(pathname, extraLangs, prayerCategories);
   const known = isKnownAppPathname(pathname, extraLangs);
   const strippedNorm = extracted.strippedPathname.toLowerCase().replace(/\/+$/, '') || '/';
   const isLoginPath = strippedNorm === '/login' || strippedNorm === '/admin-login';
@@ -1163,6 +1219,7 @@ export function resolveInitialBootRoute(options: {
     targetLang: effectiveLang,
     saints,
     prayers,
+    prayerCategories,
     extraLangs,
   });
   const cleanedSearch = stripLangQueryParam(search);

@@ -9,10 +9,16 @@ import type {
   GlobalProvinceItem,
   LibraryBook,
   PrayerCategory,
+  PrayerCategoryRecord,
   SaintProfile,
   SuperiorGeneralProfile,
   VincentianPrayerItem,
 } from '../types/heritage';
+import {
+  UNCATEGORIZED_PRAYER_CATEGORY_ID,
+  getDynamicPrayerCategoryLabel,
+  resolvePrayerCategoryId,
+} from './prayer-categories';
 import { richHtmlToPlainText } from '../lib/rich-text-sanitizer';
 import {
   isGenericOrMissingSaintBio,
@@ -658,15 +664,21 @@ export function filterAndSortAdminPrayers(
   options: {
     query?: string;
     category?: PrayerCategory | 'ALL';
+    categories?: readonly PrayerCategoryRecord[];
     sortBy?: AdminPrayerSortMode;
   }
 ): VincentianPrayerItem[] {
-  const { query = '', category = 'ALL', sortBy = 'DEFAULT' } = options;
+  const { query = '', category = 'ALL', categories, sortBy = 'DEFAULT' } = options;
   const tokens = tokenizeKeywordQuery(query);
   const scored: Array<{ prayer: VincentianPrayerItem; score: number; index: number }> = [];
 
   prayers.forEach((prayer, index) => {
-    if (category !== 'ALL' && prayer.category !== category) return;
+    const resolvedCatId = resolvePrayerCategoryId(prayer, categories);
+    if (category === UNCATEGORIZED_PRAYER_CATEGORY_ID) {
+      if (resolvedCatId !== null) return;
+    } else if (category !== 'ALL' && resolvedCatId !== category) {
+      return;
+    }
     if (tokens.length === 0) {
       scored.push({ prayer, score: 1, index });
       return;
@@ -682,12 +694,13 @@ export function filterAndSortAdminPrayers(
     ]
       .map((b) => richHtmlToPlainText(b.text))
       .join(' ');
+    const catLabelVi = getDynamicPrayerCategoryLabel(resolvedCatId, categories, 'vi', 'ADMIN');
 
     const score = scoreKeywordFields(
       [
         { text: vi?.title ?? '', weight: 10 },
         { text: `${en?.title ?? ''} ${la?.title ?? ''}`, weight: 8 },
-        { text: `${prayer.slug} ${prayer.category}`, weight: 6 },
+        { text: `${prayer.slug} ${resolvedCatId ?? 'chua-phan-loai'} ${catLabelVi}`, weight: 6 },
         { text: `${vi?.rubricInstruction ?? ''} ${en?.rubricInstruction ?? ''}`, weight: 4 },
         { text: bodyText, weight: 2 },
       ],
@@ -699,6 +712,13 @@ export function filterAndSortAdminPrayers(
     }
   });
 
+  const orderMap = new Map<string, number>();
+  if (categories) {
+    categories.forEach((cat, idx) => {
+      orderMap.set(cat.id, cat.sortOrder ?? idx + 1);
+    });
+  }
+
   scored.sort((a, b) => {
     if (tokens.length > 0 && b.score !== a.score) return b.score - a.score;
     if (sortBy === 'TITLE_ASC') {
@@ -707,8 +727,15 @@ export function filterAndSortAdminPrayers(
       return tA.localeCompare(tB, 'vi');
     }
     if (sortBy === 'CATEGORY') {
-      if (a.prayer.category !== b.prayer.category) {
-        return a.prayer.category.localeCompare(b.prayer.category);
+      const catA = resolvePrayerCategoryId(a.prayer, categories);
+      const catB = resolvePrayerCategoryId(b.prayer, categories);
+      if (catA !== catB) {
+        if (!catA) return 1;
+        if (!catB) return -1;
+        const ordA = orderMap.get(catA) ?? 999;
+        const ordB = orderMap.get(catB) ?? 999;
+        if (ordA !== ordB) return ordA - ordB;
+        return catA.localeCompare(catB);
       }
       const tA = a.prayer.translations.vi?.title ?? a.prayer.slug;
       const tB = b.prayer.translations.vi?.title ?? b.prayer.slug;

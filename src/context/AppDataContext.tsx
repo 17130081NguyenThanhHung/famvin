@@ -41,15 +41,20 @@ import type {
 } from '../types/heritage';
 import {
   auth,
+  fetchChunkedCmsFromServer,
   fetchCmsBundleFromServer,
   fetchRecentDailyAnalytics,
+  publishChunkedCmsToFirestore,
   resolveAndAutoLinkAdminRole,
-  saveCmsBundle,
   signInWithGoogle,
   signOutAccount,
   testFirestoreConnection,
   upsertDailyAnalyticsRecord,
 } from '../lib/firebase';
+import {
+  FIRESTORE_PUBLISH_TIMEOUT_MS,
+  formatPublishErrorMessage,
+} from '../services/firestore-chunked-cms';
 import {
   isBootstrappedSuperAdminUser,
   resolveAdminAccessState,
@@ -108,7 +113,6 @@ import {
 } from '../services/cms-persistence';
 import { DEFAULT_PRAYER_CATEGORIES } from '../services/prayer-categories';
 import {
-  extractMediaShardsFromPayload,
   readMediaShardManifest,
   rehydrateMediaShardsIntoPayload,
 } from '../services/cms-media-sharding';
@@ -154,6 +158,12 @@ export interface CloudMutationResult {
   error?: string;
 }
 
+export interface PublishToastState {
+  id: number;
+  type: 'success' | 'error';
+  message: string;
+}
+
 interface AppDataContextValue {
   cms: CmsDataState;
   updateCms: (updater: (prev: CmsDataState) => CmsDataState) => void;
@@ -197,6 +207,10 @@ interface AppDataContextValue {
   authReady: boolean;
   adminAccess: AdminAccessState;
   unsavedChangesCount: number;
+  isPublishing: boolean;
+  lastPublishedAtIso: string | null;
+  publishToast: PublishToastState | null;
+  dismissPublishToast: () => void;
   cloudSyncStatus: 'idle' | 'syncing' | 'saved' | 'error';
   cloudSyncMessage: string | null;
   loginAdminGoogle: () => Promise<void>;
@@ -224,10 +238,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [adminInviteDoc, setAdminInviteDoc] = useState<AdminInviteRecord | null>(null);
   const [roleChecked, setRoleChecked] = useState(false);
   const [unsavedChangesCount, setUnsavedChangesCount] = useState(0);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'saved' | 'error'>('idle');
   const [cloudSyncMessage, setCloudSyncMessage] = useState<string | null>(null);
+  const [publishToast, setPublishToast] = useState<PublishToastState | null>(null);
 
   const initialSyncMeta = useMemo(() => loadStoredSyncMeta(), []);
+  const [lastPublishedAtIso, setLastPublishedAtIso] = useState<string | null>(
+    initialSyncMeta.lastCloudUpdatedAtIso
+  );
   const [userSyncStatus, setUserSyncStatus] = useState<UserDataSyncStatus>('idle');
   const [lastUserSyncResult, setLastUserSyncResult] = useState<UserDataSyncResult | null>(null);
   const [lastSyncedAtIso, setLastSyncedAtIso] = useState<string | null>(
@@ -248,7 +267,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   setRuntimeUiOverrides(cms.uiTranslations);
   const lastCloudUpdatedAtRef = useRef<string | null>(initialSyncMeta.lastCloudUpdatedAtIso);
   const lastBackgroundCheckMsRef = useRef<number>(0);
-  const lastSyncedShardHashesRef = useRef<Record<string, string>>({});
+  const isPublishingRef = useRef<boolean>(false);
 
   const resolveCloudPayloadWithMediaShards = useCallback(
     async (rawPayload: Partial<CmsDataState>): Promise<Partial<CmsDataState>> => {
@@ -264,9 +283,6 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           );
           if (res.status === 'ok' && res.payload?.entries && typeof res.payload.entries === 'object') {
             shardEntriesById[entry.id] = res.payload.entries;
-            if (entry.hash) {
-              lastSyncedShardHashesRef.current[entry.id] = entry.hash;
-            }
           }
         })
       );
@@ -370,7 +386,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         const savedBookmarks = await getAllLocalBookmarks();
         if (active) setBookmarks(savedBookmarks);
 
-        const serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+        const serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>();
         let activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;
         let cloudApplied = false;
 
@@ -538,38 +554,50 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     void refreshAnalytics();
   }, [adminAccess.canEditCms, user, refreshAnalytics]);
 
+  const dismissPublishToast = useCallback(() => {
+    setPublishToast(null);
+  }, []);
+
   const persistStateToCloudImmediate = useCallback(
     async (nextState: CmsDataState, successMessage: string): Promise<CloudMutationResult> => {
       const serialized = serializeCmsPayload(nextState);
       await saveLocalCmsSnapshot('core_state', serialized, nextState.version, DATA_SCHEMA_VERSION);
 
       if (!adminAccess.canEditCms || !auth.currentUser) {
-        setUnsavedChangesCount((c) => c + 1);
-        return { cloudSynced: false };
+        const authErr =
+          'Phiên đăng nhập Quản trị viên chưa sẵn sàng hoặc đã hết hạn. Vui lòng đăng nhập lại bằng Google.';
+        setUnsavedChangesCount((c) => Math.max(1, c));
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(authErr);
+        setPublishToast({ id: Date.now(), type: 'error', message: authErr });
+        return { cloudSynced: false, error: authErr };
       }
 
+      if (isPublishingRef.current) {
+        return {
+          cloudSynced: false,
+          error: 'Đang có tiến trình xuất bản lên Cloud — vui lòng chờ hoàn tất.',
+        };
+      }
+
+      isPublishingRef.current = true;
+      setIsPublishing(true);
       setCloudSyncStatus('syncing');
       setCloudSyncMessage(null);
+
       try {
-        const { slimPayload, shards } = extractMediaShardsFromPayload(serialized);
-        for (const shard of shards) {
-          if (lastSyncedShardHashesRef.current[shard.id] === shard.hash) {
-            continue;
-          }
-          await saveCmsBundle(
-            shard.id,
-            { entries: shard.entries, hash: shard.hash },
-            nextState.version
-          );
-          lastSyncedShardHashesRef.current[shard.id] = shard.hash;
-        }
-        const { updatedAtIso } = await saveCmsBundle('core_state', slimPayload, nextState.version);
-        const nowIso = new Date().toISOString();
-        lastCloudUpdatedAtRef.current = updatedAtIso;
-        setLastSyncedAtIso(nowIso);
+        const { updatedAtIso } = await publishChunkedCmsToFirestore(
+          serialized as Record<string, unknown>,
+          nextState.version,
+          { timeoutMs: FIRESTORE_PUBLISH_TIMEOUT_MS }
+        );
+        const publishedAtIso = updatedAtIso || new Date().toISOString();
+        lastCloudUpdatedAtRef.current = publishedAtIso;
+        setLastSyncedAtIso(publishedAtIso);
+        setLastPublishedAtIso(publishedAtIso);
         saveStoredSyncMeta({
-          lastSyncedAtIso: nowIso,
-          lastCloudUpdatedAtIso: updatedAtIso,
+          lastSyncedAtIso: publishedAtIso,
+          lastCloudUpdatedAtIso: publishedAtIso,
           lastSyncedVersion: nextState.version,
         });
         const { map: nextAnalyticsMap, todayRecord } = recordLocalAnalyticsEvent('PUBLICATION');
@@ -582,16 +610,27 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setUnsavedChangesCount(0);
         setCloudSyncStatus('saved');
         setCloudSyncMessage(successMessage);
+        setPublishToast({
+          id: Date.now(),
+          type: 'success',
+          message: '✓ Đã đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!',
+        });
         return { cloudSynced: true };
       } catch (err) {
-        const errMsg =
-          err instanceof Error
-            ? err.message
-            : 'Đã cập nhật trên máy (IndexedDB), nhưng chưa thể đồng bộ lên Firestore Cloud.';
-        setUnsavedChangesCount((c) => c + 1);
+        const errMsg = formatPublishErrorMessage(err);
+        setUnsavedChangesCount((c) => Math.max(1, c));
         setCloudSyncStatus('error');
         setCloudSyncMessage(errMsg);
+        setPublishToast({
+          id: Date.now(),
+          type: 'error',
+          message: errMsg,
+        });
         return { cloudSynced: false, error: errMsg };
+      } finally {
+        isPublishingRef.current = false;
+        setIsPublishing(false);
+        setCloudSyncStatus((prev) => (prev === 'syncing' ? 'idle' : prev));
       }
     },
     [adminAccess.canEditCms, refreshAnalytics]
@@ -826,9 +865,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         clearVincentianMissalMemoryCache();
       }
 
-      let serverResult: Awaited<ReturnType<typeof fetchCmsBundleFromServer<Partial<CmsDataState>>>>;
+      let serverResult: Awaited<ReturnType<typeof fetchChunkedCmsFromServer<Partial<CmsDataState>>>>;
       try {
-        serverResult = await fetchCmsBundleFromServer<Partial<CmsDataState>>('core_state');
+        serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>();
       } catch (err) {
         serverResult = {
           status: 'error',
@@ -994,6 +1033,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       setCloudSyncStatus('error');
       setCloudSyncMessage(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+    } finally {
+      setCloudSyncStatus((prev) => (prev === 'syncing' ? 'idle' : prev));
     }
   }, []);
 
@@ -1001,14 +1042,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     await signOutAccount();
     setCloudSyncStatus('idle');
     setCloudSyncMessage(null);
+    setPublishToast(null);
   }, []);
 
   const publishCmsToCloud = useCallback(async () => {
     if (!adminAccess.canEditCms) {
+      const msg = 'Tài khoản hiện tại không có quyền Quản trị viên để xuất bản lên Cloud.';
       setCloudSyncStatus('error');
-      setCloudSyncMessage(
-        'Tài khoản hiện tại không có quyền Quản trị viên để xuất bản lên Cloud.'
-      );
+      setCloudSyncMessage(msg);
+      setPublishToast({ id: Date.now(), type: 'error', message: msg });
       return;
     }
     const latestState: CmsDataState = {
@@ -1020,7 +1062,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     setCms(latestState);
     await persistStateToCloudImmediate(
       latestState,
-      'Đã xuất bản toàn bộ dữ liệu phụng vụ & di sản lên Firestore Cloud.'
+      '✓ Đã đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!'
     );
   }, [adminAccess.canEditCms, persistStateToCloudImmediate]);
 
@@ -1060,6 +1102,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       authReady,
       adminAccess,
       unsavedChangesCount,
+      isPublishing,
+      lastPublishedAtIso,
+      publishToast,
+      dismissPublishToast,
       cloudSyncStatus,
       cloudSyncMessage,
       loginAdminGoogle,
@@ -1100,6 +1146,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       authReady,
       adminAccess,
       unsavedChangesCount,
+      isPublishing,
+      lastPublishedAtIso,
+      publishToast,
+      dismissPublishToast,
       cloudSyncStatus,
       cloudSyncMessage,
       loginAdminGoogle,

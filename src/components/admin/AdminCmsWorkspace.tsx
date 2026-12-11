@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   CloudUpload,
   Database,
   Download,
   HeartHandshake,
   Languages,
+  Loader2,
   LogOut,
   Plus,
   RotateCcw,
@@ -19,8 +21,10 @@ import {
   Type,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
+import { formatPublishedTimeHHmm } from '../../services/firestore-chunked-cms';
 import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDay } from '../../engine/precedence-engine';
 import {
@@ -205,6 +209,10 @@ export function AdminCmsWorkspace({
     user,
     adminAccess,
     unsavedChangesCount,
+    isPublishing,
+    lastPublishedAtIso,
+    publishToast,
+    dismissPublishToast,
     cloudSyncStatus,
     cloudSyncMessage,
     logoutAdmin,
@@ -220,6 +228,20 @@ export function AdminCmsWorkspace({
   const lang = prefs.primaryLanguage;
   const isVi = lang === 'vi';
   const bi = (vi: string, en: string) => (isVi ? vi : en);
+
+  const publishedTimeHHmm = useMemo(
+    () => formatPublishedTimeHHmm(lastPublishedAtIso),
+    [lastPublishedAtIso]
+  );
+
+  // Auto-dismiss green success toast after 6 seconds; keep red error toasts until user dismisses
+  useEffect(() => {
+    if (!publishToast || publishToast.type !== 'success') return;
+    const timer = window.setTimeout(() => {
+      dismissPublishToast();
+    }, 6000);
+    return () => window.clearTimeout(timer);
+  }, [publishToast, dismissPublishToast]);
 
   const visibleTabIds = useMemo(() => getVisibleAdminTabs(adminAccess), [adminAccess]);
   const [activeTab, setActiveTab] = useState<AdminTab>(() =>
@@ -819,38 +841,57 @@ export function AdminCmsWorkspace({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void publishCmsToCloud()}
-              disabled={cloudSyncStatus === 'syncing'}
-              className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold min-h-[44px] disabled:opacity-60 whitespace-nowrap"
-              style={{
-                backgroundColor: 'var(--v-accent)',
-                color: 'var(--v-accent-contrast)',
-              }}
-            >
-              <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>
-                {cloudSyncStatus === 'syncing'
-                  ? uiLabel(lang, 'adminPublishing')
-                  : uiLabel(lang, 'adminPublishCloud')}
-              </span>
-            </button>
-            <button
-              type="button"
-              data-testid="admin-logout-btn"
-              onClick={() => void handleAdminLogout()}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[44px] transition-opacity hover:opacity-85 whitespace-nowrap"
-              style={{
-                borderColor: 'var(--v-rubric)',
-                backgroundColor: 'var(--v-bg-secondary)',
-                color: 'var(--v-rubric)',
-              }}
-            >
-              <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{uiLabel(lang, 'adminLogout')}</span>
-            </button>
+          <div className="flex flex-col items-stretch sm:items-end gap-1.5">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+              <button
+                type="button"
+                data-testid="admin-publish-cloud-btn"
+                onClick={() => void publishCmsToCloud()}
+                disabled={isPublishing || cloudSyncStatus === 'syncing'}
+                className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold min-h-[44px] disabled:opacity-60 whitespace-nowrap transition-opacity"
+                style={{
+                  backgroundColor: 'var(--v-accent)',
+                  color: 'var(--v-accent-contrast)',
+                }}
+              >
+                {isPublishing || cloudSyncStatus === 'syncing' ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CloudUpload className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {isPublishing || cloudSyncStatus === 'syncing'
+                    ? uiLabel(lang, 'adminPublishing')
+                    : uiLabel(lang, 'adminPublishCloud')}
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="admin-logout-btn"
+                onClick={() => void handleAdminLogout()}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[44px] transition-opacity hover:opacity-85 whitespace-nowrap"
+                style={{
+                  borderColor: 'var(--v-rubric)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  color: 'var(--v-rubric)',
+                }}
+              >
+                <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{uiLabel(lang, 'adminLogout')}</span>
+              </button>
+            </div>
+            {publishedTimeHHmm && (
+              <div
+                data-testid="admin-last-published-time"
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium"
+                style={{ color: 'var(--v-text-muted)' }}
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                <span>
+                  {bi(`Đã xuất bản lúc ${publishedTimeHHmm}`, `Published at ${publishedTimeHHmm}`)}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -871,22 +912,30 @@ export function AdminCmsWorkspace({
           <button
             type="button"
             onClick={() => void publishCmsToCloud()}
-            disabled={cloudSyncStatus === 'syncing'}
+            disabled={isPublishing || cloudSyncStatus === 'syncing'}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold min-h-[44px] disabled:opacity-60"
             style={{
               backgroundColor: 'var(--v-accent)',
               color: 'var(--v-accent-contrast)',
             }}
           >
-            <CloudUpload className="w-3.5 h-3.5" />
-            <span>{uiLabel(lang, 'adminPublishCloud')}</span>
+            {isPublishing || cloudSyncStatus === 'syncing' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <CloudUpload className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>
+              {isPublishing || cloudSyncStatus === 'syncing'
+                ? uiLabel(lang, 'adminPublishing')
+                : uiLabel(lang, 'adminPublishCloud')}
+            </span>
           </button>
         </div>
       )}
 
       {(feedback || cloudSyncMessage) && (
         <div
-          role="status"
+          role={!feedback && cloudSyncStatus === 'error' ? 'alert' : 'status'}
           className="rounded-xl border px-4 py-3 flex items-center gap-2.5 text-sm font-medium"
           style={{
             backgroundColor:
@@ -905,7 +954,44 @@ export function AdminCmsWorkspace({
           ) : (
             <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
           )}
-          <span>{feedback ?? cloudSyncMessage}</span>
+          <span className="break-words">{feedback ?? cloudSyncMessage}</span>
+        </div>
+      )}
+
+      {/* Floating Cloud Publish Toast (Green Success / Red Error) */}
+      {publishToast && (
+        <div
+          key={publishToast.id}
+          role={publishToast.type === 'error' ? 'alert' : 'status'}
+          aria-live={publishToast.type === 'error' ? 'assertive' : 'polite'}
+          data-testid={`admin-publish-toast-${publishToast.type}`}
+          className={`fixed bottom-5 right-5 z-50 max-w-md w-[calc(100vw-2.5rem)] rounded-xl border shadow-2xl px-4 py-3.5 flex items-start gap-3 text-sm font-medium transition-all ${
+            publishToast.type === 'error'
+              ? 'bg-red-700 text-white border-red-500'
+              : 'bg-emerald-700 text-white border-emerald-500'
+          }`}
+        >
+          {publishToast.type === 'error' ? (
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-red-100" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-100" aria-hidden="true" />
+          )}
+          <div className="flex-1 min-w-0 space-y-1">
+            <p className="leading-snug break-words">{publishToast.message}</p>
+            {publishToast.type === 'success' && publishedTimeHHmm && (
+              <p className="text-xs text-emerald-100/90">
+                {bi(`Đã xuất bản lúc ${publishedTimeHHmm}`, `Published at ${publishedTimeHHmm}`)}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={dismissPublishToast}
+            aria-label={bi('Đóng thông báo', 'Dismiss notification')}
+            className="p-1 rounded-lg hover:bg-white/15 transition-colors shrink-0"
+          >
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 

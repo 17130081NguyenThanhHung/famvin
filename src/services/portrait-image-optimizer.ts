@@ -160,7 +160,7 @@ export function optimizePortraitImageFile(
 
 export const MAX_BANNER_WIDTH = 1200;
 export const MAX_BANNER_HEIGHT = 600;
-export const MAX_BANNER_BYTES = 250 * 1024; // 250 KB strict ceiling for crisp editorial banners
+export const MAX_BANNER_BYTES = 150 * 1024; // 150 KB strict ceiling for Firestore cloud sync safety
 
 /**
  * Validates whether a banner image URL or embedded data URL is safe and under size limits.
@@ -170,10 +170,10 @@ export function validateBannerImageUrl(raw: string): { valid: boolean; reason?: 
   if (!trimmed) return { valid: true };
   if (trimmed.startsWith('data:image/')) {
     const bytes = estimateDataUrlBytes(trimmed);
-    if (bytes > 350 * 1024) {
+    if (bytes > 200 * 1024) {
       return {
         valid: false,
-        reason: 'Ảnh banner nhúng vượt quá 350KB. Hãy dùng nút tải ảnh lên để hệ thống tự nén dưới 250KB.',
+        reason: 'Ảnh banner nhúng vượt quá 200KB. Hãy dùng nút tải ảnh lên để hệ thống tự nén dưới 150KB.',
       };
     }
     return { valid: true };
@@ -193,7 +193,7 @@ export function validateBannerImageUrl(raw: string): { valid: boolean; reason?: 
 }
 
 /**
- * Compresses an uploaded page banner image to <= 1200x600 and strictly under 250KB (WebP/JPEG).
+ * Compresses an uploaded page banner image to <= 1200x600 and strictly under 150KB (WebP/JPEG).
  */
 export function optimizeBannerImageFile(file: File): Promise<OptimizedPortraitResult> {
   return optimizePortraitImageFile(file, {

@@ -143,9 +143,48 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidLiturgyConfig(data, configId) {
+      return data.keys().hasAll(['configKey', 'version', 'payload', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['configKey', 'version', 'payload', 'updatedBy', 'updatedAt'])
+        && data.configKey is string && data.configKey.size() >= 2 && data.configKey.size() <= 64
+        && data.configKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.configKey == configId
+        && data.version is number && data.version >= 1 && data.version <= 1000000
+        && data.payload is map
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPrayerCategoriesDoc(data, docId) {
+      return data.keys().hasAll(['docKey', 'version', 'categories', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['docKey', 'version', 'categories', 'updatedBy', 'updatedAt'])
+        && data.docKey is string && data.docKey.size() >= 2 && data.docKey.size() <= 64
+        && data.docKey.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.docKey == docId
+        && data.version is number && data.version >= 1 && data.version <= 1000000
+        && data.categories is list && data.categories.size() <= 200
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidChunkedRecordDoc(data, docId) {
+      return data.keys().hasAll(['docId', 'visibility', 'orderIndex', 'version', 'record', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['docId', 'visibility', 'orderIndex', 'version', 'record', 'updatedBy', 'updatedAt'])
+        && data.docId is string && data.docId == docId && isValidId(data.docId)
+        && data.visibility is string && data.visibility == 'PUBLIC'
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 100000
+        && data.version is number && data.version >= 1 && data.version <= 1000000
+        && data.record is map
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
     // 4. Collection Rules
 
-    // Public liturgical & heritage CMS bundles (Admin-write only: owner, UID admin, or email-invited admin)
+    // Public liturgical & heritage CMS bundles (legacy fallback; Admin-write only)
     match /cms_bundles/{bundleId} {
       allow get: if isValidId(bundleId);
       allow list: if isAdmin();
@@ -161,6 +200,70 @@ service cloud.firestore {
         && incoming().bundleKey == bundleId
         && isAdmin();
       allow delete: if isVerifiedUser() && isValidId(bundleId) && isAdmin();
+    }
+
+    // Chunked core liturgical configuration & media shards (Public get, Admin write)
+    match /liturgy_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidLiturgyConfig(incoming(), configId)
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidLiturgyConfig(incoming(), configId)
+        && incoming().configKey == existing().configKey
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(configId) && isAdmin();
+    }
+
+    // Dynamic prayer categories document (Public get, Admin write)
+    match /prayers_categories/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidPrayerCategoriesDoc(incoming(), docId)
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(docId)
+        && isValidPrayerCategoriesDoc(incoming(), docId)
+        && incoming().docKey == existing().docKey
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(docId) && isAdmin();
+    }
+
+    // Individual Vincentian Saints & Blesseds documents (Public get + scoped list, Admin write)
+    match /saints_records/{saintId} {
+      allow get: if isValidId(saintId);
+      allow list: if resource.data.visibility == 'PUBLIC' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(saintId)
+        && isValidChunkedRecordDoc(incoming(), saintId)
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(saintId)
+        && isValidChunkedRecordDoc(incoming(), saintId)
+        && incoming().docId == existing().docId
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(saintId) && isAdmin();
+    }
+
+    // Individual Vincentian Family Prayer documents (Public get + scoped list, Admin write)
+    match /prayers_items/{prayerId} {
+      allow get: if isValidId(prayerId);
+      allow list: if resource.data.visibility == 'PUBLIC' || isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(prayerId)
+        && isValidChunkedRecordDoc(incoming(), prayerId)
+        && isAdmin();
+      allow update: if isVerifiedUser()
+        && isValidId(prayerId)
+        && isValidChunkedRecordDoc(incoming(), prayerId)
+        && incoming().docId == existing().docId
+        && isAdmin();
+      allow delete: if isVerifiedUser() && isValidId(prayerId) && isAdmin();
     }
 
     // Private per-user library reading bookmarks & progress

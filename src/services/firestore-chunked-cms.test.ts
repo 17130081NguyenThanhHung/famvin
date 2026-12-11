@@ -1,0 +1,236 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  cleanForFirestore,
+  containsUndefinedDeep,
+  estimateFirestoreDocumentBytes,
+  PublishTimeoutError,
+  withTimeout,
+} from '../lib/firestore-sanitize';
+import {
+  FIRESTORE_PUBLISH_TIMEOUT_MS,
+  formatPublishedTimeHHmm,
+  formatPublishErrorMessage,
+  reassembleCmsStateFromFirestoreChunks,
+  splitCmsStateIntoFirestoreChunks,
+  toSafeFirestoreDocId,
+} from './firestore-chunked-cms';
+import { MAX_BANNER_BYTES, MAX_PORTRAIT_BYTES } from './portrait-image-optimizer';
+import { INITIAL_SAINTS } from '../data/saints-seed';
+import { INITIAL_BOOKS, INITIAL_PRAYERS, INITIAL_PROVINCES, INITIAL_SUPERIORS } from '../data/heritage-seed';
+import {
+  INITIAL_BRANCHES,
+  INITIAL_CELEBRATIONS,
+  INITIAL_CUSTOM_FONTS,
+  INITIAL_HOURS_CONTENT,
+  INITIAL_LANGUAGES,
+  INITIAL_MASS_CONTENT,
+  INITIAL_MODULE_VISIBILITY,
+  INITIAL_OVERRIDES,
+  INITIAL_RANKS,
+  INITIAL_UI_TRANSLATIONS,
+} from '../data/liturgy-seed';
+import { DEFAULT_PRAYER_CATEGORIES } from './prayer-categories';
+
+const FIRESTORE_HARD_LIMIT_BYTES = 1_048_576;
+
+test('cleanForFirestore recursively strips undefined, functions, NaN/Infinity while preserving Date & sentinels', () => {
+  class MockFieldValueSentinel {
+    readonly _methodName = 'serverTimestamp';
+  }
+  const sentinel = new MockFieldValueSentinel();
+  const sampleDate = new Date('2026-12-11T12:00:00.000Z');
+
+  const dirty = {
+    title: 'Kinh Chiều',
+    missing: undefined,
+    nested: {
+      ok: true,
+      bad: undefined,
+      nanVal: Number.NaN,
+      infVal: Number.POSITIVE_INFINITY,
+      fn: () => 'drop',
+      arr: [1, undefined, { a: 'x', b: undefined }, null],
+    },
+    createdAt: sampleDate,
+    updatedAt: sentinel,
+  };
+
+  const cleaned = cleanForFirestore(dirty);
+  assert.equal(containsUndefinedDeep(cleaned), false);
+  assert.equal('missing' in cleaned, false);
+  assert.equal('bad' in cleaned.nested, false);
+  assert.equal('fn' in cleaned.nested, false);
+  assert.equal(cleaned.nested.nanVal, 0);
+  assert.equal(cleaned.nested.infVal, 0);
+  assert.deepEqual(cleaned.nested.arr, [1, { a: 'x' }, null]);
+  assert.equal(cleaned.createdAt, sampleDate);
+  assert.equal(cleaned.updatedAt, sentinel);
+
+  const nullMode = cleanForFirestore({ a: undefined, arr: [1, undefined] }, { undefinedAsNull: true });
+  assert.equal(containsUndefinedDeep(nullMode), false);
+  assert.equal(nullMode.a, null);
+  assert.deepEqual(nullMode.arr, [1, null]);
+});
+
+test('withTimeout resolves fast promises and rejects stalled promises with PublishTimeoutError', async () => {
+  assert.equal(FIRESTORE_PUBLISH_TIMEOUT_MS, 15_000);
+
+  const fast = await withTimeout(Promise.resolve('ok'), 500);
+  assert.equal(fast, 'ok');
+
+  const stalled = new Promise<string>(() => {
+    // intentionally never resolves
+  });
+  await assert.rejects(
+    () => withTimeout(stalled, 60, 'Quá thời gian 15 giây'),
+    (err: unknown) => {
+      assert.ok(err instanceof PublishTimeoutError);
+      assert.equal(err.code, 'deadline-exceeded');
+      assert.match(err.message, /15 giây/);
+      return true;
+    }
+  );
+});
+
+test('toSafeFirestoreDocId guarantees Firestore-rules-compliant IDs', () => {
+  assert.equal(toSafeFirestoreDocId('st-vincent-de-paul', 'saint', 0), 'st-vincent-de-paul');
+  const weird = toSafeFirestoreDocId('Thánh Vinh Sơn / #1 (VN)', 'saint', 3);
+  assert.match(weird, /^[a-zA-Z0-9_-]{1,120}$/);
+  assert.equal(weird, toSafeFirestoreDocId('Thánh Vinh Sơn / #1 (VN)', 'saint', 3));
+});
+
+test('splitCmsStateIntoFirestoreChunks + reassembleCmsStateFromFirestoreChunks round-trips full seed + large banners safely under 1 MiB', () => {
+  const fakeBannerA = `data:image/webp;base64,${'A'.repeat(180_000)}`;
+  const fakeBannerB = `data:image/webp;base64,${'B'.repeat(180_000)}`;
+  const fakeBannerC = `data:image/webp;base64,${'C'.repeat(180_000)}`;
+
+  const fullState: Record<string, unknown> = {
+    version: 42,
+    isInitialized: true,
+    deletedIds: [],
+    languages: INITIAL_LANGUAGES,
+    uiTranslations: INITIAL_UI_TRANSLATIONS,
+    customFonts: INITIAL_CUSTOM_FONTS,
+    moduleVisibility: INITIAL_MODULE_VISIBILITY,
+    branches: INITIAL_BRANCHES,
+    ranks: INITIAL_RANKS,
+    celebrations: INITIAL_CELEBRATIONS,
+    overrides: INITIAL_OVERRIDES,
+    hoursContent: INITIAL_HOURS_CONTENT,
+    hourSlotOverrides: {},
+    celebrationCommonRefs: {},
+    massContent: INITIAL_MASS_CONTENT,
+    saints: INITIAL_SAINTS.map((s, idx) =>
+      idx === 0 ? { ...s, optionalGhost: undefined } : s
+    ),
+    books: INITIAL_BOOKS,
+    superiors: INITIAL_SUPERIORS,
+    provinces: INITIAL_PROVINCES,
+    prayers: INITIAL_PRAYERS.map((p, idx) =>
+      idx === 0 ? { ...p, emptyNote: undefined } : p
+    ),
+    prayerCategories: DEFAULT_PRAYER_CATEGORIES,
+    pageBanners: {
+      liturgy: { imageUrl: fakeBannerA, overlayOpacity: 0.45 },
+      heritage: { imageUrl: fakeBannerB, overlayOpacity: 0.45 },
+      prayers: { imageUrl: fakeBannerC, overlayOpacity: 0.45 },
+    },
+  };
+
+  const chunks = splitCmsStateIntoFirestoreChunks(fullState);
+
+  // Every single document must have 0 undefineds and be strictly beneath Firestore's 1 MiB ceiling
+  assert.equal(containsUndefinedDeep(chunks), false);
+  assert.ok(
+    estimateFirestoreDocumentBytes(chunks.liturgyConfigPayload) < FIRESTORE_HARD_LIMIT_BYTES,
+    'liturgy_config/main must stay below 1 MiB'
+  );
+  assert.ok(chunks.mediaShards.length >= 2, 'Large banners should shard into liturgy_config/media_shard_*');
+  for (const shard of chunks.mediaShards) {
+    assert.ok(
+      estimateFirestoreDocumentBytes(shard.payload) < FIRESTORE_HARD_LIMIT_BYTES,
+      `media shard ${shard.configKey} must stay below 1 MiB`
+    );
+  }
+  for (const shard of chunks.extraConfigShards) {
+    assert.ok(
+      estimateFirestoreDocumentBytes(shard.payload) < FIRESTORE_HARD_LIMIT_BYTES,
+      `extra shard ${shard.configKey} must stay below 1 MiB`
+    );
+  }
+  assert.equal(chunks.saintsRecords.length, INITIAL_SAINTS.length);
+  for (const saintDoc of chunks.saintsRecords) {
+    assert.match(saintDoc.docId, /^[a-zA-Z0-9_-]{1,120}$/);
+    assert.ok(estimateFirestoreDocumentBytes(saintDoc.record) < FIRESTORE_HARD_LIMIT_BYTES);
+  }
+  assert.equal(chunks.prayerItemsRecords.length, INITIAL_PRAYERS.length);
+  for (const prayerDoc of chunks.prayerItemsRecords) {
+    assert.match(prayerDoc.docId, /^[a-zA-Z0-9_-]{1,120}$/);
+    assert.ok(estimateFirestoreDocumentBytes(prayerDoc.record) < FIRESTORE_HARD_LIMIT_BYTES);
+  }
+  assert.equal(chunks.prayerCategories.length, DEFAULT_PRAYER_CATEGORIES.length);
+
+  // Round-trip reassembly
+  const mediaShardsMap: Record<string, Record<string, unknown>> = {};
+  for (const s of chunks.mediaShards) mediaShardsMap[s.configKey] = s.payload;
+  const extraShardsMap: Record<string, Record<string, unknown>> = {};
+  for (const s of chunks.extraConfigShards) extraShardsMap[s.configKey] = s.payload;
+
+  const reassembled = reassembleCmsStateFromFirestoreChunks({
+    liturgyConfigPayload: chunks.liturgyConfigPayload,
+    extraConfigShards: extraShardsMap,
+    mediaShards: mediaShardsMap,
+    prayerCategories: chunks.prayerCategories,
+    saintsRecords: chunks.saintsRecords,
+    prayerItemsRecords: chunks.prayerItemsRecords,
+  });
+
+  assert.equal(reassembled.version, 42);
+  assert.equal('__chunkedSchema' in reassembled, false);
+  assert.equal('__mediaShardIds' in reassembled, false);
+  assert.equal((reassembled.saints as unknown[]).length, INITIAL_SAINTS.length);
+  assert.equal((reassembled.prayers as unknown[]).length, INITIAL_PRAYERS.length);
+  assert.equal((reassembled.prayerCategories as unknown[]).length, DEFAULT_PRAYER_CATEGORIES.length);
+  const restoredBanners = reassembled.pageBanners as Record<string, { imageUrl: string }>;
+  assert.equal(restoredBanners.liturgy.imageUrl, fakeBannerA);
+  assert.equal(restoredBanners.heritage.imageUrl, fakeBannerB);
+  assert.equal(restoredBanners.prayers.imageUrl, fakeBannerC);
+});
+
+test('formatPublishErrorMessage explains timeout, permission, size limit, and offline causes while preserving error.message', () => {
+  const timeoutMsg = formatPublishErrorMessage(new PublishTimeoutError('Quá thời gian chờ (15 giây)'));
+  assert.match(timeoutMsg, /15 giây/);
+
+  const permJsonErr = new Error(
+    JSON.stringify({
+      error: 'Missing or insufficient permissions.',
+      operationType: 'write',
+      path: 'liturgy_config/main',
+    })
+  );
+  const permMsg = formatPublishErrorMessage(permJsonErr);
+  assert.match(permMsg, /Không có quyền ghi/);
+  assert.match(permMsg, /Missing or insufficient permissions/);
+  assert.match(permMsg, /liturgy_config\/main/);
+
+  const sizeMsg = formatPublishErrorMessage(
+    new Error('Document exceeds the maximum allowed size of 1,048,576 bytes')
+  );
+  assert.match(sizeMsg, /1 MB/);
+  assert.match(sizeMsg, /1,048,576/);
+
+  const offlineMsg = formatPublishErrorMessage(new Error('Failed to get document because the client is offline.'));
+  assert.match(offlineMsg, /Mất kết nối/);
+  assert.match(offlineMsg, /offline/i);
+});
+
+test('formatPublishedTimeHHmm formats Vietnam UTC+7 HH:mm accurately and enforces 150 KB image ceilings', () => {
+  assert.equal(formatPublishedTimeHHmm('2026-12-11T12:43:00.000Z', 'Asia/Ho_Chi_Minh'), '19:43');
+  assert.equal(formatPublishedTimeHHmm('2026-12-11T17:05:00.000Z', 'Asia/Ho_Chi_Minh'), '00:05');
+  assert.equal(formatPublishedTimeHHmm(null), null);
+  assert.equal(formatPublishedTimeHHmm('not-a-date'), null);
+
+  assert.ok(MAX_PORTRAIT_BYTES <= 150 * 1024, 'Portraits must cap at <= 150 KB');
+  assert.ok(MAX_BANNER_BYTES <= 150 * 1024, 'Banners must cap at <= 150 KB');
+});

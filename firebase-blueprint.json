@@ -186,12 +186,158 @@
         "updatedBy",
         "updatedAt"
       ]
+    },
+    "LiturgyConfigDoc": {
+      "title": "LiturgyConfigDoc",
+      "description": "Chunked core liturgical, calendar, theme, banner, and heritage configuration document (or media shard) under liturgy_config.",
+      "type": "object",
+      "properties": {
+        "configKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "number"
+        },
+        "payload": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["configKey", "version", "payload", "updatedBy", "updatedAt"]
+    },
+    "SaintRecordDoc": {
+      "title": "SaintRecordDoc",
+      "description": "Individual Vincentian Saint or Blessed profile stored as its own Firestore document to stay well below the 1 MiB document ceiling.",
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC"]
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "version": {
+          "type": "number"
+        },
+        "record": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docId", "visibility", "orderIndex", "version", "record", "updatedBy", "updatedAt"]
+    },
+    "PrayerCategoriesDoc": {
+      "title": "PrayerCategoriesDoc",
+      "description": "Dynamic prayer category definitions managed in Admin and consumed by the Vincentian Prayer Library.",
+      "type": "object",
+      "properties": {
+        "docKey": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "version": {
+          "type": "number"
+        },
+        "categories": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docKey", "version", "categories", "updatedBy", "updatedAt"]
+    },
+    "PrayerItemDoc": {
+      "title": "PrayerItemDoc",
+      "description": "Individual Vincentian Family prayer document stored in prayers_items for chunked batch publishing.",
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC"]
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "version": {
+          "type": "number"
+        },
+        "record": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docId", "visibility", "orderIndex", "version", "record", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
     "/cms_bundles/{bundleId}": {
       "schema": { "$ref": "#/entities/CmsBundle" },
-      "description": "Publicly readable, admin-managed liturgical rules, texts, heritage archive, translations, and theme configurations."
+      "description": "Legacy CMS bundle fallback for backward-compatible reads and migration."
+    },
+    "/liturgy_config/{configId}": {
+      "schema": { "$ref": "#/entities/LiturgyConfigDoc" },
+      "description": "Publicly readable, admin-managed core liturgical config, celebrations, hours, banners, and media shards."
+    },
+    "/saints_records/{saintId}": {
+      "schema": { "$ref": "#/entities/SaintRecordDoc" },
+      "description": "Publicly readable, admin-managed individual Vincentian Saints & Blesseds records."
+    },
+    "/prayers_categories/{docId}": {
+      "schema": { "$ref": "#/entities/PrayerCategoriesDoc" },
+      "description": "Publicly readable, admin-managed dynamic prayer category definitions."
+    },
+    "/prayers_items/{prayerId}": {
+      "schema": { "$ref": "#/entities/PrayerItemDoc" },
+      "description": "Publicly readable, admin-managed individual Vincentian prayer items."
     },
     "/user_bookmarks/{userId}/items/{itemId}": {
       "schema": { "$ref": "#/entities/UserBookmark" },

@@ -10,42 +10,11 @@ import {
 import type { SuperiorGeneralProfile } from '../../types/heritage';
 import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
+import { optimizePortraitImageFile } from '../../services/portrait-image-optimizer';
 
 interface AdminSuperiorsEditorProps {
   lang: string;
   onNotify: (msg: string) => void;
-}
-
-/** Resize an uploaded image file cleanly to a compact JPEG data URL (<= 360px wide) for lean Firestore storage. */
-function compressPortraitFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read file'));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.onload = () => {
-        const maxWidth = 360;
-        const maxHeight = 450;
-        let { width, height } = img;
-        const scale = Math.min(1, maxWidth / width, maxHeight / height);
-        width = Math.max(1, Math.round(width * scale));
-        height = Math.max(1, Math.round(height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(String(reader.result ?? ''));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.84));
-      };
-      img.src = String(reader.result ?? '');
-    };
-    reader.readAsDataURL(file);
-  });
 }
 
 export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorProps) {
@@ -152,11 +121,21 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
     if (!file) return;
     setUploading(true);
     try {
-      const dataUrl = await compressPortraitFile(file);
-      setPortraitUrl(dataUrl);
-      onNotify(bi('Đã tải ảnh chân dung lên bộ nhớ tạm — nhấn “Lưu hồ sơ” để áp dụng.', 'Portrait loaded — click “Save Profile” to apply.'));
+      const optimized = await optimizePortraitImageFile(file, {
+        maxWidth: 480,
+        maxHeight: 600,
+        maxBytes: 150 * 1024,
+      });
+      setPortraitUrl(optimized.dataUrl);
+      const kb = Math.max(1, Math.round(optimized.bytes / 1024));
+      onNotify(
+        bi(
+          `Đã nén ảnh chân dung (${kb} KB, < 150 KB) — nhấn “Lưu hồ sơ” để áp dụng.`,
+          `Portrait compressed (${kb} KB, < 150 KB) — click “Save Profile” to apply.`
+        )
+      );
     } catch {
-      onNotify(bi('Không thể đọc tệp ảnh. Vui lòng chọn ảnh JPG/PNG hợp lệ.', 'Unable to read image file. Please select a valid JPG/PNG.'));
+      onNotify(bi('Không thể đọc tệp ảnh. Vui lòng chọn ảnh JPG/PNG/WebP hợp lệ.', 'Unable to read image file. Please select a valid JPG/PNG/WebP.'));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

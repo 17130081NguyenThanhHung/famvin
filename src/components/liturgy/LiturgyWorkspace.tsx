@@ -125,6 +125,7 @@ import {
   savePresiderRole,
   type PresiderRoleOption,
 } from '../../data/morning-evening-fixed-rites';
+import { applyMiddayPsalmodyRulesToHourItems } from '../../data/midday-psalmody-rules';
 import {
   getHourLabel,
   getIntlLocale,
@@ -1098,8 +1099,18 @@ export function LiturgyWorkspace({
       }
 
       const normalizedReadings = normalizeHourSectionItemReadings(finalSections, lang);
+      const dayOfWeek = new Date(`${resolvedDay.localDateISO}T12:00:00Z`).getUTCDay();
+      const withMiddayPsalmody = applyMiddayPsalmodyRulesToHourItems(normalizedReadings, {
+        activeHour: currentHour,
+        season: resolvedDay.season,
+        seasonWeek: resolvedDay.seasonWeek,
+        dayOfWeek,
+        celebrationSlug: displayedCelebration.slug,
+        rankCode: displayedCelebration.rankCode,
+        lang,
+      });
       const withFixedRites = applyMorningEveningFixedRitesToHourItems(
-        normalizedReadings,
+        withMiddayPsalmody,
         currentHour
       );
 
@@ -1129,11 +1140,13 @@ export function LiturgyWorkspace({
     effectiveComplineHymn,
     effectiveComplineMarian,
     resolvedDay.season,
+    resolvedDay.seasonWeek,
     resolvedDay.localDateISO,
     isCommemorationActive,
     activeOption,
     displayedCelebration.slug,
     displayedCelebration.title,
+    displayedCelebration.rankCode,
     displayedCelebration.linkedSaintIds,
     cms.celebrations,
     cms.saints,
@@ -2552,6 +2565,7 @@ export function LiturgyWorkspace({
                       sectionCitation={section.citation}
                       closingAntiphon={primaryClosingAntiphon}
                       secondaryClosingAntiphon={secondaryClosingAntiphon}
+                      psalmodyClosing={section.psalmodyClosing}
                       sundayCycle={resolvedDay.sundayCycle}
                     />
                   </section>

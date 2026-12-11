@@ -152,11 +152,27 @@ export interface ResolvedLiturgicalDay {
   coincidingCommemorations?: InDayLiturgicalOption[];
 }
 
+export interface PsalmodyClosingMeta {
+  /** Suppress repeating the opening antiphon at the end of this section (Psalms 1 & 2 in Single-Antiphon Midday mode). */
+  suppressClosingAntiphon?: boolean;
+  /** Explicit closing antiphon to append after the final Doxology (final Psalm in Single-Antiphon Midday mode). */
+  explicitClosingAntiphonByLang?: Record<string, { label: string; text: string }>;
+  /** Treat all verses/segments inside this section as ONE continuous psalm unit with only ONE Doxology at the very end. */
+  keepAsSingleUnit?: boolean;
+  /**
+   * When a single section contains multiple official psalm divisions (e.g., Tv 117 I/II/III or Tv 7 I/II)
+   * rendered under Single-Antiphon Midday mode: emit Doxology at the end of each division, suppress closing
+   * antiphon on non-final divisions, and emit `explicitClosingAntiphonByLang` only after the very last division.
+   */
+  singleAntiphonAcrossSubUnits?: boolean;
+}
+
 export interface HourSectionItem {
   id: string;
   titleByLang: Record<string, string>;
   citation?: string;
   blocksByLang: Record<string, StructuredLiturgyBlock[]>;
+  psalmodyClosing?: PsalmodyClosingMeta;
 }
 
 export type HoursContentBundle = Record<

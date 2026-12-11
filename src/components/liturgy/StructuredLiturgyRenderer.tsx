@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import type { StructuredLiturgyBlock } from '../../types/liturgy';
+import type { PsalmodyClosingMeta, StructuredLiturgyBlock } from '../../types/liturgy';
 import { useStudio } from '../../context/StudioContext';
 import {
   type AntiphonRef,
@@ -20,6 +20,7 @@ interface StructuredLiturgyRendererProps {
   sectionCitation?: string;
   closingAntiphon?: AntiphonRef | null;
   secondaryClosingAntiphon?: AntiphonRef | null;
+  psalmodyClosing?: PsalmodyClosingMeta;
   sundayCycle?: 'A' | 'B' | 'C';
   enablePsalmodyClosure?: boolean;
   overrideLang?: string;
@@ -481,6 +482,7 @@ export function StructuredLiturgyRenderer({
   sectionCitation,
   closingAntiphon,
   secondaryClosingAntiphon,
+  psalmodyClosing,
   sundayCycle,
   enablePsalmodyClosure = true,
   overrideLang,
@@ -493,11 +495,20 @@ export function StructuredLiturgyRenderer({
   const normalizedPrimary = useMemo(() => {
     const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle, { sundayCycle });
     if (!enablePsalmodyClosure) return normalized;
+    const explicitClosing =
+      psalmodyClosing?.explicitClosingAntiphonByLang?.[effectiveLang] ??
+      psalmodyClosing?.explicitClosingAntiphonByLang?.vi ??
+      psalmodyClosing?.explicitClosingAntiphonByLang?.en ??
+      null;
     return enrichPsalmCanticleClosingBlocks(normalized, {
       sectionTitle,
       sectionCitation,
       lang: effectiveLang,
       fallbackAntiphon: closingAntiphon,
+      suppressClosingAntiphon: psalmodyClosing?.suppressClosingAntiphon,
+      explicitClosingAntiphon: explicitClosing,
+      keepAsSingleUnit: psalmodyClosing?.keepAsSingleUnit,
+      singleAntiphonAcrossSubUnits: psalmodyClosing?.singleAntiphonAcrossSubUnits,
     });
   }, [
     primaryBlocks,
@@ -505,6 +516,7 @@ export function StructuredLiturgyRenderer({
     sectionCitation,
     effectiveLang,
     closingAntiphon,
+    psalmodyClosing,
     sundayCycle,
     enablePsalmodyClosure,
   ]);
@@ -513,11 +525,20 @@ export function StructuredLiturgyRenderer({
     if (!secondaryBlocks) return undefined;
     const normalized = normalizeDisplayBlocks(secondaryBlocks, sectionTitle, { sundayCycle });
     if (!enablePsalmodyClosure) return normalized;
+    const explicitClosing =
+      psalmodyClosing?.explicitClosingAntiphonByLang?.[prefs.secondaryLanguage] ??
+      psalmodyClosing?.explicitClosingAntiphonByLang?.en ??
+      psalmodyClosing?.explicitClosingAntiphonByLang?.vi ??
+      null;
     return enrichPsalmCanticleClosingBlocks(normalized, {
       sectionTitle,
       sectionCitation,
       lang: prefs.secondaryLanguage,
       fallbackAntiphon: secondaryClosingAntiphon ?? closingAntiphon,
+      suppressClosingAntiphon: psalmodyClosing?.suppressClosingAntiphon,
+      explicitClosingAntiphon: explicitClosing,
+      keepAsSingleUnit: psalmodyClosing?.keepAsSingleUnit,
+      singleAntiphonAcrossSubUnits: psalmodyClosing?.singleAntiphonAcrossSubUnits,
     });
   }, [
     secondaryBlocks,
@@ -526,6 +547,7 @@ export function StructuredLiturgyRenderer({
     prefs.secondaryLanguage,
     secondaryClosingAntiphon,
     closingAntiphon,
+    psalmodyClosing,
     sundayCycle,
     enablePsalmodyClosure,
   ]);

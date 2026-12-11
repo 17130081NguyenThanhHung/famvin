@@ -1,10 +1,11 @@
 import React from 'react';
+import { BookOpen } from 'lucide-react';
 import {
   INVITATORY_PSALM_ORDER,
   INVITATORY_PSALMS,
   type InvitatoryPsalmId,
 } from '../../data/invitatory-psalms';
-import { pickLocalized, uiLabel } from '../../lib/i18n';
+import { pickLocalized } from '../../lib/i18n';
 
 interface InvitatoryPsalmSelectorProps {
   selectedId: InvitatoryPsalmId;
@@ -12,59 +13,94 @@ interface InvitatoryPsalmSelectorProps {
   lang: string;
 }
 
+const HEADING_BY_LANG: Record<string, string> = {
+  vi: 'THÁNH VỊNH GIÁO ĐẦU',
+  en: 'INVITATORY PSALM',
+  fr: 'PSAUME INVITATOIRE',
+  es: 'SALMO INVITATORIO',
+  it: 'SALMO INVITATORIO',
+};
+
+const OR_SEPARATOR_BY_LANG: Record<string, string> = {
+  vi: 'HOẶC',
+  en: 'OR',
+  fr: 'OU',
+  es: 'O',
+  it: 'O',
+};
+
 export function InvitatoryPsalmSelector({
   selectedId,
   onSelect,
   lang,
 }: InvitatoryPsalmSelectorProps) {
-  const label = uiLabel(lang, 'invitatorySelectLabel');
-  const note = uiLabel(lang, 'invitatorySelectNote');
+  const heading = HEADING_BY_LANG[lang] ?? HEADING_BY_LANG.vi;
+  const orLabel = OR_SEPARATOR_BY_LANG[lang] ?? OR_SEPARATOR_BY_LANG.vi;
 
   return (
     <div
-      className="rounded-xl border p-3 sm:p-3.5 space-y-2.5"
-      style={{
-        backgroundColor: 'var(--v-bg-secondary)',
-        borderColor: 'var(--v-border)',
-      }}
-      role="group"
-      aria-label={label}
+      data-testid="invitatory-psalm-selector"
+      className="space-y-1.5 pt-1 pb-2"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-1.5">
-        <span
-          className="text-xs font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--v-rubric)' }}
-        >
-          {label}
-        </span>
-        <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
-          {note}
-        </span>
+      {/* Line 1: Compact liturgical heading */}
+      <div
+        className="flex items-center gap-1.5 text-xs uppercase tracking-wider font-semibold select-none"
+        style={{ color: 'var(--v-rubric)' }}
+      >
+        <span aria-hidden="true">—</span>
+        <BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+        <span>{heading}</span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-        {INVITATORY_PSALM_ORDER.map((id) => {
+      {/* Line 2: Inline italic text tabs separated by subtle 'HOẶC' */}
+      <div
+        role="tablist"
+        aria-label={heading}
+        className="flex flex-wrap items-center gap-x-3 gap-y-1.5"
+      >
+        {INVITATORY_PSALM_ORDER.map((id, idx) => {
           const def = INVITATORY_PSALMS[id];
           const active = selectedId === id;
-          const btnLabel = pickLocalized(def.shortLabelByLang, lang) ?? def.citation;
+          const tabLabel = pickLocalized(def.shortLabelByLang, lang) ?? def.citation;
+
           return (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onSelect(id)}
-              className="px-3 py-2 rounded-lg border text-xs font-semibold transition-colors min-h-[38px] text-center"
-              style={{
-                borderColor: active ? 'var(--v-accent)' : 'var(--v-border)',
-                backgroundColor: active ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
-                color: active ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
-              }}
-            >
-              {btnLabel}
-            </button>
+            <React.Fragment key={id}>
+              {idx > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="text-[11px] uppercase tracking-widest select-none"
+                  style={{ color: 'var(--v-text-muted)', opacity: 0.65 }}
+                >
+                  {orLabel}
+                </span>
+              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`invitatory-psalm-tab-${id}`}
+                onClick={() => onSelect(id)}
+                className={
+                  active
+                    ? 'font-reader-rubric italic font-medium border-b-2 pb-0.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
+                    : 'font-reader-rubric italic font-normal border-b-2 border-transparent pb-0.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 text-[var(--v-text-muted)] hover:text-[var(--v-text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2'
+                }
+                style={
+                  active
+                    ? {
+                        color: 'var(--v-rubric)',
+                        borderBottomColor: 'var(--v-rubric)',
+                      }
+                    : undefined
+                }
+              >
+                {tabLabel}
+              </button>
+            </React.Fragment>
           );
         })}
       </div>
     </div>
   );
 }
+

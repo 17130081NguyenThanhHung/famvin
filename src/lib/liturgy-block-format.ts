@@ -1317,12 +1317,19 @@ function splitIntoPsalmUnits(
   return units;
 }
 
+interface SingleUnitClosureFlags {
+  suppressClosingAntiphon?: boolean;
+  explicitClosingAntiphon?: AntiphonRef | null;
+  stripMidUnitDoxologies?: boolean;
+}
+
 function closeSinglePsalmUnit(
   unitBlocks: StructuredLiturgyBlock[],
   unitTitle: string | undefined,
   sectionCitation: string | undefined,
   lang: string | undefined,
-  fallbackAntiphon: AntiphonRef | null | undefined
+  fallbackAntiphon: AntiphonRef | null | undefined,
+  unitFlags?: SingleUnitClosureFlags
 ): StructuredLiturgyBlock[] {
   if (!isPsalmOrCanticleUnitForClosure(unitTitle, sectionCitation, unitBlocks)) {
     return unitBlocks;
@@ -1337,14 +1344,14 @@ function closeSinglePsalmUnit(
   ) {
     coreEnd--;
   }
-  const core = unitBlocks.slice(0, coreEnd);
+  const rawCore = unitBlocks.slice(0, coreEnd);
   const trailingNotes = unitBlocks.slice(coreEnd);
 
   // Locate first and last spoken psalm/canticle body indices (excluding doxology blocks)
   let firstBodyIdx = -1;
   let lastBodyIdx = -1;
-  for (let i = 0; i < core.length; i++) {
-    if (isSpokenPsalmBodyBlock(core[i]) && !isDoxologyBlock(core[i])) {
+  for (let i = 0; i < rawCore.length; i++) {
+    if (isSpokenPsalmBodyBlock(rawCore[i]) && !isDoxologyBlock(rawCore[i])) {
       if (firstBodyIdx < 0) firstBodyIdx = i;
       lastBodyIdx = i;
     }
@@ -1353,10 +1360,17 @@ function closeSinglePsalmUnit(
     return unitBlocks;
   }
 
+  // When a multi-segment psalm is designated as a single continuous unit (e.g., two parts of Tv 118
+  // combined into 1 psalm), strip any accidental mid-unit Doxology blocks appearing before the final verse.
+  const coreBeforeAfter = unitFlags?.stripMidUnitDoxologies
+    ? rawCore.slice(0, lastBodyIdx + 1).filter((b) => !isDoxologyBlock(b))
+    : rawCore.slice(0, lastBodyIdx + 1);
+  const afterBody = rawCore.slice(lastBodyIdx + 1);
+
   // Find opening antiphon (appearing before the first spoken verse)
   let openingAntiphon: AntiphonRef | null = null;
   for (let i = 0; i < firstBodyIdx; i++) {
-    const b = core[i];
+    const b = rawCore[i];
     if (b.type === 'antiphon' && b.text && b.text.trim()) {
       openingAntiphon = {
         label: formatAntiphonLabel(b.label || 'ĐC'),
@@ -1373,16 +1387,15 @@ function closeSinglePsalmUnit(
   }
 
   // Inspect blocks AFTER lastBodyIdx to avoid duplicating existing Doxology or closing Antiphon
-  const afterBody = core.slice(lastBodyIdx + 1);
   const existingDoxology = afterBody.find((b) => isDoxologyBlock(b));
   const existingClosingAntiphon = afterBody.find((b) => b.type === 'antiphon');
   const otherAfterBody = afterBody.filter(
     (b) => b !== existingDoxology && b !== existingClosingAntiphon
   );
 
-  const omitDoxology = isDanielThreeYoungMenCanticle(unitTitle, sectionCitation, core);
+  const omitDoxology = isDanielThreeYoungMenCanticle(unitTitle, sectionCitation, coreBeforeAfter);
 
-  const output: StructuredLiturgyBlock[] = [...core.slice(0, lastBodyIdx + 1), ...otherAfterBody];
+  const output: StructuredLiturgyBlock[] = [...coreBeforeAfter, ...otherAfterBody];
 
   if (!omitDoxology) {
     if (existingDoxology) {
@@ -1404,15 +1417,32 @@ function closeSinglePsalmUnit(
     output.push(existingDoxology);
   }
 
-  if (existingClosingAntiphon) {
-    output.push(existingClosingAntiphon);
-  } else if (openingAntiphon) {
+  const explicitClosing =
+    unitFlags?.explicitClosingAntiphon && unitFlags.explicitClosingAntiphon.text.trim()
+      ? {
+          label: formatAntiphonLabel(unitFlags.explicitClosingAntiphon.label || 'ĐC'),
+          text: unitFlags.explicitClosingAntiphon.text.trim(),
+        }
+      : null;
+
+  if (explicitClosing) {
     output.push({
       type: 'antiphon',
       role: 'ALL',
-      label: formatAntiphonLabel(openingAntiphon.label || 'ĐC'),
-      text: openingAntiphon.text,
+      label: explicitClosing.label,
+      text: explicitClosing.text,
     });
+  } else if (!unitFlags?.suppressClosingAntiphon) {
+    if (existingClosingAntiphon) {
+      output.push(existingClosingAntiphon);
+    } else if (openingAntiphon) {
+      output.push({
+        type: 'antiphon',
+        role: 'ALL',
+        label: formatAntiphonLabel(openingAntiphon.label || 'ĐC'),
+        text: openingAntiphon.text,
+      });
+    }
   }
 
   return [...output, ...trailingNotes];
@@ -1423,6 +1453,18 @@ export interface PsalmCanticleClosureOptions {
   sectionCitation?: string;
   lang?: string;
   fallbackAntiphon?: AntiphonRef | null;
+  /** Suppress repeating the opening antiphon at the end of this psalm unit (Single-Antiphon Midday Psalms 1 & 2). */
+  suppressClosingAntiphon?: boolean;
+  /** Explicit closing antiphon to append after the final Doxology (Single-Antiphon Midday final Psalm). */
+  explicitClosingAntiphon?: AntiphonRef | null;
+  /** Keep all blocks in the section as one continuous psalm unit with only one Doxology at the end. */
+  keepAsSingleUnit?: boolean;
+  /**
+   * For multi-division psalm sections (e.g. Tv 117 I/II/III, Tv 7 I/II) in Single-Antiphon Midday mode:
+   * emit Doxology after each division, suppress closing antiphon on non-final divisions,
+   * and emit explicitClosingAntiphon only after the final division.
+   */
+  singleAntiphonAcrossSubUnits?: boolean;
 }
 
 /**
@@ -1430,8 +1472,9 @@ export interface PsalmCanticleClosureOptions {
  * with the canonical liturgical sequence:
  *   Opening ĐC: -> Psalm / Canticle verses -> Doxology ("Sáng Danh", omitted for Dan 3:57-88.56) -> Repeated ĐC:
  *
- * Works identically for Cloud Firestore, IndexedDB, KPV JSON, and Admin Live Previews,
- * while strictly preventing duplication if legacy data already includes Doxology or closing ĐC:.
+ * Also supports Single-Antiphon Midday Prayer mode (Special Seasons & Solemnities/Feasts) where:
+ *   Opening ĐC: -> Psalm 1 + Doxology -> Psalm 2 + Doxology -> Psalm 3 + Doxology -> Repeated ĐC:
+ * and continuous multi-part single psalm units (`keepAsSingleUnit`) where Doxology is emitted once at the end.
  */
 export function enrichPsalmCanticleClosingBlocks(
   normalizedBlocks: StructuredLiturgyBlock[],
@@ -1441,19 +1484,33 @@ export function enrichPsalmCanticleClosingBlocks(
     return normalizedBlocks;
   }
 
-  const units = splitIntoPsalmUnits(normalizedBlocks);
+  const units = options.keepAsSingleUnit
+    ? [normalizedBlocks]
+    : splitIntoPsalmUnits(normalizedBlocks);
   if (units.length === 0) return normalizedBlocks;
 
   const out: StructuredLiturgyBlock[] = [];
   for (let i = 0; i < units.length; i++) {
     const unit = units[i];
+    const isLastUnit = i === units.length - 1;
     const headingBlock = unit.find((b) => isPsalmHeadingBlock(b));
     const unitTitle = headingBlock?.text?.trim() || options.sectionTitle;
     const unitCitation = units.length === 1 ? options.sectionCitation : undefined;
     const unitFallback = i === 0 ? options.fallbackAntiphon : undefined;
 
+    const unitSuppressClosing = options.singleAntiphonAcrossSubUnits
+      ? !isLastUnit
+        ? true
+        : Boolean(options.suppressClosingAntiphon)
+      : Boolean(options.suppressClosingAntiphon);
+    const unitExplicitClosing = isLastUnit ? options.explicitClosingAntiphon : null;
+
     out.push(
-      ...closeSinglePsalmUnit(unit, unitTitle, unitCitation, options.lang, unitFallback)
+      ...closeSinglePsalmUnit(unit, unitTitle, unitCitation, options.lang, unitFallback, {
+        suppressClosingAntiphon: unitSuppressClosing,
+        explicitClosingAntiphon: unitExplicitClosing,
+        stripMidUnitDoxologies: Boolean(options.keepAsSingleUnit),
+      })
     );
   }
   return out;

@@ -44,6 +44,7 @@ import {
   fetchChunkedCmsFromServer,
   fetchCmsBundleFromServer,
   fetchRecentDailyAnalytics,
+  FIRESTORE_UPGRADE_CONSOLE_URL,
   publishChunkedCmsToFirestore,
   resolveAndAutoLinkAdminRole,
   signInWithGoogle,
@@ -54,6 +55,7 @@ import {
 import {
   FIRESTORE_PUBLISH_TIMEOUT_MS,
   formatPublishErrorMessage,
+  isFirestoreQuotaError,
 } from '../services/firestore-chunked-cms';
 import {
   isBootstrappedSuperAdminUser,
@@ -162,6 +164,8 @@ export interface PublishToastState {
   id: number;
   type: 'success' | 'error';
   message: string;
+  actionUrl?: string;
+  actionLabel?: string;
 }
 
 interface AppDataContextValue {
@@ -586,7 +590,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       setCloudSyncMessage(null);
 
       try {
-        const { updatedAtIso } = await publishChunkedCmsToFirestore(
+        const { updatedAtIso, writtenDocs, deletedDocs } = await publishChunkedCmsToFirestore(
           serialized as Record<string, unknown>,
           nextState.version,
           { timeoutMs: FIRESTORE_PUBLISH_TIMEOUT_MS }
@@ -600,24 +604,30 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           lastCloudUpdatedAtIso: publishedAtIso,
           lastSyncedVersion: nextState.version,
         });
-        const { map: nextAnalyticsMap, todayRecord } = recordLocalAnalyticsEvent('PUBLICATION');
-        setLocalAnalyticsMap(nextAnalyticsMap);
-        void upsertDailyAnalyticsRecord(todayRecord).then((ok) => {
-          if (ok) {
-            void refreshAnalytics();
-          }
-        });
+        if (writtenDocs > 0 || deletedDocs > 0) {
+          const { map: nextAnalyticsMap, todayRecord } = recordLocalAnalyticsEvent('PUBLICATION');
+          setLocalAnalyticsMap(nextAnalyticsMap);
+          void upsertDailyAnalyticsRecord(todayRecord).then((ok) => {
+            if (ok) {
+              void refreshAnalytics();
+            }
+          });
+        }
         setUnsavedChangesCount(0);
         setCloudSyncStatus('saved');
         setCloudSyncMessage(successMessage);
         setPublishToast({
           id: Date.now(),
           type: 'success',
-          message: '✓ Đã đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!',
+          message:
+            writtenDocs === 0 && deletedDocs === 0
+              ? '✓ Dữ liệu trên Firestore Cloud đã ở phiên bản mới nhất!'
+              : '✓ Đã đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!',
         });
         return { cloudSynced: true };
       } catch (err) {
         const errMsg = formatPublishErrorMessage(err);
+        const quotaHit = isFirestoreQuotaError(err);
         setUnsavedChangesCount((c) => Math.max(1, c));
         setCloudSyncStatus('error');
         setCloudSyncMessage(errMsg);
@@ -625,6 +635,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           id: Date.now(),
           type: 'error',
           message: errMsg,
+          ...(quotaHit
+            ? {
+                actionUrl: FIRESTORE_UPGRADE_CONSOLE_URL,
+                actionLabel: 'Mở trang nâng cấp Firestore',
+              }
+            : {}),
         });
         return { cloudSynced: false, error: errMsg };
       } finally {

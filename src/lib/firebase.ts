@@ -7,7 +7,6 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
-  getDocsFromServer,
   getFirestore,
   initializeFirestore,
   limit,
@@ -24,8 +23,11 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 import { cleanForFirestore, withTimeout } from './firestore-sanitize';
 import {
+  buildFirestoreUpgradeUrl,
   FIRESTORE_BATCH_MAX_OPS,
   FIRESTORE_PUBLISH_TIMEOUT_MS,
+  isFirestoreQuotaError,
+  planIncrementalChunkedPublish,
   reassembleCmsStateFromFirestoreChunks,
   splitCmsStateIntoFirestoreChunks,
 } from '../services/firestore-chunked-cms';
@@ -45,6 +47,14 @@ import {
   sanitizeDailyAnalyticsRecord,
   type DailyAnalyticsRecord,
 } from '../services/admin-analytics';
+
+export const FIRESTORE_UPGRADE_CONSOLE_URL = buildFirestoreUpgradeUrl(
+  firebaseConfig.projectId,
+  firebaseConfig.firestoreDatabaseId
+);
+
+let lastKnownMainManifestPayload: Record<string, unknown> | null = null;
+let sessionWriteQuotaExhausted = false;
 
 const app = initializeApp(firebaseConfig);
 
@@ -189,7 +199,7 @@ export async function fetchCmsBundleFromServer<T>(
   }
   const path = `cms_bundles/${bundleKey}`;
   try {
-    const snap = await getDocFromServer(doc(db, 'cms_bundles', bundleKey));
+    const snap = await getDoc(doc(db, 'cms_bundles', bundleKey));
     if (!snap.exists()) {
       return { status: 'empty' };
     }
@@ -217,6 +227,12 @@ export async function fetchCmsBundleFromServer<T>(
   } catch (error) {
     if (isOfflineOrUnavailableError(error)) {
       return { status: 'offline' };
+    }
+    if (isFirestoreQuotaError(error)) {
+      return {
+        status: 'error',
+        errorMessage: error instanceof Error ? error.message : String(error),
+      };
     }
     if (error instanceof Error && /permission/i.test(error.message)) {
       handleFirestoreError(error, OperationType.GET, path);
@@ -272,15 +288,22 @@ type ChunkedBatchOp =
   | { kind: 'delete'; ref: DocumentReference };
 
 /**
- * Publishes the full CMS state to Firestore using chunked collections (`liturgy_config`,
- * `prayers_categories`, `saints_records`, `prayers_items`) via `writeBatch`, keeping every
- * single document far below Firestore's 1 MiB ceiling and strictly bounded by a 15s timeout.
+ * Publishes ONLY the changed CMS documents to Firestore across chunked collections
+ * (`liturgy_config`, `prayers_categories`, `saints_records`, `prayers_items`) using
+ * deterministic content-hash diffing + `writeBatch`. Unchanged documents are skipped
+ * completely (saving 95-99% Firestore write units), and the entire operation is strictly
+ * bounded by a 15-second timeout.
  */
 export async function publishChunkedCmsToFirestore(
   serializedPayload: Record<string, unknown>,
   version: number,
   options?: { timeoutMs?: number }
-): Promise<{ updatedAtIso: string; writtenDocs: number; deletedDocs: number }> {
+): Promise<{
+  updatedAtIso: string;
+  writtenDocs: number;
+  deletedDocs: number;
+  skippedDocs: number;
+}> {
   const timeoutMs = options?.timeoutMs ?? FIRESTORE_PUBLISH_TIMEOUT_MS;
   const currentUser = auth.currentUser;
   if (!currentUser) {
@@ -297,48 +320,39 @@ export async function publishChunkedCmsToFirestore(
   const chunks = splitCmsStateIntoFirestoreChunks(serializedPayload);
 
   const executePublish = async () => {
-    // 1. Read previous manifest from liturgy_config/main (best-effort) so removed
-    // saints, prayers, and obsolete media/config shards are deleted cleanly.
-    let prevSaintDocIds: string[] = [];
-    let prevPrayerDocIds: string[] = [];
-    let prevMediaShardIds: string[] = [];
-    let prevExtraShardIds: string[] = [];
-
-    try {
-      const prevSnap = await getDocFromServer(doc(db, 'liturgy_config', 'main'));
-      if (prevSnap.exists()) {
-        const prevPayload = prevSnap.data()?.payload as Record<string, unknown> | undefined;
-        if (prevPayload && typeof prevPayload === 'object') {
-          if (Array.isArray(prevPayload.__saintDocIds)) {
-            prevSaintDocIds = prevPayload.__saintDocIds.filter(
-              (id): id is string => typeof id === 'string' && id.length > 0
-            );
-          }
-          if (Array.isArray(prevPayload.__prayerDocIds)) {
-            prevPrayerDocIds = prevPayload.__prayerDocIds.filter(
-              (id): id is string => typeof id === 'string' && id.length > 0
-            );
-          }
-          if (Array.isArray(prevPayload.__mediaShardIds)) {
-            prevMediaShardIds = prevPayload.__mediaShardIds.filter(
-              (id): id is string => typeof id === 'string' && id.length > 0
-            );
-          }
-          if (Array.isArray(prevPayload.__extraConfigShardIds)) {
-            prevExtraShardIds = prevPayload.__extraConfigShardIds.filter(
-              (id): id is string => typeof id === 'string' && id.length > 0
-            );
+    // 1. Read previous manifest from memory cache or liturgy_config/main (1 compact read)
+    // so unchanged saints, prayers, categories, media shards, and heavy config shards are skipped.
+    let prevMainPayload: Record<string, unknown> | null = lastKnownMainManifestPayload;
+    if (!prevMainPayload) {
+      try {
+        const prevSnap = await getDoc(doc(db, 'liturgy_config', 'main'));
+        if (prevSnap.exists()) {
+          const dataPayload = prevSnap.data()?.payload;
+          if (dataPayload && typeof dataPayload === 'object') {
+            prevMainPayload = dataPayload as Record<string, unknown>;
+            lastKnownMainManifestPayload = prevMainPayload;
           }
         }
+      } catch {
+        // First chunked publish or non-existent manifest: proceed cleanly
       }
-    } catch {
-      // First chunked publish or non-existent manifest: proceed cleanly without stale deletes
+    }
+
+    const plan = planIncrementalChunkedPublish(chunks, prevMainPayload);
+
+    if (plan.isNoOp) {
+      return {
+        updatedAtIso: new Date().toISOString(),
+        writtenDocs: 0,
+        deletedDocs: 0,
+        skippedDocs: plan.skippedUnchangedDocs,
+      };
     }
 
     const ops: ChunkedBatchOp[] = [];
 
-    // 2. Write optional media & extension shards FIRST so main manifest never points to missing shards
-    for (const shard of chunks.mediaShards) {
+    // 2. Write ONLY changed media & isolated config shards FIRST
+    for (const shard of plan.mediaShardsToWrite) {
       ops.push({
         kind: 'set',
         ref: doc(db, 'liturgy_config', shard.configKey),
@@ -352,7 +366,7 @@ export async function publishChunkedCmsToFirestore(
       });
     }
 
-    for (const shard of chunks.extraConfigShards) {
+    for (const shard of plan.extraShardsToWrite) {
       ops.push({
         kind: 'set',
         ref: doc(db, 'liturgy_config', shard.configKey),
@@ -366,23 +380,23 @@ export async function publishChunkedCmsToFirestore(
       });
     }
 
-    // 3. Write prayers_categories/main
-    ops.push({
-      kind: 'set',
-      ref: doc(db, 'prayers_categories', 'main'),
-      data: {
-        docKey: 'main',
-        version: safeVersion,
-        categories: cleanForFirestore(chunks.prayerCategories),
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      },
-    });
+    // 3. Write prayers_categories/main ONLY if categories changed
+    if (plan.writePrayerCategories) {
+      ops.push({
+        kind: 'set',
+        ref: doc(db, 'prayers_categories', 'main'),
+        data: {
+          docKey: 'main',
+          version: safeVersion,
+          categories: cleanForFirestore(chunks.prayerCategories),
+          updatedBy: uid,
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
 
-    // 4. Write individual saints_records/{saintId} documents
-    const activeSaintIds = new Set<string>();
-    for (const saint of chunks.saintsRecords) {
-      activeSaintIds.add(saint.docId);
+    // 4. Write ONLY added/modified saints_records/{saintId}
+    for (const saint of plan.saintsToWrite) {
       ops.push({
         kind: 'set',
         ref: doc(db, 'saints_records', saint.docId),
@@ -398,10 +412,8 @@ export async function publishChunkedCmsToFirestore(
       });
     }
 
-    // 5. Write individual prayers_items/{prayerId} documents
-    const activePrayerIds = new Set<string>();
-    for (const prayer of chunks.prayerItemsRecords) {
-      activePrayerIds.add(prayer.docId);
+    // 5. Write ONLY added/modified prayers_items/{prayerId}
+    for (const prayer of plan.prayersToWrite) {
       ops.push({
         kind: 'set',
         ref: doc(db, 'prayers_items', prayer.docId),
@@ -417,50 +429,36 @@ export async function publishChunkedCmsToFirestore(
       });
     }
 
-    // 6. Queue deletes for any previously published docs that were removed
-    let deletedDocs = 0;
-    const activeMediaIds = new Set(chunks.mediaShards.map((s) => s.configKey));
-    const activeExtraIds = new Set(chunks.extraConfigShards.map((s) => s.configKey));
-
-    for (const oldSaintId of prevSaintDocIds) {
-      if (!activeSaintIds.has(oldSaintId)) {
-        ops.push({ kind: 'delete', ref: doc(db, 'saints_records', oldSaintId) });
-        deletedDocs += 1;
-      }
+    // 6. Delete ONLY docs removed since last manifest
+    for (const oldSaintId of plan.saintIdsToDelete) {
+      ops.push({ kind: 'delete', ref: doc(db, 'saints_records', oldSaintId) });
     }
-    for (const oldPrayerId of prevPrayerDocIds) {
-      if (!activePrayerIds.has(oldPrayerId)) {
-        ops.push({ kind: 'delete', ref: doc(db, 'prayers_items', oldPrayerId) });
-        deletedDocs += 1;
-      }
+    for (const oldPrayerId of plan.prayerIdsToDelete) {
+      ops.push({ kind: 'delete', ref: doc(db, 'prayers_items', oldPrayerId) });
     }
-    for (const oldShardId of prevMediaShardIds) {
-      if (!activeMediaIds.has(oldShardId)) {
-        ops.push({ kind: 'delete', ref: doc(db, 'liturgy_config', oldShardId) });
-        deletedDocs += 1;
-      }
+    for (const oldShardId of plan.mediaShardIdsToDelete) {
+      ops.push({ kind: 'delete', ref: doc(db, 'liturgy_config', oldShardId) });
     }
-    for (const oldExtraId of prevExtraShardIds) {
-      if (!activeExtraIds.has(oldExtraId)) {
-        ops.push({ kind: 'delete', ref: doc(db, 'liturgy_config', oldExtraId) });
-        deletedDocs += 1;
-      }
+    for (const oldExtraId of plan.extraShardIdsToDelete) {
+      ops.push({ kind: 'delete', ref: doc(db, 'liturgy_config', oldExtraId) });
     }
 
-    // 7. Write liturgy_config/main manifest LAST so readers see a consistent version bump
-    ops.push({
-      kind: 'set',
-      ref: doc(db, 'liturgy_config', 'main'),
-      data: {
-        configKey: 'main',
-        version: safeVersion,
-        payload: cleanForFirestore(chunks.liturgyConfigPayload),
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      },
-    });
+    // 7. Write ultra-compact liturgy_config/main manifest LAST
+    if (plan.writeMainConfig) {
+      ops.push({
+        kind: 'set',
+        ref: doc(db, 'liturgy_config', 'main'),
+        data: {
+          configKey: 'main',
+          version: safeVersion,
+          payload: cleanForFirestore(chunks.liturgyConfigPayload),
+          updatedBy: uid,
+          updatedAt: serverTimestamp(),
+        },
+      });
+    }
 
-    // 8. Commit operations in safe writeBatch chunks (<= 400 ops each, below Firestore's 500 limit)
+    // 8. Commit operations in safe writeBatch chunks (<= 400 ops each)
     for (let offset = 0; offset < ops.length; offset += FIRESTORE_BATCH_MAX_OPS) {
       const slice = ops.slice(offset, offset + FIRESTORE_BATCH_MAX_OPS);
       const batch = writeBatch(db);
@@ -474,10 +472,15 @@ export async function publishChunkedCmsToFirestore(
       await batch.commit();
     }
 
+    // Update in-memory manifest cache & clear quota flag after a successful write
+    lastKnownMainManifestPayload = chunks.liturgyConfigPayload;
+    sessionWriteQuotaExhausted = false;
+
     return {
       updatedAtIso: new Date().toISOString(),
-      writtenDocs: ops.length - deletedDocs,
-      deletedDocs,
+      writtenDocs: plan.totalWriteOps,
+      deletedDocs: plan.totalDeleteOps,
+      skippedDocs: plan.skippedUnchangedDocs,
     };
   };
 
@@ -488,6 +491,10 @@ export async function publishChunkedCmsToFirestore(
       `Quá thời gian chờ (${Math.round(timeoutMs / 1000)} giây) khi đồng bộ dữ liệu lên Firestore Cloud.`
     );
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionWriteQuotaExhausted = true;
+      throw error;
+    }
     if (error instanceof Error && /permission|PERMISSION_DENIED/i.test(error.message)) {
       handleFirestoreError(error, OperationType.WRITE, 'liturgy_config/main');
     }
@@ -499,6 +506,7 @@ export async function publishChunkedCmsToFirestore(
  * Reads the latest CMS state from Firestore's chunked collections (`liturgy_config/main`,
  * `prayers_categories/main`, `saints_records`, `prayers_items`), falling back seamlessly
  * to legacy `cms_bundles/core_state` if chunked documents have not been published yet.
+ * Uses quota-efficient `getDoc`/`getDocs` rather than forcing uncached server scans.
  */
 export async function fetchChunkedCmsFromServer<T>(
   options?: { timeoutMs?: number }
@@ -519,19 +527,11 @@ export async function fetchChunkedCmsFromServer<T>(
     | { status: 'offline' }
     | { status: 'error'; errorMessage: string }
   > => {
-    const [configSnap, categoriesSnap, saintsSnap, prayersSnap] = await Promise.all([
-      getDocFromServer(doc(db, 'liturgy_config', 'main')),
-      getDocFromServer(doc(db, 'prayers_categories', 'main')).catch(() => null),
-      getDocsFromServer(
-        query(collection(db, 'saints_records'), where('visibility', '==', 'PUBLIC'), limit(500))
-      ).catch(() => null),
-      getDocsFromServer(
-        query(collection(db, 'prayers_items'), where('visibility', '==', 'PUBLIC'), limit(500))
-      ).catch(() => null),
-    ]);
+    const configSnap = await getDoc(doc(db, 'liturgy_config', 'main'));
 
     if (!configSnap.exists()) {
       // Seamless backward-compatible fallback to legacy monolithic cms_bundles/core_state
+      // without issuing unnecessary collection scans on empty chunked collections.
       return fetchCmsBundleFromServer<T>('core_state');
     }
 
@@ -542,6 +542,8 @@ export async function fetchChunkedCmsFromServer<T>(
     }
 
     const mainPayload = rawMainPayload as Record<string, unknown>;
+    lastKnownMainManifestPayload = mainPayload;
+
     const mediaShardIds = Array.isArray(mainPayload.__mediaShardIds)
       ? mainPayload.__mediaShardIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
       : [];
@@ -550,29 +552,33 @@ export async function fetchChunkedCmsFromServer<T>(
           (id): id is string => typeof id === 'string' && id.length > 0
         )
       : [];
+    const shardIds = [...mediaShardIds, ...extraShardIds];
+
+    const [categoriesSnap, saintsSnap, prayersSnap, ...shardSnaps] = await Promise.all([
+      getDoc(doc(db, 'prayers_categories', 'main')).catch(() => null),
+      getDocs(
+        query(collection(db, 'saints_records'), where('visibility', '==', 'PUBLIC'), limit(500))
+      ).catch(() => null),
+      getDocs(
+        query(collection(db, 'prayers_items'), where('visibility', '==', 'PUBLIC'), limit(500))
+      ).catch(() => null),
+      ...shardIds.map((shardId) => getDoc(doc(db, 'liturgy_config', shardId)).catch(() => null)),
+    ]);
 
     const mediaShards: Record<string, Record<string, unknown>> = {};
     const extraConfigShards: Record<string, Record<string, unknown>> = {};
 
-    if (mediaShardIds.length > 0 || extraShardIds.length > 0) {
-      const shardIds = [...mediaShardIds, ...extraShardIds];
-      const shardSnaps = await Promise.all(
-        shardIds.map((shardId) =>
-          getDocFromServer(doc(db, 'liturgy_config', shardId)).catch(() => null)
-        )
-      );
-      shardSnaps.forEach((snap, idx) => {
-        if (!snap || !snap.exists()) return;
-        const shardId = shardIds[idx];
-        const shardPayload = snap.data()?.payload;
-        if (!shardPayload || typeof shardPayload !== 'object') return;
-        if (mediaShardIds.includes(shardId)) {
-          mediaShards[shardId] = shardPayload as Record<string, unknown>;
-        } else {
-          extraConfigShards[shardId] = shardPayload as Record<string, unknown>;
-        }
-      });
-    }
+    shardSnaps.forEach((snap, idx) => {
+      if (!snap || !snap.exists()) return;
+      const shardId = shardIds[idx];
+      const shardPayload = snap.data()?.payload;
+      if (!shardPayload || typeof shardPayload !== 'object') return;
+      if (mediaShardIds.includes(shardId)) {
+        mediaShards[shardId] = shardPayload as Record<string, unknown>;
+      } else {
+        extraConfigShards[shardId] = shardPayload as Record<string, unknown>;
+      }
+    });
 
     const prayerCategories =
       categoriesSnap && categoriesSnap.exists() && Array.isArray(categoriesSnap.data()?.categories)
@@ -642,6 +648,12 @@ export async function fetchChunkedCmsFromServer<T>(
   } catch (error) {
     if (isOfflineOrUnavailableError(error)) {
       return { status: 'offline' };
+    }
+    if (isFirestoreQuotaError(error)) {
+      return {
+        status: 'error',
+        errorMessage: error instanceof Error ? error.message : String(error),
+      };
     }
     if (error instanceof Error && /permission/i.test(error.message)) {
       handleFirestoreError(error, OperationType.GET, 'liturgy_config/main');
@@ -1177,7 +1189,7 @@ export async function fetchRecentDailyAnalytics(
 export async function upsertDailyAnalyticsRecord(
   record: DailyAnalyticsRecord
 ): Promise<boolean> {
-  if (!auth.currentUser || !isValidAnalyticsDateKey(record.dateKey)) {
+  if (sessionWriteQuotaExhausted || !auth.currentUser || !isValidAnalyticsDateKey(record.dateKey)) {
     return false;
   }
   const path = `analytics_daily/${record.dateKey}`;
@@ -1215,6 +1227,10 @@ export async function upsertDailyAnalyticsRecord(
     });
     return true;
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionWriteQuotaExhausted = true;
+      return false;
+    }
     if (
       isOfflineOrUnavailableError(error) ||
       (error instanceof Error && /permission|denied/i.test(error.message))

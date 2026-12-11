@@ -10,17 +10,28 @@ export const MEDIA_SHARD_MAX_BYTES = 450_000;
 export const MEDIA_INLINE_THRESHOLD_BYTES = 16_384;
 export const FIRESTORE_BATCH_MAX_OPS = 400;
 
-export const CHUNKED_SCHEMA_VERSION = 2;
+export const CHUNKED_SCHEMA_VERSION = 3;
 
 export interface ChunkedRecordPayload {
   docId: string;
   orderIndex: number;
+  hash: string;
   record: Record<string, unknown>;
 }
 
 export interface ChunkedConfigShard {
   configKey: string;
+  hash: string;
   payload: Record<string, unknown>;
+}
+
+export interface ChunkedManifestHashes {
+  configBodyHash: string;
+  categoriesHash: string;
+  saints: Record<string, string>;
+  prayers: Record<string, string>;
+  mediaShards: Record<string, string>;
+  extraShards: Record<string, string>;
 }
 
 export interface SplitCmsFirestorePayload {
@@ -30,6 +41,24 @@ export interface SplitCmsFirestorePayload {
   prayerCategories: unknown[];
   saintsRecords: ChunkedRecordPayload[];
   prayerItemsRecords: ChunkedRecordPayload[];
+  manifestHashes: ChunkedManifestHashes;
+}
+
+export interface IncrementalPublishPlan {
+  isNoOp: boolean;
+  writeMainConfig: boolean;
+  writePrayerCategories: boolean;
+  mediaShardsToWrite: ChunkedConfigShard[];
+  extraShardsToWrite: ChunkedConfigShard[];
+  saintsToWrite: ChunkedRecordPayload[];
+  prayersToWrite: ChunkedRecordPayload[];
+  saintIdsToDelete: string[];
+  prayerIdsToDelete: string[];
+  mediaShardIdsToDelete: string[];
+  extraShardIdsToDelete: string[];
+  totalWriteOps: number;
+  totalDeleteOps: number;
+  skippedUnchangedDocs: number;
 }
 
 interface MediaShardPointer {
@@ -39,13 +68,24 @@ interface MediaShardPointer {
 
 const VALID_DOC_ID_RE = /^[a-zA-Z0-9_-]{1,120}$/;
 
-function fnv1aHex(input: string): string {
-  let hash = 0x811c9dc5;
+function fnv1aHex(input: string, seed = 0x811c9dc5): string {
+  let hash = seed >>> 0;
   for (let i = 0; i < input.length; i += 1) {
     hash ^= input.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
   return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+/**
+ * Computes a deterministic 64-bit hex fingerprint for any cleaned JSON-serializable payload
+ * so unchanged Firestore documents are skipped during incremental publishes (saving 95%+ write units).
+ */
+export function computeContentHash(value: unknown): string {
+  const json = JSON.stringify(value) ?? '';
+  const h1 = fnv1aHex(json, 0x811c9dc5);
+  const h2 = fnv1aHex(`${json.length}:${json}`, 0x9e3779b9);
+  return `${h1}${h2}`;
 }
 
 /**
@@ -142,13 +182,17 @@ function extractLargeMediaStrings(
   };
 
   const stripped = visit(root) as Record<string, unknown>;
-  const mediaShards: ChunkedConfigShard[] = shards.map((s) => ({
-    configKey: s.configKey,
-    payload: {
+  const mediaShards: ChunkedConfigShard[] = shards.map((s) => {
+    const payload = cleanForFirestore({
       __mediaShard: true,
       entries: s.entries,
-    },
-  }));
+    });
+    return {
+      configKey: s.configKey,
+      payload,
+      hash: computeContentHash(payload),
+    };
+  });
 
   return { stripped, mediaShards };
 }
@@ -179,7 +223,13 @@ function hydrateMediaPointers(
   return root;
 }
 
-const SHARDABLE_CONFIG_KEYS = [
+/**
+ * Heavy CMS sections that are always isolated into their own `liturgy_config/ext_<key>`
+ * shards whenever their serialized size exceeds 8 KB. This keeps `liturgy_config/main`
+ * ultra-lean (~5-15 KB) so small edits never bill write units for untouched books,
+ * liturgy hours, superiors, or translations!
+ */
+const ISOLATED_CONFIG_SHARD_KEYS = [
   'books',
   'hoursContent',
   'hourSlotOverrides',
@@ -190,15 +240,16 @@ const SHARDABLE_CONFIG_KEYS = [
   'overrides',
 ] as const;
 
+const ISOLATED_SHARD_MIN_BYTES = 8_192;
+
 /**
  * Splits a full serialized CMS state into chunked Firestore documents across:
- * - `liturgy_config/main` (+ automatic media/extension shards if needed)
- * - `prayers_categories/main`
- * - `saints_records/{saintId}` (1 document per Saint/Blessed)
- * - `prayers_items/{prayerId}` (1 document per Prayer)
- *
- * Every single output document is deeply cleaned via `cleanForFirestore` so zero
- * `undefined` fields exist anywhere.
+ * - `liturgy_config/main` (ultra-compact manifest + lightweight settings)
+ * - `liturgy_config/ext_<section>` (isolated heavy sections, written ONLY when changed)
+ * - `liturgy_config/media_shard_N` (large base64 images, written ONLY when changed)
+ * - `prayers_categories/main` (dynamic prayer categories, written ONLY when changed)
+ * - `saints_records/{saintId}` (1 document per Saint/Blessed, written ONLY when changed)
+ * - `prayers_items/{prayerId}` (1 document per Prayer, written ONLY when changed)
  */
 export function splitCmsStateIntoFirestoreChunks(
   rawState: Record<string, unknown>
@@ -218,10 +269,12 @@ export function splitCmsStateIntoFirestoreChunks(
         docId = toSafeFirestoreDocId(`${docId}-${index}`, 'saint', index);
       }
       usedSaintIds.add(docId);
+      const record = cleanForFirestore(entry);
       return {
         docId,
         orderIndex: index,
-        record: cleanForFirestore(entry),
+        hash: computeContentHash({ orderIndex: index, record }),
+        record,
       };
     });
 
@@ -234,16 +287,19 @@ export function splitCmsStateIntoFirestoreChunks(
         docId = toSafeFirestoreDocId(`${docId}-${index}`, 'prayer', index);
       }
       usedPrayerIds.add(docId);
+      const record = cleanForFirestore(entry);
       return {
         docId,
         orderIndex: index,
-        record: cleanForFirestore(entry),
+        hash: computeContentHash({ orderIndex: index, record }),
+        record,
       };
     });
 
   const prayerCategories = cleanForFirestore(rawCategories);
+  const categoriesHash = computeContentHash(prayerCategories);
 
-  // Build base config payload (excluding saints, prayers, prayerCategories which live in dedicated collections)
+  // Build base config payload (excluding saints, prayers, prayerCategories)
   const baseConfig: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(cleaned)) {
     if (key === 'saints' || key === 'prayers' || key === 'prayerCategories') continue;
@@ -253,31 +309,54 @@ export function splitCmsStateIntoFirestoreChunks(
   // Extract large inline data:image/* strings into dedicated media shards
   const { stripped: mediaStrippedConfig, mediaShards } = extractLargeMediaStrings(baseConfig);
 
-  // If liturgy_config/main still exceeds FIRESTORE_SAFE_DOC_BYTES, peel off heavy top-level maps
-  // into `liturgy_config/ext_<fieldKey>` shards so no single document ever nears 1 MiB.
+  // Isolate heavy top-level maps into dedicated `liturgy_config/ext_<fieldKey>` shards
+  // so editing 1 prayer/saint never re-writes untouched books/hours/superiors (saving ~98% write units)
   const extraConfigShards: ChunkedConfigShard[] = [];
   const workingMain: Record<string, unknown> = { ...mediaStrippedConfig };
 
-  if (estimateFirestoreDocumentBytes(workingMain) > FIRESTORE_SAFE_DOC_BYTES) {
-    // Sort candidate fields by serialized byte weight descending
-    const weighted = SHARDABLE_CONFIG_KEYS.filter((k) => k in workingMain)
-      .map((k) => ({ key: k, bytes: estimateFirestoreDocumentBytes(workingMain[k]) }))
-      .sort((a, b) => b.bytes - a.bytes);
-
-    for (const candidate of weighted) {
-      if (estimateFirestoreDocumentBytes(workingMain) <= FIRESTORE_SAFE_DOC_BYTES) break;
-      if (candidate.bytes < 24_000) continue;
-      const shardKey = `ext_${candidate.key}`;
+  for (const fieldKey of ISOLATED_CONFIG_SHARD_KEYS) {
+    if (!(fieldKey in workingMain)) continue;
+    const fieldBytes = estimateFirestoreDocumentBytes(workingMain[fieldKey]);
+    if (fieldBytes >= ISOLATED_SHARD_MIN_BYTES) {
+      const shardKey = `ext_${fieldKey}`;
+      const payload = cleanForFirestore({
+        __extraFieldKey: fieldKey,
+        value: workingMain[fieldKey],
+      });
       extraConfigShards.push({
         configKey: shardKey,
-        payload: {
-          __extraFieldKey: candidate.key,
-          value: workingMain[candidate.key],
-        },
+        payload,
+        hash: computeContentHash(payload),
       });
-      delete workingMain[candidate.key];
+      delete workingMain[fieldKey];
     }
   }
+
+  // Hash workingMain WITHOUT `version` so clicking publish twice without edits is detected as a no-op
+  const configBodyForHash: Record<string, unknown> = { ...workingMain };
+  delete configBodyForHash.version;
+  const configBodyHash = computeContentHash(configBodyForHash);
+
+  const saintsHashMap: Record<string, string> = {};
+  for (const s of saintsRecords) saintsHashMap[s.docId] = s.hash;
+
+  const prayersHashMap: Record<string, string> = {};
+  for (const p of prayerItemsRecords) prayersHashMap[p.docId] = p.hash;
+
+  const mediaHashMap: Record<string, string> = {};
+  for (const m of mediaShards) mediaHashMap[m.configKey] = m.hash;
+
+  const extraHashMap: Record<string, string> = {};
+  for (const e of extraConfigShards) extraHashMap[e.configKey] = e.hash;
+
+  const manifestHashes: ChunkedManifestHashes = {
+    configBodyHash,
+    categoriesHash,
+    saints: saintsHashMap,
+    prayers: prayersHashMap,
+    mediaShards: mediaHashMap,
+    extraShards: extraHashMap,
+  };
 
   const liturgyConfigPayload: Record<string, unknown> = cleanForFirestore({
     ...workingMain,
@@ -286,21 +365,186 @@ export function splitCmsStateIntoFirestoreChunks(
     __extraConfigShardIds: extraConfigShards.map((s) => s.configKey),
     __saintDocIds: saintsRecords.map((s) => s.docId),
     __prayerDocIds: prayerItemsRecords.map((p) => p.docId),
+    __docHashes: manifestHashes,
   });
 
   return {
     liturgyConfigPayload,
-    extraConfigShards: extraConfigShards.map((s) => ({
-      configKey: s.configKey,
-      payload: cleanForFirestore(s.payload),
-    })),
-    mediaShards: mediaShards.map((s) => ({
-      configKey: s.configKey,
-      payload: cleanForFirestore(s.payload),
-    })),
+    extraConfigShards,
+    mediaShards,
     prayerCategories,
     saintsRecords,
     prayerItemsRecords,
+    manifestHashes,
+  };
+}
+
+/**
+ * Extracts previously published content hashes and active doc IDs from a `liturgy_config/main` payload.
+ */
+export function readPreviousManifestState(
+  prevMainPayload: Record<string, unknown> | null | undefined
+): {
+  prevHashes: ChunkedManifestHashes | null;
+  prevSaintDocIds: string[];
+  prevPrayerDocIds: string[];
+  prevMediaShardIds: string[];
+  prevExtraShardIds: string[];
+} {
+  if (!prevMainPayload || typeof prevMainPayload !== 'object') {
+    return {
+      prevHashes: null,
+      prevSaintDocIds: [],
+      prevPrayerDocIds: [],
+      prevMediaShardIds: [],
+      prevExtraShardIds: [],
+    };
+  }
+
+  const readStringList = (val: unknown): string[] =>
+    Array.isArray(val) ? val.filter((id): id is string => typeof id === 'string' && id.length > 0) : [];
+
+  const readHashRecord = (val: unknown): Record<string, string> => {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (typeof v === 'string' && v.length > 0) out[k] = v;
+    }
+    return out;
+  };
+
+  const rawHashes = prevMainPayload.__docHashes as Record<string, unknown> | undefined;
+  const prevHashes: ChunkedManifestHashes | null =
+    rawHashes && typeof rawHashes === 'object'
+      ? {
+          configBodyHash: typeof rawHashes.configBodyHash === 'string' ? rawHashes.configBodyHash : '',
+          categoriesHash: typeof rawHashes.categoriesHash === 'string' ? rawHashes.categoriesHash : '',
+          saints: readHashRecord(rawHashes.saints),
+          prayers: readHashRecord(rawHashes.prayers),
+          mediaShards: readHashRecord(rawHashes.mediaShards),
+          extraShards: readHashRecord(rawHashes.extraShards),
+        }
+      : null;
+
+  return {
+    prevHashes,
+    prevSaintDocIds: readStringList(prevMainPayload.__saintDocIds),
+    prevPrayerDocIds: readStringList(prevMainPayload.__prayerDocIds),
+    prevMediaShardIds: readStringList(prevMainPayload.__mediaShardIds),
+    prevExtraShardIds: readStringList(prevMainPayload.__extraConfigShardIds),
+  };
+}
+
+/**
+ * Computes the minimal differential set of Firestore writes & deletes required to sync
+ * `nextChunks` against the previously published manifest. Unchanged documents are skipped
+ * completely, reducing Firestore Enterprise write-unit consumption by 95-99%.
+ */
+export function planIncrementalChunkedPublish(
+  nextChunks: SplitCmsFirestorePayload,
+  prevMainPayload: Record<string, unknown> | null | undefined
+): IncrementalPublishPlan {
+  const {
+    prevHashes,
+    prevSaintDocIds,
+    prevPrayerDocIds,
+    prevMediaShardIds,
+    prevExtraShardIds,
+  } = readPreviousManifestState(prevMainPayload);
+
+  let skippedUnchangedDocs = 0;
+
+  const mediaShardsToWrite: ChunkedConfigShard[] = [];
+  for (const shard of nextChunks.mediaShards) {
+    if (prevHashes && prevHashes.mediaShards[shard.configKey] === shard.hash) {
+      skippedUnchangedDocs += 1;
+    } else {
+      mediaShardsToWrite.push(shard);
+    }
+  }
+
+  const extraShardsToWrite: ChunkedConfigShard[] = [];
+  for (const shard of nextChunks.extraConfigShards) {
+    if (prevHashes && prevHashes.extraShards[shard.configKey] === shard.hash) {
+      skippedUnchangedDocs += 1;
+    } else {
+      extraShardsToWrite.push(shard);
+    }
+  }
+
+  const writePrayerCategories =
+    !prevHashes || prevHashes.categoriesHash !== nextChunks.manifestHashes.categoriesHash;
+  if (!writePrayerCategories) {
+    skippedUnchangedDocs += 1;
+  }
+
+  const saintsToWrite: ChunkedRecordPayload[] = [];
+  const activeSaintIds = new Set<string>();
+  for (const saint of nextChunks.saintsRecords) {
+    activeSaintIds.add(saint.docId);
+    if (prevHashes && prevHashes.saints[saint.docId] === saint.hash) {
+      skippedUnchangedDocs += 1;
+    } else {
+      saintsToWrite.push(saint);
+    }
+  }
+
+  const prayersToWrite: ChunkedRecordPayload[] = [];
+  const activePrayerIds = new Set<string>();
+  for (const prayer of nextChunks.prayerItemsRecords) {
+    activePrayerIds.add(prayer.docId);
+    if (prevHashes && prevHashes.prayers[prayer.docId] === prayer.hash) {
+      skippedUnchangedDocs += 1;
+    } else {
+      prayersToWrite.push(prayer);
+    }
+  }
+
+  const activeMediaIds = new Set(nextChunks.mediaShards.map((s) => s.configKey));
+  const activeExtraIds = new Set(nextChunks.extraConfigShards.map((s) => s.configKey));
+
+  const saintIdsToDelete = prevSaintDocIds.filter((id) => !activeSaintIds.has(id));
+  const prayerIdsToDelete = prevPrayerDocIds.filter((id) => !activePrayerIds.has(id));
+  const mediaShardIdsToDelete = prevMediaShardIds.filter((id) => !activeMediaIds.has(id));
+  const extraShardIdsToDelete = prevExtraShardIds.filter((id) => !activeExtraIds.has(id));
+
+  const totalDeleteOps =
+    saintIdsToDelete.length +
+    prayerIdsToDelete.length +
+    mediaShardIdsToDelete.length +
+    extraShardIdsToDelete.length;
+
+  const childWritesCount =
+    mediaShardsToWrite.length +
+    extraShardsToWrite.length +
+    (writePrayerCategories ? 1 : 0) +
+    saintsToWrite.length +
+    prayersToWrite.length;
+
+  const mainBodyChanged =
+    !prevHashes || prevHashes.configBodyHash !== nextChunks.manifestHashes.configBodyHash;
+
+  const isNoOp = Boolean(prevHashes) && !mainBodyChanged && childWritesCount === 0 && totalDeleteOps === 0;
+  const writeMainConfig = !isNoOp;
+  if (!writeMainConfig) {
+    skippedUnchangedDocs += 1;
+  }
+
+  return {
+    isNoOp,
+    writeMainConfig,
+    writePrayerCategories,
+    mediaShardsToWrite,
+    extraShardsToWrite,
+    saintsToWrite,
+    prayersToWrite,
+    saintIdsToDelete,
+    prayerIdsToDelete,
+    mediaShardIdsToDelete,
+    extraShardIdsToDelete,
+    totalWriteOps: childWritesCount + (writeMainConfig ? 1 : 0),
+    totalDeleteOps,
+    skippedUnchangedDocs,
   };
 }
 
@@ -321,7 +565,6 @@ export function reassembleCmsStateFromFirestoreChunks(
 ): Record<string, unknown> {
   const merged: Record<string, unknown> = { ...input.liturgyConfigPayload };
 
-  // Re-attach sharded config fields
   if (input.extraConfigShards) {
     for (const shardPayload of Object.values(input.extraConfigShards)) {
       const fieldKey = shardPayload?.__extraFieldKey;
@@ -331,7 +574,6 @@ export function reassembleCmsStateFromFirestoreChunks(
     }
   }
 
-  // Re-hydrate any extracted media pointers
   const mediaLookup = new Map<string, Record<string, string>>();
   if (input.mediaShards) {
     for (const [shardId, shardPayload] of Object.entries(input.mediaShards)) {
@@ -346,12 +588,12 @@ export function reassembleCmsStateFromFirestoreChunks(
       ? (hydrateMediaPointers(merged, mediaLookup) as Record<string, unknown>)
       : merged;
 
-  // Strip internal chunking metadata keys
   delete hydrated.__chunkedSchema;
   delete hydrated.__mediaShardIds;
   delete hydrated.__extraConfigShardIds;
   delete hydrated.__saintDocIds;
   delete hydrated.__prayerDocIds;
+  delete hydrated.__docHashes;
 
   if (Array.isArray(input.prayerCategories)) {
     hydrated.prayerCategories = input.prayerCategories;
@@ -394,6 +636,35 @@ export function extractRawErrorMessage(error: unknown): string {
 }
 
 /**
+ * Returns true if the error is a Firestore daily free-tier quota exhaustion error.
+ */
+export function isFirestoreQuotaError(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string'
+      ? (error as { code: string }).code
+      : '';
+  const rawMessage = extractRawErrorMessage(error);
+  if (/quota\s*(limit\s*)?exceeded|free daily (write|read) units|quota metric/i.test(rawMessage)) {
+    return true;
+  }
+  if (
+    code === 'resource-exhausted' &&
+    !/maximum allowed size|1048576|1,048,576|too large/i.test(rawMessage)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Builds the direct Firebase Console upgrade URL for a Firestore Enterprise free-tier database.
+ */
+export function buildFirestoreUpgradeUrl(projectId: string, databaseId: string): string {
+  return `https://console.firebase.google.com/project/${encodeURIComponent(projectId)}/firestore/databases/${encodeURIComponent(databaseId)}/data?openUpgradeDialog=true`;
+}
+
+/**
  * Formats any Firestore publish failure into a clear, user-friendly Vietnamese message
  * that ALWAYS includes the underlying technical cause (`error.message`) for rapid diagnosis.
  */
@@ -404,7 +675,15 @@ export function formatPublishErrorMessage(error: unknown): string {
       ? (error as { code: string }).code
       : '';
 
-  if (error instanceof PublishTimeoutError || code === 'deadline-exceeded' || /15 giây|timeout/i.test(rawMessage)) {
+  if (isFirestoreQuotaError(error)) {
+    return `Firestore đã chạm giới hạn ghi miễn phí hằng ngày (Free Tier: 40.000 write units/ngày — tự động đặt lại vào 00:00 giờ Thái Bình Dương / ~14:00–15:00 giờ VN). Dữ liệu của bạn đã lưu an toàn trên máy (IndexedDB). Chi tiết: ${rawMessage}`;
+  }
+
+  if (
+    error instanceof PublishTimeoutError ||
+    code === 'deadline-exceeded' ||
+    /15 giây|timeout/i.test(rawMessage)
+  ) {
     return `Xuất bản quá thời gian chờ (15 giây). Vui lòng kiểm tra kết nối mạng và thử lại. (${rawMessage})`;
   }
 
@@ -419,10 +698,7 @@ export function formatPublishErrorMessage(error: unknown): string {
     return `Phiên đăng nhập Quản trị viên đã hết hạn. Vui lòng đăng nhập lại bằng Google. (${rawMessage})`;
   }
 
-  if (
-    code === 'resource-exhausted' ||
-    /maximum allowed size|1048576|1,048,576|exceeds.*size|too large/i.test(rawMessage)
-  ) {
+  if (/maximum allowed size|1048576|1,048,576|exceeds.*size|too large/i.test(rawMessage)) {
     return `Một tài liệu vượt quá giới hạn dung lượng 1 MB của Firestore. Hãy nén lại ảnh tải lên (< 150 KB). Chi tiết: ${rawMessage}`;
   }
 

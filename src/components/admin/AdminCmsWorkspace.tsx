@@ -976,12 +976,22 @@ export function AdminCmsWorkspace({
           ) : (
             <CheckCircle2 className="w-5 h-5 shrink-0 mt-0.5 text-emerald-100" aria-hidden="true" />
           )}
-          <div className="flex-1 min-w-0 space-y-1">
+          <div className="flex-1 min-w-0 space-y-1.5">
             <p className="leading-snug break-words">{publishToast.message}</p>
             {publishToast.type === 'success' && publishedTimeHHmm && (
               <p className="text-xs text-emerald-100/90">
                 {bi(`Đã xuất bản lúc ${publishedTimeHHmm}`, `Published at ${publishedTimeHHmm}`)}
               </p>
+            )}
+            {publishToast.actionUrl && publishToast.actionLabel && (
+              <a
+                href={publishToast.actionUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 mt-1 px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-xs font-semibold text-white underline underline-offset-2 transition-colors"
+              >
+                {publishToast.actionLabel}
+              </a>
             )}
           </div>
           <button

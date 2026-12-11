@@ -8,9 +8,12 @@ import {
   withTimeout,
 } from '../lib/firestore-sanitize';
 import {
+  buildFirestoreUpgradeUrl,
   FIRESTORE_PUBLISH_TIMEOUT_MS,
   formatPublishedTimeHHmm,
   formatPublishErrorMessage,
+  isFirestoreQuotaError,
+  planIncrementalChunkedPublish,
   reassembleCmsStateFromFirestoreChunks,
   splitCmsStateIntoFirestoreChunks,
   toSafeFirestoreDocId,
@@ -234,3 +237,121 @@ test('formatPublishedTimeHHmm formats Vietnam UTC+7 HH:mm accurately and enforce
   assert.ok(MAX_PORTRAIT_BYTES <= 150 * 1024, 'Portraits must cap at <= 150 KB');
   assert.ok(MAX_BANNER_BYTES <= 150 * 1024, 'Banners must cap at <= 150 KB');
 });
+
+test('planIncrementalChunkedPublish skips unchanged docs (0 writes on no-op, 2 writes on single prayer edit)', () => {
+  const baseState: Record<string, unknown> = {
+    version: 1,
+    isInitialized: true,
+    deletedIds: [],
+    languages: INITIAL_LANGUAGES,
+    uiTranslations: INITIAL_UI_TRANSLATIONS,
+    customFonts: INITIAL_CUSTOM_FONTS,
+    moduleVisibility: INITIAL_MODULE_VISIBILITY,
+    branches: INITIAL_BRANCHES,
+    ranks: INITIAL_RANKS,
+    celebrations: INITIAL_CELEBRATIONS,
+    overrides: INITIAL_OVERRIDES,
+    hoursContent: INITIAL_HOURS_CONTENT,
+    hourSlotOverrides: {},
+    celebrationCommonRefs: {},
+    massContent: INITIAL_MASS_CONTENT,
+    saints: INITIAL_SAINTS,
+    books: INITIAL_BOOKS,
+    superiors: INITIAL_SUPERIORS,
+    provinces: INITIAL_PROVINCES,
+    prayers: INITIAL_PRAYERS,
+    prayerCategories: DEFAULT_PRAYER_CATEGORIES,
+    pageBanners: {},
+  };
+
+  const firstChunks = splitCmsStateIntoFirestoreChunks(baseState);
+  // First publish has no previous manifest: writes all chunked docs
+  const firstPlan = planIncrementalChunkedPublish(firstChunks, null);
+  assert.equal(firstPlan.isNoOp, false);
+  assert.equal(firstPlan.saintsToWrite.length, INITIAL_SAINTS.length);
+  assert.equal(firstPlan.prayersToWrite.length, INITIAL_PRAYERS.length);
+  assert.ok(firstChunks.extraConfigShards.length >= 2, 'Heavy CMS maps should be isolated into ext_* shards');
+  assert.ok(
+    estimateFirestoreDocumentBytes(firstChunks.liturgyConfigPayload) < 60_000,
+    'liturgy_config/main manifest must stay ultra-compact (< 60 KB)'
+  );
+
+  // Re-publish with identical content (only version bumped): 0 writes!
+  const secondChunks = splitCmsStateIntoFirestoreChunks({ ...baseState, version: 2 });
+  const noOpPlan = planIncrementalChunkedPublish(secondChunks, firstChunks.liturgyConfigPayload);
+  assert.equal(noOpPlan.isNoOp, true);
+  assert.equal(noOpPlan.totalWriteOps, 0);
+  assert.equal(noOpPlan.totalDeleteOps, 0);
+  assert.ok(noOpPlan.skippedUnchangedDocs > INITIAL_SAINTS.length);
+
+  // Edit 1 single prayer: writes ONLY 1 prayer doc + 1 compact manifest doc = 2 writes total!
+  const editedPrayers = INITIAL_PRAYERS.map((p, idx) =>
+    idx === 0 ? { ...p, note: 'Đã cập nhật một câu ghi chú nhỏ' } : p
+  );
+  const prayerEditChunks = splitCmsStateIntoFirestoreChunks({
+    ...baseState,
+    version: 3,
+    prayers: editedPrayers,
+  });
+  const prayerEditPlan = planIncrementalChunkedPublish(
+    prayerEditChunks,
+    firstChunks.liturgyConfigPayload
+  );
+  assert.equal(prayerEditPlan.isNoOp, false);
+  assert.equal(prayerEditPlan.prayersToWrite.length, 1);
+  assert.equal(prayerEditPlan.saintsToWrite.length, 0);
+  assert.equal(prayerEditPlan.extraShardsToWrite.length, 0);
+  assert.equal(prayerEditPlan.mediaShardsToWrite.length, 0);
+  assert.equal(prayerEditPlan.writePrayerCategories, false);
+  assert.equal(prayerEditPlan.writeMainConfig, true);
+  assert.equal(prayerEditPlan.totalWriteOps, 2);
+  assert.equal(prayerEditPlan.totalDeleteOps, 0);
+
+  // Delete last saint: deletes ONLY that 1 saint + updates compact manifest
+  const trimmedSaints = INITIAL_SAINTS.slice(0, -1);
+  const removedSaintId = firstChunks.saintsRecords[firstChunks.saintsRecords.length - 1].docId;
+  const deleteSaintChunks = splitCmsStateIntoFirestoreChunks({
+    ...baseState,
+    version: 4,
+    saints: trimmedSaints,
+  });
+  const deletePlan = planIncrementalChunkedPublish(
+    deleteSaintChunks,
+    firstChunks.liturgyConfigPayload
+  );
+  assert.equal(deletePlan.saintsToWrite.length, 0);
+  assert.deepEqual(deletePlan.saintIdsToDelete, [removedSaintId]);
+  assert.equal(deletePlan.totalWriteOps, 1);
+  assert.equal(deletePlan.totalDeleteOps, 1);
+});
+
+test('isFirestoreQuotaError & formatPublishErrorMessage accurately detect Firestore daily free-tier quota errors', () => {
+  const quotaErr = Object.assign(
+    new Error(
+      "FirebaseError: [code=resource-exhausted]: Quota limit exceeded. Cause - Quota exceeded for quota metric 'Free daily write units per project (free tier database)'"
+    ),
+    { code: 'resource-exhausted' }
+  );
+  assert.equal(isFirestoreQuotaError(quotaErr), true);
+
+  const formatted = formatPublishErrorMessage(quotaErr);
+  assert.match(formatted, /40\.000 write units/);
+  assert.match(formatted, /Quota exceeded/);
+  assert.doesNotMatch(formatted, /1 MB/);
+
+  const sizeErr = Object.assign(
+    new Error('Document exceeds the maximum allowed size of 1,048,576 bytes'),
+    { code: 'invalid-argument' }
+  );
+  assert.equal(isFirestoreQuotaError(sizeErr), false);
+
+  const upgradeUrl = buildFirestoreUpgradeUrl(
+    'gen-lang-client-0891743075',
+    'ai-studio-a4f8c9b5-5dd5-4ef8-a49c-20a260824a46'
+  );
+  assert.equal(
+    upgradeUrl,
+    'https://console.firebase.google.com/project/gen-lang-client-0891743075/firestore/databases/ai-studio-a4f8c9b5-5dd5-4ef8-a49c-20a260824a46/data?openUpgradeDialog=true'
+  );
+});
+

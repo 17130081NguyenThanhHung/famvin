@@ -119,6 +119,32 @@ export interface ResolvedLiturgicalDay {
   ianaTimezone: string;
   activeHour: LiturgicalHourType;
   isFirstVespersActive: boolean;
+  /** True on every Saturday and every Eve of a Solemnity (whenever tomorrow has First Vespers and outranks/equals today), regardless of current time of day. */
+  hasFirstVespersEve?: boolean;
+  /** Tomorrow's liturgical context used whenever Kinh Chiều I (EVENING_PRAYER_1) is viewed. */
+  firstVespersContext?: {
+    localDateISO: string;
+    season: LiturgicalSeasonCode;
+    seasonWeek: number;
+    psalterWeek: 1 | 2 | 3 | 4;
+    sundayCycle: 'A' | 'B' | 'C';
+    weekdayCycle: 'ODD' | 'EVEN';
+    alleluiaEnabled: boolean;
+    celebration: ResolvedLiturgicalDay['primaryCelebration'];
+    calendarSourceLabel?: string;
+    sourceMonth?: number;
+    sourceDay?: number;
+  };
+  /** Today's own seasonal/day context preserved when First Vespers shifts top-level fields to tomorrow after 16:30. */
+  todayOwnContext?: {
+    season: LiturgicalSeasonCode;
+    seasonWeek: number;
+    psalterWeek: 1 | 2 | 3 | 4;
+    celebration: ResolvedLiturgicalDay['primaryCelebration'];
+    calendarSourceLabel?: string;
+    sourceMonth?: number;
+    sourceDay?: number;
+  };
   season: LiturgicalSeasonCode;
   seasonWeek: number;
   psalterWeek: 1 | 2 | 3 | 4;

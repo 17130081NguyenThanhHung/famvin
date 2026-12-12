@@ -558,7 +558,88 @@ export function LiturgyWorkspace({
 
   const isCommemorationActive = Boolean(activeOption?.isCommemoration);
 
+  const showFirstVespersTab =
+    resolvedDay.isFirstVespersActive || Boolean(resolvedDay.hasFirstVespersEve);
+
+  const visibleHourTabs = useMemo(() => {
+    return HOUR_TABS.filter((tab) => {
+      if (tab.id === 'EVENING_PRAYER_1') return showFirstVespersTab;
+      if (tab.id === 'EVENING_PRAYER_2') return !showFirstVespersTab;
+      return true;
+    });
+  }, [showFirstVespersTab]);
+
+  const rawSelectedHour: LiturgicalHourType = manualHourOverride ?? resolvedDay.activeHour;
+  const currentHour: LiturgicalHourType =
+    rawSelectedHour === 'EVENING_PRAYER_2' && showFirstVespersTab
+      ? 'EVENING_PRAYER_1'
+      : rawSelectedHour === 'EVENING_PRAYER_1' && !showFirstVespersTab
+        ? 'EVENING_PRAYER_2'
+        : rawSelectedHour;
+
+  const isViewingFirstVespers =
+    activeSubModule === 'HOURS' &&
+    currentHour === 'EVENING_PRAYER_1' &&
+    Boolean(resolvedDay.firstVespersContext);
+
+  const isViewingTodayOwnHourOnEve =
+    activeSubModule === 'HOURS' &&
+    currentHour !== 'EVENING_PRAYER_1' &&
+    currentHour !== 'NIGHT_PRAYER' &&
+    resolvedDay.isFirstVespersActive &&
+    Boolean(resolvedDay.todayOwnContext);
+
+  const effectivePsalterWeek: 1 | 2 | 3 | 4 = isViewingFirstVespers
+    ? resolvedDay.firstVespersContext!.psalterWeek
+    : isViewingTodayOwnHourOnEve
+      ? resolvedDay.todayOwnContext!.psalterWeek
+      : resolvedDay.psalterWeek;
+
+  const effectiveSeason = isViewingFirstVespers
+    ? resolvedDay.firstVespersContext!.season
+    : isViewingTodayOwnHourOnEve
+      ? resolvedDay.todayOwnContext!.season
+      : resolvedDay.season;
+
+  const effectiveSeasonWeek = isViewingFirstVespers
+    ? resolvedDay.firstVespersContext!.seasonWeek
+    : isViewingTodayOwnHourOnEve
+      ? resolvedDay.todayOwnContext!.seasonWeek
+      : resolvedDay.seasonWeek;
+
+  const effectiveDateISOForHour = isViewingFirstVespers
+    ? resolvedDay.firstVespersContext!.localDateISO
+    : resolvedDay.localDateISO;
+
   const displayedCelebration = useMemo(() => {
+    if (isViewingFirstVespers && resolvedDay.firstVespersContext) {
+      const fv = resolvedDay.firstVespersContext;
+      return {
+        slug: fv.celebration.slug,
+        title: fv.celebration.title,
+        subtitle: fv.celebration.subtitle,
+        rankCode: fv.celebration.rankCode,
+        rankLabel: fv.celebration.rankLabel,
+        color: fv.celebration.color,
+        linkedSaintIds: fv.celebration.linkedSaintIds,
+        sourceMonth: fv.sourceMonth,
+        sourceDay: fv.sourceDay,
+      };
+    }
+    if (isViewingTodayOwnHourOnEve && !activeOption && resolvedDay.todayOwnContext) {
+      const own = resolvedDay.todayOwnContext;
+      return {
+        slug: own.celebration.slug,
+        title: own.celebration.title,
+        subtitle: own.celebration.subtitle,
+        rankCode: own.celebration.rankCode,
+        rankLabel: own.celebration.rankLabel,
+        color: own.celebration.color,
+        linkedSaintIds: own.celebration.linkedSaintIds,
+        sourceMonth: own.sourceMonth,
+        sourceDay: own.sourceDay,
+      };
+    }
     if (activeOption?.isCommemoration) {
       return {
         slug: resolvedDay.primaryCelebration.slug,
@@ -600,6 +681,10 @@ export function LiturgyWorkspace({
       sourceDay: resolvedDay.sourceDay,
     };
   }, [
+    isViewingFirstVespers,
+    isViewingTodayOwnHourOnEve,
+    resolvedDay.firstVespersContext,
+    resolvedDay.todayOwnContext,
     activeOption,
     prefs.primaryLanguage,
     resolvedDay.primaryCelebration,
@@ -626,15 +711,6 @@ export function LiturgyWorkspace({
 
   const branchName =
     pickLocalized(currentBranch?.translations, lang)?.shortName ?? prefs.branchCode;
-
-  const visibleHourTabs = useMemo(() => {
-    return HOUR_TABS.filter((tab) => {
-      if (tab.id === 'EVENING_PRAYER_1') return resolvedDay.isFirstVespersActive;
-      return true;
-    });
-  }, [resolvedDay.isFirstVespersActive]);
-
-  const currentHour: LiturgicalHourType = manualHourOverride ?? resolvedDay.activeHour;
 
   // Keep the active Hour tab centered horizontally in the sticky scroll strip
   useEffect(() => {
@@ -756,10 +832,11 @@ export function LiturgyWorkspace({
   // Load verbatim Vietnamese Liturgy of the Hours from the KPV JSON book with request-key isolation
   useEffect(() => {
     let active = true;
-    const isSeasonalOption =
-      Boolean(activeOption?.isCommemoration) ||
-      activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
-      displayedCelebration.slug === 'seasonal-default';
+    const isSeasonalOption = isViewingFirstVespers
+      ? displayedCelebration.slug === 'seasonal-default'
+      : Boolean(activeOption?.isCommemoration) ||
+        activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
+        displayedCelebration.slug === 'seasonal-default';
 
     setVerbatimPdfState((prev) =>
       prev.key === verbatimRequestKey
@@ -774,9 +851,13 @@ export function LiturgyWorkspace({
       displayedTitle: displayedCelebration.title,
       displayedRankCode: displayedCelebration.rankCode,
       isSeasonalOption,
-      isCommemorationOption: Boolean(activeOption?.isCommemoration),
-      commemorationSlug: activeOption?.isCommemoration ? activeOption.celebrationSlug : undefined,
-      commemorationTitle: activeOption?.isCommemoration ? activeOption.title : undefined,
+      isCommemorationOption: !isViewingFirstVespers && Boolean(activeOption?.isCommemoration),
+      commemorationSlug:
+        !isViewingFirstVespers && activeOption?.isCommemoration
+          ? activeOption.celebrationSlug
+          : undefined,
+      commemorationTitle:
+        !isViewingFirstVespers && activeOption?.isCommemoration ? activeOption.title : undefined,
       sourceMonth: displayedCelebration.sourceMonth,
       sourceDay: displayedCelebration.sourceDay,
     })
@@ -817,6 +898,7 @@ export function LiturgyWorkspace({
     activeOption?.isCommemoration,
     activeOption?.celebrationSlug,
     activeOption?.title,
+    isViewingFirstVespers,
   ]);
 
   // Only consume verbatimPdfHour when it strictly matches the active day/hour/option request key
@@ -829,11 +911,11 @@ export function LiturgyWorkspace({
 
   // Check if an Admin explicitly authored a Psalter Week/Weekday/Season hour override in CMS
   const customPsalterHourSections = useMemo(() => {
-    const dow = parseLocalDateParts(resolvedDay.localDateISO).dayOfWeek;
+    const dow = parseLocalDateParts(effectiveDateISOForHour).dayOfWeek;
     const psalterKey = buildPsalterHourKey({
-      psalterWeek: resolvedDay.psalterWeek,
+      psalterWeek: effectivePsalterWeek,
       dayOfWeek: dow,
-      season: resolvedDay.season,
+      season: effectiveSeason,
     });
     const psalterBundle = cms.hoursContent?.[psalterKey];
     const lookupHour: LiturgicalHourType =
@@ -842,7 +924,7 @@ export function LiturgyWorkspace({
         : currentHour;
     const candidate = psalterBundle?.[lookupHour];
     return Array.isArray(candidate) ? candidate : null;
-  }, [cms.hoursContent, resolvedDay.localDateISO, resolvedDay.psalterWeek, resolvedDay.season, currentHour]);
+  }, [cms.hoursContent, effectiveDateISOForHour, effectivePsalterWeek, effectiveSeason, currentHour]);
 
   // Resolve sections for the selected liturgical hour (Verbatim PDF for Vietnamese; CMS for other languages & bilingual pairing)
   const cmsHourSections: HourSectionItem[] = useMemo(() => {
@@ -940,9 +1022,9 @@ export function LiturgyWorkspace({
       };
     }
 
-    const dow = parseLocalDateParts(resolvedDay.localDateISO).dayOfWeek;
-    const seasonLayerCode = normalizeSeasonLayerCode(resolvedDay.season);
-    const psalterKey = makePsalterLayerKey(resolvedDay.psalterWeek, dow);
+    const dow = parseLocalDateParts(effectiveDateISOForHour).dayOfWeek;
+    const seasonLayerCode = normalizeSeasonLayerCode(effectiveSeason);
+    const psalterKey = makePsalterLayerKey(effectivePsalterWeek, dow);
     const seasonKey = makeSeasonLayerKey(seasonLayerCode);
 
     const pickHourSlots = (layerKey: string): HourSlotsOverrideMap | undefined => {
@@ -1009,7 +1091,7 @@ export function LiturgyWorkspace({
     layersTopToBottom.push({
       kind: 'PSALTER_BASE',
       layerKey: psalterKey,
-      labelVi: `Ca vịnh ${PSALTER_WEEK_ROMAN[resolvedDay.psalterWeek]} · ${DAY_OF_WEEK_LABELS_VI[dow]}`,
+      labelVi: `Ca vịnh ${PSALTER_WEEK_ROMAN[effectivePsalterWeek]} · ${DAY_OF_WEEK_LABELS_VI[dow]}`,
       cmsSlots: pickHourSlots(psalterKey),
     });
 
@@ -1031,7 +1113,7 @@ export function LiturgyWorkspace({
     const defaultTeDeumEnabled =
       displayedCelebration.rankCode.includes('SOLEMNITY') ||
       displayedCelebration.rankCode.includes('FEAST') ||
-      (dow === 0 && resolvedDay.season !== 'LENT');
+      (dow === 0 && effectiveSeason !== 'LENT');
 
     const resolvedSlots = resolveHourSlotsWithInheritance({
       hourType: currentHour,
@@ -1053,9 +1135,9 @@ export function LiturgyWorkspace({
     cms.celebrations,
     cms.saints,
     hourSections,
-    resolvedDay.localDateISO,
-    resolvedDay.psalterWeek,
-    resolvedDay.season,
+    effectiveDateISOForHour,
+    effectivePsalterWeek,
+    effectiveSeason,
     displayedCelebration.slug,
     displayedCelebration.title,
     displayedCelebration.rankCode,
@@ -1167,11 +1249,11 @@ export function LiturgyWorkspace({
       }
 
       const normalizedReadings = normalizeHourSectionItemReadings(finalSections, lang);
-      const dayOfWeek = new Date(`${resolvedDay.localDateISO}T12:00:00Z`).getUTCDay();
+      const dayOfWeek = new Date(`${effectiveDateISOForHour}T12:00:00Z`).getUTCDay();
       const withMiddayPsalmody = applyMiddayPsalmodyRulesToHourItems(normalizedReadings, {
         activeHour: currentHour,
-        season: resolvedDay.season,
-        seasonWeek: resolvedDay.seasonWeek,
+        season: effectiveSeason,
+        seasonWeek: effectiveSeasonWeek,
         dayOfWeek,
         celebrationSlug: displayedCelebration.slug,
         rankCode: displayedCelebration.rankCode,
@@ -1211,9 +1293,9 @@ export function LiturgyWorkspace({
     effectiveInvitatoryPsalm,
     effectiveComplineHymn,
     effectiveComplineMarian,
-    resolvedDay.season,
-    resolvedDay.seasonWeek,
-    resolvedDay.localDateISO,
+    effectiveSeason,
+    effectiveSeasonWeek,
+    effectiveDateISOForHour,
     isCommemorationActive,
     activeOption,
     displayedCelebration.slug,
@@ -1559,7 +1641,7 @@ export function LiturgyWorkspace({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
-                  {t('psalterWeek', lang)} {resolvedDay.psalterWeek}
+                  {t('psalterWeek', lang)} {effectivePsalterWeek}
                 </span>
               </div>
 
@@ -1681,7 +1763,7 @@ export function LiturgyWorkspace({
                 </div>
               )}
 
-              {resolvedDay.isFirstVespersActive && (
+              {(isViewingFirstVespers || (resolvedDay.isFirstVespersActive && !isViewingTodayOwnHourOnEve)) && (
                 <p
                   className="text-sm italic pt-1"
                   style={{ color: 'var(--v-rubric)' }}
@@ -2313,7 +2395,7 @@ export function LiturgyWorkspace({
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0 max-w-full">
                   <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
-                    {t('psalterWeek', lang)} {resolvedDay.psalterWeek} ·{' '}
+                    {t('psalterWeek', lang)} {effectivePsalterWeek} ·{' '}
                     {prefs.readingLayout === 'CHOIR'
                       ? uiLabel(lang, 'layoutChoir')
                       : prefs.readingLayout === 'FOCUS'

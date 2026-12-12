@@ -1505,34 +1505,38 @@ export async function resolveVerbatimPdfHourSections(params: {
     activeHour === 'MIDDAY_SEXT' ||
     activeHour === 'MIDDAY_NONE';
 
-  // When First Vespers of tomorrow's Sunday/Solemnity is active (after 16:00 on eve),
+  // When First Vespers (EVENING_PRAYER_1) is viewed on a Saturday or Eve of Solemnity
+  // (whether auto-activated after 16:30 or manually clicked earlier in the day),
   // advance the effective liturgical lookup date by +1 day so First Vespers resolves
-  // tomorrow's exact Solemnity/Sunday (e.g., Dec 8 Immaculate Conception on Dec 7 evening,
-  // or Sunday II Advent on Saturday Week I evening).
-  const useTomorrowForFirstVespers =
-    resolvedDay.isFirstVespersActive &&
-    activeHour !== 'NIGHT_PRAYER' &&
-    (activeHour === 'EVENING_PRAYER_1' || resolvedDay.activeHour === 'EVENING_PRAYER_1');
-
-  const effectiveDateISO = useTomorrowForFirstVespers
-    ? toISODateUTC(addDaysUTC(parseISODateUTC(resolvedDay.localDateISO), 1))
-    : resolvedDay.localDateISO;
-
-  const effectiveSeasonal = useTomorrowForFirstVespers
-    ? computeSeasonalContext(effectiveDateISO)
-    : null;
-
-  const effectiveSeason = effectiveSeasonal?.season ?? resolvedDay.season;
-  const effectiveSeasonWeek = effectiveSeasonal?.seasonWeek ?? resolvedDay.seasonWeek;
-  const effectivePsalterWeek: 1 | 2 | 3 | 4 =
-    effectiveSeasonal?.psalterWeek ?? resolvedDay.psalterWeek;
-
-  const { month, day, mmdd, dayOfWeek } = parseLocalDateParts(effectiveDateISO);
+  // tomorrow's exact Sunday/Solemnity (e.g., Dec 12 Saturday -> Dec 13 Sunday III Advent,
+  // or Dec 7 evening -> Dec 8 Immaculate Conception).
+  // Conversely, if a user clicks Morning/Midday Prayer on Saturday evening, keep today's date!
   const {
     month: todayMonth,
     day: todayDay,
     dayOfWeek: todayDayOfWeek,
   } = parseLocalDateParts(resolvedDay.localDateISO);
+
+  const useTomorrowForFirstVespers =
+    activeHour === 'EVENING_PRAYER_1' &&
+    (resolvedDay.isFirstVespersActive ||
+      Boolean(resolvedDay.hasFirstVespersEve) ||
+      todayDayOfWeek === 6);
+
+  const effectiveDateISO = useTomorrowForFirstVespers
+    ? toISODateUTC(addDaysUTC(parseISODateUTC(resolvedDay.localDateISO), 1))
+    : resolvedDay.localDateISO;
+
+  // Always compute seasonal context for the effective lookup date so that:
+  // - EVENING_PRAYER_1 gets tomorrow's Sunday/Solemnity seasonWeek & psalterWeek
+  // - Morning/Midday clicked on Saturday evening (after 16:30) gets today's own Saturday seasonWeek & psalterWeek
+  const effectiveSeasonal = computeSeasonalContext(effectiveDateISO);
+
+  const effectiveSeason = effectiveSeasonal.season;
+  const effectiveSeasonWeek = effectiveSeasonal.seasonWeek;
+  const effectivePsalterWeek: 1 | 2 | 3 | 4 = effectiveSeasonal.psalterWeek;
+
+  const { month, day, mmdd, dayOfWeek } = parseLocalDateParts(effectiveDateISO);
 
   // If a Solemnity was canonically transferred (e.g., Dec 8 -> Dec 9), look up its original Sanctorale date
   const lookupMonth = sourceMonth ?? month;

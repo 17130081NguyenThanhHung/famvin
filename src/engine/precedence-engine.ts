@@ -534,31 +534,28 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     lang
   );
 
-  // Automatic First Vespers activation from 16:30 local time on eve of Sunday / Solemnity
-  let isFirstVespersActive = false;
-  let tomorrowWinner: CandidateCelebration | undefined;
+  // Always evaluate tomorrow to know whether today is a Saturday / Eve of Solemnity (hasFirstVespersEve)
+  // so UI shows a single "Kinh Chiều I" tab all day, and auto-activates First Vespers from 16:30 local time.
+  const tomorrowISO = toISODateUTC(addDaysUTC(parseISODateUTC(clockInit.localDateISO), 1));
+  const seasonalTomorrow = computeSeasonalContext(tomorrowISO);
+  const { candidates: tomorrowCandidates } = evaluateCandidatesForDate(
+    tomorrowISO,
+    input.branchCode,
+    effectiveCelebrations,
+    input.branchOverrides,
+    effectiveRanks,
+    lang
+  );
+  const tomorrowWinner = tomorrowCandidates[0];
+  const todayWinner = todayCandidates[0];
 
-  if (clockInit.hourDecimal >= 16.5) {
-    const tomorrowISO = toISODateUTC(addDaysUTC(parseISODateUTC(clockInit.localDateISO), 1));
-    const { candidates: tomorrowCandidates } = evaluateCandidatesForDate(
-      tomorrowISO,
-      input.branchCode,
-      effectiveCelebrations,
-      input.branchOverrides,
-      effectiveRanks,
-      lang
-    );
-    tomorrowWinner = tomorrowCandidates[0];
-    const todayWinner = todayCandidates[0];
-
-    if (
-      tomorrowWinner &&
+  const hasFirstVespersEve = Boolean(
+    tomorrowWinner &&
       tomorrowWinner.effectiveRank.hasFirstVespers &&
       tomorrowWinner.effectiveWeight <= todayWinner.effectiveWeight
-    ) {
-      isFirstVespersActive = true;
-    }
-  }
+  );
+
+  const isFirstVespersActive = hasFirstVespersEve && clockInit.hourDecimal >= 16.5;
 
   const finalClock = getLocalClockSnapshot(
     input.instant,
@@ -584,16 +581,79 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     todayCandidates.length > 0 &&
     todayCandidates[0].effectiveRank.code === 'MEMORIAL_OPTIONAL';
 
-  const primary =
-    isFirstVespersActive &&
-    finalClock.detectedHour === 'EVENING_PRAYER_1' &&
-    tomorrowWinner
-      ? tomorrowWinner
-      : isOptionalMemorialOnlyDay && seasonalCand
-        ? seasonalCand
+  const isEvening1Primary =
+    isFirstVespersActive && finalClock.detectedHour === 'EVENING_PRAYER_1' && Boolean(tomorrowWinner);
+
+  const todayOwnPrimary =
+    !isEvening1Primary && isOptionalMemorialOnlyDay && seasonalCand
+      ? seasonalCand
+      : Boolean(seasonalCand) &&
+          todayCandidates.length > 0 &&
+          todayCandidates[0].effectiveRank.code === 'MEMORIAL_OPTIONAL'
+        ? seasonalCand!
         : todayCandidates[0];
 
+  const primary = isEvening1Primary && tomorrowWinner ? tomorrowWinner : todayOwnPrimary;
+
   const primaryLoc = getLocalizedTitle(primary.celebration, lang);
+  const activeSeasonal = isEvening1Primary ? seasonalTomorrow : seasonalToday;
+
+  const firstVespersContext =
+    hasFirstVespersEve && tomorrowWinner
+      ? (() => {
+          const tLoc = getLocalizedTitle(tomorrowWinner.celebration, lang);
+          return {
+            localDateISO: tomorrowISO,
+            season: seasonalTomorrow.season,
+            seasonWeek: seasonalTomorrow.seasonWeek,
+            psalterWeek: seasonalTomorrow.psalterWeek,
+            sundayCycle: seasonalTomorrow.sundayCycle,
+            weekdayCycle: seasonalTomorrow.weekdayCycle,
+            alleluiaEnabled: seasonalTomorrow.alleluiaEnabled,
+            celebration: {
+              id: tomorrowWinner.celebration.id,
+              slug: tomorrowWinner.celebration.slug,
+              title: tLoc.title,
+              subtitle: tLoc.subtitle,
+              rankCode: tomorrowWinner.effectiveRank.code,
+              rankLabel: getRankLabel(tomorrowWinner.effectiveRank, lang),
+              color: tomorrowWinner.effectiveColor,
+              linkedSaintIds: Array.isArray(tomorrowWinner.celebration.linkedSaintIds)
+                ? tomorrowWinner.celebration.linkedSaintIds
+                : [],
+            },
+            calendarSourceLabel: getCalendarSourceLabel(tomorrowWinner, lang),
+            sourceMonth: tomorrowWinner.sourceMonth,
+            sourceDay: tomorrowWinner.sourceDay,
+          };
+        })()
+      : undefined;
+
+  const todayOwnContext = isEvening1Primary
+    ? (() => {
+        const ownLoc = getLocalizedTitle(todayOwnPrimary.celebration, lang);
+        return {
+          season: seasonalToday.season,
+          seasonWeek: seasonalToday.seasonWeek,
+          psalterWeek: seasonalToday.psalterWeek,
+          celebration: {
+            id: todayOwnPrimary.celebration.id,
+            slug: todayOwnPrimary.celebration.slug,
+            title: ownLoc.title,
+            subtitle: ownLoc.subtitle,
+            rankCode: todayOwnPrimary.effectiveRank.code,
+            rankLabel: getRankLabel(todayOwnPrimary.effectiveRank, lang),
+            color: todayOwnPrimary.effectiveColor,
+            linkedSaintIds: Array.isArray(todayOwnPrimary.celebration.linkedSaintIds)
+              ? todayOwnPrimary.celebration.linkedSaintIds
+              : [],
+          },
+          calendarSourceLabel: getCalendarSourceLabel(todayOwnPrimary, lang),
+          sourceMonth: todayOwnPrimary.sourceMonth,
+          sourceDay: todayOwnPrimary.sourceDay,
+        };
+      })()
+    : undefined;
 
   // Build In-Day Option Tabs:
   // - Never shown on Triduum, Solemnities, Sundays, Ash Wednesday, Holy Week, Easter Octave, All Souls (weight <= 7)
@@ -765,12 +825,15 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     ianaTimezone: finalClock.ianaTimezone,
     activeHour: finalClock.detectedHour,
     isFirstVespersActive,
-    season: seasonalToday.season,
-    seasonWeek: seasonalToday.seasonWeek,
-    psalterWeek: seasonalToday.psalterWeek,
-    sundayCycle: seasonalToday.sundayCycle,
-    weekdayCycle: seasonalToday.weekdayCycle,
-    alleluiaEnabled: seasonalToday.alleluiaEnabled,
+    hasFirstVespersEve,
+    firstVespersContext,
+    todayOwnContext,
+    season: activeSeasonal.season,
+    seasonWeek: activeSeasonal.seasonWeek,
+    psalterWeek: activeSeasonal.psalterWeek,
+    sundayCycle: activeSeasonal.sundayCycle,
+    weekdayCycle: activeSeasonal.weekdayCycle,
+    alleluiaEnabled: activeSeasonal.alleluiaEnabled,
     hasSecondReading: primary.effectiveRank.hasSecondReading,
     hasGloria: primary.effectiveRank.hasGloria,
     hasCredo: primary.effectiveRank.hasCredo,

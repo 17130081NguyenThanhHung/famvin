@@ -79,6 +79,15 @@ export interface AdventIntercessions {
   intentions: string[];
 }
 
+export interface AdventEveningProper {
+  /** Optional 3 proper psalm/canticle antiphons for Sundays of Advent (overrides Psalter Ordinary Time antiphons). */
+  psalmAntiphons?: [string, string, string];
+  shortReading: AdventShortReading;
+  responsory: AdventResponsory;
+  magnificatAntiphon: string;
+  intercessions: AdventIntercessions;
+}
+
 export interface AdventDayProperRecord {
   key: AdventDayKey;
   titleVi: string;
@@ -96,12 +105,10 @@ export interface AdventDayProperRecord {
     sext: { reading: AdventShortReading; responsory: AdventResponsory };
     none: { reading: AdventShortReading; responsory: AdventResponsory };
   };
-  evening: {
-    shortReading: AdventShortReading;
-    responsory: AdventResponsory;
-    magnificatAntiphon: string;
-    intercessions: AdventIntercessions;
-  };
+  /** Optional First Vespers (Kinh Chiều I — Saturday evening) proper for Sundays of Advent. */
+  eveningI?: AdventEveningProper;
+  /** Second Vespers (Kinh Chiều II — Sunday evening) or Weekday Evening Prayer proper. */
+  evening: AdventEveningProper;
   collect: string;
 }
 
@@ -374,6 +381,11 @@ const SUNDAY_MORNING_READING: AdventShortReading = {
 const SUNDAY_MORNING_RESPONSORY: AdventResponsory = {
   firstLine: 'Lạy Đức Ki-tô, Con Chúa Trời hằng sống, * xin thương xót chúng con.',
   secondLine: 'Chính Ngài sẽ ngự đến trần gian. *',
+};
+
+const SUNDAY_EVENING_1_READING: AdventShortReading = {
+  citation: '1 Tx 5, 23-24',
+  text: 'Nguyện chính Thiên Chúa là nguồn mạch bình an thánh hóa toàn diện con người anh em, để thần trí, tâm hồn và thân xác anh em được gìn giữ vẹn toàn, không gì đáng trách, trong ngày Đức Giê-su Ki-tô, Chúa chúng ta, quang lâm. Đấng kêu gọi anh em là Đấng trung thành: Người sẽ thực hiện điều đó.',
 };
 
 const SUNDAY_EVENING_READING: AdventShortReading = {
@@ -728,6 +740,32 @@ const SUNDAY_INTERCESSIONS_EVEN: {
   },
 };
 
+const SUNDAY_FIRST_VESPERS_INTERCESSIONS_ODD: AdventIntercessions = {
+  intro:
+    'Chúa Ki-tô đem lại niềm vui đầy tràn cho những ai mong đợi Người. Ta hãy dâng lên Người những lời khẩn cầu tha thiết:',
+  response: 'Lạy Chúa Giê-su, xin ngự đến và đừng trì hoãn.',
+  intentions: [
+    'Lạy Chúa Ki-tô là nguồn vui cho những ai trông đợi Chúa, — xin ngự đến ở giữa chúng con để làm cho niềm vui chúng con nên trọn vẹn.',
+    'Xin thương viếng thăm Hội Thánh đang thao thức mong chờ Chúa, — và làm cho mọi tín hữu biết chuẩn bị tâm hồn đón mừng ngày Chúa giáng sinh.',
+    'Xin soi sáng những nhà lãnh đạo các quốc gia biết tìm kiếm công lý và hòa bình, — để mọi dân tộc được sống an vui thịnh vượng.',
+    'Xin an ủi những người nghèo khổ, bệnh tật và sầu phiền, — để họ nhận ra Chúa đang ở rất gần bên họ.',
+    'Xin thương đón nhận các tín hữu đã qua đời vào hưởng ánh sáng tôn nhan Chúa, — để họ cùng chư thánh ca ngợi Chúa muôn đời.',
+  ],
+};
+
+const SUNDAY_FIRST_VESPERS_INTERCESSIONS_EVEN: AdventIntercessions = {
+  intro:
+    'Chúa Ki-tô sẽ từ trời ngự đến trong ánh vinh quang rực rỡ để cứu độ những ai trông đợi Người. Chúng ta hãy tha thiết nguyện xin:',
+  response: 'Lạy Chúa Giê-su, xin ngự đến cứu độ chúng con.',
+  intentions: [
+    'Lạy Đấng Cứu Thế hằng được các ngôn sứ loan báo, — xin ngự đến khơi dậy niềm hy vọng trong lòng mọi người.',
+    'Xin củng cố đức tin của toàn thể Hội Thánh, — để chúng con kiên trì tỉnh thức và cầu nguyện luôn mãi.',
+    'Xin thương xót những người đang lầm lạc trong bóng tối tội lỗi, — và dẫn đưa họ về với ánh sáng chân lý của Chúa.',
+    'Xin nâng đỡ các gia đình biết sống yêu thương hòa thuận, — hầu trở nên mái ấm đón chào Chúa ngự đến.',
+    'Xin thương dẫn đưa những anh chị em đã ly trần về hưởng phúc trường sinh bên Chúa.',
+  ],
+};
+
 const WEEKDAY_INTERCESSIONS_BY_DOW: Record<
   Exclude<AdventWeekdaySlug, 'sunday'>,
   { morning: AdventIntercessions; evening: AdventIntercessions }
@@ -909,10 +947,16 @@ function makeSundayRecord(params: {
   phase: 'EARLY_ADVENT' | 'LATE_ADVENT';
   oddWeek: boolean;
   benedictusAntiphon: string;
+  eveningIPsalmAntiphons: [string, string, string];
+  eveningIMagnificatAntiphon: string;
+  eveningIIPsalmAntiphons: [string, string, string];
   magnificatAntiphon: string;
   collect: string;
 }): AdventDayProperRecord {
   const intercessions = params.oddWeek ? SUNDAY_INTERCESSIONS_ODD : SUNDAY_INTERCESSIONS_EVEN;
+  const eveningIIntercessions = params.oddWeek
+    ? SUNDAY_FIRST_VESPERS_INTERCESSIONS_ODD
+    : SUNDAY_FIRST_VESPERS_INTERCESSIONS_EVEN;
   return {
     key: params.key,
     titleVi: params.titleVi,
@@ -927,7 +971,15 @@ function makeSundayRecord(params: {
       intercessions: intercessions.morning,
     },
     midday: SUNDAY_MIDDAY,
+    eveningI: {
+      psalmAntiphons: params.eveningIPsalmAntiphons,
+      shortReading: SUNDAY_EVENING_1_READING,
+      responsory: SUNDAY_EVENING_RESPONSORY,
+      magnificatAntiphon: params.eveningIMagnificatAntiphon,
+      intercessions: eveningIIntercessions,
+    },
     evening: {
+      psalmAntiphons: params.eveningIIPsalmAntiphons,
       shortReading: SUNDAY_EVENING_READING,
       responsory: SUNDAY_EVENING_RESPONSORY,
       magnificatAntiphon: params.magnificatAntiphon,
@@ -988,6 +1040,18 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     oddWeek: true,
     benedictusAntiphon:
       'Thưa bà Ma-ri-a, Thánh Thần sẽ ngự xuống trên Bà: Xin đừng sợ, Bà sẽ cưu mang Con Thiên Chúa. Ha-lê-lui-a.',
+    eveningIPsalmAntiphons: [
+      'Ngày ấy, núi đồi sẽ tuôn đổ rượu ngọt, gò nỗng sẽ tràn trề sữa tươi. Ha-lê-lui-a.',
+      'Thiếu nữ Xi-on hỡi, hãy vui mừng hoan hỷ, thiếu nữ Giê-ru-sa-lem ơi, hãy nhảy múa reo hò. Ha-lê-lui-a.',
+      'Này Chúa sẽ ngự đến, cùng với toàn thể chư thánh của Người, và ngày ấy sẽ bừng lên một nguồn sáng lớn lao. Ha-lê-lui-a.',
+    ],
+    eveningIMagnificatAntiphon:
+      'Này danh Đức Chúa từ phương xa ngự đến, vinh quang Người bao trùm cả hoàn cầu.',
+    eveningIIPsalmAntiphons: [
+      'Hò reo lên, thiếu nữ Xi-on hỡi, này thiếu nữ Giê-ru-sa-lem, hãy múa hát tưng bừng.',
+      'Vua chúng ta là Đức Ki-tô sẽ ngự đến; chính Người là Chiên Thiên Chúa đến gánh tội trần gian, như lời thánh Gio-an đã rao truyền.',
+      'Chúa Giê-su đã phán: Này Ta sắp đến rồi. Ngay lúc đến, Ta sẽ thưởng công trị tội cho ai nấy xứng việc họ làm.',
+    ],
     magnificatAntiphon:
       'Nếu chủ nhà biết được vào canh nào kẻ trộm sẽ đến, chắc ông phải canh thức, không để nó khoét vách nhà mình.',
     collect:
@@ -1070,6 +1134,18 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     oddWeek: false,
     benedictusAntiphon:
       'Có tiếng người hô trong hoang địa: Hãy dọn sẵn con đường cho Chúa, sửa lối cho thẳng để Người đi.',
+    eveningIPsalmAntiphons: [
+      'Này đây, Đức Chúa sẽ ngự đến trong ánh hào quang, Người sẽ mở mắt cho các tôi tớ Người thấy rõ. Ha-lê-lui-a.',
+      'Này đây, Đức Chúa sẽ ngự trên mây trời mà đến đầy quyền năng vinh hiển. Ha-lê-lui-a.',
+      'Xi-on là thành trì kiên cố của ta, Đức Chúa đặt ơn cứu độ làm tường lũy bao quanh; hãy mở rộng các cổng thành ra, vì Thiên Chúa ở cùng ta. Ha-lê-lui-a.',
+    ],
+    eveningIMagnificatAntiphon:
+      'Lạy Chúa, xin đến cứu độ chúng con trong bình an, để chúng con được vui mừng trước Nhan Thánh Chúa với một tấm lòng chân thành.',
+    eveningIIPsalmAntiphons: [
+      'Này đây Chúa quyền uy cao cả sẽ ngự trên mây trời mà đến. Ha-lê-lui-a.',
+      'Chỉ nay mai là Chúa xuất hiện, Người chẳng lừa dối đâu. Nếu có chậm, hãy cứ đợi chờ, vì Người sẽ đến, chứ không còn trì hoãn. Ha-lê-lui-a.',
+      'Chúa là Vua lãnh đạo chúng ta, sẽ ngự đến cứu độ dân Người.',
+    ],
     magnificatAntiphon:
       'Ông Gio-an Tẩy Giả xuất hiện trong hoang địa và lên tiếng giảng rằng: Anh em hãy sám hối vì Nước Trời đã đến gần.',
     collect:
@@ -1152,6 +1228,18 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     oddWeek: true,
     benedictusAntiphon:
       'Đang ngồi tù, ông Gio-an được nghe biết những việc Đức Ki-tô làm, liền sai hai môn đệ tới hỏi: "Thầy có phải là Đấng Thiên Chúa sai đến không, hay chúng tôi còn phải đợi ai khác?"',
+    eveningIPsalmAntiphons: [
+      'Giê-ru-sa-lem hỡi, nào hớn hở tưng bừng, vì Đấng Cứu Tinh sẽ ngự đến thăm ngươi. Ha-lê-lui-a.',
+      'Ta là Chúa, ngày Ta chiến thắng đã gần kề, chẳng còn xa nữa đâu. Này Ta đến cứu độ, chứ không trì hoãn.',
+      'Muôn lạy Chúa, xin sai Con Chiên là chính Con Một Ngài đến lãnh đạo trần gian. Người sẽ từ Thạch-sơn miền hoang địa, tới ngọn núi Xi-on.',
+    ],
+    eveningIMagnificatAntiphon:
+      'Có một người được Thiên Chúa sai đến tên là Gio-an. Ông đến để làm chứng về ánh sáng.',
+    eveningIIPsalmAntiphons: [
+      'Này Chúa sẽ ngự đến, để ngồi chung với hàng thủ lãnh và ngự trên ngôi báu vinh quang.',
+      'Núi đem lại cảnh hòa bình trăm họ, đồi rước về nền công lý vạn dân, vì Chúa uy quyền đang ngự đến, Người là ánh sáng của trần gian.',
+      'Ta hãy sống chính trực và luôn trung thành với Thiên Chúa, hãy trông chờ ngày hồng phúc vẫn hằng mong đợi, tức là ngày Chúa sẽ quang lâm.',
+    ],
     magnificatAntiphon:
       'Trước Ta, không có một Thiên Chúa nào hết, và sau Ta cũng không, vì mọi người sẽ quỳ lạy và tán dương Ta.',
     collect:
@@ -1234,6 +1322,18 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     oddWeek: false,
     benedictusAntiphon:
       'Này ông Giu-se, thuộc hoàng tộc Đa-vít, đừng ngại cưới bà Ma-ri-a về, vì người con bà đang cưu mang là do quyền năng Chúa Thánh Thần. Ha-lê-lui-a.',
+    eveningIPsalmAntiphons: [
+      'Nào thổi tù và lên tại Xi-on, vì ngày của Đức Chúa đã gần kề; kìa Người ngự đến cứu độ chúng ta. Ha-lê-lui-a.',
+      'Kìa Đấng muôn dân hằng mong đợi sắp ngự đến, và vinh quang Đức Chúa sẽ tràn ngập đền thờ Người. Ha-lê-lui-a.',
+      'Chúa ngự đến rồi: đường quanh co hãy uốn lại cho ngay, chỗ gồ ghề hãy san cho bằng phẳng. Lạy Chúa, xin ngự đến và đừng trì hoãn nữa. Ha-lê-lui-a.',
+    ],
+    eveningIMagnificatAntiphon:
+      'Lạy Đức Ki-tô là mầm non từ gốc tổ Gie-sê, Ngài chiêu tập muôn dân dưới hiệu kỳ, trước Nhan Thánh, vua quan đều câm miệng, cả muôn phương hằng cầu khẩn danh Ngài. Xin đến mà giải thoát, đừng trì hoãn làm chi.',
+    eveningIIPsalmAntiphons: [
+      'Hãy nhìn xem Đấng giáng trần cứu nhân độ thế, Người vinh hiển dường bao!',
+      'Đường quanh co, chúng tôi xin uốn lại thật ngay, chỗ gồ ghề, nguyện san cho bằng phẳng: Lạy Chúa, kính xin Ngài ngự đến, và đừng trì hoãn nữa. Ha-lê-lui-a.',
+      'Vương quốc Người sẽ lan rộng bao la, cảnh thái hòa sẽ thiên thu vạn đại. Ha-lê-lui-a.',
+    ],
     magnificatAntiphon:
       'Lạy Đức Ki-tô, Ngài nắm giữ chìa khóa Đa-vít và phủ việt nhà Ít-ra-en: Ngài đã mở, nào có ai đóng được, Ngài đóng rồi, ai có thể mở ra? Xin Ngài đến đem ơn giải thoát, cho tù nhân khỏi hết xích xiềng, thoát cảnh ngục tù tăm tối thảm thương.',
     collect:
@@ -1939,12 +2039,36 @@ export function composeAdventHourWithPsalter(params: {
   // -------------------------------------------------------------------------
   // 4. EVENING PRAYER I & II (Kinh Chiều I / Kinh Chiều II)
   // -------------------------------------------------------------------------
+  // Select First Vespers (eveningI) when activeHour === EVENING_PRAYER_1, otherwise Second Vespers / Weekday (evening).
+  const eveningProper =
+    activeHour === 'EVENING_PRAYER_1' && proper.eveningI ? proper.eveningI : proper.evening;
+
+  // Overlay Sunday-proper Advent psalm/canticle antiphons onto the 3 Psalter psalmody sections
+  const resolvedEveningPsalmSections: AdventHourSection[] = eveningProper.psalmAntiphons
+    ? psalterPsalmSections.map((sec, idx) => {
+        const properAntiphon = eveningProper.psalmAntiphons?.[idx];
+        if (!properAntiphon) return sec;
+        const nonAntiphonBlocks = sec.blocks.filter((b) => b.type !== 'antiphon');
+        return {
+          ...sec,
+          blocks: [
+            {
+              type: 'antiphon' as const,
+              label: 'ĐC:',
+              text: properAntiphon,
+            },
+            ...nonAntiphonBlocks,
+          ],
+        };
+      })
+    : psalterPsalmSections;
+
   // Determine Magnificat antiphon: during Dec 17–23 (or Dec 24), always apply the
   // calendar evening's Great O-Antiphon (even on Sunday III/IV First or Second Vespers).
   const oAntiphonMonth = activeHour === 'EVENING_PRAYER_1' ? calendarMonth : effectiveMonth;
   const oAntiphonDay = activeHour === 'EVENING_PRAYER_1' ? calendarDay : effectiveDay;
   const oAntiphon = getAdventOAntiphonForDate(oAntiphonMonth, oAntiphonDay);
-  const magnificatAntiphon = oAntiphon ?? proper.evening.magnificatAntiphon;
+  const magnificatAntiphon = oAntiphon ?? eveningProper.magnificatAntiphon;
 
   const magnificatBodyBlocks =
     psalterGospelBodySec && psalterGospelBodySec.blocks.some((b) => b.type === 'verse')
@@ -1957,17 +2081,17 @@ export function composeAdventHourWithPsalter(params: {
       title: 'Thánh thi',
       blocks: buildHymnBlocks(ADVENT_HYMNS[hymnPhase].EVENING_PRAYER),
     },
-    ...psalterPsalmSections,
+    ...resolvedEveningPsalmSections,
     {
       id: `${idPrefix}-reading`,
-      title: `Lời Chúa (${proper.evening.shortReading.citation})`,
-      citation: proper.evening.shortReading.citation,
-      blocks: [{ type: 'paragraph', text: proper.evening.shortReading.text }],
+      title: `Lời Chúa (${eveningProper.shortReading.citation})`,
+      citation: eveningProper.shortReading.citation,
+      blocks: [{ type: 'paragraph', text: eveningProper.shortReading.text }],
     },
     {
       id: `${idPrefix}-responsory`,
       title: 'Xướng đáp',
-      blocks: buildShortResponsoryBlocks(proper.evening.responsory, true),
+      blocks: buildShortResponsoryBlocks(eveningProper.responsory, true),
     },
     {
       id: `${idPrefix}-magnificat-antiphon`,
@@ -1988,7 +2112,7 @@ export function composeAdventHourWithPsalter(params: {
     {
       id: `${idPrefix}-intercessions`,
       title: 'Lời cầu',
-      blocks: buildIntercessionsBlocks(proper.evening.intercessions),
+      blocks: buildIntercessionsBlocks(eveningProper.intercessions),
     },
     {
       id: `${idPrefix}-collect`,

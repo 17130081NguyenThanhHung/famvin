@@ -1,4 +1,4 @@
-import type { CanonizationRank, SaintProfile } from '../types/heritage';
+import type { CanonizationRank, SaintMissalProper, SaintProfile } from '../types/heritage';
 import { SAINTS_BIOGRAPHIES_PART1 } from './saints-biographies-part1';
 import { SAINTS_BIOGRAPHIES_PART2 } from './saints-biographies-part2';
 
@@ -1854,8 +1854,63 @@ const RAW_52_SAINTS: RawSaintSeed[] = [
   },
 ];
 
+export const SAINT_PROPER_MISSAL_SEEDS: Record<string, SaintMissalProper> = {
+  'saint-elizabeth-ann-seton': {
+    commonFallback: 'THANH_NU',
+    entranceAntiphonCitation: 'Gr 17, 7-8',
+    entranceAntiphonByLang: {
+      vi: '<p>Phúc thay kẻ đặt niềm tin vào Đức Chúa và lấy Đức Chúa làm chỗ nương thân. Người ấy như cây trồng bên dòng nước, và không ngừng trổ sinh hoa trái.</p>',
+    },
+    collectByLang: {
+      vi: '<p>Lạy Chúa, thánh nữ Ê-li-za-bét An-na đã tha thiết ước ao tìm thấy Chúa, nên Chúa đã ban cho thánh nữ ánh sáng huy hoàng của Chúa. Xin cho chúng con biết theo gương thánh nữ mà đáp lại tiếng gọi của Tin Mừng, và sống kiên vững trong đức tin, nhiệt thành trong đức mến.</p><p><em style="color: #991B1B">Chúng con cầu xin nhờ Đức Giêsu Kitô...</em></p>',
+    },
+    firstReadingCitation: 'Gr 20, 7; 8b-9',
+    firstReadingIntroByLang: {
+      vi: 'Lời Chúa trong sách Ngôn sứ Giêrêmia',
+    },
+    firstReadingByLang: {
+      vi: '<p><em style="color: #991B1B">(để đáp trả tiếng gọi của Thiên Chúa, Elizabét Anna đã phải chiến đấu chống lại gia đình mình và chống lại những cám dỗ của chính bản thân)</em></p><p>Lạy Đức Chúa Ngài đã quyến rũ con, và con đã để cho Ngài quyến rũ. Ngài mạnh hơn con, và Ngài đã thắng. Suốt ngày con đã nên trò cười cho thiên hạ, để họ nhạo báng con. Vì lời Đức Chúa mà con đây bị sỉ nhục và chế giễu suốt ngày. Có lần con tự nhủ: "Tôi sẽ không nghĩ đến Người, cũng chẳng nhân danh Người mà nói nữa." Nhưng lời Ngài cứ như ngọn lửa bừng cháy trong tim, âm ỉ trong xương cốt. Con nén chịu đến phải hao mòn, nhưng làm sao nén được!</p><p><em>Đó là lời Chúa.</em></p>',
+    },
+    responsorialPsalmCitation: 'Tv 15',
+    responsorialPsalmResponseByLang: {
+      vi: 'Lạy Chúa, Chúa là nguồn hạnh phúc và niềm vui của con.',
+    },
+    responsorialPsalmByLang: {
+      vi: '<p>Lạy Chúa Trời xin giữ gìn con, / vì bên Ngài con đang ẩn náu. / Con thưa cùng Chúa: "Ngài là Chúa con thờ, / ngoài Chúa ra đâu là hạnh phúc". <strong>Đ.</strong></p><p>Con chúc tụng Chúa hằng thương chỉ dạy, / ngay cả đêm trường lòng dạ nhắn nhủ con. / Con luôn nhớ có Ngài trước mặt, / được Ngài ở bên chẳng nao núng bao giờ. <strong>Đ.</strong></p><p>Chúa sẽ dạy con biết đường về cõi sống, / trước Thánh Nhan ôi vui sướng tràn trề, / ở bên Ngài hoan lạc chẳng hề vơi. <strong>Đ.</strong></p>',
+    },
+    gospelAcclamationCitation: 'Ga 15, 16',
+    gospelAcclamationByLang: {
+      vi: '<p>Ha-lê-lui-a, Ha-lê-lui-a.<br>Thầy đã chọn anh em từ giữa thế gian, để anh em ra đi, sinh được hoa trái, và hoa trái của anh em tồn tại.<br>Ha-lê-lui-a.</p>',
+    },
+    gospelCitation: 'Ga 15, 9-17',
+    gospelIntroByLang: {
+      vi: 'Tin Mừng Chúa Giêsu Kitô theo thánh Gio-an',
+    },
+    gospelByLang: {
+      vi: '<p>Trước khi bỏ thế gian mà về cùng Chúa Cha, Đức Giêsu nói với các môn đệ: "Chúa Cha đã yêu mến Thầy thế nào, Thầy cũng yêu mến anh em như vậy. Anh em hãy ở lại trong tình thương của Thầy. Nếu anh em giữ các điều răn của Thầy, anh em sẽ ở lại trong tình thương của Thầy, như Thầy đã giữ các điều răn của Cha Thầy và ở lại trong tình thương của Người. Các điều ấy, Thầy đã nói với anh em để anh em được hưởng niềm vui của Thầy và niềm vui của anh em được nên trọn vẹn.</p><p>Đây là điều răn của Thầy: anh em hãy yêu thương nhau như Thầy đã yêu thương anh em. Không có tình thương nào cao cả hơn tình thương của người đã hy sinh tính mạng vì bạn hữu của mình. Anh em là bạn hữu của Thầy, nếu anh em thực hiện những điều Thầy truyền dạy. Thầy không còn gọi anh em là tôi tớ nữa, vì tôi tớ không biết việc chủ làm. Nhưng Thầy gọi anh em là bạn hữu, vì tất cả những gì Thầy nghe được nơi Cha Thầy, Thầy đã cho anh em biết.</p><p>Không phải anh em đã chọn Thầy, nhưng chính Thầy đã chọn anh em, và cắt cử anh em để anh em ra đi, sinh được hoa trái, và hoa trái của anh em tồn tại, hầu tất cả những gì anh em xin cùng Chúa Cha nhân danh Thầy, thì Người ban cho anh em. Điều Thầy truyền dạy anh em là hãy yêu thương nhau."</p><p><em>Đó là lời Chúa.</em></p>',
+    },
+    prayerOverOfferingsByLang: {
+      vi: '<p>Lạy Chúa, xin khấng nhận lễ phẩm của dân Chúa. Khi chúng con nhớ lại tình yêu vô biên của Con Chúa, xin cho chúng con, theo gương thánh nữ Ê-li-za-bét An-na, biết yêu mến Chúa và yêu thương tha nhân với tấm lòng quảng đại hơn.</p><p><em style="color: #991B1B">Chúng con cầu xin nhờ Đức Giêsu Kitô...</em></p>',
+    },
+    prefaceTitleByLang: {
+      vi: 'Kinh Tiền tụng',
+    },
+    prefaceByLang: {
+      vi: '<p>Lạy Chúa là Cha chí thánh, / là Thiên Chúa toàn năng hằng hữu, / chúng con tạ ơn Chúa mọi nơi mọi lúc, / thật là chính đáng, phải đạo / và đem lại ơn cứu độ cho chúng con / nhờ Đức Kitô, Chúa chúng con.</p><p>Chúa luôn làm sống lại sức mạnh của Giáo Hội được / chứng tỏ qua niềm tin của các thánh, / và Chúa cũng biểu lộ cho chúng con tình yêu của Chúa; / Hôm nay, chúng con tạ ơn Chúa, / nhờ gương sáng của các ngài khích lệ, / và nhờ lời chuyển cầu của các ngài trợ giúp, / chúng con hành động để Nước Chúa được trị đến.</p><p>Vì thế, lạy Chúa, cùng với toàn thể thiên thần và các thánh, chúng con ca tụng vinh quang Chúa rằng:</p>',
+    },
+    communionAntiphonCitation: 'Ga 8, 12',
+    communionAntiphonByLang: {
+      vi: '<p>Chúa nói: "Ta là ánh sáng thế gian. Ai theo Ta sẽ không phải đi trong bóng tối, nhưng sẽ nhận được ánh sáng sự sống".</p>',
+    },
+    prayerAfterCommunionByLang: {
+      vi: '<p>Lạy Thiên Chúa toàn năng, xin cho chúng con tìm được sự trợ giúp trong Bí tích Thánh thể này, để theo gương thánh nữ Ê-li-za-bét An-na, tâm hồn và cả đời sống chúng con biểu lộ tình bác ái huynh đệ và sự tỏa lan chân lý.</p><p><em style="color: #991B1B">Chúng con cầu xin nhờ Đức Giêsu Kitô...</em></p>',
+    },
+  },
+};
+
 export const INITIAL_SAINTS: SaintProfile[] = RAW_52_SAINTS.map((item) => {
   const enriched = FULL_BIOGRAPHIES[item.id];
+  const properMissal = SAINT_PROPER_MISSAL_SEEDS[item.id];
   return {
     id: item.id,
     slug: item.slug,
@@ -1869,6 +1924,7 @@ export const INITIAL_SAINTS: SaintProfile[] = RAW_52_SAINTS.map((item) => {
     canonizationOrBeatificationYear: item.year,
     celebrationSlug: item.celSlug,
     portraitUrl: item.id === 'saint-vincent-de-paul' ? HERO_PORTRAIT : undefined,
+    ...(properMissal ? { missal: properMissal } : {}),
     translations: {
       vi: {
         fullName: item.viName,

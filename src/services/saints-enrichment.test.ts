@@ -168,3 +168,96 @@ test('portrait image optimizer calculates downscaled bounds and validates portra
   assert.equal(validatePortraitUrl('/assets/saints/vincent.jpg').valid, true);
   assert.equal(validatePortraitUrl('javascript:alert(1)').valid, false);
 });
+
+test('Saint Elizabeth Ann Seton (04/01) ships with complete Proper Vincentian Missal texts and hydrates cleanly on schema upgrade', async () => {
+  const { buildUnifiedVincentianMissalEntries } = await import('./vincentian-saint-sync');
+  const seton = INITIAL_SAINTS.find((s) => s.id === 'saint-elizabeth-ann-seton');
+  assert.ok(seton, 'Expected saint-elizabeth-ann-seton in INITIAL_SAINTS');
+  assert.equal(seton.feastMonth, 1);
+  assert.equal(seton.feastDay, 4);
+  assert.ok(seton.missal, 'Expected proper missal data on saint-elizabeth-ann-seton');
+
+  // Verify all citations & exact liturgical sections
+  assert.equal(seton.missal.entranceAntiphonCitation, 'Gr 17, 7-8');
+  assert.ok(seton.missal.entranceAntiphonByLang?.vi?.includes('Phúc thay kẻ đặt niềm tin vào Đức Chúa và lấy Đức Chúa làm chỗ nương thân.'));
+  assert.ok(seton.missal.collectByLang?.vi?.includes('ánh sáng huy hoàng của Chúa'));
+  assert.ok(seton.missal.collectByLang?.vi?.includes('color: #991B1B">Chúng con cầu xin nhờ Đức Giêsu Kitô...'));
+
+  assert.equal(seton.missal.firstReadingCitation, 'Gr 20, 7; 8b-9');
+  assert.equal(seton.missal.firstReadingIntroByLang?.vi, 'Lời Chúa trong sách Ngôn sứ Giêrêmia');
+  assert.ok(seton.missal.firstReadingByLang?.vi?.includes('Elizabét Anna đã phải chiến đấu chống lại gia đình mình'));
+  assert.ok(seton.missal.firstReadingByLang?.vi?.includes('Lạy Đức Chúa Ngài đã quyến rũ con'));
+  assert.ok(seton.missal.firstReadingByLang?.vi?.includes('<em>Đó là lời Chúa.</em>'));
+
+  assert.equal(seton.missal.responsorialPsalmCitation, 'Tv 15');
+  assert.equal(seton.missal.responsorialPsalmResponseByLang?.vi, 'Lạy Chúa, Chúa là nguồn hạnh phúc và niềm vui của con.');
+  assert.equal((seton.missal.responsorialPsalmByLang?.vi?.match(/<strong>Đ\.<\/strong>/g) ?? []).length, 3);
+
+  assert.equal(seton.missal.gospelAcclamationCitation, 'Ga 15, 16');
+  assert.ok(seton.missal.gospelAcclamationByLang?.vi?.includes('Ha-lê-lui-a, Ha-lê-lui-a.'));
+
+  assert.equal(seton.missal.gospelCitation, 'Ga 15, 9-17');
+  assert.equal(seton.missal.gospelIntroByLang?.vi, 'Tin Mừng Chúa Giêsu Kitô theo thánh Gio-an');
+  assert.ok(seton.missal.gospelByLang?.vi?.includes('Trước khi bỏ thế gian mà về cùng Chúa Cha'));
+  assert.ok(seton.missal.gospelByLang?.vi?.includes('Điều Thầy truyền dạy anh em là hãy yêu thương nhau.'));
+
+  assert.ok(seton.missal.prayerOverOfferingsByLang?.vi?.includes('xin khấng nhận lễ phẩm của dân Chúa'));
+  assert.equal(seton.missal.prefaceTitleByLang?.vi, 'Kinh Tiền tụng');
+  assert.ok(seton.missal.prefaceByLang?.vi?.includes('Chúa luôn làm sống lại sức mạnh của Giáo Hội'));
+  assert.equal(seton.missal.communionAntiphonCitation, 'Ga 8, 12');
+  assert.ok(seton.missal.communionAntiphonByLang?.vi?.includes('Ta là ánh sáng thế gian.'));
+  assert.ok(seton.missal.prayerAfterCommunionByLang?.vi?.includes('sự tỏa lan chân lý'));
+
+  // Unified Missal builder resolves PROPER_CMS with all 10 Mass parts
+  const entries = buildUnifiedVincentianMissalEntries({
+    saints: [seton],
+    celebrations: [],
+    archive: null,
+    lang: 'vi',
+  });
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].dataSource, 'PROPER_CMS');
+  const partTypes = entries[0].massParts.map((p) => p.partType);
+  for (const required of [
+    'ENTRANCE_ANTIPHON',
+    'COLLECT',
+    'FIRST_READING',
+    'RESPONSORIAL_PSALM',
+    'GOSPEL_ACCLAMATION',
+    'GOSPEL',
+    'PRAYER_OVER_OFFERINGS',
+    'PREFACE',
+    'COMMUNION_ANTIPHON',
+    'PRAYER_AFTER_COMMUNION',
+  ] as const) {
+    assert.ok(partTypes.includes(required), `Missing ${required} in unified Missal entry for Seton`);
+  }
+
+  // Returning user upgrading from older schema without missal receives Seton's proper missal
+  const legacySetonWithoutMissal = { ...seton, missal: undefined };
+  const upgraded = mergeSaintsWithEnrichedDefaults([seton], [legacySetonWithoutMissal], {
+    deletedIds: new Set(),
+    preserveDeletions: true,
+    upgradeNewCatalogEntries: true,
+    newCatalogIds: new Set(),
+  });
+  assert.equal(upgraded[0].missal?.entranceAntiphonCitation, 'Gr 17, 7-8');
+  assert.equal(upgraded[0].missal?.gospelCitation, 'Ga 15, 9-17');
+
+  // Admin custom missal edit is NEVER overwritten during schema upgrade
+  const adminEditedSeton = {
+    ...seton,
+    missal: {
+      entranceAntiphonCitation: 'Gr 17, 7-8 (Custom)',
+      entranceAntiphonByLang: { vi: '<p>Ca nhập lễ tùy chỉnh của Admin.</p>' },
+    },
+  };
+  const preserved = mergeSaintsWithEnrichedDefaults([seton], [adminEditedSeton], {
+    deletedIds: new Set(),
+    preserveDeletions: true,
+    upgradeNewCatalogEntries: true,
+    newCatalogIds: new Set(),
+  });
+  assert.equal(preserved[0].missal?.entranceAntiphonCitation, 'Gr 17, 7-8 (Custom)');
+});
+

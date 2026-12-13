@@ -162,11 +162,21 @@ function MissalPartSection({
       )}
 
       {part.richHtml ? (
-        <SafeRichTextRenderer
-          html={part.richHtml}
-          hideRubrics={!showRubrics}
-          className="space-y-3 font-reader leading-relaxed"
-        />
+        part.partType === 'RESPONSORIAL_PSALM' ? (
+          <div className="pl-3 sm:pl-4 border-l" style={{ borderColor: 'var(--v-border)' }}>
+            <SafeRichTextRenderer
+              html={part.richHtml}
+              hideRubrics={!showRubrics}
+              className="space-y-3.5 font-reader leading-relaxed"
+            />
+          </div>
+        ) : (
+          <SafeRichTextRenderer
+            html={part.richHtml}
+            hideRubrics={!showRubrics}
+            className="space-y-3 font-reader leading-relaxed"
+          />
+        )
       ) : (
         <>
           {part.stanzas && part.stanzas.length > 0 && (

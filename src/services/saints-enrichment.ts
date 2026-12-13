@@ -1,4 +1,4 @@
-import type { SaintProfile } from '../types/heritage';
+import type { SaintMissalProper, SaintProfile } from '../types/heritage';
 import { richHtmlToPlainText } from '../lib/rich-text-sanitizer';
 
 export const LEGACY_GENERIC_BIO_MARKER_VI =
@@ -195,14 +195,37 @@ function shouldUpgradeBiographyField(
   return false;
 }
 
+function hasPopulatedSaintMissal(missal?: SaintMissalProper): boolean {
+  if (!missal) return false;
+  const maps = [
+    missal.entranceAntiphonByLang,
+    missal.collectByLang,
+    missal.firstReadingByLang,
+    missal.responsorialPsalmByLang,
+    missal.secondReadingByLang,
+    missal.gospelAcclamationByLang,
+    missal.gospelByLang,
+    missal.prayerOverOfferingsByLang,
+    missal.prefaceByLang,
+    missal.communionAntiphonByLang,
+    missal.prayerAfterCommunionByLang,
+  ];
+  return maps.some((m) =>
+    Boolean(m && Object.values(m).some((v) => typeof v === 'string' && v.trim().length > 0))
+  );
+}
+
 /**
- * Merges incoming Saint profiles (from IndexedDB or Firestore) with enriched default biographies.
+ * Merges incoming Saint profiles (from IndexedDB or Firestore) with enriched default biographies
+ * and newly seeded proper Missal texts.
  *
  * Guarantees:
  * 1. Never resurrects any ID in `deletedIds` or any missing default when `preserveDeletions` is true
  *    (except allow-listed newly introduced catalog IDs when `upgradeNewCatalogEntries` is true).
  * 2. Automatically upgrades legacy 1-sentence boilerplate `fullBiography` fields to the full
  *    multi-paragraph biographies from `defaults` while preserving custom Admin bio edits and custom `portraitUrl`s.
+ * 3. When a schema upgrade runs (`upgradeNewCatalogEntries`) and a default saint ships with seeded
+ *    `missal` proper texts while the stored saint has none, hydrates `def.missal` without overwriting Admin edits.
  */
 export function mergeSaintsWithEnrichedDefaults(
   defaults: SaintProfile[],
@@ -255,13 +278,26 @@ export function mergeSaintsWithEnrichedDefaults(
       }
     }
 
-    if (!translationsChanged) {
+    const shouldHydrateMissal =
+      upgradeNewCatalogEntries &&
+      hasPopulatedSaintMissal(def.missal) &&
+      !hasPopulatedSaintMissal(item.missal);
+
+    if (!translationsChanged && !shouldHydrateMissal) {
       return item;
     }
 
     return {
       ...item,
-      translations: mergedTranslations,
+      ...(translationsChanged ? { translations: mergedTranslations } : {}),
+      ...(shouldHydrateMissal && def.missal
+        ? {
+            missal: {
+              ...def.missal,
+              commonFallback: item.missal?.commonFallback ?? def.missal.commonFallback,
+            },
+          }
+        : {}),
     };
   });
 

@@ -2608,13 +2608,17 @@ export function LiturgyWorkspace({
                   pickLocalized(section.blocksByLang, lang) ?? [];
                 const sBlocks =
                   pickLocalized(section.blocksByLang, prefs.secondaryLanguage) ?? [];
+                const effectiveSundayCycle =
+                  currentHour === 'EVENING_PRAYER_1' && resolvedDay.firstVespersContext
+                    ? resolvedDay.firstVespersContext.sundayCycle
+                    : resolvedDay.sundayCycle;
                 const primaryClosingAntiphon = resolveClosingAntiphonForSection(
                   displayedHourSections,
                   sectionIdx,
                   (sec) => pickLocalized(sec.titleByLang, lang) ?? sec.id,
                   (sec) => pickLocalized(sec.blocksByLang, lang) ?? [],
                   (sec) => sec.citation,
-                  resolvedDay.sundayCycle
+                  effectiveSundayCycle
                 );
                 const secondaryClosingAntiphon =
                   sBlocks.length > 0
@@ -2628,7 +2632,7 @@ export function LiturgyWorkspace({
                         (sec) =>
                           pickLocalized(sec.blocksByLang, prefs.secondaryLanguage) ?? [],
                         (sec) => sec.citation,
-                        resolvedDay.sundayCycle
+                        effectiveSundayCycle
                       )
                     : null;
                 const isInvitatoryPsalmSection =
@@ -2795,7 +2799,7 @@ export function LiturgyWorkspace({
                       closingAntiphon={primaryClosingAntiphon}
                       secondaryClosingAntiphon={secondaryClosingAntiphon}
                       psalmodyClosing={section.psalmodyClosing}
-                      sundayCycle={resolvedDay.sundayCycle}
+                      sundayCycle={effectiveSundayCycle}
                     />
                   </section>
                 );

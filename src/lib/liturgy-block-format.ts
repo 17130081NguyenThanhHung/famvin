@@ -1082,9 +1082,16 @@ function extractAllSeasonalCycleAntiphons(
   for (const raw of lines) {
     const ln = raw.trim();
     if (!ln) continue;
-    const m = ln.match(/^([ABC])(?:\s*[:.]|\s+)(.+)$/);
-    if (m && /^[A-ZÀ-ỸĐ“"']/.test(m[2].trim())) {
-      active = m[1] as 'A' | 'B' | 'C';
+    // Standalone marker line ("A.", "B.", "C.", "Năm A", "A-")
+    const markerOnly = ln.match(/^(?:Năm\s+)?([ABC])\s*[:.\-–]?\s*$/i);
+    if (markerOnly) {
+      active = markerOnly[1].toUpperCase() as 'A' | 'B' | 'C';
+      if (!byCycle[active]) byCycle[active] = [];
+      continue;
+    }
+    const m = ln.match(/^(?:Năm\s+)?([ABC])(?:\s*[:.\-–]\s*(?:ĐC\s*:?\s*)?|\s+)(.+)$/i);
+    if (m && /^[A-ZÀ-ỸĐ“"'–—-]/.test(m[2].trim())) {
+      active = m[1].toUpperCase() as 'A' | 'B' | 'C';
       byCycle[active] = [m[2].trim()];
       continue;
     }
@@ -1095,7 +1102,7 @@ function extractAllSeasonalCycleAntiphons(
   const order: Array<'A' | 'B' | 'C'> = ['A', 'B', 'C'];
   const out: Array<{ cycle: 'A' | 'B' | 'C'; label: string; text: string }> = [];
   for (const cycle of order) {
-    if (!byCycle[cycle]) continue;
+    if (!byCycle[cycle] || byCycle[cycle].length === 0) continue;
     const text = cleanGospelCanticleAntiphonText(byCycle[cycle].join(' '));
     if (!text) continue;
     out.push({ cycle, label: `ĐC (Năm ${cycle}):`, text });
@@ -1123,9 +1130,10 @@ function extractSeasonalCycleAntiphon(
  * Normalizes opening antiphon blocks inside Gospel Canticle sections (`Tc Tin Mừng`,
  * `Benedictus`, `Magnificat`, `Nunc Dimittis`):
  * - Cleans weekday numbering prefixes (`1.`..`7.`, `1-`..`7-`, `2- ĐC:`) on existing `antiphon` blocks.
+ * - Filters multi-cycle A / B / C antiphon sequences (e.g. paragraph "A." + antiphon + "B." + antiphon)
+ *   to the active `sundayCycle` when present.
  * - Promotes bare `verse` / `paragraph` opening antiphons in `Tc Tin Mừng` sections into real
  *   `type: 'antiphon'` blocks so they render in the exact same styled `AntiphonBox` as the closing ĐC:.
- * - Resolves Sunday A / B / C multi-cycle antiphons cleanly into styled `antiphon` cards.
  */
 function normalizeGospelCanticleAntiphonBlocks(
   blocks: StructuredLiturgyBlock[],
@@ -1139,6 +1147,45 @@ function normalizeGospelCanticleAntiphonBlocks(
   );
   const joinedAllText = blocks.map((b) => blockPlainText(b)).join('\n');
   const containsCanticleBody = GOSPEL_CANTICLE_FULL_BODY_TEXT_RE.test(joinedAllText);
+
+  // Check if a dedicated Gospel Canticle antiphon section contains multi-cycle A/B/C antiphon blocks
+  // (e.g., Holy Family / Easter III–VI where KPV PDF splits into `[paragraph "A."] [antiphon "..."] [paragraph "B."] [antiphon "..."]`).
+  if (
+    hasExistingAntiphon &&
+    !containsCanticleBody &&
+    GOSPEL_CANTICLE_ANTIPHON_SECTION_RE.test(sectionTitle.trim())
+  ) {
+    const cycleLines: string[] = [];
+    for (const b of blocks) {
+      const txt = blockPlainText(b).trim();
+      if (!txt) continue;
+      // Split trailing inline marker like "... Halêluia. B." onto separate line (only after sentence punctuation)
+      const splitTrailing = txt.replace(/([.!?"”])\s+([BC])\.\s*$/, '$1\n$2.');
+      cycleLines.push(...splitTrailing.split(/\r?\n/));
+    }
+    const parsedMultiCycle = extractAllSeasonalCycleAntiphons(cycleLines);
+    if (parsedMultiCycle.length >= 2) {
+      if (sundayCycle) {
+        const matched = parsedMultiCycle.find((c) => c.cycle === sundayCycle);
+        if (matched) {
+          return [
+            {
+              type: 'antiphon',
+              role: 'ALL',
+              label: matched.label,
+              text: matched.text,
+            },
+          ];
+        }
+      }
+      return parsedMultiCycle.map((c) => ({
+        type: 'antiphon',
+        role: 'ALL',
+        label: c.label,
+        text: c.text,
+      }));
+    }
+  }
 
   // If the section already contains typed antiphon blocks OR contains the full canticle verses,
   // simply sanitize any existing `antiphon` block's label and text without altering canticle verses.

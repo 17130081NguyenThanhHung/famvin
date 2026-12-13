@@ -26,6 +26,11 @@ import {
   isPsalmodySectionTitle,
   resolvePsalmodyAntiphonsByPriority,
 } from './psalmody-antiphon-composer';
+import {
+  getYearCycleGospelAntiphon,
+  resolveYearCycleAntiphonKey,
+  SPECIAL_TRANSITION_LITURGY,
+} from '../data/liturgical-year-abc-antiphons';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -721,21 +726,44 @@ export function resolveSeasonLookup(params: {
   day: number;
   dayOfWeek: number;
   displayedSlug: string;
+  christmasSubPeriod?: 'OCTAVE' | 'BEFORE_EPIPHANY' | 'AFTER_EPIPHANY';
+  activeHour?: LiturgicalHourType;
 }): { seasonKey: 'ADVENT' | 'LENT' | 'EASTER'; entryId?: string; dayPrefix?: string } | null {
-  const { season, seasonWeek, month, day, dayOfWeek, displayedSlug } = params;
+  const {
+    season,
+    seasonWeek,
+    month,
+    day,
+    dayOfWeek,
+    displayedSlug,
+    christmasSubPeriod,
+    activeHour,
+  } = params;
 
-  if (displayedSlug === 'christmas-day' || displayedSlug === 'nativity-of-the-lord' || (month === 12 && day === 25)) {
+  if (
+    displayedSlug === 'christmas-day' ||
+    displayedSlug === 'nativity-of-the-lord' ||
+    (month === 12 && day === 25)
+  ) {
     return { seasonKey: 'ADVENT', entryId: 'advent-44' };
   }
   if (
     displayedSlug === 'epiphany' ||
     displayedSlug === 'epiphany-of-the-lord' ||
     displayedSlug === 'baptism-of-the-lord' ||
-    (season === 'CHRISTMAS' && month === 1 && day >= 7)
+    (season === 'CHRISTMAS' && christmasSubPeriod === 'AFTER_EPIPHANY') ||
+    (season === 'CHRISTMAS' && month === 1 && day >= 7) ||
+    (season === 'CHRISTMAS' &&
+      month === 1 &&
+      day === 6 &&
+      activeHour === 'EVENING_PRAYER_2')
   ) {
     return { seasonKey: 'ADVENT', entryId: 'advent-46' };
   }
-  if (displayedSlug === 'holy-family' || (season === 'CHRISTMAS' && ((month === 12 && day >= 26) || (month === 1 && day <= 6)))) {
+  if (
+    displayedSlug === 'holy-family' ||
+    (season === 'CHRISTMAS' && ((month === 12 && day >= 26) || (month === 1 && day <= 6)))
+  ) {
     return { seasonKey: 'ADVENT', entryId: 'advent-45' };
   }
   if (season === 'ADVENT') {
@@ -752,6 +780,12 @@ export function resolveSeasonLookup(params: {
       if (dayOfWeek === 4) return { seasonKey: 'LENT', entryId: 'lent-2' };
       if (dayOfWeek === 5) return { seasonKey: 'LENT', entryId: 'lent-3' };
       if (dayOfWeek === 6) return { seasonKey: 'LENT', entryId: 'lent-4' };
+    }
+    if (
+      displayedSlug === 'palm-sunday' ||
+      (season === 'LENT' && seasonWeek === 6 && dayOfWeek === 0)
+    ) {
+      return { seasonKey: 'LENT', entryId: 'lent-4' };
     }
     if (season === 'LENT' && seasonWeek >= 1 && seasonWeek <= 5) {
       return { seasonKey: 'LENT', entryId: 'lent-4' };
@@ -781,7 +815,11 @@ export function resolveSeasonLookup(params: {
     if (easterMap[displayedSlug]) {
       return { seasonKey: 'EASTER', entryId: easterMap[displayedSlug] };
     }
-    if (seasonWeek >= 2 && seasonWeek <= 7) {
+    if (
+      displayedSlug === 'ascension-of-the-lord' ||
+      displayedSlug === 'pentecost-sunday' ||
+      (seasonWeek >= 2 && seasonWeek <= 8)
+    ) {
       return { seasonKey: 'EASTER', entryId: 'easter-6' };
     }
   }
@@ -805,8 +843,19 @@ function getSeasonalHourCyclePlan(params: {
   day: number;
   dayOfWeek: number;
   displayedSlug: string;
+  christmasSubPeriod?: 'OCTAVE' | 'BEFORE_EPIPHANY' | 'AFTER_EPIPHANY';
 }): SeasonalHourCyclePlan {
-  const { entryId, dayPrefix, season, seasonWeek, month, day, dayOfWeek, displayedSlug } = params;
+  const {
+    entryId,
+    dayPrefix,
+    season,
+    seasonWeek,
+    month,
+    day,
+    dayOfWeek,
+    displayedSlug,
+    christmasSubPeriod,
+  } = params;
 
   // Dec 17-24 O-Antiphon days have partial PDF extracts; merge onto Psalter to ensure complete hours
   if (dayPrefix) {
@@ -830,54 +879,100 @@ function getSeasonalHourCyclePlan(params: {
     };
   }
 
-  // Christmas Octave & Jan 2-6 inside advent-45
+  // Christmas Octave & Jan 2-6 (Before Epiphany) inside advent-45
+  // Verified verbatim indices in advent-45:
+  // MP: 0=Holy Family, 1..6=Dec26..31, 7=Jan1, 8..12=Jan2..6
+  // EP2: 0=Holy Family, 1..3=Octave, 4..5=CN.2GS/Octave, 6=Jan1, 7..10=Jan2..5
   if (entryId === 'advent-45') {
-    let idx = 0;
+    let mpIdx = 0;
+    let epIdx = 0;
     if (displayedSlug === 'holy-family') {
-      idx = 0;
+      mpIdx = 0;
+      epIdx = 0;
     } else if (month === 12 && day >= 26 && day <= 31) {
-      idx = day - 25; // 1=Dec26 .. 6=Dec31
+      mpIdx = day - 25; // 1=Dec26 .. 6=Dec31
+      epIdx = day <= 28 ? day - 25 : day - 28; // 1=Dec29, 2=Dec30, 3=Dec31
     } else if (month === 1 && day === 1) {
-      idx = 7;
+      mpIdx = 7;
+      epIdx = 6;
     } else if (month === 1 && day >= 2 && day <= 6) {
-      idx = day + 6; // 8=Jan2 .. 12=Jan6
+      mpIdx = day + 6; // 8=Jan2 .. 12=Jan6
+      epIdx = Math.min(day + 5, 10); // 7=Jan2 .. 10=Jan5 (Jan 6 EP2 routes to advent-46[0])
     }
     return {
-      morningCycle: idx,
-      eveningCycle: Math.min(idx, 10),
-      usePsalterForMidday: idx > 0,
-      usePsalterForWeekdayReadings: idx > 0,
+      morningCycle: mpIdx,
+      eveningCycle: epIdx,
+      usePsalterForMidday: mpIdx > 0,
+      usePsalterForWeekdayReadings: mpIdx > 0,
       mergeIncompleteWithPsalter: false,
     };
   }
 
-  // Epiphany / Jan 7+ / Baptism of the Lord inside advent-46
+  // Epiphany / Jan 6 EP2 / Jan 7 Before Epiphany / Post-Epiphany Weekdays (T.2 SHL – T.7 SHL) / Baptism of the Lord inside advent-46
+  // Verified verbatim indices in advent-46:
+  // MP: 0=Jan7(Before Epiphany), 1=Epiphany, 2..7=Mon..Sat after Epiphany, 8=Baptism of the Lord
+  // EP2: 0=Jan6/7(Before Epiphany), 1=Epiphany, 2..6=Mon..Fri after Epiphany, 7=Baptism of the Lord
   if (entryId === 'advent-46') {
     const isEpiphany = displayedSlug === 'epiphany' || displayedSlug === 'epiphany-of-the-lord';
-    let idx = 0;
+    const isBaptism = displayedSlug === 'baptism-of-the-lord';
+    let mpIdx = 0;
+    let epIdx = 0;
     if (isEpiphany) {
-      idx = 1;
-    } else if (displayedSlug === 'baptism-of-the-lord') {
-      idx = 8;
-    } else if (month === 1 && day === 7) {
-      idx = 0;
+      mpIdx = 1;
+      epIdx = 1;
+    } else if (isBaptism) {
+      mpIdx = 8;
+      epIdx = 7;
+    } else if (christmasSubPeriod === 'BEFORE_EPIPHANY' || (month === 1 && day <= 7 && christmasSubPeriod !== 'AFTER_EPIPHANY')) {
+      mpIdx = 0;
+      epIdx = 0;
     } else {
-      idx = Math.min(Math.max(2, dayOfWeek + 1), 7);
+      // Post-Epiphany weekday: Mon(1)->2, Tue(2)->3, ..., Sat(6)->7
+      mpIdx = Math.min(Math.max(2, dayOfWeek + 1), 7);
+      epIdx = Math.min(Math.max(2, dayOfWeek + 1), 6);
     }
     return {
-      morningCycle: idx,
-      eveningCycle: Math.min(idx, 7),
-      usePsalterForMidday: !isEpiphany && displayedSlug !== 'baptism-of-the-lord',
-      usePsalterForWeekdayReadings: idx > 1 && displayedSlug !== 'baptism-of-the-lord',
+      morningCycle: mpIdx,
+      eveningCycle: epIdx,
+      usePsalterForMidday: !isEpiphany && !isBaptism,
+      usePsalterForWeekdayReadings: !isEpiphany && !isBaptism,
       mergeIncompleteWithPsalter: false,
     };
   }
 
-  // Lent Weeks 1..5 inside lent-4 (MP cycle 0 = Sat after Ash Wed; Weeks 1..5 = 1 + (wk-1)*7 + dow)
-  if (entryId === 'lent-4' && season === 'LENT' && seasonWeek >= 1 && seasonWeek <= 5) {
+  // Ash Wednesday, Thu/Fri after Ash Wed, Holy Week & Triduum: fall back to Psalter Week IV/II + proper Collect for OOR when OOR is absent
+  if (
+    entryId === 'lent-1' ||
+    entryId === 'lent-2' ||
+    entryId === 'lent-3' ||
+    entryId === 'lent-5' ||
+    entryId === 'lent-6' ||
+    entryId === 'lent-7' ||
+    entryId === 'lent-8' ||
+    entryId === 'lent-9' ||
+    entryId === 'lent-10'
+  ) {
     return {
-      morningCycle: 1 + (seasonWeek - 1) * 7 + dayOfWeek,
-      eveningCycle: (seasonWeek - 1) * 6 + Math.min(dayOfWeek, 5),
+      morningCycle: 0,
+      eveningCycle: 0,
+      usePsalterForMidday: false,
+      usePsalterForWeekdayReadings: true,
+      mergeIncompleteWithPsalter: false,
+    };
+  }
+
+  // Lent Weeks 1..5 & Palm Sunday (Week 6) inside lent-4
+  // MP cycle 0 = Sat after Ash Wed; Weeks 1..6 = 1 + (wk-1)*7 + dow (Palm Sunday = 1 + 5*7 + 0 = 36)
+  // EP2 cycle = (wk-1)*6 + min(dow, 5) (Palm Sunday = 5*6 + 0 = 30)
+  if (
+    entryId === 'lent-4' &&
+    season === 'LENT' &&
+    (displayedSlug === 'palm-sunday' || (seasonWeek >= 1 && seasonWeek <= 6))
+  ) {
+    const effectiveWeek = displayedSlug === 'palm-sunday' ? 6 : seasonWeek;
+    return {
+      morningCycle: 1 + (effectiveWeek - 1) * 7 + dayOfWeek,
+      eveningCycle: (effectiveWeek - 1) * 6 + Math.min(dayOfWeek, 5),
       usePsalterForMidday: true,
       usePsalterForWeekdayReadings: true,
       mergeIncompleteWithPsalter: false,
@@ -895,11 +990,25 @@ function getSeasonalHourCyclePlan(params: {
     };
   }
 
-  // Easter Weeks 2..7 inside easter-6 (MP cycle 0 = Sat Easter Octave; Weeks 2..7 = 1 + (wk-2)*7 + dow)
-  if (entryId === 'easter-6' && season === 'EASTER' && seasonWeek >= 2 && seasonWeek <= 7) {
+  // Easter Weeks 2..7, Ascension (Week 7 Sun), and Pentecost (Week 8 Sun) inside easter-6
+  // MP cycle 0 = Sat Easter Octave; Weeks 2..8 = 1 + (wk-2)*7 + dow (Ascension = 36, Pentecost = 43)
+  // EP2 cycle = (wk-2)*6 + min(dow, 5) (Ascension = 30, Pentecost = 36)
+  if (
+    entryId === 'easter-6' &&
+    season === 'EASTER' &&
+    (displayedSlug === 'pentecost-sunday' ||
+      displayedSlug === 'ascension-of-the-lord' ||
+      (seasonWeek >= 2 && seasonWeek <= 8))
+  ) {
+    const effectiveWeek =
+      displayedSlug === 'pentecost-sunday'
+        ? 8
+        : displayedSlug === 'ascension-of-the-lord'
+          ? 7
+          : seasonWeek;
     return {
-      morningCycle: 1 + (seasonWeek - 2) * 7 + dayOfWeek,
-      eveningCycle: (seasonWeek - 2) * 6 + Math.min(dayOfWeek, 5),
+      morningCycle: 1 + (effectiveWeek - 2) * 7 + dayOfWeek,
+      eveningCycle: (effectiveWeek - 2) * 6 + Math.min(dayOfWeek, 5),
       usePsalterForMidday: true,
       usePsalterForWeekdayReadings: true,
       mergeIncompleteWithPsalter: false,
@@ -1641,6 +1750,7 @@ export async function resolveVerbatimPdfHourSections(params: {
             effectiveDay: day,
             calendarMonth: todayMonth,
             calendarDay: todayDay,
+            sundayCycle: effectiveSeasonal.sundayCycle,
           });
           const cleanAdventLabel =
             overrideBaseLabel ??
@@ -1649,7 +1759,7 @@ export async function resolveVerbatimPdfHourSections(params: {
               : adventProper.titleVi);
           return {
             sections: composed,
-            idPrefix: `advent-${adventDayKey}-${activeHour}`,
+            idPrefix: `advent-${adventDayKey}-${effectiveSeasonal.sundayCycle}-${activeHour}`,
             sourceLabel: `${cleanAdventLabel} (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`,
           };
         }
@@ -1663,6 +1773,8 @@ export async function resolveVerbatimPdfHourSections(params: {
       day,
       dayOfWeek,
       displayedSlug,
+      christmasSubPeriod: effectiveSeasonal.christmasSubPeriod,
+      activeHour,
     });
     if (!seasonLookup) return null;
 
@@ -1676,6 +1788,7 @@ export async function resolveVerbatimPdfHourSections(params: {
       day,
       dayOfWeek,
       displayedSlug,
+      christmasSubPeriod: effectiveSeasonal.christmasSubPeriod,
     });
 
     const lookupHour: LiturgicalHourType =
@@ -1820,10 +1933,128 @@ export async function resolveVerbatimPdfHourSections(params: {
 
     if (seasonSecs.length === 0) return null;
 
+    // Helper to cleanly replace/insert the Gospel Canticle antiphon section (Tc Tin Mừng)
+    const applyGospelAntiphon = (
+      targetSections: PdfHourSection[],
+      antiphonText: string,
+      antiphonLabel: string
+    ): PdfHourSection[] => {
+      const next = targetSections.map((s) => ({ ...s, blocks: [...s.blocks] }));
+      const tcAntIdx = next.findIndex((s) =>
+        /^(?:Tc\s+Tin\s+Mừng|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng)/i.test((s.title ?? '').trim())
+      );
+      const antiphonBlock: StructuredLiturgyBlock = {
+        type: 'antiphon',
+        role: 'ALL',
+        label: antiphonLabel,
+        text: antiphonText,
+      };
+      if (tcAntIdx >= 0) {
+        next[tcAntIdx] = {
+          ...next[tcAntIdx],
+          title: 'Tc Tin Mừng',
+          blocks: [antiphonBlock],
+        };
+        return next;
+      }
+      const canticleBodyIdx = next.findIndex((s) =>
+        /^(?:Thánh\s+ca\s+Tin\s+Mừng|Benedictus|Magnificat)/i.test((s.title ?? '').trim())
+      );
+      const antSection: PdfHourSection = {
+        id: `cycle-ant-${matchedEntry.id}-${activeHour}`,
+        title: 'Tc Tin Mừng',
+        blocks: [antiphonBlock],
+      };
+      if (canticleBodyIdx >= 0) {
+        next.splice(canticleBodyIdx, 0, antSection);
+      } else {
+        next.push(antSection);
+      }
+      return next;
+    };
+
+    // Apply authoritative Year A / B / C Gospel Canticle antiphon for all 3-year cycle
+    // Sundays & Feasts (Holy Family, Baptism of the Lord, Lent 1-5, Palm Sunday, Easter 2-7, Ascension).
+    const yearCycleKey = resolveYearCycleAntiphonKey({
+      season: effectiveSeason,
+      seasonWeek: effectiveSeasonWeek,
+      dayOfWeek,
+      displayedSlug,
+    });
+    if (yearCycleKey) {
+      const cycleAntiphon = getYearCycleGospelAntiphon({
+        key: yearCycleKey,
+        sundayCycle: effectiveSeasonal.sundayCycle,
+        activeHour,
+      });
+      if (cycleAntiphon) {
+        seasonSecs = applyGospelAntiphon(
+          seasonSecs,
+          cycleAntiphon,
+          `ĐC (Năm ${effectiveSeasonal.sundayCycle}):`
+        );
+      }
+    }
+
+    // Apply proper First Vespers Vigil overlays for Christmas Vigil (24/12 eve) and Pentecost Vigil (Sat before Pentecost)
+    let resolvedLabel = `${cleanEntryLabel} (${seasonData.title}) — Các Giờ Kinh Phụng Vụ`;
+    if (
+      activeHour === 'EVENING_PRAYER_1' &&
+      (displayedSlug === 'nativity-of-the-lord' ||
+        displayedSlug === 'christmas-day' ||
+        (month === 12 && day === 25))
+    ) {
+      const vigil = SPECIAL_TRANSITION_LITURGY.CHRISTMAS_VIGIL_EVENING_1;
+      seasonSecs = applyGospelAntiphon(seasonSecs, vigil.magnificatAntiphon, 'ĐC:');
+      seasonSecs = seasonSecs.map((s) => {
+        if (READING_TITLE_RE.test((s.title ?? '').trim())) {
+          return {
+            ...s,
+            title: `Lời Chúa (${vigil.readingCitation})`,
+            citation: vigil.readingCitation,
+            blocks: [{ type: 'paragraph', text: vigil.readingText }],
+          };
+        }
+        if (COLLECT_ONLY_TITLE_RE.test((s.title ?? '').trim())) {
+          return {
+            ...s,
+            blocks: [{ type: 'paragraph', text: vigil.collect }],
+          };
+        }
+        return s;
+      });
+      resolvedLabel = `${vigil.titleVi} — Các Giờ Kinh Phụng Vụ`;
+    } else if (
+      activeHour === 'EVENING_PRAYER_1' &&
+      (displayedSlug === 'pentecost-sunday' ||
+        (effectiveSeason === 'EASTER' && effectiveSeasonWeek === 8 && dayOfWeek === 0))
+    ) {
+      const vigil = SPECIAL_TRANSITION_LITURGY.PENTECOST_VIGIL_EVENING_1;
+      seasonSecs = applyGospelAntiphon(seasonSecs, vigil.magnificatAntiphon, 'ĐC:');
+      seasonSecs = seasonSecs.map((s) => {
+        if (READING_TITLE_RE.test((s.title ?? '').trim())) {
+          return {
+            ...s,
+            title: `Lời Chúa (${vigil.readingCitation})`,
+            citation: vigil.readingCitation,
+            blocks: [{ type: 'paragraph', text: vigil.readingText }],
+          };
+        }
+        if (COLLECT_ONLY_TITLE_RE.test((s.title ?? '').trim())) {
+          return {
+            ...s,
+            blocks: [{ type: 'paragraph', text: vigil.collect }],
+          };
+        }
+        return s;
+      });
+      resolvedLabel = `${vigil.titleVi} — Các Giờ Kinh Phụng Vụ`;
+    }
+
     return {
       sections: seasonSecs,
-      idPrefix: `season-${matchedEntry.id}-c${plan.morningCycle}-${lookupHour}`,
-      sourceLabel: `${cleanEntryLabel} (${seasonData.title}) — Các Giờ Kinh Phụng Vụ`,
+      idPrefix: `season-${matchedEntry.id}-c${plan.morningCycle}-${effectiveSeasonal.sundayCycle}-${activeHour}`,
+      sourceLabel: resolvedLabel,
     };
   };
 
@@ -1872,6 +2103,75 @@ export async function resolveVerbatimPdfHourSections(params: {
           secs,
           `solemnity-${solemnitySlug}-${lookupHour}`,
           `${cleanKpvSourceLabel(item.title, displayedTitle)} — Các Giờ Kinh Phụng Vụ`
+        );
+      }
+    }
+
+    // 2.2 Moveable Memorial: BVM, Mother of the Church (Monday after Pentecost, EASTER+50).
+    // Resolve directly before fixed-date Sanctorale lookup so it never collides with a fixed saint on that date (e.g., May 25 St. Mary Magdalene de' Pazzi).
+    if (displayedSlug === 'mary-mother-of-the-church' && !isSeasonalOption) {
+      const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+      if (psalterBase.sections.length > 0) {
+        const mom = SPECIAL_TRANSITION_LITURGY.MARY_MOTHER_OF_THE_CHURCH;
+        const composedSections = psalterBase.sections.map((s) => ({ ...s, blocks: [...s.blocks] }));
+        const properAntText =
+          activeHour === 'MORNING_PRAYER'
+            ? mom.benedictusAntiphon
+            : activeHour === 'EVENING_PRAYER_2' || activeHour === 'EVENING_PRAYER_1'
+              ? mom.magnificatAntiphon
+              : null;
+        if (properAntText) {
+          const tcIdx = composedSections.findIndex((s) =>
+            /^(?:Tc\s+Tin\s+Mừng|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng)/i.test(
+              (s.title ?? '').trim()
+            )
+          );
+          const antBlock: StructuredLiturgyBlock = {
+            type: 'antiphon',
+            role: 'ALL',
+            label: 'ĐC:',
+            text: properAntText,
+          };
+          if (tcIdx >= 0) {
+            composedSections[tcIdx] = {
+              ...composedSections[tcIdx],
+              title: 'Tc Tin Mừng',
+              blocks: [antBlock],
+            };
+          } else {
+            const bodyIdx = composedSections.findIndex((s) =>
+              /^(?:Thánh\s+ca\s+Tin\s+Mừng|Benedictus|Magnificat)/i.test((s.title ?? '').trim())
+            );
+            const antSec: PdfHourSection = {
+              id: `mom-ant-${activeHour}`,
+              title: 'Tc Tin Mừng',
+              blocks: [antBlock],
+            };
+            if (bodyIdx >= 0) composedSections.splice(bodyIdx, 0, antSec);
+            else composedSections.push(antSec);
+          }
+        }
+        const collectIdx = composedSections.findIndex((s) =>
+          CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
+        );
+        const properCollectSec: PdfHourSection = {
+          id: 'proper-collect-mary-mother-of-the-church',
+          title: 'Lời nguyện',
+          blocks: [{ type: 'paragraph', text: mom.collect }],
+        };
+        if (collectIdx >= 0) {
+          composedSections[collectIdx] = properCollectSec;
+        } else {
+          const ketThucIdx = composedSections.findIndex((s) =>
+            KET_THUC_TITLE_RE.test((s?.title ?? '').trim())
+          );
+          if (ketThucIdx >= 0) composedSections.splice(ketThucIdx, 0, properCollectSec);
+          else composedSections.push(properCollectSec);
+        }
+        return finalize(
+          composedSections,
+          `moveable-mary-mother-of-the-church-${activeHour}`,
+          `${mom.titleVi} (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`
         );
       }
     }
@@ -2289,6 +2589,62 @@ export async function resolveVerbatimPdfHourSections(params: {
                   composedSections.push(fallbackCollectSec);
                 }
               }
+            }
+          }
+
+          if (displayedSlug === 'mary-mother-of-the-church') {
+            const mom = SPECIAL_TRANSITION_LITURGY.MARY_MOTHER_OF_THE_CHURCH;
+            const properAntText =
+              activeHour === 'MORNING_PRAYER'
+                ? mom.benedictusAntiphon
+                : activeHour === 'EVENING_PRAYER_2' || activeHour === 'EVENING_PRAYER_1'
+                  ? mom.magnificatAntiphon
+                  : null;
+            if (properAntText) {
+              const tcIdx = composedSections.findIndex((s) =>
+                /^(?:Tc\s+Tin\s+Mừng|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng)/i.test(
+                  (s.title ?? '').trim()
+                )
+              );
+              const antBlock: StructuredLiturgyBlock = {
+                type: 'antiphon',
+                role: 'ALL',
+                label: 'ĐC:',
+                text: properAntText,
+              };
+              if (tcIdx >= 0) {
+                composedSections[tcIdx] = {
+                  ...composedSections[tcIdx],
+                  title: 'Tc Tin Mừng',
+                  blocks: [antBlock],
+                };
+              } else {
+                const bodyIdx = composedSections.findIndex((s) =>
+                  /^(?:Thánh\s+ca\s+Tin\s+Mừng|Benedictus|Magnificat)/i.test(
+                    (s.title ?? '').trim()
+                  )
+                );
+                const antSec: PdfHourSection = {
+                  id: `mom-ant-${activeHour}`,
+                  title: 'Tc Tin Mừng',
+                  blocks: [antBlock],
+                };
+                if (bodyIdx >= 0) composedSections.splice(bodyIdx, 0, antSec);
+                else composedSections.push(antSec);
+              }
+            }
+            const collectIdx = composedSections.findIndex((s) =>
+              CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
+            );
+            const properCollectSec: PdfHourSection = {
+              id: `proper-collect-mary-mother-of-the-church`,
+              title: 'Lời nguyện',
+              blocks: [{ type: 'paragraph', text: mom.collect }],
+            };
+            if (collectIdx >= 0) {
+              composedSections[collectIdx] = properCollectSec;
+            } else {
+              composedSections.push(properCollectSec);
             }
           }
 

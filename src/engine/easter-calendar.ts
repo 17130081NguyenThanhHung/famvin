@@ -23,6 +23,8 @@ export interface SeasonalCalendarContext {
   isChristmasOctaveWeekday: boolean; // Dec 29 – Dec 31
   isHolyWeek: boolean; // Palm Sunday – Holy Saturday
   isEasterOctave: boolean; // Easter Monday – Easter Saturday
+  /** Sub-period of Christmas Time: Octave (Dec 25–31), Before Epiphany (Jan 2–7 < Epiphany), After Epiphany (T.2 SHL – T.7 SHL) */
+  christmasSubPeriod?: 'OCTAVE' | 'BEFORE_EPIPHANY' | 'AFTER_EPIPHANY';
 }
 
 function makeUTCDate(year: number, month: number, day: number): Date {
@@ -291,6 +293,17 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
   const isChristmasOctaveWeekday =
     season === 'CHRISTMAS' && !isSunday && month === 12 && day >= 29 && day <= 31;
 
+  let christmasSubPeriod: SeasonalCalendarContext['christmasSubPeriod'];
+  if (season === 'CHRISTMAS') {
+    if (month === 12 && day >= 25) {
+      christmasSubPeriod = 'OCTAVE';
+    } else if (date > epiphany && date <= baptismOfLord) {
+      christmasSubPeriod = 'AFTER_EPIPHANY';
+    } else {
+      christmasSubPeriod = 'BEFORE_EPIPHANY';
+    }
+  }
+
   return {
     localDateISO: normalizedDateISO,
     liturgicalYear,
@@ -310,5 +323,6 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     isChristmasOctaveWeekday,
     isHolyWeek,
     isEasterOctave,
+    christmasSubPeriod,
   };
 }

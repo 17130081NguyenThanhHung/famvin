@@ -201,6 +201,36 @@ function formatSeasonalTitle(
     return { title, subtitle: seasonLabel };
   }
 
+  // Special seasonal labels: Christmas Time weekdays in January (Before Epiphany vs After Epiphany)
+  if (seasonal.season === 'CHRISTMAS' && month === 1 && !seasonal.isSunday) {
+    if (seasonal.christmasSubPeriod === 'AFTER_EPIPHANY') {
+      const title =
+        lang === 'vi'
+          ? `${dayNames[seasonal.dayOfWeek]} sau Lễ Hiển Linh`
+          : lang === 'fr'
+            ? `${dayNames[seasonal.dayOfWeek]} après l'Épiphanie`
+            : lang === 'es'
+              ? `${dayNames[seasonal.dayOfWeek]} después de Epifanía`
+              : lang === 'it'
+                ? `${dayNames[seasonal.dayOfWeek]} dopo l'Epifania`
+                : `${dayNames[seasonal.dayOfWeek]} after Epiphany`;
+      return { title, subtitle: seasonLabel };
+    }
+    if (day >= 2 && day <= 7) {
+      const title =
+        lang === 'vi'
+          ? `Ngày ${day} tháng 1 · Trước Lễ Hiển Linh`
+          : lang === 'fr'
+            ? `${day} janvier · Avant l'Épiphanie`
+            : lang === 'es'
+              ? `${day} de enero · Antes de Epifanía`
+              : lang === 'it'
+                ? `${day} gennaio · Prima dell'Epifania`
+                : `January ${day} · Before Epiphany`;
+      return { title, subtitle: seasonLabel };
+    }
+  }
+
   // Regular Sundays & Weekdays
   const weekWord =
     lang === 'en'
@@ -495,6 +525,8 @@ function evaluateCandidatesForDate(
   // 1. Lower precedenceWeight wins (Solemnity < Feast < Privileged Weekday < Obligatory Memorial < Optional Memorial < Weekday)
   // 2. On equal weight on Vincentian branches: Congregation Proper > Vietnam Proper > General Roman
   // 3. On equal weight on Diocesan branch: Vietnam Proper > General Roman
+  // 4. Moveable Easter-cycle celebrations (e.g. Mary Mother of the Church per Decree Ecclesia Mater,
+  //    Immaculate Heart of Mary per Roman Ordo) take priority over coinciding fixed-date General Roman memorials of equal rank.
   candidates.sort((a, b) => {
     if (a.effectiveWeight !== b.effectiveWeight) {
       return a.effectiveWeight - b.effectiveWeight;
@@ -504,6 +536,11 @@ function evaluateCandidatesForDate(
     }
     if (a.isVietnamProper !== b.isVietnamProper) {
       return a.isVietnamProper ? -1 : 1;
+    }
+    const aIsMoveable = a.celebration.celebrationType === 'MOVEABLE';
+    const bIsMoveable = b.celebration.celebrationType === 'MOVEABLE';
+    if (aIsMoveable !== bIsMoveable) {
+      return aIsMoveable ? -1 : 1;
     }
     return 0;
   });
@@ -549,9 +586,15 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
   const tomorrowWinner = tomorrowCandidates[0];
   const todayWinner = todayCandidates[0];
 
+  const tomorrowHasFirstVespers = Boolean(
+    tomorrowWinner &&
+      (tomorrowWinner.effectiveRank.hasFirstVespers ||
+        (tomorrowWinner.effectiveRank.code === 'FEAST_LORD' && seasonalTomorrow.isSunday))
+  );
+
   const hasFirstVespersEve = Boolean(
     tomorrowWinner &&
-      tomorrowWinner.effectiveRank.hasFirstVespers &&
+      tomorrowHasFirstVespers &&
       tomorrowWinner.effectiveWeight <= todayWinner.effectiveWeight
   );
 

@@ -347,7 +347,7 @@ test('Saturday 2026-12-12 First Vespers of Sunday III Advent (Gaudete) & All 4 A
       'Clicking Morning Prayer on Saturday evening must still load Saturday Week II Benedictus antiphon'
     );
 
-    // 4. Sunday 2026-12-13 Evening Prayer II uses Second Vespers (Tv 109, Tv 110, Tc Kh 19, Pl 4, 4-5, "Trước Ta...")
+    // 4. Sunday 2026-12-13 Evening Prayer II uses Second Vespers (Tv 109, Tv 110, Tc Kh 19, Pl 4, 4-5, Year B Magnificat)
     const sunEvening = resolveLiturgicalDay({
       instant: new Date('2026-12-13T17:30:00+07:00'),
       ianaTimezone: 'Asia/Ho_Chi_Minh',
@@ -371,7 +371,7 @@ test('Saturday 2026-12-12 First Vespers of Sunday III Advent (Gaudete) & All 4 A
     assert.ok(sunEp2Titles.some((t) => /Tv\s*109/i.test(t)));
     assert.ok(sunEp2Titles.some((t) => /Tv\s*110/i.test(t)));
     assert.ok(sunEp2.sections.some((s) => /Pl 4,\s*4-5/i.test(`${s.titleByLang.vi} ${s.citation ?? ''}`)));
-    assert.ok(sunEp2Text.includes('Trước Ta, không có một Thiên Chúa nào hết'));
+    assert.ok(sunEp2Text.includes('Phần tôi, tôi làm phép rửa bằng nước. Nhưng có một Đấng đang ở giữa các ông mà các ông không biết, Người sẽ đến sau tôi.'));
     assert.ok(sunEp2Text.includes('Này Chúa sẽ ngự đến, để ngồi chung với hàng thủ lãnh'));
 
     // 5. All 4 Advent Saturdays (Weeks I, II, III, IV) resolve their exact Psalter First Vespers psalms & 1 Tx 5, 23-24
@@ -647,35 +647,35 @@ test('All 4 Advent Sundays Benedictus (Morning Prayer) & Magnificat (Evening Pra
     }> = [
       {
         dateISO: '2026-11-29',
-        label: 'Sunday I Advent',
+        label: 'Sunday I Advent (Year B)',
         expectedBenedictus:
-          'Chúa Thánh Thần sẽ ngự xuống trên Bà, hỡi Đức Ma-ri-a, Bà đừng sợ, vì Bà sẽ cưu mang Con Thiên Chúa. Ha-lê-lui-a.',
+          'Anh em phải canh thức vì anh em không biết khi nào chủ nhà đến, khi chập tối hay lúc nửa đêm, lúc gà gáy hay khi tảng sáng.',
         expectedMagnificat:
-          'Đức Chúa sắp ngự đến từ trời cao, phúc cho ai sẵn sàng ra đón tiếp Người. Ha-lê-lui-a.',
+          'Thưa bà Ma-ri-a, xin đừng sợ, vì Bà đẹp lòng Thiên Chúa, này Bà sẽ thụ thai và sinh hạ một con trai. Ha-lê-lui-a.',
       },
       {
         dateISO: '2026-12-06',
-        label: 'Sunday II Advent',
+        label: 'Sunday II Advent (Year B)',
         expectedBenedictus:
-          'Đang ngồi tù, ông Gio-an được nghe biết những việc Đức Ki-tô làm, liền sai hai môn đệ tới hỏi: "Thầy có phải là Đấng Thiên Chúa sai đến không, hay chúng tôi còn phải đợi ai khác?"',
+          'Ông Gio-an xuất hiện trong hoang địa vừa làm phép rửa vừa rao giảng. Ông kêu gọi người ta chịu phép rửa tỏ lòng sám hối hầu được ơn tha tội.',
         forbiddenBenedictus: 'Tôi là tiếng người kêu trong hoang địa',
         expectedMagnificat:
-          'Ngài là Đấng phải đến sau tôi, nhưng đã có trước tôi; tôi không đáng cởi quai dép cho Ngài.',
+          'Ông Gio-an loan báo rằng: Đấng đến sau tôi thì quyền thế hơn tôi. Tôi không đáng cúi xuống cởi dây dép cho Người.',
       },
       {
         dateISO: '2026-12-13',
-        label: 'Sunday III Advent (Gaudete)',
+        label: 'Sunday III Advent (Gaudete, Year B)',
         expectedBenedictus:
           'Ông Gio-an nói rằng: "Tôi là tiếng người kêu trong hoang địa, hãy san phẳng đường lối để Chúa đi."',
         forbiddenBenedictus: 'Đang ngồi tù, ông Gio-an được nghe biết',
         expectedMagnificat:
-          'Trước Ta, không có một Thiên Chúa nào hết, và sau Ta cũng không, vì mọi người sẽ quỳ lạy và tán dương Ta.',
+          'Phần tôi, tôi làm phép rửa bằng nước. Nhưng có một Đấng đang ở giữa các ông mà các ông không biết, Người sẽ đến sau tôi.',
       },
       {
         dateISO: '2026-12-20',
-        label: 'Sunday IV Advent',
+        label: 'Sunday IV Advent (Year B)',
         expectedBenedictus:
-          'Kính chào Bà, Bà đầy ân sủng, Đức Chúa ở cùng Bà, Bà được chúc phúc giữa các người phụ nữ. Ha-lê-lui-a.',
+          'Thiên sứ Gáp-ri-ên được Thiên Chúa sai đến gặp một trinh nữ đã đính hôn với ông Giu-se là người trong hoàng tộc Đa-vít. Trinh nữ ấy tên là Ma-ri-a. Ha-lê-lui-a.',
         // Dec 20 uses Great O-Antiphon (O Clavis David) at Evening Prayer II
         expectedMagnificat: 'chìa khóa Đa-vít',
       },

@@ -22,6 +22,11 @@ import {
   resolvePsalmodyAntiphonsByPriority,
   type PsalmodyAntiphonTuple,
 } from '../lib/psalmody-antiphon-composer';
+import {
+  getYearCycleGospelAntiphon,
+  type LiturgicalYearCycle,
+  type YearCycleAntiphonKey,
+} from './liturgical-year-abc-antiphons';
 
 export type AdventWeekdaySlug =
   | 'sunday'
@@ -1907,6 +1912,8 @@ export function composeAdventHourWithPsalter(params: {
   calendarDay: number;
   /** Optional Tier 1 Solemnity/Feast proper psalm antiphons (overrides Seasonal & Psalter antiphons). */
   solemnityOrFeastAntiphons?: readonly string[] | null;
+  /** Liturgical Year Sunday Cycle (A / B / C) for CN.1–CN.4 Benedictus & Magnificat I/II antiphons. */
+  sundayCycle?: LiturgicalYearCycle;
 }): AdventHourSection[] {
   const {
     psalterSections,
@@ -1917,7 +1924,16 @@ export function composeAdventHourWithPsalter(params: {
     calendarMonth,
     calendarDay,
     solemnityOrFeastAntiphons,
+    sundayCycle,
   } = params;
+
+  const adventSundayKeyMap: Partial<Record<AdventDayKey, YearCycleAntiphonKey>> = {
+    advent_week_1_sunday: 'ADVENT_1',
+    advent_week_2_sunday: 'ADVENT_2',
+    advent_week_3_sunday: 'ADVENT_3',
+    advent_week_4_sunday: 'ADVENT_4',
+  };
+  const adventCycleKey = adventSundayKeyMap[dayKey];
 
   const proper = ADVENT_PROPER_BY_KEY[dayKey];
   const isLateAdventPhase =
@@ -2120,8 +2136,15 @@ export function composeAdventHourWithPsalter(params: {
         blocks: [
           {
             type: 'antiphon',
-            label: 'ĐC:',
-            text: proper.morning.benedictusAntiphon,
+            label: adventCycleKey && sundayCycle ? `ĐC (Năm ${sundayCycle}):` : 'ĐC:',
+            text:
+              (adventCycleKey && sundayCycle
+                ? getYearCycleGospelAntiphon({
+                    key: adventCycleKey,
+                    sundayCycle,
+                    activeHour: 'MORNING_PRAYER',
+                  })
+                : null) ?? proper.morning.benedictusAntiphon,
           },
         ],
       },
@@ -2168,7 +2191,16 @@ export function composeAdventHourWithPsalter(params: {
   const oAntiphonMonth = activeHour === 'EVENING_PRAYER_1' ? calendarMonth : effectiveMonth;
   const oAntiphonDay = activeHour === 'EVENING_PRAYER_1' ? calendarDay : effectiveDay;
   const oAntiphon = getAdventOAntiphonForDate(oAntiphonMonth, oAntiphonDay);
-  const magnificatAntiphon = oAntiphon ?? eveningProper.magnificatAntiphon;
+  const cycleMagnificatAntiphon =
+    !oAntiphon && adventCycleKey && sundayCycle
+      ? getYearCycleGospelAntiphon({
+          key: adventCycleKey,
+          sundayCycle,
+          activeHour: activeHour === 'EVENING_PRAYER_1' ? 'EVENING_PRAYER_1' : 'EVENING_PRAYER_2',
+        })
+      : null;
+  const magnificatAntiphon =
+    oAntiphon ?? cycleMagnificatAntiphon ?? eveningProper.magnificatAntiphon;
 
   const magnificatBodyBlocks =
     psalterGospelBodySec && psalterGospelBodySec.blocks.some((b) => b.type === 'verse')
@@ -2199,7 +2231,7 @@ export function composeAdventHourWithPsalter(params: {
       blocks: [
         {
           type: 'antiphon',
-          label: 'ĐC:',
+          label: cycleMagnificatAntiphon && sundayCycle ? `ĐC (Năm ${sundayCycle}):` : 'ĐC:',
           text: magnificatAntiphon,
         },
       ],

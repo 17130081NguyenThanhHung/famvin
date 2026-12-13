@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   computeSeasonalContext,
+  getLiturgicalYearCycle,
   calculateEpiphanyVietnamUTC,
   calculateBaptismOfLordUTC,
   calculateHolyFamilyUTC,
@@ -74,24 +75,29 @@ function resolveDayAt(dateISO: string, timeHHMM = '08:00') {
 // 1. LITURGICAL YEAR CYCLE (A / B / C) & TRANSITION AT FIRST VESPERS OF ADVENT 1
 // ============================================================================
 
-test('Liturgical Year Cycle (A / B / C) transitions accurately at First Vespers of Advent Sunday I', () => {
+test('Liturgical Year Cycle (A / B / C) transitions accurately at First Sunday of Advent via getLiturgicalYearCycle', () => {
   // 2024–2025 = Year C (starts Dec 1, 2024)
-  assert.equal(computeSeasonalContext('2024-11-30').sundayCycle, 'B');
+  assert.equal(getLiturgicalYearCycle('2024-11-30'), 'B');
+  assert.equal(getLiturgicalYearCycle('2024-12-01'), 'C');
   assert.equal(computeSeasonalContext('2024-12-01').sundayCycle, 'C');
   assert.equal(computeSeasonalContext('2024-12-01').season, 'ADVENT');
 
   // 2025–2026 = Year A (starts Nov 30, 2025)
-  assert.equal(computeSeasonalContext('2025-11-29').sundayCycle, 'C');
-  assert.equal(computeSeasonalContext('2025-11-30').sundayCycle, 'A');
+  assert.equal(getLiturgicalYearCycle('2025-11-29'), 'C');
+  assert.equal(getLiturgicalYearCycle('2025-11-30'), 'A');
+  assert.equal(getLiturgicalYearCycle(new Date(Date.UTC(2025, 11, 14))), 'A');
 
-  // 2026–2027 = Year B (starts Nov 29, 2026)
-  assert.equal(computeSeasonalContext('2026-11-28').sundayCycle, 'A');
-  assert.equal(computeSeasonalContext('2026-11-29').sundayCycle, 'B');
+  // 2026–2027 = Year B (starts Nov 29, 2026) — does NOT wait for Jan 1, 2027!
+  assert.equal(getLiturgicalYearCycle('2026-11-28'), 'A');
+  assert.equal(getLiturgicalYearCycle('2026-11-29'), 'B');
+  assert.equal(getLiturgicalYearCycle('2026-12-13'), 'B');
+  assert.equal(getLiturgicalYearCycle(new Date(Date.UTC(2026, 11, 13))), 'B');
   assert.equal(computeSeasonalContext('2026-12-13').sundayCycle, 'B');
 
   // 2027–2028 = Year C (starts Nov 28, 2027)
-  assert.equal(computeSeasonalContext('2027-11-27').sundayCycle, 'B');
-  assert.equal(computeSeasonalContext('2027-11-28').sundayCycle, 'C');
+  assert.equal(getLiturgicalYearCycle('2027-11-27'), 'B');
+  assert.equal(getLiturgicalYearCycle('2027-11-28'), 'C');
+  assert.equal(getLiturgicalYearCycle('2027-12-12'), 'C');
 
   // First Vespers on Saturday evening before Advent I (2026-11-28 17:00 VN) MUST flip to Year B & Advent Week 1!
   const satEveBeforeAdvent1 = resolveDayAt('2026-11-28', '17:00');
@@ -109,6 +115,54 @@ test('Liturgical Year Cycle (A / B / C) transitions accurately at First Vespers 
   assert.equal(satMorningBeforeAdvent1.hasFirstVespersEve, true);
   assert.equal(satMorningBeforeAdvent1.firstVespersContext?.sundayCycle, 'B');
   assert.equal(satMorningBeforeAdvent1.firstVespersContext?.season, 'ADVENT');
+});
+
+test('CN III Mùa Vọng Kinh Chiều II (13/12/2026 Year B) displays exact Year B Magnificat antiphon and unified Magnificat heading without split Chúa" line', async () => {
+  const restore = installDiskFetchMock();
+  try {
+    const exactA =
+      'Trước Ta, không có một Thiên Chúa nào hết, và sau Ta cũng không, vì mọi người sẽ quỳ lạy và tán dương Ta.';
+    const exactB =
+      'Phần tôi, tôi làm phép rửa bằng nước. Nhưng có một Đấng đang ở giữa các ông mà các ông không biết, Người sẽ đến sau tôi.';
+    const exactC =
+      'Các anh hãy vui lên trong Chúa luôn mãi, tôi nhắc lại một lần nữa: hãy vui lên, vì Chúa đã gần đến rồi. Ha-lê-lui-a.';
+
+    // Year A (2025-12-14)
+    const dayA = resolveDayAt('2025-12-14', '17:30');
+    assert.equal(dayA.sundayCycle, 'A');
+    const epA = await resolveVerbatimPdfHourSections({ resolvedDay: dayA, activeHour: 'EVENING_PRAYER_2' });
+    assert.ok(epA && flattenHourText(epA.sections).includes(exactA), 'CN.3A EP2 must include Year A Magnificat antiphon');
+
+    // Year B (2026-12-13 — today!)
+    const dayB = resolveDayAt('2026-12-13', '17:30');
+    assert.equal(dayB.sundayCycle, 'B');
+    const epB = await resolveVerbatimPdfHourSections({ resolvedDay: dayB, activeHour: 'EVENING_PRAYER_2' });
+    assert.ok(epB);
+    const txtB = flattenHourText(epB.sections);
+    assert.ok(txtB.includes(exactB), 'CN.3B (2026-12-13) EP2 must include exact Year B Magnificat antiphon');
+    assert.equal(txtB.includes('Trước Ta, không có một Thiên Chúa nào hết'), false, 'CN.3B must NOT display Year A antiphon');
+
+    const magSec = epB.sections.find((s) =>
+      s.titleByLang.vi === 'Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)'
+    );
+    assert.ok(magSec, 'Magnificat section must use unified title');
+    assert.equal(magSec.citation, 'Lc 1,46-55');
+    assert.equal(
+      magSec.blocksByLang.vi.some((b) =>
+        /chúa["”]?\s*\(?magnificat\)?|^magnificat$/i.test((b.text ?? b.lines?.join(' ') ?? '').trim())
+      ),
+      false,
+      'Magnificat body must contain zero split Chúa" (Magnificat) or bare Magnificat lines'
+    );
+
+    // Year C (2027-12-12)
+    const dayC = resolveDayAt('2027-12-12', '17:30');
+    assert.equal(dayC.sundayCycle, 'C');
+    const epC = await resolveVerbatimPdfHourSections({ resolvedDay: dayC, activeHour: 'EVENING_PRAYER_2' });
+    assert.ok(epC && flattenHourText(epC.sections).includes(exactC), 'CN.3C EP2 must include Year C Magnificat antiphon');
+  } finally {
+    restore();
+  }
 });
 
 // ============================================================================

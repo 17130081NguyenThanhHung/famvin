@@ -143,6 +143,30 @@ export function calculateHolyFamilyUTC(year: number): Date {
   return addDaysUTC(christmas, daysToSunday);
 }
 
+/**
+ * Canonical Liturgical Year Cycle (Năm Phụng Vụ A / B / C):
+ * Always transitions on the First Sunday of Advent (late November / early December),
+ * never waiting until January 1:
+ *  - 2025-11-30 → 2026-11-28: Year A (liturgical year 2026)
+ *  - 2026-11-29 → 2027-11-27: Year B (liturgical year 2027)
+ *  - 2027-11-28 → 2028-12-02: Year C (liturgical year 2028)
+ */
+export function getLiturgicalYearCycle(dateInput: Date | string): 'A' | 'B' | 'C' {
+  const date =
+    typeof dateInput === 'string'
+      ? parseISODateUTC(dateInput)
+      : makeUTCDate(
+          dateInput.getUTCFullYear(),
+          dateInput.getUTCMonth() + 1,
+          dateInput.getUTCDate()
+        );
+  const year = date.getUTCFullYear();
+  const adventThisYear = calculateFirstAdventSundayUTC(year);
+  const liturgicalYear = date >= adventThisYear ? year + 1 : year;
+  const sundayCycleMap: Record<number, 'A' | 'B' | 'C'> = { 1: 'A', 2: 'B', 0: 'C' };
+  return sundayCycleMap[((liturgicalYear % 3) + 3) % 3] ?? 'A';
+}
+
 export function computeSeasonalContext(localDateISO: string): SeasonalCalendarContext {
   const date = parseISODateUTC(localDateISO);
   const normalizedDateISO = toISODateUTC(date);
@@ -156,8 +180,7 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
   const christmasThisYear = makeUTCDate(year, 12, 25);
 
   const liturgicalYear = date >= adventThisYear ? year + 1 : year;
-  const sundayCycleMap: Record<number, 'A' | 'B' | 'C'> = { 1: 'A', 2: 'B', 0: 'C' };
-  const sundayCycle = sundayCycleMap[((liturgicalYear % 3) + 3) % 3] ?? 'A';
+  const sundayCycle = getLiturgicalYearCycle(normalizedDateISO);
   const weekdayCycle = Math.abs(liturgicalYear) % 2 === 1 ? 'ODD' : 'EVEN';
 
   const easter = calculateEasterSundayUTC(year);

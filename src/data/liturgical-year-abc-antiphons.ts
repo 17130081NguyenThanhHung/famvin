@@ -92,9 +92,9 @@ export const LITURGICAL_YEAR_ABC_ANTIPHONS: Record<YearCycleAntiphonKey, CycleHo
       C: 'Ông Gio-an nói với mọi người rằng: "Phần tôi, tôi làm phép rửa cho anh em bằng nước, nhưng Đấng quyền thế hơn tôi đang đến, chính Người sẽ làm phép rửa cho anh em bằng Thánh Thần và lửa."',
     },
     EVENING_PRAYER_2: {
-      A: 'Thầy có phải là Đấng Thiên Chúa sai đến không, hay là chúng tôi còn phải đợi ai khác? Hãy về tường thuật cho Gio-an những điều anh em đã chứng kiến: người mù được thấy, kẻ chết được sống lại, người nghèo khó được nghe Tin Mừng. Ha-lê-lui-a.',
+      A: 'Trước Ta, không có một Thiên Chúa nào hết, và sau Ta cũng không, vì mọi người sẽ quỳ lạy và tán dương Ta.',
       B: 'Phần tôi, tôi làm phép rửa bằng nước. Nhưng có một Đấng đang ở giữa các ông mà các ông không biết, Người sẽ đến sau tôi.',
-      C: 'Ông Gio-an trả lời rằng: Đấng quyền thế hơn tôi đang đến, tay Người cầm nia rê sạch lúa trong sân, thóc mẩy thì thu vào kho lẫm.',
+      C: 'Các anh hãy vui lên trong Chúa luôn mãi, tôi nhắc lại một lần nữa: hãy vui lên, vì Chúa đã gần đến rồi. Ha-lê-lui-a.',
     },
   },
 

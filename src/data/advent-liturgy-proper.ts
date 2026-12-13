@@ -2202,10 +2202,33 @@ export function composeAdventHourWithPsalter(params: {
   const magnificatAntiphon =
     oAntiphon ?? cycleMagnificatAntiphon ?? eveningProper.magnificatAntiphon;
 
-  const magnificatBodyBlocks =
+  const rawMagnificatBodyBlocks =
     psalterGospelBodySec && psalterGospelBodySec.blocks.some((b) => b.type === 'verse')
       ? psalterGospelBodySec.blocks.filter((b) => b.type !== 'antiphon')
       : FALLBACK_MAGNIFICAT_BLOCKS;
+  const magnificatBodyBlocks = rawMagnificatBodyBlocks.reduce<StructuredLiturgyBlock[]>(
+    (acc, block) => {
+      if (
+        (block.type === 'paragraph' || block.type === 'rubric') &&
+        typeof block.text === 'string' &&
+        /^(?:chúa["”]?\s*)?\(?magnificat\)?$/i.test(block.text.trim())
+      ) {
+        return acc;
+      }
+      if (block.type === 'verse' && Array.isArray(block.lines)) {
+        const cleanedLines = block.lines.filter(
+          (ln) => !/^(?:chúa["”]?\s*)?\(?magnificat\)?$/i.test((ln ?? '').trim())
+        );
+        if (cleanedLines.length > 0) {
+          acc.push({ ...block, lines: cleanedLines });
+        }
+        return acc;
+      }
+      acc.push(block);
+      return acc;
+    },
+    []
+  );
 
   const out: AdventHourSection[] = [
     {
@@ -2238,8 +2261,9 @@ export function composeAdventHourWithPsalter(params: {
     },
     {
       id: `${idPrefix}-magnificat-body`,
-      title: 'Thánh ca Tin Mừng "Linh hồn tôi ngợi khen Đức Chúa"',
-      blocks: magnificatBodyBlocks,
+      title: 'Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)',
+      citation: 'Lc 1,46-55',
+      blocks: magnificatBodyBlocks.length > 0 ? magnificatBodyBlocks : FALLBACK_MAGNIFICAT_BLOCKS,
     },
     {
       id: `${idPrefix}-intercessions`,

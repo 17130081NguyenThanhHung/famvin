@@ -382,12 +382,8 @@
           },
           {
             "id": "psalter-w1-d0-evening_prayer_1-s9",
-            "title": "Thánh ca Tin Mừng \"Linh hồn tôi ngợi khen Đức",
+            "title": "Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)",
             "blocks": [
-              {
-                "type": "paragraph",
-                "text": "Chúa\" (Magnificat)"
-              },
               {
                 "type": "verse",
                 "role": "CHOIR_1",
@@ -467,7 +463,8 @@
                   "Và cho con cháu đến muôn đời."
                 ]
               }
-            ]
+            ],
+            "citation": "Lc 1,46-55"
           },
           {
             "id": "psalter-w1-d0-evening_prayer_1-s10",
@@ -2757,12 +2754,8 @@
           },
           {
             "id": "psalter-w1-d0-evening_prayer_2-s5",
-            "title": "Tc Kh 19,12.57 / (mùa Chay dưới)",
+            "title": "Tc Kh 19, 1-2.5-7",
             "blocks": [
-              {
-                "type": "paragraph",
-                "text": "Hôn lễ Chiên Thiên Chúa"
-              },
               {
                 "type": "antiphon",
                 "label": "ĐC:",
@@ -2797,7 +2790,7 @@
                 "lines": [
                   "Halêluia. Đức Chúa là Thiên Chúa toàn năng",
                   "đã lên ngôi hiển trị: *",
-                  "Nào ta hãy vui mừng hoan hỷ",
+                  "nào ta hãy vui mừng hoan hỷ",
                   "dâng Chúa lời tôn vinh. Halêluia."
                 ]
               },
@@ -2811,76 +2804,9 @@
                   "và Hiền Thê của Người",
                   "đã điểm trang lộng lẫy. Halêluia."
                 ]
-              },
-              {
-                "type": "verse",
-                "role": "CHOIR_1",
-                "stanza": 5,
-                "lines": [
-                  "(Trong Mùa Chay, thánh ca \"Hôn lễ Chiên Thiên",
-                  "Chúa\" được thay thế bằng thánh ca sau đây:)",
-                  "Tc 1Pr 2,21-24"
-                ]
-              },
-              {
-                "type": "antiphon",
-                "label": "ĐC:",
-                "text": "Đức kitô, tôi trung của Thiên Chúa, đã tự nguyện chịu đau khổ"
-              },
-              {
-                "type": "verse",
-                "role": "CHOIR_2",
-                "stanza": 6,
-                "lines": [
-                  "Đức Kitô đã chịu đau khổ vì anh em,",
-                  "để lại một gương mẫu",
-                  "cho anh em dõi bước theo Người."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "CHOIR_1",
-                "stanza": 7,
-                "lines": [
-                  "Người không hề phạm tội;",
-                  "chẳng ai thấy miệng Người",
-                  "nói một lời gian dối."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "CHOIR_2",
-                "stanza": 8,
-                "lines": [
-                  "Bị nguyền rủa, Người không nguyền rủa lại,",
-                  "chịu đau khổ mà chẳng ngăm đe; *",
-                  "nhưng một bề phó thác",
-                  "cho Đấng xét xử công bình."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "CHOIR_1",
-                "stanza": 9,
-                "lines": [
-                  "Tội lỗi của chúng ta,",
-                  "chính Người đã mang vào thân thể",
-                  "mà đưa lên cây thập giá, *",
-                  "để một khi đã chết đối với tội,",
-                  "chúng ta sống cuộc đời công chính."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "CHOIR_2",
-                "stanza": 10,
-                "lines": [
-                  "Vì Người phải mang những vết thương",
-                  "mà anh em đã được chữa lành."
-                ]
               }
             ],
-            "citation": "Kh 19,12.57"
+            "citation": "Kh 19, 1-2.5-7"
           },
           {
             "id": "psalter-w1-d0-evening_prayer_2-s6",
@@ -2922,12 +2848,8 @@
           },
           {
             "id": "psalter-w1-d0-evening_prayer_2-s9",
-            "title": "Thánh ca Tin Mừng \"Linh hồn tôi ngợi khen Đức",
+            "title": "Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)",
             "blocks": [
-              {
-                "type": "paragraph",
-                "text": "Chúa\" (Magnificat)"
-              },
               {
                 "type": "verse",
                 "role": "CHOIR_1",
@@ -3014,7 +2936,8 @@
                   "Và cho con cháu đến muôn đời."
                 ]
               }
-            ]
+            ],
+            "citation": "Lc 1,46-55"
           },
           {
             "id": "psalter-w1-d0-evening_prayer_2-s10",
@@ -5426,14 +5349,13 @@
           },
           {
             "id": "psalter-w1-d1-evening_prayer_2-s9",
-            "title": "Thánh ca Tin Mừng \"Linh hồn tôi ngợi khen Đức",
+            "title": "Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)",
             "blocks": [
               {
                 "type": "verse",
                 "role": "CHOIR_1",
                 "stanza": 1,
                 "lines": [
-                  "Chúa\" (Magnificat)",
                   "*Linh hồn tôi ngợi khen Đức Chúa",
                   "Thần trí tôi hớn hở reo mừng",
                   "Vì Thiên Chúa, Đấng cứu độ tôi."
@@ -5515,7 +5437,8 @@
                   "Và cho con cháu đến muôn đời."
                 ]
               }
-            ]
+            ],
+            "citation": "Lc 1,46-55"
           },
           {
             "id": "psalter-w1-d1-evening_prayer_2-s10",
@@ -10089,14 +10012,13 @@
           },
           {
             "id": "psalter-w1-d3-evening_prayer_2-s7",
-            "title": "Thánh ca Tin Mừng \"Linh hồn tôi ngợi khen Đức",
+            "title": "Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)",
             "blocks": [
               {
                 "type": "verse",
                 "role": "CHOIR_1",
                 "stanza": 1,
                 "lines": [
-                  "Chúa\" (Magnificat)",
                   "*Linh hồn tôi ngợi khen Đức Chúa",
                   "Thần trí tôi hớn hở reo mừng",
                   "Vì Thiên Chúa, Đấng cứu độ tôi."
@@ -10178,7 +10100,8 @@
                   "Và cho con cháu đến muôn đời."
                 ]
               }
-            ]
+            ],
+            "citation": "Lc 1,46-55"
           },
           {
             "id": "psalter-w1-d3-evening_prayer_2-s8",
@@ -12618,12 +12541,8 @@
           },
           {
             "id": "psalter-w1-d4-evening_prayer_2-s8",
-            "title": "Thánh ca Tin Mừng \"Linh hồn tôi ngợi khen Đức",
+            "title": "Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)",
             "blocks": [
-              {
-                "type": "paragraph",
-                "text": "Chúa\" (Magnificat)"
-              },
               {
                 "type": "verse",
                 "role": "CHOIR_1",
@@ -12710,7 +12629,8 @@
                   "Và cho con cháu đến muôn đời."
                 ]
               }
-            ]
+            ],
+            "citation": "Lc 1,46-55"
           },
           {
             "id": "psalter-w1-d4-evening_prayer_2-s9",
@@ -15069,12 +14989,8 @@
           },
           {
             "id": "psalter-w1-d5-evening_prayer_2-s9",
-            "title": "Thánh ca Tin Mừng \"Linh hồn tôi ngợi khen Đức",
+            "title": "Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)",
             "blocks": [
-              {
-                "type": "paragraph",
-                "text": "Chúa\" (Magnificat)"
-              },
               {
                 "type": "verse",
                 "role": "CHOIR_1",
@@ -15161,7 +15077,8 @@
                   "Và cho con cháu đến muôn đời."
                 ]
               }
-            ]
+            ],
+            "citation": "Lc 1,46-55"
           },
           {
             "id": "psalter-w1-d5-evening_prayer_2-s10",
@@ -15486,7 +15403,7 @@
                 "type": "response",
                 "role": "PRESIDER",
                 "leader": "Đến mà xem công trình của Chúa,",
-                "people": "Đấng gieo kinh hãi trên mặt địa cầu. B. Mùa Vọng Và Giáng Sinh, Mùa Chay Và Phục Sinh"
+                "people": "Đấng gieo kinh hãi trên mặt địa cầu."
               },
               {
                 "type": "rubric",

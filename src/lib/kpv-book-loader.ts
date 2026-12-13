@@ -31,6 +31,7 @@ import {
   resolveYearCycleAntiphonKey,
   SPECIAL_TRANSITION_LITURGY,
 } from '../data/liturgical-year-abc-antiphons';
+import { applySeasonalCanticleAndRubrics } from './seasonal-canticle-rubrics';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -486,6 +487,7 @@ export function polishKpvPdfSections(
   for (let i = 0; i < sections.length; i++) {
     const raw = sections[i];
     let title = (raw.title ?? '').trim();
+    let citation = raw.citation;
     let blocks = Array.isArray(raw.blocks) ? raw.blocks.map((b) => ({ ...b })) : [];
 
     // Drop stray trailing hymn/chapter artifact after Kết thúc (e.g. Friday Compline)
@@ -526,23 +528,26 @@ export function polishKpvPdfSections(
       }
     }
 
-    // Fix truncated Magnificat title ("Linh hồn tôi ngợi khen Đức" + first block `Chúa" (Magnificat)`)
-    if (/thánh\s*ca\s*tin\s*mừng\s*"?linh\s*hồn\s*tôi\s*ngợi\s*khen\s*đức$/i.test(title)) {
-      title = 'Thánh ca Tin Mừng "Linh hồn tôi ngợi khen Đức Chúa"';
-      if (blocks[0]?.text && /^chúa"?\s*\(?magnificat\)?$/i.test(blocks[0].text.trim())) {
-        blocks[0] = { type: 'rubric', text: 'Magnificat' };
-      } else if (
-        blocks[0]?.lines &&
-        blocks[0].lines.length > 0 &&
-        /^chúa"?\s*\(?magnificat\)?$/i.test(blocks[0].lines[0].trim())
-      ) {
-        const restLines = blocks[0].lines.slice(1);
-        blocks = [
-          { type: 'rubric', text: 'Magnificat' },
-          ...(restLines.length > 0 ? [{ ...blocks[0], lines: restLines }] : []),
-          ...blocks.slice(1),
-        ];
+    // Normalize every Magnificat section heading and strip any split `Chúa" (Magnificat)` / bare `Magnificat` line from body
+    if (/thánh\s*ca\s*tin\s*mừng\s*["“]?linh\s*hồn\s*tôi\s*ngợi\s*khen\s*đức/i.test(title)) {
+      title = 'Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)';
+      if (!citation || !/lc\s*1/i.test(citation)) {
+        citation = 'Lc 1,46-55';
       }
+      const strayMagRe = /^(?:chúa["”]?\s*\(?magnificat\)?|\(?magnificat\)?)$/i;
+      blocks = blocks.flatMap((blk) => {
+        if (blk.text && strayMagRe.test(blk.text.trim())) {
+          return [];
+        }
+        if (blk.lines && blk.lines.length > 0) {
+          const restLines = blk.lines.filter((line) => !strayMagRe.test(line.trim()));
+          if (restLines.length === 0) return [];
+          if (restLines.length !== blk.lines.length) {
+            return [{ ...blk, lines: restLines }];
+          }
+        }
+        return [blk];
+      });
     }
 
     // Clean noisy rubric/antiphon text baked into titles
@@ -575,7 +580,7 @@ export function polishKpvPdfSections(
       passedKetThuc = true;
     }
 
-    cleaned.push({ ...raw, title, blocks });
+    cleaned.push({ ...raw, title, citation, blocks });
   }
 
   // Ensure canonical Giáo đầu opens Office of Readings and Evening Prayer I/II when missing
@@ -589,7 +594,15 @@ export function polishKpvPdfSections(
     cleaned.unshift(buildCanonicalOpeningSection(activeHour, season));
   }
 
-  return normalizePdfHourReadingSections(realignPdfHourSectionAntiphons(cleaned));
+  const withSeasonalCanticleAndRubrics = applySeasonalCanticleAndRubrics(
+    cleaned,
+    activeHour,
+    season
+  );
+
+  return normalizePdfHourReadingSections(
+    realignPdfHourSectionAntiphons(withSeasonalCanticleAndRubrics)
+  );
 }
 
 /**

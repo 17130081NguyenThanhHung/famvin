@@ -33,93 +33,86 @@ export function isMiddayHour(hour: LiturgicalHourType | 'PROPER' | undefined): h
  * 100% verbatim Vietnamese Midday Prayer opening (Giáo đầu) from the official
  * 'Các Giờ Kinh Phụng Vụ' PDF archive, with standard liturgical translations for other languages.
  */
-export const MIDDAY_GIAO_DAU_BLOCKS_BY_LANG: Record<string, StructuredLiturgyBlock[]> = {
-  vi: [
-    {
-      type: 'response',
-      role: 'PRESIDER',
-      leader: 'Lạy Chúa Trời, xin tới giúp con.',
-      people: [
-        'Muôn lạy Chúa xin mau phù trợ.',
-        'Vinh danh Chúa Cha và Chúa Con cùng vinh danh Thánh Thần Thiên Chúa.',
-        'Tự muôn đời và chính hiện nay, luôn mãi đến thiên thu vạn đại. Amen. Halêluia.',
-      ].join('\n'),
-    },
-    {
-      type: 'rubric',
-      label: 'NOTE',
-      text: '(Mùa Chay: bỏ "Halêluia")',
-    },
-  ],
-  en: [
-    {
-      type: 'response',
-      role: 'PRESIDER',
-      leader: 'God, come to my assistance.',
-      people: [
-        'Lord, make haste to help me.',
-        'Glory to the Father, and to the Son, and to the Holy Spirit:',
-        'as it was in the beginning, is now, and will be for ever. Amen. Alleluia.',
-      ].join('\n'),
-    },
-    {
-      type: 'rubric',
-      label: 'NOTE',
-      text: '(During Lent, Alleluia is omitted.)',
-    },
-  ],
-  fr: [
-    {
-      type: 'response',
-      role: 'PRESIDER',
-      leader: 'Dieu, viens à mon aide.',
-      people: [
-        'Seigneur, à notre secours.',
-        'Gloire au Père, et au Fils, et au Saint-Esprit,',
-        'au Dieu qui est, qui était et qui vient, pour les siècles des siècles. Amen. Alléluia.',
-      ].join('\n'),
-    },
-    {
-      type: 'rubric',
-      label: 'NOTE',
-      text: '(En Carême, on omet Alléluia.)',
-    },
-  ],
-  es: [
-    {
-      type: 'response',
-      role: 'PRESIDER',
-      leader: 'Dios mío, ven en mi auxilio.',
-      people: [
-        'Señor, date prisa en socorrerme.',
-        'Gloria al Padre, y al Hijo, y al Espíritu Santo.',
-        'Como era en el principio, ahora y siempre, por los siglos de los siglos. Amén. Aleluya.',
-      ].join('\n'),
-    },
-    {
-      type: 'rubric',
-      label: 'NOTE',
-      text: '(En Cuaresma se omite Aleluya.)',
-    },
-  ],
-  it: [
-    {
-      type: 'response',
-      role: 'PRESIDER',
-      leader: 'O Dio, vieni a salvarmi.',
-      people: [
-        'Signore, vieni presto in mio aiuto.',
-        'Gloria al Padre e al Figlio e allo Spirito Santo.',
-        'Come era nel principio, e ora e sempre nei secoli dei secoli. Amen. Alleluia.',
-      ].join('\n'),
-    },
-    {
-      type: 'rubric',
-      label: 'NOTE',
-      text: '(In Quaresima si omette Alleluia.)',
-    },
-  ],
-};
+export function buildMiddayGiaoDauBlocksByLang(
+  season?: LiturgicalSeasonCode
+): Record<string, StructuredLiturgyBlock[]> {
+  const omitAlleluia = season === 'LENT' || season === 'TRIDUUM';
+  return {
+    vi: [
+      {
+        type: 'response',
+        role: 'PRESIDER',
+        leader: 'Lạy Chúa Trời, xin tới giúp con.',
+        people: [
+          'Muôn lạy Chúa xin mau phù trợ.',
+          'Vinh danh Chúa Cha và Chúa Con cùng vinh danh Thánh Thần Thiên Chúa.',
+          omitAlleluia
+            ? 'Tự muôn đời và chính hiện nay, luôn mãi đến thiên thu vạn đại. Amen.'
+            : 'Tự muôn đời và chính hiện nay, luôn mãi đến thiên thu vạn đại. Amen. Halêluia.',
+        ].join('\n'),
+      },
+    ],
+    en: [
+      {
+        type: 'response',
+        role: 'PRESIDER',
+        leader: 'God, come to my assistance.',
+        people: [
+          'Lord, make haste to help me.',
+          'Glory to the Father, and to the Son, and to the Holy Spirit:',
+          omitAlleluia
+            ? 'as it was in the beginning, is now, and will be for ever. Amen.'
+            : 'as it was in the beginning, is now, and will be for ever. Amen. Alleluia.',
+        ].join('\n'),
+      },
+    ],
+    fr: [
+      {
+        type: 'response',
+        role: 'PRESIDER',
+        leader: 'Dieu, viens à mon aide.',
+        people: [
+          'Seigneur, à notre secours.',
+          'Gloire au Père, et au Fils, et au Saint-Esprit,',
+          omitAlleluia
+            ? 'au Dieu qui est, qui était et qui vient, pour les siècles des siècles. Amen.'
+            : 'au Dieu qui est, qui était et qui vient, pour les siècles des siècles. Amen. Alléluia.',
+        ].join('\n'),
+      },
+    ],
+    es: [
+      {
+        type: 'response',
+        role: 'PRESIDER',
+        leader: 'Dios mío, ven en mi auxilio.',
+        people: [
+          'Señor, date prisa en socorrerme.',
+          'Gloria al Padre, y al Hijo, y al Espíritu Santo.',
+          omitAlleluia
+            ? 'Como era en el principio, ahora y siempre, por los siglos de los siglos. Amén.'
+            : 'Como era en el principio, ahora y siempre, por los siglos de los siglos. Amén. Aleluya.',
+        ].join('\n'),
+      },
+    ],
+    it: [
+      {
+        type: 'response',
+        role: 'PRESIDER',
+        leader: 'O Dio, vieni a salvarmi.',
+        people: [
+          'Signore, vieni presto in mio aiuto.',
+          'Gloria al Padre e al Figlio e allo Spirito Santo.',
+          omitAlleluia
+            ? 'Come era nel principio, e ora e sempre nei secoli dei secoli. Amen.'
+            : 'Come era nel principio, e ora e sempre nei secoli dei secoli. Amen. Alleluia.',
+        ].join('\n'),
+      },
+    ],
+  };
+}
+
+export const MIDDAY_GIAO_DAU_BLOCKS_BY_LANG: Record<string, StructuredLiturgyBlock[]> =
+  buildMiddayGiaoDauBlocksByLang();
 
 export const MIDDAY_GIAO_DAU_TITLE_BY_LANG: Record<string, string> = {
   vi: 'Giáo đầu',
@@ -1105,7 +1098,8 @@ function isSubstantialHymnBlocks(blocks: StructuredLiturgyBlock[]): boolean {
  */
 export function applyMiddaySupplementsToHourItems(
   sections: HourSectionItem[],
-  activeHour: LiturgicalHourType
+  activeHour: LiturgicalHourType,
+  season?: LiturgicalSeasonCode
 ): HourSectionItem[] {
   if (!isMiddayHour(activeHour) || sections.length === 0) {
     return sections;
@@ -1145,13 +1139,13 @@ export function applyMiddaySupplementsToHourItems(
     cleaned.push({ ...sec, titleByLang, blocksByLang });
   }
 
-  // 2. Ensure Giáo đầu is first
+  // 2. Ensure Giáo đầu is first (automatically omitting Alleluia in Lent/Triduum)
   const firstTitle = cleaned[0]?.titleByLang?.vi ?? cleaned[0]?.titleByLang?.en ?? '';
   if (!GIAO_DAU_TITLE_RE.test(firstTitle.trim())) {
     cleaned.unshift({
       id: `midday-gd-${activeHour.toLowerCase()}`,
       titleByLang: MIDDAY_GIAO_DAU_TITLE_BY_LANG,
-      blocksByLang: MIDDAY_GIAO_DAU_BLOCKS_BY_LANG,
+      blocksByLang: buildMiddayGiaoDauBlocksByLang(season),
     });
   }
 
@@ -1208,7 +1202,8 @@ export function applyMiddaySupplementsToHourItems(
  */
 export function applyMiddaySupplementsToPdfSections<T extends SimplePdfSection>(
   sections: T[],
-  activeHour: LiturgicalHourType | 'PROPER' | undefined
+  activeHour: LiturgicalHourType | 'PROPER' | undefined,
+  season?: LiturgicalSeasonCode
 ): T[] {
   if (!isMiddayHour(activeHour) || sections.length === 0) {
     return sections;
@@ -1237,7 +1232,7 @@ export function applyMiddaySupplementsToPdfSections<T extends SimplePdfSection>(
     cleaned.unshift({
       id: `pdf-midday-gd-${activeHour.toLowerCase()}`,
       title: 'Giáo đầu',
-      blocks: MIDDAY_GIAO_DAU_BLOCKS_BY_LANG.vi,
+      blocks: buildMiddayGiaoDauBlocksByLang(season).vi,
     } as T);
   }
 

@@ -484,9 +484,13 @@ export function KpvBookBrowserModal({
     const isCompline =
       activeTab === 'COMPLINE' || activeReading.currentHour === 'NIGHT_PRAYER';
 
+    const effectiveSeasonForBook: LiturgicalSeasonCode | undefined =
+      activeTab === 'SEASONS' ? seasonKey : initialSeason;
+
     const withMidday = applyMiddaySupplementsToPdfSections(
       activeReading.sections,
-      activeReading.currentHour
+      activeReading.currentHour,
+      effectiveSeasonForBook
     );
     const withInvitatory = applyInvitatoryPsalmSelectionToPdfSections(
       withMidday,
@@ -512,7 +516,8 @@ export function KpvBookBrowserModal({
           : 'MORNING_PRAYER';
     const polished = polishKpvPdfSections(
       withMarianAndResponsory.sections,
-      effectiveHourForPolish
+      effectiveHourForPolish,
+      effectiveSeasonForBook
     );
     return {
       sections: deduplicatePdfSectionIds(polished),
@@ -524,6 +529,8 @@ export function KpvBookBrowserModal({
     activeReading.sections,
     activeReading.currentHour,
     activeTab,
+    seasonKey,
+    initialSeason,
     invitatoryPsalm,
     complineHymn,
     complineMarian,

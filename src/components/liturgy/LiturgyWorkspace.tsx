@@ -129,6 +129,7 @@ import {
 } from '../../data/morning-evening-fixed-rites';
 import { applyMiddayPsalmodyRulesToHourItems } from '../../data/midday-psalmody-rules';
 import { enforceStrictHourSlotUniqueness } from '../../data/hour-slot-integrity';
+import { applySeasonalRubricsToHourItems } from '../../lib/seasonal-canticle-rubrics';
 import {
   getHourLabel,
   getIntlLocale,
@@ -1172,7 +1173,8 @@ export function LiturgyWorkspace({
     try {
       const withMidday = applyMiddaySupplementsToHourItems(
         slotInheritanceResult.sections,
-        currentHour
+        currentHour,
+        effectiveSeason
       );
       const withInvitatory = applyInvitatoryPsalmSelectionToHourItems(
         withMidday,
@@ -1267,9 +1269,14 @@ export function LiturgyWorkspace({
         withStrictSingleSlots,
         currentHour
       );
+      const withSeasonalRubrics = applySeasonalRubricsToHourItems(
+        withFixedRites.sections,
+        currentHour,
+        effectiveSeason
+      );
 
       return {
-        sections: ensureUniqueHourSectionIds(withFixedRites.sections),
+        sections: ensureUniqueHourSectionIds(withSeasonalRubrics),
         invitatoryPsalmSectionId: withInvitatory.invitatoryPsalmSectionId,
         complineHymnSectionId: withCompline.complineHymnSectionId,
         complineMarianSectionId: withMarianAndResponsory.complineMarianSectionId,
@@ -2720,25 +2727,63 @@ export function LiturgyWorkspace({
                     )}
                     {(() => {
                       const isReadingSection = isScriptureReadingTitle(sectionTitle);
+                      const isMagnificatSection =
+                        /thánh\s*ca\s*tin\s*mừng.*linh\s*hồn\s*tôi\s*ngợi\s*khen/i.test(
+                          sectionTitle
+                        );
                       return (
                         <div
                           className={
                             isReadingSection
                               ? 'flex items-center justify-between gap-2 min-w-0'
-                              : 'flex flex-wrap items-center justify-between gap-2'
+                              : isMagnificatSection
+                                ? 'flex items-start justify-between gap-2 min-w-0'
+                                : 'flex flex-wrap items-center justify-between gap-2'
                           }
-                          data-testid={isReadingSection ? 'reading-section-header' : undefined}
+                          data-testid={
+                            isReadingSection
+                              ? 'reading-section-header'
+                              : isMagnificatSection
+                                ? 'magnificat-section-header'
+                                : undefined
+                          }
                         >
-                          <h3
-                            className={`font-reader-subheading font-semibold${isReadingSection ? ' shrink-0' : ''}`}
-                            style={{ color: 'var(--v-rubric)' }}
-                          >
-                            {sectionTitle}
-                          </h3>
+                          {isMagnificatSection ? (
+                            <div className="min-w-0 flex-1">
+                              <h3
+                                className="font-reader-subheading font-semibold uppercase tracking-wide flex items-start gap-1.5 leading-snug"
+                                style={{ color: 'var(--v-rubric)' }}
+                                data-testid="magnificat-section-heading"
+                              >
+                                <span aria-hidden="true" className="shrink-0">
+                                  —
+                                </span>
+                                <BookOpen
+                                  className="w-4 h-4 shrink-0 mt-1"
+                                  aria-hidden="true"
+                                />
+                                <span>{sectionTitle}</span>
+                              </h3>
+                              <p
+                                className="font-reader-note italic font-medium mt-0.5 pl-6"
+                                style={{ color: 'var(--v-rubric)' }}
+                                data-testid="magnificat-section-citation"
+                              >
+                                {localizeCitation(section.citation || 'Lc 1,46-55', lang)}
+                              </p>
+                            </div>
+                          ) : (
+                            <h3
+                              className={`font-reader-subheading font-semibold${isReadingSection ? ' shrink-0' : ''}`}
+                              style={{ color: 'var(--v-rubric)' }}
+                            >
+                              {sectionTitle}
+                            </h3>
+                          )}
                           <div
                             className={`flex items-center justify-end gap-2${isReadingSection ? ' min-w-0' : ' shrink-0'}`}
                           >
-                            {section.citation && (
+                            {section.citation && !isMagnificatSection && (
                               <span
                                 data-testid={isReadingSection ? 'reading-citation' : undefined}
                                 className={

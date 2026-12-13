@@ -30,23 +30,23 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeIte
 }
 
 test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated schema versions accurately', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.13.5');
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.13.7');
   assert.equal(compareDataSchemaVersion(null, DATA_SCHEMA_VERSION), -1);
-  assert.equal(compareDataSchemaVersion('2026.12.13.4', '2026.12.13.5'), -1);
-  assert.equal(compareDataSchemaVersion('2026.12.13.5', '2026.12.13.5'), 0);
-  assert.equal(compareDataSchemaVersion('2026.12.14.0', '2026.12.13.5'), 1);
+  assert.equal(compareDataSchemaVersion('2026.12.13.6', '2026.12.13.7'), -1);
+  assert.equal(compareDataSchemaVersion('2026.12.13.7', '2026.12.13.7'), 0);
+  assert.equal(compareDataSchemaVersion('2026.12.14.0', '2026.12.13.7'), 1);
 
   assert.equal(needsDataSchemaUpgrade(null), true);
-  assert.equal(needsDataSchemaUpgrade('2026.12.13.4'), true);
-  assert.equal(needsDataSchemaUpgrade('2026.12.13.5'), false);
+  assert.equal(needsDataSchemaUpgrade('2026.12.13.6'), true);
+  assert.equal(needsDataSchemaUpgrade('2026.12.13.7'), false);
   assert.equal(needsDataSchemaUpgrade('2027.01.01.0'), false);
 });
 
 test('loadStoredDataSchemaVersion and saveStoredDataSchemaVersion round-trip cleanly', () => {
   const storage = createMemoryStorage();
   assert.equal(loadStoredDataSchemaVersion(storage), null);
-  saveStoredDataSchemaVersion('2026.12.13.5', storage);
-  assert.equal(loadStoredDataSchemaVersion(storage), '2026.12.13.5');
+  saveStoredDataSchemaVersion('2026.12.13.7', storage);
+  assert.equal(loadStoredDataSchemaVersion(storage), '2026.12.13.7');
 });
 
 test('resolveEffectiveBranchCode prioritizes Tu Hoi CM on first visit and schema upgrades while preserving current-version selections', () => {

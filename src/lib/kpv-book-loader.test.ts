@@ -384,9 +384,17 @@ test('resolveVerbatimPdfHourSections resolves liturgically accurate hours across
     assert.ok(dec6Ep2.res);
     assert.equal(dec6Ep2.res.sections.length, 11);
     assert.equal(dec6Ep2.res.sections[0].titleByLang.vi, 'Giáo đầu');
-    assert.ok(
-      dec6Ep2.res.sections.some((s) => s.titleByLang.vi === 'Thánh ca Tin Mừng "Linh hồn tôi ngợi khen Đức Chúa"'),
-      'Magnificat title must be repaired completely'
+    const dec6Mag = dec6Ep2.res.sections.find(
+      (s) => s.titleByLang.vi === 'Thánh ca Tin Mừng “Linh hồn tôi ngợi khen Đức Chúa” (Magnificat)'
+    );
+    assert.ok(dec6Mag, 'Magnificat title must be unified cleanly without line breaks');
+    assert.equal(dec6Mag.citation, 'Lc 1,46-55');
+    assert.equal(
+      dec6Mag.blocksByLang.vi.some((b) =>
+        /chúa["”]?\s*\(?magnificat\)?/i.test(b.text ?? b.lines?.join(' ') ?? '')
+      ),
+      false,
+      'Magnificat body must not contain stray Chúa" (Magnificat) line'
     );
     assert.equal(dec6Ep2.res.sourceLabel.includes('Kinh Chiều I'), false);
 

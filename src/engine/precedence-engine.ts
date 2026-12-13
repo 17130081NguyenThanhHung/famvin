@@ -526,9 +526,18 @@ function evaluateCandidatesForDate(
       ? ov.customPrecedenceBoost
       : 0;
     // Canonical guard: Feasts of Mary & Saints (FEAST, weight 8) NEVER outrank any Sunday (weight 7 or 3).
+    // Exception per Vietnam Proper Calendar (HĐGMVN): Mùng 2 & Mùng 3 Tết Nguyên Đán take precedence
+    // over a Sunday in Ordinary Time (weight 7) — e.g. 2027-02-07 — while STILL yielding to Ash Wednesday (weight 2)
+    // and Sundays of Lent/Advent/Easter (weight 3).
+    const isVietnamTetOrdinaryPrivilege =
+      (cel.moveableFormula === 'TET_DAY_2' || cel.moveableFormula === 'TET_DAY_3') &&
+      (seasonal.season === 'ORDINARY_1' || seasonal.season === 'ORDINARY_2');
     const rawWeight = effectiveRank.precedenceWeight - boost;
-    const effectiveWeight =
-      effectiveRankCode === 'FEAST' ? Math.max(8, rawWeight) : rawWeight;
+    const effectiveWeight = isVietnamTetOrdinaryPrivilege
+      ? 6
+      : effectiveRankCode === 'FEAST'
+        ? Math.max(8, rawWeight)
+        : rawWeight;
 
     const isCongregationProper =
       cel.calendarScope === 'VINCENTIAN_FAMILY' ||
@@ -857,13 +866,19 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
   // - Shown on Memorials (Obligatory / Optional), Privileged Weekdays with commemorations,
   //   or when multiple Feasts/Memorials coincide on the same day.
   const availableOptions: InDayLiturgicalOption[] = [];
-  const topWeight = primary.effectiveRank.precedenceWeight;
+  const topWeight = primary.effectiveWeight;
+  const hasVietnameseTraditionalPastoralOption = nonSeasonalCands.some(
+    (c) =>
+      c.celebration.moveableFormula === 'TET_EVE_TAT_NIEN' ||
+      c.celebration.moveableFormula === 'TET_EVE_GIAO_THUA' ||
+      c.celebration.moveableFormula === 'MID_AUTUMN_FESTIVAL'
+  );
 
   const shouldOfferOptions =
     !isFirstVespersActive &&
-    topWeight >= 8 &&
     nonSeasonalCands.length >= 1 &&
-    (topWeight >= 9 || nonSeasonalCands.length >= 2);
+    ((topWeight >= 8 && (topWeight >= 9 || nonSeasonalCands.length >= 2)) ||
+      (hasVietnameseTraditionalPastoralOption && topWeight >= 6));
 
   if (shouldOfferOptions) {
     const properCands = nonSeasonalCands.filter((c) => c.isCongregationProper);
@@ -953,7 +968,7 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
       for (const g of generalCands) {
         availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
       }
-    } else if (properCands.length > 0) {
+    } else if (properCands.length > 0 && primary.isCongregationProper) {
       // Keep canonical & tested ordering: Proper Congregation -> Seasonal Weekday -> General Roman Memorial(s)
       for (const p of properCands) {
         availableOptions.push(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
@@ -965,9 +980,12 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
         availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
       }
     } else {
-      // General Roman / Vietnam Memorial(s) on a regular weekday: Memorial(s) first, then Seasonal Weekday
+      // General Roman / Vietnam Feast or Memorial wins primary: keep primary first, then coinciding Vincentian/General options
       for (const g of generalCands) {
         availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+      }
+      for (const p of properCands) {
+        availableOptions.push(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
       }
       if (seasonalCand && topWeight >= 10) {
         availableOptions.push(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
@@ -1048,6 +1066,7 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     calendarSourceLabel: getCalendarSourceLabel(primary, lang),
     sourceMonth: primary.sourceMonth,
     sourceDay: primary.sourceDay,
+    vietnameseLunarDate: seasonalToday.vietnameseLunarDate,
     primaryCelebration: {
       id: primary.celebration.id,
       slug: primary.celebration.slug,

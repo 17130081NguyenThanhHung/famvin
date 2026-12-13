@@ -1,5 +1,8 @@
 import type { LiturgicalColor, LiturgicalSeasonCode } from '../types/liturgy';
-import { getVietnameseTetDay } from './lunar-tet';
+import {
+  getVietnameseLunarLiturgicalEvents,
+  type VietnameseLunarDate,
+} from './lunar-tet';
 
 export interface SeasonalCalendarContext {
   localDateISO: string;
@@ -25,6 +28,8 @@ export interface SeasonalCalendarContext {
   isEasterOctave: boolean; // Easter Monday – Easter Saturday
   /** Sub-period of Christmas Time: Octave (Dec 25–31), Before Epiphany (Jan 2–7 < Epiphany), After Epiphany (T.2 SHL – T.7 SHL) */
   christmasSubPeriod?: 'OCTAVE' | 'BEFORE_EPIPHANY' | 'AFTER_EPIPHANY';
+  /** Vietnamese Lunar Calendar date (Asia/Ho_Chi_Minh, UTC+7) */
+  vietnameseLunarDate?: VietnameseLunarDate;
 }
 
 function makeUTCDate(year: number, month: number, day: number): Date {
@@ -186,6 +191,7 @@ export interface MoveableFeastsForYear {
   corpusChristi: string;       // E + 63 (Vietnam: Sunday after Trinity)
   sacredHeart: string;         // E + 68 (Friday after Corpus Christi)
   immaculateHeart: string;     // E + 69 (Saturday after Sacred Heart)
+  vietnameseMartyrsSunday: string; // Penultimate Sunday (Sunday before Christ the King, Vietnam Proper)
   christTheKing: string;       // Sunday before 1st Sunday of Advent
   firstSundayOfAdvent: string; // Sunday nearest Nov 30
   holyFamily: string;          // Sunday in Christmas Octave, or Fri Dec 30
@@ -217,6 +223,7 @@ export function calculateMoveableFeastsForYear(year: number): MoveableFeastsForY
     corpusChristi: toISODateUTC(addDaysUTC(easter, 63)),
     sacredHeart: toISODateUTC(addDaysUTC(easter, 68)),
     immaculateHeart: toISODateUTC(addDaysUTC(easter, 69)),
+    vietnameseMartyrsSunday: toISODateUTC(addDaysUTC(firstAdvent, -14)),
     christTheKing: toISODateUTC(addDaysUTC(firstAdvent, -7)),
     firstSundayOfAdvent: toISODateUTC(firstAdvent),
     holyFamily: toISODateUTC(calculateHolyFamilyUTC(year)),
@@ -248,6 +255,7 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
   const baptismOfLord = calculateBaptismOfLordUTC(year);
   const holyFamily = calculateHolyFamilyUTC(year);
   const christKing = addDaysUTC(adventThisYear, -7);
+  const vietnameseMartyrsSunday = addDaysUTC(adventThisYear, -14);
 
   let season: LiturgicalSeasonCode = 'ORDINARY_1';
   let seasonWeek = 1;
@@ -306,7 +314,7 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     season = 'ORDINARY_2';
     const daysToChristKing = diffDaysUTC(christKing, date);
     const weeksBeforeChristKing = Math.ceil(daysToChristKing / 7);
-    seasonWeek = Math.max(6, Math.min(34, 34 - weeksBeforeChristKing));
+    seasonWeek = Math.max(5, Math.min(34, 34 - weeksBeforeChristKing));
     if (isSunday && date.getTime() === christKing.getTime()) seasonWeek = 34;
     psalterWeek = (((seasonWeek - 1) % 4) + 1) as 1 | 2 | 3 | 4;
     seasonColor = date.getTime() === christKing.getTime() ? 'WHITE' : 'GREEN';
@@ -349,15 +357,20 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
   if (date.getTime() === holyFamily.getTime()) {
     moveableFeastKeys.push('HOLY_FAMILY');
   }
+  if (date.getTime() === vietnameseMartyrsSunday.getTime()) {
+    moveableFeastKeys.push('VIETNAMESE_MARTYRS_SUNDAY');
+  }
   if (date.getTime() === christKing.getTime()) {
     moveableFeastKeys.push('CHRIST_THE_KING');
   }
 
-  // Vietnamese Lunar New Year (Tết Nguyên Đán: Mùng 1, Mùng 2, Mùng 3)
+  // Vietnamese Lunar Calendar observances (29/30 Tết Tất Niên & Giao Thừa, Mùng 1–3 Tết, Rằm tháng 8 Trung Thu)
+  let vietnameseLunarDate: VietnameseLunarDate | undefined;
   try {
-    const tetMatch = getVietnameseTetDay(normalizedDateISO);
-    if (tetMatch) {
-      moveableFeastKeys.push(`TET_DAY_${tetMatch.dayNumber}`);
+    const lunarMatch = getVietnameseLunarLiturgicalEvents(normalizedDateISO);
+    vietnameseLunarDate = lunarMatch.lunarDate;
+    for (const key of lunarMatch.eventKeys) {
+      moveableFeastKeys.push(key);
     }
   } catch {
     // Ignore lunar lookup errors so seasonal resolution remains resilient
@@ -403,5 +416,6 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     isHolyWeek,
     isEasterOctave,
     christmasSubPeriod,
+    vietnameseLunarDate,
   };
 }

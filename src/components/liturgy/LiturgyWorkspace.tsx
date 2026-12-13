@@ -77,6 +77,7 @@ import { CopyLinkButton } from '../common/CopyLinkButton';
 import { ShareContentButton } from '../common/ShareContentButton';
 import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
+import { MassRubricsGuideCard } from './MassRubricsGuideCard';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
 import { stripOuterQuotes } from '../../services/saints-enrichment';
 import { useAppData } from '../../context/AppDataContext';
@@ -466,7 +467,12 @@ export function LiturgyWorkspace({
       : null);
 
   // Reset selected option when day, branch, First Vespers state, or default option changes (without wiping deep-linked or bookmarked hour)
-  const defaultOptionId = resolvedDay.availableOptions[0]?.optionId ?? null;
+  const defaultOptionId =
+    resolvedDay.availableOptions.find(
+      (o) => o.celebrationId === resolvedDay.primaryCelebration.id
+    )?.optionId ??
+    resolvedDay.availableOptions[0]?.optionId ??
+    null;
   useEffect(() => {
     setSelectedOptionId(defaultOptionId);
     const dayBranchKey = `${resolvedDay.localDateISO}|${prefs.branchCode}`;
@@ -1671,6 +1677,23 @@ export function LiturgyWorkspace({
                 <span>
                   {t('psalterWeek', lang)} {effectivePsalterWeek}
                 </span>
+                <span aria-hidden="true">·</span>
+                <span data-testid="liturgical-cycle-label">
+                  {lang === 'vi'
+                    ? `Năm ${resolvedDay.sundayCycle} · Năm ${resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II'}`
+                    : `Year ${resolvedDay.sundayCycle} · Cycle ${resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II'}`}
+                </span>
+                {resolvedDay.vietnameseLunarDate?.isTraditionalDay && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span
+                      data-testid="vietnamese-lunar-date-label"
+                      style={{ color: 'var(--v-rubric)' }}
+                    >
+                      {resolvedDay.vietnameseLunarDate.labelVi}
+                    </span>
+                  </>
+                )}
               </div>
 
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight leading-tight">
@@ -2408,6 +2431,7 @@ export function LiturgyWorkspace({
           data-testid="liturgy-reading-canvas"
           className="w-full scroll-mt-[128px] lg:scroll-mt-[140px]"
         >
+          <MassRubricsGuideCard resolvedDay={resolvedDay} lang={lang} />
           <VincentianMissalWorkspace
             lang={lang}
             localDateISO={resolvedDay.localDateISO}
@@ -2976,6 +3000,8 @@ export function LiturgyWorkspace({
                 </p>
               )}
             </header>
+
+            <MassRubricsGuideCard resolvedDay={resolvedDay} lang={lang} />
 
             <div className="space-y-10">
               {massReadings.map((reading) => {

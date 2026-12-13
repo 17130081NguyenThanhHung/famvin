@@ -175,6 +175,17 @@ export interface ResolvedLiturgicalDay {
   /** Original fixed month/day for KPV Sanctorale lookup (especially when canonically transferred) */
   sourceMonth?: number;
   sourceDay?: number;
+  /** Vietnamese Lunar Calendar date (UTC+7 / Asia/Ho_Chi_Minh) for traditional Vietnamese Church observances */
+  vietnameseLunarDate?: {
+    day: number;
+    month: number;
+    year: number;
+    isLeapMonth: boolean;
+    canChiYearVi: string;
+    labelVi: string;
+    isTetEve: boolean;
+    isTraditionalDay: boolean;
+  };
   primaryCelebration: {
     id: string;
     slug: string;

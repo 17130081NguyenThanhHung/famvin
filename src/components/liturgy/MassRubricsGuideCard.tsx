@@ -9,6 +9,10 @@ import type { ResolvedLiturgicalDay } from '../../types/liturgy';
 
 interface MassRubricsGuideCardProps {
   resolvedDay: ResolvedLiturgicalDay;
+  activeCelebration?: {
+    slug: string;
+    rankCode: string;
+  };
   lang: string;
 }
 
@@ -41,10 +45,25 @@ const STATUS_STYLE: Record<
 
 export const MassRubricsGuideCard: React.FC<MassRubricsGuideCardProps> = ({
   resolvedDay,
+  activeCelebration,
   lang,
 }) => {
   const [expanded, setExpanded] = useState(false);
-  const rubrics = useMemo(() => evaluateMassRubricsIM372(resolvedDay), [resolvedDay]);
+  const rubrics = useMemo(
+    () =>
+      evaluateMassRubricsIM372({
+        season: resolvedDay.season,
+        localDateISO: resolvedDay.localDateISO,
+        primaryCelebration: activeCelebration
+          ? {
+              ...resolvedDay.primaryCelebration,
+              slug: activeCelebration.slug,
+              rankCode: activeCelebration.rankCode,
+            }
+          : resolvedDay.primaryCelebration,
+      }),
+    [resolvedDay, activeCelebration]
+  );
   const isVi = lang === 'vi';
 
   const renderCodeCell = (item: MassRubricItem) => {

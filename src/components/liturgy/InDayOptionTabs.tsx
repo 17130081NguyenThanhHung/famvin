@@ -31,7 +31,9 @@ export function InDayOptionTabs({
   const gridCols =
     options.length === 2
       ? 'grid-cols-1 sm:grid-cols-2'
-      : 'grid-cols-1 md:grid-cols-3';
+      : options.length === 3
+        ? 'grid-cols-1 md:grid-cols-3'
+        : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4';
 
   return (
     <section
@@ -66,6 +68,7 @@ export function InDayOptionTabs({
               type="button"
               onClick={() => onSelect(opt)}
               aria-pressed={active}
+              data-testid={`option-btn-${opt.celebrationSlug}`}
               data-option-type={opt.optionType}
               data-commemoration={isComm ? 'true' : undefined}
               className="text-left px-3.5 py-2.5 rounded-lg border transition-all min-h-[48px] cursor-pointer"

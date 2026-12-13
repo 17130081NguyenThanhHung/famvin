@@ -579,6 +579,110 @@ const MOVEABLE_CELEBRATIONS_SEED: CompactMoveableSeed[] = [
   ['CHRIST_THE_KING', 'christ-the-king', 'SOLEMNITY_LORD', 'WHITE', 'Lễ Đức Giêsu Kitô Vua Vũ Trụ', 'Our Lord Jesus Christ, King of the Universe', 'Chúa Nhật XXXIV Mùa Thường Niên · Kết thúc Năm Phụng Vụ', '34th and Last Sunday in Ordinary Time'],
 ];
 
+const VIETNAM_TRADITIONAL_EXTRA_TRANSLATIONS: Record<
+  string,
+  Record<string, { title: string; subtitle?: string }>
+> = {
+  'tet-eve-tat-nien': {
+    fr: {
+      title: 'Veille du Nouvel An Lunaire · Messe d’Action de Grâce (Tất Niên)',
+      subtitle: 'Tradition catholique vietnamienne · Fin d’année lunaire',
+    },
+    es: {
+      title: 'Víspera del Año Nuevo Lunar · Misa de Acción de Gracias (Tất Niên)',
+      subtitle: 'Tradición católica vietnamita · Fin del año lunar',
+    },
+    it: {
+      title: 'Vigilia del Capodanno Lunare · Messa di Ringraziamento (Tất Niên)',
+      subtitle: 'Tradizione cattolica vietnamita · Fine dell’anno lunare',
+    },
+  },
+  'tet-eve-giao-thua': {
+    fr: {
+      title: 'Veille du Nouvel An Lunaire · Messe de Minuit (Giao Thừa)',
+      subtitle: 'Passage à la Nouvelle Année lunaire (Vietnam)',
+    },
+    es: {
+      title: 'Víspera del Año Nuevo Lunar · Misa de Medianoche (Giao Thừa)',
+      subtitle: 'Bienvenida al Año Nuevo lunar (Vietnam)',
+    },
+    it: {
+      title: 'Vigilia del Capodanno Lunare · Messa di Mezzanotte (Giao Thừa)',
+      subtitle: 'Accoglienza del Nuovo Anno lunare (Vietnam)',
+    },
+  },
+  'tet-nguyen-dan-mung-1': {
+    fr: {
+      title: 'Nouvel An Lunaire (Jour 1) · Messe pour la Paix',
+      subtitle: 'Action de grâce et prière pour la paix (Propre du Vietnam)',
+    },
+    es: {
+      title: 'Año Nuevo Lunar (Día 1) · Misa por la Paz',
+      subtitle: 'Acción de gracias y oración por la paz (Propio de Vietnam)',
+    },
+    it: {
+      title: 'Capodanno Lunare (Giorno 1) · Messa per la Pace',
+      subtitle: 'Ringraziamento e preghiera per la pace (Proprio del Vietnam)',
+    },
+  },
+  'tet-nguyen-dan-mung-2': {
+    fr: {
+      title: 'Nouvel An Lunaire (Jour 2) · Vénération des Ancêtres et Parents',
+      subtitle: 'Piété filiale · Prière pour les ancêtres et les parents (Vietnam)',
+    },
+    es: {
+      title: 'Año Nuevo Lunar (Día 2) · Veneración de los Antepasados y Padres',
+      subtitle: 'Piedad filial · Oración por los antepasados y padres (Vietnam)',
+    },
+    it: {
+      title: 'Capodanno Lunare (Giorno 2) · Venerazione degli Antenati e Genitori',
+      subtitle: 'Pietà filiale · Preghiera per gli antenati e genitori (Vietnam)',
+    },
+  },
+  'tet-nguyen-dan-mung-3': {
+    fr: {
+      title: 'Nouvel An Lunaire (Jour 3) · Sanctification du Travail Humain',
+      subtitle: 'Bénédiction du travail au début de l’année (Vietnam)',
+    },
+    es: {
+      title: 'Año Nuevo Lunar (Día 3) · Santificación del Trabajo Humano',
+      subtitle: 'Bendición del trabajo al comienzo del año (Vietnam)',
+    },
+    it: {
+      title: 'Capodanno Lunare (Giorno 3) · Santificazione del Lavoro Umano',
+      subtitle: 'Benedizione del lavoro all’inizio dell’anno (Vietnam)',
+    },
+  },
+  'mid-autumn-festival': {
+    fr: {
+      title: 'Fête de la Mi-Automne · Messe pour les Enfants',
+      subtitle: '15e jour du 8e mois lunaire · Prière pour les enfants (Vietnam)',
+    },
+    es: {
+      title: 'Fiesta del Medio Otoño · Misa por los Niños',
+      subtitle: 'Día 15 del 8.º mes lunar · Oración por los niños (Vietnam)',
+    },
+    it: {
+      title: 'Festa di Metà Autunno · Messa per i Bambini',
+      subtitle: '15º giorno dell’8º mese lunare · Preghiera per i bambini (Vietnam)',
+    },
+  },
+  'vietnamese-martyrs-solemn-sunday': {
+    fr: {
+      title: 'Solennité des Saints Martyrs du Vietnam (Avant-dernier Dimanche)',
+      subtitle: 'Dimanche précédant le Christ Roi · Propre du Vietnam',
+    },
+    es: {
+      title: 'Solemnidad de los Santos Mártires de Vietnam (Penúltimo Domingo)',
+      subtitle: 'Domingo anterior a Cristo Rey · Propio de Vietnam',
+    },
+    it: {
+      title: 'Solennità dei Santi Martiri del Vietnam (Penultima Domenica)',
+      subtitle: 'Domenica precedente Cristo Re · Proprio del Vietnam',
+    },
+  },
+};
+
 export const ROMAN_VIETNAM_CELEBRATIONS: CelebrationRecord[] = [
   ...FIXED_SANCTORALE_SEED.map(
     ([
@@ -633,6 +737,7 @@ export const ROMAN_VIETNAM_CELEBRATIONS: CelebrationRecord[] = [
       linkedSaintIds: [],
       isVietnamProper: Boolean(isVietnamProper),
       translations: {
+        ...(VIETNAM_TRADITIONAL_EXTRA_TRANSLATIONS[slug] ?? {}),
         vi: { title: viTitle, ...(viSub ? { subtitle: viSub } : {}) },
         en: { title: enTitle, ...(enSub ? { subtitle: enSub } : {}) },
       },

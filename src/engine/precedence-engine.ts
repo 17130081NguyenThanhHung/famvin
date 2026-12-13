@@ -41,11 +41,29 @@ interface CandidateCelebration {
   effectiveWeight: number;
   isCongregationProper: boolean;
   isVietnamProper: boolean;
+  isVietnamLocalTraditional: boolean;
   isCommemoration: boolean;
   transferredFromISO?: string;
   sourceMonth?: number;
   sourceDay?: number;
 }
+
+/**
+ * Vietnam-exclusive local traditional celebrations that must NEVER hard-erase
+ * the Universal General Roman Calendar or Global Vincentian Proper Calendar:
+ * - In VI: elevated per Vietnam Proper norms while keeping General Roman & Vincentian options 1-tap selectable.
+ * - In EN / FR / ES / IT: Universal General Roman / Vincentian Calendar wins by default,
+ *   while these Vietnam observances remain selectable at the end of the Option Selector.
+ */
+const VIETNAM_LOCAL_TRADITIONAL_FORMULAS = new Set([
+  'TET_EVE_TAT_NIEN',
+  'TET_EVE_GIAO_THUA',
+  'TET_DAY_1',
+  'TET_DAY_2',
+  'TET_DAY_3',
+  'MID_AUTUMN_FESTIVAL',
+  'VIETNAMESE_MARTYRS_SUNDAY',
+]);
 
 const SEASON_LABELS: Record<LiturgicalSeasonCode, Record<string, string>> = {
   ADVENT: { vi: 'Mùa Vọng', en: 'Advent', fr: 'Avent', es: 'Adviento', it: 'Avvento' },
@@ -502,7 +520,19 @@ function evaluateCandidatesForDate(
 
     if (!matches) continue;
 
+    const isVietnameseLocale = lang === 'vi';
+    const isVietnamLocalTraditional = Boolean(
+      cel.moveableFormula && VIETNAM_LOCAL_TRADITIONAL_FORMULAS.has(cel.moveableFormula)
+    );
+
     let effectiveRankCode = baseEffectiveRankCode;
+    // Universal Calendar fidelity for Nov 24 (St. Andrew Dũng-Lạc & Companions):
+    // In Vietnam Proper (VI) it is a Solemnity; on the Universal Roman Calendar (EN/FR/ES/IT)
+    // it is an Obligatory Memorial unless overridden by a branch override.
+    if (!isVietnameseLocale && !ov && cel.slug === 'vietnamese-martyrs') {
+      effectiveRankCode = 'MEMORIAL_OBLIGATORY';
+    }
+
     let effectiveRank =
       safeRanks[effectiveRankCode] ?? safeRanks['WEEKDAY'] ?? SAFE_FALLBACK_WEEKDAY_RANK;
     let effectiveColor: LiturgicalColor =
@@ -526,18 +556,25 @@ function evaluateCandidatesForDate(
       ? ov.customPrecedenceBoost
       : 0;
     // Canonical guard: Feasts of Mary & Saints (FEAST, weight 8) NEVER outrank any Sunday (weight 7 or 3).
-    // Exception per Vietnam Proper Calendar (HĐGMVN): Mùng 2 & Mùng 3 Tết Nguyên Đán take precedence
-    // over a Sunday in Ordinary Time (weight 7) — e.g. 2027-02-07 — while STILL yielding to Ash Wednesday (weight 2)
-    // and Sundays of Lent/Advent/Easter (weight 3).
+    // Locale-aware Vietnam Proper rule:
+    // - In VI: Mùng 2 & Mùng 3 Tết take default precedence over an Ordinary Time Sunday (weight 6 < 7),
+    //   while still yielding to Ash Wednesday (weight 2) and Sundays of Lent/Advent/Easter (weight 3),
+    //   and keeping General Roman & Vincentian options 1-tap selectable.
+    // - In EN / FR / ES / IT: Vietnam-exclusive traditional feasts NEVER override the Universal Roman
+    //   or Global Vincentian calendar by default (weight 14 > WEEKDAY 13), remaining available at the end of options.
     const isVietnamTetOrdinaryPrivilege =
+      isVietnameseLocale &&
       (cel.moveableFormula === 'TET_DAY_2' || cel.moveableFormula === 'TET_DAY_3') &&
       (seasonal.season === 'ORDINARY_1' || seasonal.season === 'ORDINARY_2');
     const rawWeight = effectiveRank.precedenceWeight - boost;
-    const effectiveWeight = isVietnamTetOrdinaryPrivilege
-      ? 6
-      : effectiveRankCode === 'FEAST'
-        ? Math.max(8, rawWeight)
-        : rawWeight;
+    const effectiveWeight =
+      !isVietnameseLocale && isVietnamLocalTraditional
+        ? 14
+        : isVietnamTetOrdinaryPrivilege
+          ? 6
+          : effectiveRankCode === 'FEAST'
+            ? Math.max(8, rawWeight)
+            : rawWeight;
 
     const isCongregationProper =
       cel.calendarScope === 'VINCENTIAN_FAMILY' ||
@@ -554,6 +591,7 @@ function evaluateCandidatesForDate(
       effectiveWeight,
       isCongregationProper,
       isVietnamProper: Boolean(cel.isVietnamProper || cel.calendarScope === 'LOCAL'),
+      isVietnamLocalTraditional,
       isCommemoration,
       transferredFromISO,
       sourceMonth: resolvedSourceMonth,
@@ -602,6 +640,7 @@ function evaluateCandidatesForDate(
     effectiveWeight: seasonalRank.precedenceWeight,
     isCongregationProper: false,
     isVietnamProper: false,
+    isVietnamLocalTraditional: false,
     isCommemoration: false,
   });
 
@@ -862,48 +901,74 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     : undefined;
 
   // Build In-Day Option Tabs:
-  // - Never shown on Triduum, Solemnities, Sundays, Ash Wednesday, Holy Week, Easter Octave, All Souls (weight <= 7)
+  // - Never shown on Triduum, Ash Wednesday, Holy Week, Easter Octave
   // - Shown on Memorials (Obligatory / Optional), Privileged Weekdays with commemorations,
-  //   or when multiple Feasts/Memorials coincide on the same day.
+  //   multiple coinciding Feasts/Memorials, OR any day containing a Vietnam Local Traditional observance
+  //   (Tất Niên/Giao Thừa, Mùng 1–3 Tết, Trung Thu, Chúa Nhật Kính Trọng Thể Các Thánh Tử Đạo VN, 24/11)
+  //   so General Roman, Vincentian Proper, and Vietnam Proper remain 1-tap switchable worldwide.
   const availableOptions: InDayLiturgicalOption[] = [];
   const topWeight = primary.effectiveWeight;
-  const hasVietnameseTraditionalPastoralOption = nonSeasonalCands.some(
-    (c) =>
-      c.celebration.moveableFormula === 'TET_EVE_TAT_NIEN' ||
-      c.celebration.moveableFormula === 'TET_EVE_GIAO_THUA' ||
-      c.celebration.moveableFormula === 'MID_AUTUMN_FESTIVAL'
+  const isVietnameseLocale = lang === 'vi';
+  const vietnamTraditionalCands = nonSeasonalCands.filter(
+    (c) => c.isVietnamLocalTraditional
   );
+  const isNov24MartyrsDay = nonSeasonalCands.some(
+    (c) => c.celebration.slug === 'vietnamese-martyrs'
+  );
+  const hasVietnamMultiOptionDay =
+    vietnamTraditionalCands.length > 0 || (isNov24MartyrsDay && todayCandidates.length >= 2);
+
+  const isStrictNoOverrideDay =
+    primary.effectiveRank.code === 'TRIDUUM' ||
+    primary.effectiveRank.code === 'ASH_WEDNESDAY' ||
+    primary.effectiveRank.code === 'PRIVILEGED_WEEKDAY_HOLY_WEEK' ||
+    primary.effectiveRank.code === 'EASTER_OCTAVE';
 
   const shouldOfferOptions =
     !isFirstVespersActive &&
+    !isStrictNoOverrideDay &&
     nonSeasonalCands.length >= 1 &&
     ((topWeight >= 8 && (topWeight >= 9 || nonSeasonalCands.length >= 2)) ||
-      (hasVietnameseTraditionalPastoralOption && topWeight >= 6));
+      (hasVietnamMultiOptionDay && todayCandidates.length >= 2));
 
   if (shouldOfferOptions) {
-    const properCands = nonSeasonalCands.filter((c) => c.isCongregationProper);
-    const generalCands = nonSeasonalCands.filter((c) => !c.isCongregationProper);
+    const properCands = nonSeasonalCands.filter(
+      (c) => c.isCongregationProper && !c.isVietnamLocalTraditional
+    );
+    const generalCands = nonSeasonalCands.filter(
+      (c) => !c.isCongregationProper && !c.isVietnamLocalTraditional
+    );
 
     const optProperPrefix =
       lang === 'vi'
         ? 'Lễ riêng GĐVS:'
         : lang === 'fr'
-          ? 'Propre :'
+          ? 'Propre FV :'
           : lang === 'es'
-            ? 'Propio:'
+            ? 'Propio FV:'
             : lang === 'it'
-              ? 'Proprio:'
+              ? 'Proprio FV:'
               : 'Vincentian Proper:';
     const optSeasonalLabel =
-      lang === 'vi'
-        ? `Ngày thường trong mùa (${seasonalContextTitle})`
-        : lang === 'fr'
-          ? `Férie du temps (${seasonalContextTitle})`
-          : lang === 'es'
-            ? `Feria del tiempo (${seasonalContextTitle})`
-            : lang === 'it'
-              ? `Feria del tempo (${seasonalContextTitle})`
-              : `Seasonal Weekday (${seasonalContextTitle})`;
+      seasonalToday.isSunday
+        ? lang === 'vi'
+          ? `Lịch Chung Rôma: ${seasonalContextTitle}`
+          : lang === 'fr'
+            ? `Calendrier Romain : ${seasonalContextTitle}`
+            : lang === 'es'
+              ? `Calendario Romano: ${seasonalContextTitle}`
+              : lang === 'it'
+                ? `Calendario Romano: ${seasonalContextTitle}`
+                : `General Roman: ${seasonalContextTitle}`
+        : lang === 'vi'
+          ? `Ngày thường trong mùa (${seasonalContextTitle})`
+          : lang === 'fr'
+            ? `Férie du temps (${seasonalContextTitle})`
+            : lang === 'es'
+              ? `Feria del tiempo (${seasonalContextTitle})`
+              : lang === 'it'
+                ? `Feria del tempo (${seasonalContextTitle})`
+                : `Seasonal Weekday (${seasonalContextTitle})`;
     const optGeneralPrefix =
       lang === 'vi'
         ? 'Lịch chung:'
@@ -914,6 +979,16 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
             : lang === 'it'
               ? 'Calendario Generale:'
               : 'General Calendar:';
+    const optVietnamPrefix =
+      lang === 'vi'
+        ? 'Lễ truyền thống VN:'
+        : lang === 'fr'
+          ? 'Propre du Vietnam :'
+          : lang === 'es'
+            ? 'Propio de Vietnam:'
+            : lang === 'it'
+              ? 'Proprio del Vietnam:'
+              : 'Vietnam Proper:';
 
     const formatCommemorationLabel = (title: string): string => {
       if (lang === 'vi') return `+ Kỷ niệm ${title} (Thêm lời nguyện)`;
@@ -935,7 +1010,9 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
             ? `opt-proper-${cand.celebration.id}`
             : optionType === 'SEASONAL_WEEKDAY'
               ? `opt-seasonal-${cand.celebration.id}`
-              : `opt-general-${cand.celebration.id}`,
+              : optionType === 'VIETNAM_TRADITIONAL'
+                ? `opt-vietnam-${cand.celebration.id}`
+                : `opt-general-${cand.celebration.id}`,
         optionType,
         label:
           optionType === 'SEASONAL_WEEKDAY'
@@ -959,46 +1036,91 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
       };
     };
 
-    if (primary.celebration.celebrationType === 'WEEKDAY_SEASONAL' && seasonalCand) {
-      // Privileged weekday (Lent / Dec 17-24 / Christmas Octave) wins primary; memorials are secondary commemorations
-      availableOptions.push(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+    const pushUniqueOption = (opt: InDayLiturgicalOption) => {
+      if (!availableOptions.some((existing) => existing.celebrationId === opt.celebrationId)) {
+        availableOptions.push(opt);
+      }
+    };
+
+    if (hasVietnamMultiOptionDay) {
+      // Structured global multi-option presentation:
+      // 1. General Roman Calendar (Obligatory/Higher Roman celebration + Seasonal Sunday/Weekday)
+      // 2. Vincentian Family Proper (if any on this day)
+      // 3. Vietnam Traditional / Proper (in VI: slot 3 before Optional Memorials; in EN/FR/ES/IT: at the very end)
+      // 4. General Roman Optional Memorials (if any)
+      const generalCoreCands = generalCands.filter(
+        (c) => c.effectiveRank.code !== 'MEMORIAL_OPTIONAL'
+      );
+      const generalOptionalCands = generalCands.filter(
+        (c) => c.effectiveRank.code === 'MEMORIAL_OPTIONAL'
+      );
+
+      for (const g of generalCoreCands) {
+        pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+      }
+      if (seasonalCand) {
+        pushUniqueOption(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+      }
       for (const p of properCands) {
-        availableOptions.push(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+        pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+      }
+
+      if (isVietnameseLocale) {
+        for (const vn of vietnamTraditionalCands) {
+          pushUniqueOption(toOption(vn, 'VIETNAM_TRADITIONAL', optVietnamPrefix));
+        }
+        for (const optG of generalOptionalCands) {
+          pushUniqueOption(toOption(optG, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        }
+      } else {
+        for (const optG of generalOptionalCands) {
+          pushUniqueOption(toOption(optG, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        }
+        for (const vn of vietnamTraditionalCands) {
+          pushUniqueOption(toOption(vn, 'VIETNAM_TRADITIONAL', optVietnamPrefix));
+        }
+      }
+    } else if (primary.celebration.celebrationType === 'WEEKDAY_SEASONAL' && seasonalCand) {
+      // Privileged weekday (Lent / Dec 17-24 / Christmas Octave) wins primary; memorials are secondary commemorations
+      pushUniqueOption(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+      for (const p of properCands) {
+        pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
       }
       for (const g of generalCands) {
-        availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
       }
     } else if (properCands.length > 0 && primary.isCongregationProper) {
       // Keep canonical & tested ordering: Proper Congregation -> Seasonal Weekday -> General Roman Memorial(s)
       for (const p of properCands) {
-        availableOptions.push(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+        pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
       }
       if (seasonalCand && topWeight >= 10) {
-        availableOptions.push(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+        pushUniqueOption(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
       }
       for (const g of generalCands) {
-        availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
       }
     } else {
-      // General Roman / Vietnam Feast or Memorial wins primary: keep primary first, then coinciding Vincentian/General options
+      // General Roman Feast or Memorial wins primary: keep primary first, then coinciding Vincentian/General options
       for (const g of generalCands) {
-        availableOptions.push(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
       }
       for (const p of properCands) {
-        availableOptions.push(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+        pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
       }
       if (seasonalCand && topWeight >= 10) {
-        availableOptions.push(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+        pushUniqueOption(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
       }
     }
   }
 
   // Build coinciding Vincentian commemorations when a higher-precedence day (Solemnity, Sunday,
-  // Ash Wednesday, Holy Week, Easter Octave, All Souls) outranks a Vincentian celebration on the same date.
+  // Ash Wednesday, Holy Week, Easter Octave, All Souls) outranks a Vincentian celebration on the same date
+  // AND no interactive Option Selector already surfaces that Vincentian saint.
   // Example: March 19 (Solemnity of St. Joseph) + Bl. Matilde Téllez Robles;
   //          Feb 18, 2026 (Ash Wednesday) + St. Francis Régis Clet.
   const coincidingCommemorations: InDayLiturgicalOption[] = [];
-  if (!isFirstVespersActive && topWeight <= 7) {
+  if (!isFirstVespersActive && topWeight <= 7 && availableOptions.length === 0) {
     const secondaryVincentian = nonSeasonalCands.filter(
       (c) => c.isCongregationProper && c.celebration.id !== primary.celebration.id
     );

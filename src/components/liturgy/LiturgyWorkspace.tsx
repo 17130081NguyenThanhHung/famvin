@@ -1406,9 +1406,15 @@ export function LiturgyWorkspace({
     }
 
     const rankCodeText = typeof displayedCelebration.rankCode === 'string' ? displayedCelebration.rankCode : '';
+    const isSundayDate = new Date(`${resolvedDay.localDateISO}T00:00:00Z`).getUTCDay() === 0;
+    const effectiveHasSecondReading =
+      rankCodeText.includes('SOLEMNITY') ||
+      rankCodeText.includes('SUNDAY') ||
+      rankCodeText === 'TRIDUUM' ||
+      (rankCodeText === 'FEAST_LORD' && isSundayDate);
     return cmsRaw.filter((item) => {
       if (item.partType === 'SECOND_READING') {
-        return resolvedDay.hasSecondReading || rankCodeText.includes('SOLEMNITY');
+        return effectiveHasSecondReading;
       }
       return true;
     });
@@ -1683,17 +1689,18 @@ export function LiturgyWorkspace({
                     ? `Năm ${resolvedDay.sundayCycle} · Năm ${resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II'}`
                     : `Year ${resolvedDay.sundayCycle} · Cycle ${resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II'}`}
                 </span>
-                {resolvedDay.vietnameseLunarDate?.isTraditionalDay && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span
-                      data-testid="vietnamese-lunar-date-label"
-                      style={{ color: 'var(--v-rubric)' }}
-                    >
-                      {resolvedDay.vietnameseLunarDate.labelVi}
-                    </span>
-                  </>
-                )}
+                {resolvedDay.vietnameseLunarDate?.isTraditionalDay &&
+                  (lang === 'vi' || activeOption?.optionType === 'VIETNAM_TRADITIONAL') && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        data-testid="vietnamese-lunar-date-label"
+                        style={{ color: 'var(--v-rubric)' }}
+                      >
+                        {resolvedDay.vietnameseLunarDate.labelVi}
+                      </span>
+                    </>
+                  )}
               </div>
 
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight leading-tight">
@@ -2187,13 +2194,22 @@ export function LiturgyWorkspace({
       </section>
       )}
 
-      {/* In-day Option Tabs (appears automatically on Memorials / multi-feast days; hidden in Distraction-Free & Missal Modes) */}
-      {!distractionFree && activeSubModule !== 'MISSAL' && (
+      {/* In-day Option Tabs (1-tap switch synced across all 7 Hours, Daily Mass Readings & Vincentian Missal) */}
+      {!distractionFree && (
         <InDayOptionTabs
           title={t('optionTabsTitle', prefs.primaryLanguage)}
           options={resolvedDay.availableOptions}
           selectedOptionId={selectedOptionId}
-          onSelect={(opt) => setSelectedOptionId(opt.optionId)}
+          onSelect={(opt) => {
+            setSelectedOptionId(opt.optionId);
+            setMassReadingMode(opt.optionType === 'SEASONAL_WEEKDAY' ? 'SEASONAL' : 'PROPER');
+            if (opt.optionType === 'PROPER_CONGREGATION' && opt.linkedSaintIds.length > 0) {
+              const linkedSaint = cms.saints.find((s) => opt.linkedSaintIds.includes(s.id));
+              if (linkedSaint) {
+                setSelectedMissalSaintSlug(linkedSaint.slug || linkedSaint.id);
+              }
+            }
+          }}
         />
       )}
 
@@ -2431,7 +2447,11 @@ export function LiturgyWorkspace({
           data-testid="liturgy-reading-canvas"
           className="w-full scroll-mt-[128px] lg:scroll-mt-[140px]"
         >
-          <MassRubricsGuideCard resolvedDay={resolvedDay} lang={lang} />
+          <MassRubricsGuideCard
+            resolvedDay={resolvedDay}
+            activeCelebration={displayedCelebration}
+            lang={lang}
+          />
           <VincentianMissalWorkspace
             lang={lang}
             localDateISO={resolvedDay.localDateISO}
@@ -3001,7 +3021,11 @@ export function LiturgyWorkspace({
               )}
             </header>
 
-            <MassRubricsGuideCard resolvedDay={resolvedDay} lang={lang} />
+            <MassRubricsGuideCard
+              resolvedDay={resolvedDay}
+              activeCelebration={displayedCelebration}
+              lang={lang}
+            />
 
             <div className="space-y-10">
               {massReadings.map((reading) => {

@@ -98,7 +98,11 @@ export interface BranchOverrideRecord {
 
 export interface InDayLiturgicalOption {
   optionId: string;
-  optionType: 'PROPER_CONGREGATION' | 'SEASONAL_WEEKDAY' | 'GENERAL_MEMORIAL';
+  optionType:
+    | 'PROPER_CONGREGATION'
+    | 'SEASONAL_WEEKDAY'
+    | 'GENERAL_MEMORIAL'
+    | 'VIETNAM_TRADITIONAL';
   label: string;
   celebrationId: string;
   celebrationSlug: string;

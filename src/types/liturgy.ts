@@ -158,6 +158,18 @@ export interface ResolvedLiturgicalDay {
   seasonalContextTitle?: string;
   /** ISO date YYYY-MM-DD from which a Solemnity was canonically transferred, if applicable */
   transferredFromISO?: string;
+  /** Solemnities normally fixed on this date that were canonically transferred away (e.g. Vincentian Solemnity coinciding with a Sunday of Advent/Lent/Easter) */
+  transferredOutCelebrations?: Array<{
+    id: string;
+    slug: string;
+    title: string;
+    observedDateISO: string;
+    reason: string;
+  }>;
+  /** Optional vestment color rubric note (e.g. "có thể dùng màu Tím" on Rose Sundays: Advent III & Lent IV) */
+  vestmentColorOptionalNote?: string;
+  /** Canonical season boundary note (e.g. Dec 24 evening Advent -> Christmas; Holy Thursday evening Lent -> Triduum) */
+  seasonTransitionNote?: string;
   /** Calendar provenance badge (e.g., "Lịch Riêng Việt Nam", "Lịch Riêng Gia Đình Vinh Sơn", "Lịch Chung Rôma") */
   calendarSourceLabel?: string;
   /** Original fixed month/day for KPV Sanctorale lookup (especially when canonically transferred) */

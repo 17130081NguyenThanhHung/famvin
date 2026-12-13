@@ -1644,7 +1644,28 @@ export function LiturgyWorkspace({
                         (HERO_VESTMENT_SWATCH[displayedCelebration.color] ?? HERO_VESTMENT_SWATCH.GREEN).border,
                     }}
                   />
-                  <span>{getLiturgicalColorLabel(displayedCelebration.color, lang)}</span>
+                  <span>
+                    {getLiturgicalColorLabel(displayedCelebration.color, lang)}
+                    {displayedCelebration.color === 'ROSE' && (
+                      <span
+                        data-testid="rose-optional-violet-note"
+                        className="normal-case font-normal opacity-85 ml-1"
+                      >
+                        (
+                        {resolvedDay.vestmentColorOptionalNote ??
+                          (lang === 'vi'
+                            ? 'tùy chọn màu Tím'
+                            : lang === 'fr'
+                              ? 'violet facultatif'
+                              : lang === 'es'
+                                ? 'morado opcional'
+                                : lang === 'it'
+                                  ? 'viola facoltativo'
+                                  : 'Violet optional')}
+                        )
+                      </span>
+                    )}
+                  </span>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -1680,16 +1701,50 @@ export function LiturgyWorkspace({
                   </p>
                 )}
 
+              {resolvedDay.seasonTransitionNote && !activeOption && (
+                <p
+                  data-testid="season-transition-note"
+                  className="text-xs italic"
+                  style={{ color: 'var(--v-rubric)' }}
+                >
+                  {resolvedDay.seasonTransitionNote}
+                </p>
+              )}
+
               {resolvedDay.transferredFromISO && !activeOption && (
                 <p
+                  data-testid="transferred-solemnity-notice"
                   className="text-xs italic"
                   style={{ color: 'var(--v-rubric)' }}
                 >
                   {lang === 'vi'
-                    ? `Dời lễ từ ngày ${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)} theo Quy chế Năm Phụng Vụ (GNLYC)`
-                    : `Canonically transferred from ${resolvedDay.transferredFromISO} per GNLYC`}
+                    ? `Lễ Trọng được dời từ ngày ${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)} sang ngày ${resolvedDay.localDateISO.slice(8, 10)}/${resolvedDay.localDateISO.slice(5, 7)} theo Quy chế Năm Phụng Vụ (GNLYC)`
+                    : `Solemnity canonically transferred from ${resolvedDay.transferredFromISO} to ${resolvedDay.localDateISO} per GNLYC`}
                 </p>
               )}
+
+              {resolvedDay.transferredOutCelebrations &&
+                resolvedDay.transferredOutCelebrations.length > 0 &&
+                !activeOption && (
+                  <div
+                    data-testid="transferred-out-notice"
+                    className="rounded-xl border px-3.5 py-2 text-xs space-y-1"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    {resolvedDay.transferredOutCelebrations.map((item) => (
+                      <p key={item.id}>
+                        <span className="font-semibold" style={{ color: 'var(--v-rubric)' }}>
+                          {item.title}:
+                        </span>{' '}
+                        <span style={{ color: 'var(--v-text-muted)' }}>{item.reason}</span>
+                      </p>
+                    ))}
+                  </div>
+                )}
 
               {resolvedDay.coincidingCommemorations &&
                 resolvedDay.coincidingCommemorations.length > 0 &&

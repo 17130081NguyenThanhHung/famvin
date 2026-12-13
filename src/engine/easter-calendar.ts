@@ -167,6 +167,62 @@ export function getLiturgicalYearCycle(dateInput: Date | string): 'A' | 'B' | 'C
   return sundayCycleMap[((liturgicalYear % 3) + 3) % 3] ?? 'A';
 }
 
+export interface MoveableFeastsForYear {
+  year: number;
+  epiphany: string;
+  baptismOfLord: string;
+  ashWednesday: string;        // E - 46
+  palmSunday: string;          // E - 7
+  holyThursday: string;        // E - 3 (Triduum begins in the evening)
+  goodFriday: string;          // E - 2
+  holySaturday: string;        // E - 1
+  easterSunday: string;        // E (Triduum ends after Evening Prayer II)
+  easterOctaveStart: string;   // E
+  easterOctaveEnd: string;     // E + 7 (2nd Sunday of Easter / Divine Mercy)
+  ascension: string;           // E + 42 (Vietnam: 7th Sunday of Easter)
+  pentecost: string;           // E + 49
+  maryMotherOfChurch: string;  // E + 50 (Monday after Pentecost)
+  mostHolyTrinity: string;     // E + 56
+  corpusChristi: string;       // E + 63 (Vietnam: Sunday after Trinity)
+  sacredHeart: string;         // E + 68 (Friday after Corpus Christi)
+  immaculateHeart: string;     // E + 69 (Saturday after Sacred Heart)
+  christTheKing: string;       // Sunday before 1st Sunday of Advent
+  firstSundayOfAdvent: string; // Sunday nearest Nov 30
+  holyFamily: string;          // Sunday in Christmas Octave, or Fri Dec 30
+}
+
+/**
+ * Computes all canonical moveable liturgical dates for a civil year from Easter Sunday (E),
+ * applying Vietnam HĐGMVN norms (Ascension E + 42, Corpus Christi E + 63, Epiphany Sun Jan 2–8).
+ */
+export function calculateMoveableFeastsForYear(year: number): MoveableFeastsForYear {
+  const easter = calculateEasterSundayUTC(year);
+  const firstAdvent = calculateFirstAdventSundayUTC(year);
+  return {
+    year,
+    epiphany: toISODateUTC(calculateEpiphanyVietnamUTC(year)),
+    baptismOfLord: toISODateUTC(calculateBaptismOfLordUTC(year)),
+    ashWednesday: toISODateUTC(addDaysUTC(easter, -46)),
+    palmSunday: toISODateUTC(addDaysUTC(easter, -7)),
+    holyThursday: toISODateUTC(addDaysUTC(easter, -3)),
+    goodFriday: toISODateUTC(addDaysUTC(easter, -2)),
+    holySaturday: toISODateUTC(addDaysUTC(easter, -1)),
+    easterSunday: toISODateUTC(easter),
+    easterOctaveStart: toISODateUTC(easter),
+    easterOctaveEnd: toISODateUTC(addDaysUTC(easter, 7)),
+    ascension: toISODateUTC(addDaysUTC(easter, 42)),
+    pentecost: toISODateUTC(addDaysUTC(easter, 49)),
+    maryMotherOfChurch: toISODateUTC(addDaysUTC(easter, 50)),
+    mostHolyTrinity: toISODateUTC(addDaysUTC(easter, 56)),
+    corpusChristi: toISODateUTC(addDaysUTC(easter, 63)),
+    sacredHeart: toISODateUTC(addDaysUTC(easter, 68)),
+    immaculateHeart: toISODateUTC(addDaysUTC(easter, 69)),
+    christTheKing: toISODateUTC(addDaysUTC(firstAdvent, -7)),
+    firstSundayOfAdvent: toISODateUTC(firstAdvent),
+    holyFamily: toISODateUTC(calculateHolyFamilyUTC(year)),
+  };
+}
+
 export function computeSeasonalContext(localDateISO: string): SeasonalCalendarContext {
   const date = parseISODateUTC(localDateISO);
   const normalizedDateISO = toISODateUTC(date);
@@ -308,7 +364,7 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
   }
 
   const isHolyWeek = easterOffset >= -7 && easterOffset <= -1;
-  const isEasterOctave = easterOffset >= 1 && easterOffset <= 6;
+  const isEasterOctave = easterOffset >= 0 && easterOffset <= 7;
   const isLentWeekday =
     season === 'LENT' && !isSunday && easterOffset > -46 && easterOffset < -7;
   const isPrivilegedAdventWeekday =

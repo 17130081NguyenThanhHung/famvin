@@ -242,11 +242,11 @@ export const CANONICAL_RANKS: Record<string, RankRuleRecord> = {
     hasGloria: false,
     hasCredo: false,
     labels: {
-      vi: 'Kính Nhớ (Tùy chọn trong Mùa Đặc Ưu)',
-      en: 'Commemoration (Optional in Privileged Season)',
-      fr: 'Commémoration',
-      es: 'Conmemoración',
-      it: 'Commemorazione',
+      vi: 'Lễ Nhớ Tự Do · Kính Nhớ (Mùa Đặc Ưu)',
+      en: 'Optional Memorial · Commemoration (Privileged Season)',
+      fr: 'Mémoire Facultative · Commémoration',
+      es: 'Memoria Libre · Conmemoración',
+      it: 'Memoria Facoltativa · Commemorazione',
     },
   },
   WEEKDAY: {

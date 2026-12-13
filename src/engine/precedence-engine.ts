@@ -259,6 +259,36 @@ function formatSeasonalTitle(
 }
 
 /**
+ * Canonical First Vespers (Kinh Chiều I) rule per GNLYC #11 & #59:
+ * - HAS First Vespers on the preceding evening:
+ *   1. Every Sunday of the year (SUNDAY_ADVENT_LENT_EASTER, SUNDAY_ORDINARY)
+ *   2. Every Solemnity (General Roman, Vietnam Proper, or Vincentian Family Proper)
+ *   3. Feasts of the Lord (FEAST_LORD: Holy Family, Presentation 02/02, Baptism of the Lord,
+ *      Transfiguration 06/08, Exaltation of the Holy Cross 14/09, Lateran Basilica 09/11)
+ *      ONLY when falling on a Sunday.
+ * - NEVER has First Vespers:
+ *   All Feasts of the Blessed Virgin Mary & Saints (including Vincentian Proper Feasts),
+ *   all Obligatory/Optional Memorials, Commemorations, and Weekdays.
+ */
+export function doesCelebrationHaveFirstVespers(
+  rankCode: string,
+  isSunday: boolean
+): boolean {
+  switch (rankCode) {
+    case 'SOLEMNITY_LORD':
+    case 'SOLEMNITY_GENERAL':
+    case 'SOLEMNITY_PROPER':
+    case 'SUNDAY_ADVENT_LENT_EASTER':
+    case 'SUNDAY_ORDINARY':
+      return true;
+    case 'FEAST_LORD':
+      return isSunday;
+    default:
+      return false;
+  }
+}
+
+/**
  * Canonical Solemnity transfer resolver (GNLYC #5 & #60):
  * Computes the actual date ISO on which a fixed-date celebration is observed in a given calendar year.
  * Returns `{ observedDateISO, transferredFromISO }`.
@@ -343,8 +373,24 @@ export function resolveFixedCelebrationDateForYear(
     return { observedDateISO: originalISO, month: parsed.month, day: parsed.day };
   }
 
-  // Rule 3: Standard Solemnities falling on a Sunday of Advent, Lent, or Easter (precedence weight 3)
-  // are transferred to the following Monday (GNLYC #5).
+  // Rule 3A: Any other Solemnity (including Vincentian Proper Solemnities) impeded by Holy Week
+  // or the Easter Octave (Palm Sunday E-7 through 2nd Sunday of Easter E+7) is transferred to
+  // the Monday after the 2nd Sunday of Easter (E+8), or Tuesday (E+9) if Annunciation occupies E+8.
+  if (easterOffset >= -7 && easterOffset <= 7) {
+    const mar25 = new Date(Date.UTC(year, 2, 25));
+    const mar25Offset = diffDaysUTC(mar25, easter);
+    const annunciationTakesE8 = mar25Offset >= -7 && mar25Offset <= 7;
+    const targetOffset = annunciationTakesE8 ? 9 : 8;
+    return {
+      observedDateISO: toISODateUTC(addDaysUTC(easter, targetOffset)),
+      transferredFromISO: originalISO,
+      month: parsed.month,
+      day: parsed.day,
+    };
+  }
+
+  // Rule 3B: Standard & Vincentian Proper Solemnities falling on a Sunday of Advent, Lent, or Easter
+  // (precedence weight 3) are automatically transferred to the following Monday (GNLYC #5).
   if (
     origSeasonal.isSunday &&
     (origSeasonal.season === 'ADVENT' ||
@@ -372,9 +418,12 @@ function evaluateCandidatesForDate(
 ): {
   candidates: CandidateCelebration[];
   seasonalContextTitle: string;
+  transferredOutCelebrations: NonNullable<ResolvedLiturgicalDay['transferredOutCelebrations']>;
 } {
   const seasonal = computeSeasonalContext(dateISO);
   const year = Number(dateISO.slice(0, 4));
+  const currentMonth = Number(dateISO.slice(5, 7));
+  const currentDay = Number(dateISO.slice(8, 10));
 
   const overrideMap = new Map<string, BranchOverrideRecord>();
   if (Array.isArray(branchOverrides)) {
@@ -386,6 +435,7 @@ function evaluateCandidatesForDate(
   }
 
   const candidates: CandidateCelebration[] = [];
+  const transferredOutCelebrations: NonNullable<ResolvedLiturgicalDay['transferredOutCelebrations']> = [];
   const includeVincentianScope = branchCode !== 'DIOCESAN';
 
   const isPrivilegedSeasonForMemorials =
@@ -418,11 +468,33 @@ function evaluateCandidatesForDate(
 
     if (cel.celebrationType === 'FIXED_DATE') {
       const resolvedFixed = resolveFixedCelebrationDateForYear(cel, year, baseEffectiveRankCode);
-      if (resolvedFixed && resolvedFixed.observedDateISO === dateISO) {
-        matches = true;
-        transferredFromISO = resolvedFixed.transferredFromISO;
-        resolvedSourceMonth = resolvedFixed.month;
-        resolvedSourceDay = resolvedFixed.day;
+      if (resolvedFixed) {
+        if (resolvedFixed.observedDateISO === dateISO) {
+          matches = true;
+          transferredFromISO = resolvedFixed.transferredFromISO;
+          resolvedSourceMonth = resolvedFixed.month;
+          resolvedSourceDay = resolvedFixed.day;
+        } else if (
+          resolvedFixed.month === currentMonth &&
+          resolvedFixed.day === currentDay &&
+          resolvedFixed.transferredFromISO === dateISO
+        ) {
+          const loc = getLocalizedTitle(cel, lang);
+          const obsDay = resolvedFixed.observedDateISO.slice(8, 10);
+          const obsMonth = resolvedFixed.observedDateISO.slice(5, 7);
+          const obsYear = resolvedFixed.observedDateISO.slice(0, 4);
+          const reason =
+            lang === 'vi'
+              ? `Lễ Trọng trùng ngày phụng vụ bậc cao hơn nên được dời sang ngày ${obsDay}/${obsMonth}/${obsYear} theo Quy chế Năm Phụng Vụ (GNLYC)`
+              : `Solemnity impeded by a higher-precedence liturgical day and canonically transferred to ${resolvedFixed.observedDateISO} per GNLYC`;
+          transferredOutCelebrations.push({
+            id: cel.id,
+            slug: cel.slug,
+            title: loc.title,
+            observedDateISO: resolvedFixed.observedDateISO,
+            reason,
+          });
+        }
       }
     } else if (cel.celebrationType === 'MOVEABLE' && cel.moveableFormula) {
       matches = seasonal.moveableFeastKeys.includes(cel.moveableFormula);
@@ -438,8 +510,8 @@ function evaluateCandidatesForDate(
     let isCommemoration = false;
 
     // Canonical GNLYC rule: During Lent weekdays & Advent Dec 17-24,
-    // Obligatory & Optional Memorials (weight 10..11) are reduced to Commemorations (weight 12),
-    // and do NOT replace the seasonal Violet weekday color!
+    // Obligatory & Optional Memorials (weight 10..11) are reduced to Optional Memorial / Commemorations (weight 12),
+    // keeping seasonal Violet weekday color, Psalms, Antiphons, and Readings while allowing optional Saint Collect!
     if (
       isPrivilegedSeasonForMemorials &&
       (effectiveRankCode === 'MEMORIAL_OBLIGATORY' || effectiveRankCode === 'MEMORIAL_OPTIONAL')
@@ -453,7 +525,10 @@ function evaluateCandidatesForDate(
     const boost = typeof ov?.customPrecedenceBoost === 'number' && Number.isFinite(ov.customPrecedenceBoost)
       ? ov.customPrecedenceBoost
       : 0;
-    const effectiveWeight = effectiveRank.precedenceWeight - boost;
+    // Canonical guard: Feasts of Mary & Saints (FEAST, weight 8) NEVER outrank any Sunday (weight 7 or 3).
+    const rawWeight = effectiveRank.precedenceWeight - boost;
+    const effectiveWeight =
+      effectiveRankCode === 'FEAST' ? Math.max(8, rawWeight) : rawWeight;
 
     const isCongregationProper =
       cel.calendarScope === 'VINCENTIAN_FAMILY' ||
@@ -548,6 +623,7 @@ function evaluateCandidatesForDate(
   return {
     candidates,
     seasonalContextTitle: seasonalTitle,
+    transferredOutCelebrations,
   };
 }
 
@@ -562,7 +638,11 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
       : mergeCanonicalCelebrations(input.celebrations);
   const effectiveRanks = mergeCanonicalRanks(input.ranks);
 
-  const { candidates: todayCandidates, seasonalContextTitle } = evaluateCandidatesForDate(
+  const {
+    candidates: todayCandidates,
+    seasonalContextTitle,
+    transferredOutCelebrations,
+  } = evaluateCandidatesForDate(
     clockInit.localDateISO,
     input.branchCode,
     effectiveCelebrations,
@@ -588,8 +668,10 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
 
   const tomorrowHasFirstVespers = Boolean(
     tomorrowWinner &&
-      (tomorrowWinner.effectiveRank.hasFirstVespers ||
-        (tomorrowWinner.effectiveRank.code === 'FEAST_LORD' && seasonalTomorrow.isSunday))
+      doesCelebrationHaveFirstVespers(
+        tomorrowWinner.effectiveRank.code,
+        seasonalTomorrow.isSunday
+      )
   );
 
   const hasFirstVespersEve = Boolean(
@@ -624,8 +706,19 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     todayCandidates.length > 0 &&
     todayCandidates[0].effectiveRank.code === 'MEMORIAL_OPTIONAL';
 
+  // Canonical Dec 24 Evening Boundary (GNLYC #33):
+  // Once First Vespers of Christmas begins on the evening of Dec 24 (16:30 onward, including Night Prayer / Christmas Vigil),
+  // Advent ends completely and Christmas Time begins.
+  const isDec24EveningTransition =
+    clockInit.localDateISO.endsWith('-12-24') &&
+    clockInit.hourDecimal >= 16.5 &&
+    Boolean(tomorrowWinner);
+
   const isEvening1Primary =
-    isFirstVespersActive && finalClock.detectedHour === 'EVENING_PRAYER_1' && Boolean(tomorrowWinner);
+    (isFirstVespersActive &&
+      finalClock.detectedHour === 'EVENING_PRAYER_1' &&
+      Boolean(tomorrowWinner)) ||
+    isDec24EveningTransition;
 
   const todayOwnPrimary =
     !isEvening1Primary && isOptionalMemorialOnlyDay && seasonalCand
@@ -639,7 +732,68 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
   const primary = isEvening1Primary && tomorrowWinner ? tomorrowWinner : todayOwnPrimary;
 
   const primaryLoc = getLocalizedTitle(primary.celebration, lang);
-  const activeSeasonal = isEvening1Primary ? seasonalTomorrow : seasonalToday;
+  const activeSeasonalRaw = isEvening1Primary ? seasonalTomorrow : seasonalToday;
+
+  // Canonical Holy Thursday Boundary (GNLYC #19):
+  // Lent continues through Holy Thursday morning/midday until the Evening Mass of the Lord's Supper;
+  // Paschal Triduum begins from Holy Thursday evening (16:30 onward) through Evening Prayer II of Easter Sunday.
+  const todayYear = Number(clockInit.localDateISO.slice(0, 4));
+  const easterThisYear = calculateEasterSundayUTC(todayYear);
+  const holyThursdayISO = toISODateUTC(addDaysUTC(easterThisYear, -3));
+  const easterSundayISO = toISODateUTC(easterThisYear);
+
+  let effectiveSeason = activeSeasonalRaw.season;
+  let effectiveSeasonWeek = activeSeasonalRaw.seasonWeek;
+  let seasonTransitionNote: string | undefined;
+
+  if (isDec24EveningTransition) {
+    effectiveSeason = 'CHRISTMAS';
+    effectiveSeasonWeek = 1;
+    seasonTransitionNote =
+      lang === 'vi'
+        ? 'Mùa Vọng kết thúc · Mùa Giáng Sinh bắt đầu từ chiều ngày 24/12 (Kinh Chiều I Lễ Giáng Sinh)'
+        : 'Advent concludes · Christmas Time begins from the evening of December 24 (First Vespers of the Nativity)';
+  } else if (clockInit.localDateISO === holyThursdayISO) {
+    if (clockInit.hourDecimal < 16.5) {
+      effectiveSeason = 'LENT';
+      effectiveSeasonWeek = 6;
+      seasonTransitionNote =
+        lang === 'vi'
+          ? 'Mùa Chay tiếp diễn đến trước Thánh lễ Tiệc Ly · Tam Nhật Vượt Qua khai mạc từ chiều tối Thứ Năm Tuần Thánh'
+          : 'Lent continues until the Evening Mass of the Lord’s Supper · The Paschal Triduum begins this evening';
+    } else {
+      effectiveSeason = 'TRIDUUM';
+      effectiveSeasonWeek = 1;
+      seasonTransitionNote =
+        lang === 'vi'
+          ? 'Tam Nhật Vượt Qua khai mạc từ chiều tối Thứ Năm Tuần Thánh đến hết Kinh Chiều II Chúa Nhật Phục Sinh'
+          : 'The Paschal Triduum begins from Holy Thursday evening through Evening Prayer II of Easter Sunday';
+    }
+  } else if (clockInit.localDateISO === easterSundayISO) {
+    seasonTransitionNote =
+      lang === 'vi'
+        ? 'Đỉnh cao Tam Nhật Vượt Qua (kết thúc sau Kinh Chiều II hôm nay) · Khai mạc Tuần Bát Nhật và Mùa Phục Sinh'
+        : 'Summit of the Paschal Triduum (concluding after Evening Prayer II today) · Opening of the Easter Octave';
+  }
+
+  const activeSeasonal = {
+    ...activeSeasonalRaw,
+    season: effectiveSeason,
+    seasonWeek: effectiveSeasonWeek,
+  };
+
+  const vestmentColorOptionalNote =
+    primary.effectiveColor === 'ROSE'
+      ? lang === 'vi'
+        ? 'tùy chọn màu Tím'
+        : lang === 'fr'
+          ? 'violet facultatif'
+          : lang === 'es'
+            ? 'morado opcional'
+            : lang === 'it'
+              ? 'viola facoltativo'
+              : 'Violet optional'
+      : undefined;
 
   const firstVespersContext =
     hasFirstVespersEve && tomorrowWinner
@@ -885,6 +1039,12 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
         ? undefined
         : seasonalContextTitle,
     transferredFromISO: primary.transferredFromISO,
+    transferredOutCelebrations:
+      !isEvening1Primary && transferredOutCelebrations.length > 0
+        ? transferredOutCelebrations
+        : undefined,
+    vestmentColorOptionalNote,
+    seasonTransitionNote,
     calendarSourceLabel: getCalendarSourceLabel(primary, lang),
     sourceMonth: primary.sourceMonth,
     sourceDay: primary.sourceDay,

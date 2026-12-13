@@ -407,3 +407,309 @@ test('Saturday 2026-12-12 First Vespers of Sunday III Advent (Gaudete) & All 4 A
     globalThis.fetch = originalFetch;
   }
 });
+
+test('Decoupled Psalmody & Antiphons: All 4 Advent Sundays Morning Prayer (incl. 2026-12-13 Sunday III) & Dec 17–24 Morning/Evening', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const relPath = urlStr.replace(/^https?:\/\/[^/]+/, '').replace(/^\//, '');
+    const filePath = path.join(process.cwd(), 'public', relPath);
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    return new Response(raw, {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const resolveHour = async (
+    dateISO: string,
+    timeHHMM: string,
+    hour: 'MORNING_PRAYER' | 'EVENING_PRAYER_2'
+  ) => {
+    const day = resolveLiturgicalDay({
+      instant: new Date(`${dateISO}T${timeHHMM}:00+07:00`),
+      ianaTimezone: 'Asia/Ho_Chi_Minh',
+      branchCode: 'CM',
+      celebrations: [],
+      branchOverrides: [],
+      ranks: {},
+      languageCode: 'vi',
+    });
+    const res = await resolveVerbatimPdfHourSections({
+      resolvedDay: day,
+      activeHour: hour,
+      isSeasonalOption: true,
+    });
+    assert.ok(res, `Expected sections for ${dateISO} ${hour}`);
+    return res;
+  };
+
+  try {
+    // 1. Sunday III of Advent (2026-12-13) Morning Prayer — exact user-verified bug fix!
+    const sun3Mp = await resolveHour('2026-12-13', '06:30', 'MORNING_PRAYER');
+    const sun3Text = sun3Mp.sections
+      .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+      .join('\n');
+
+    const tv92Sec = sun3Mp.sections.find((s) => /Tv\s*92/i.test(s.titleByLang.vi));
+    const dn3Sec = sun3Mp.sections.find((s) => /Tc\s*Đn\s*3/i.test(s.titleByLang.vi));
+    const tv148Sec = sun3Mp.sections.find((s) => /Tv\s*148/i.test(s.titleByLang.vi));
+    assert.ok(tv92Sec, 'Sunday III Advent Morning Prayer must keep Psalter Week III Tv 92 (93)');
+    assert.ok(dn3Sec, 'Sunday III Advent Morning Prayer must keep Psalter Week III Tc Đn 3');
+    assert.ok(tv148Sec, 'Sunday III Advent Morning Prayer must keep Psalter Week III Tv 148');
+
+    assert.ok(
+      tv92Sec.blocksByLang.vi.some((b) => b.type === 'verse'),
+      'Tv 92 (93) must keep full psalm verses'
+    );
+    const tv92Ants = tv92Sec.blocksByLang.vi.filter((b) => b.type === 'antiphon');
+    const dn3Ants = dn3Sec.blocksByLang.vi.filter((b) => b.type === 'antiphon');
+    const tv148Ants = tv148Sec.blocksByLang.vi.filter((b) => b.type === 'antiphon');
+
+    assert.equal(tv92Ants.length, 1, 'Tv 92 (93) must have exactly 1 antiphon block');
+    assert.equal(
+      tv92Ants[0].text,
+      'Chúa sẽ đến và không trì hoãn, sẽ phơi bày ra ánh sáng những gì bí ẩn nơi tối tăm, và thiên hạ sẽ thấy Chúa tỏ tường. Ha-lê-lui-a.',
+      'Sunday III Advent Morning Prayer Tv 92 (93) must display exact ĐC 1'
+    );
+    assert.equal(dn3Ants.length, 1, 'Tc Đn 3 must have exactly 1 antiphon block');
+    assert.equal(
+      dn3Ants[0].text,
+      'Các núi đồi, chúng con sẽ bạt xuống, đường quanh co, sẽ uốn thật ngay, nơi lồi lõm sẽ san cho bằng. Lạy Chúa, kính xin Ngài ngự đến và đừng trì hoãn nữa. Ha-lê-lui-a.',
+      'Sunday III Advent Morning Prayer Tc Đn 3 must display exact ĐC 2 (NOT Week II)'
+    );
+    assert.equal(tv148Ants.length, 1, 'Tv 148 must have exactly 1 antiphon block');
+    assert.equal(
+      tv148Ants[0].text,
+      'Này Ta sẽ cứu độ Xi-on, và Giê-ru-sa-lem sẽ làm danh thánh Ta rạng rỡ. Ha-lê-lui-a.',
+      'Sunday III Advent Morning Prayer Tv 148 must display exact ĐC 3 (NOT Week II)'
+    );
+    assert.equal(
+      sun3Text.includes('Chúa oai hùng ngự trị chốn cao xanh. Halêluia.'),
+      false,
+      'Ordinary Time Psalter antiphon MUST NEVER appear on Sunday III Advent Morning Prayer'
+    );
+    assert.equal(
+      sun3Text.includes('Giê-ru-sa-lem hỡi, hãy vui mừng hớn hở'),
+      false,
+      'Sunday II Advent ĐC 2 MUST NEVER appear on Sunday III Advent Morning Prayer'
+    );
+    assert.equal(
+      sun3Text.includes('Ta sẽ đặt ơn cứu độ tại Xi-on, và ban vinh quang Ta cho Ít-ra-en'),
+      false,
+      'Sunday II Advent ĐC 3 MUST NEVER appear on Sunday III Advent Morning Prayer'
+    );
+
+    // 2. Sundays I, II, IV of Advent Morning Prayer — all 3 proper Advent antiphons present
+    const otherSundays: Array<{ dateISO: string; expectedAnts: [string, string, string] }> = [
+      {
+        dateISO: '2026-11-29',
+        expectedAnts: [
+          'Trong ngày đó, núi đồi sẽ tuôn tràn rượu ngọt, non cao sẽ chảy sữa tuôn mật. Ha-lê-lui-a.',
+          'Hỡi núi Xi-on, hãy trỗi dậy, hãy vui mừng hoan hỉ, vì Đức Chúa, Thiên Chúa của ngươi, sắp ngự đến. Ha-lê-lui-a.',
+          'Này Đức Vua Cao Cả sẽ ngự đến với uy quyền dũng mãnh để cứu độ muôn dân. Ha-lê-lui-a.',
+        ],
+      },
+      {
+        dateISO: '2026-12-06',
+        expectedAnts: [
+          'Này Chúa sẽ ngự đến trên đám mây trời, với quyền năng lớn lao. Ha-lê-lui-a.',
+          'Giê-ru-sa-lem hỡi, hãy vui mừng hớn hở, vì Đấng Cứu Độ sắp đến thăm ngươi. Ha-lê-lui-a.',
+          'Ta sẽ đặt ơn cứu độ tại Xi-on, và ban vinh quang Ta cho Ít-ra-en. Ha-lê-lui-a.',
+        ],
+      },
+      {
+        dateISO: '2026-12-20',
+        expectedAnts: [
+          'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.',
+          'Này Đấng muôn dân mong đợi sẽ ngự đến, và đền thờ Chúa sẽ tràn đầy vinh quang. Ha-lê-lui-a.',
+          'Những con đường quanh co sẽ được uốn thẳng, và những lối gồ ghề sẽ được san bằng; lạy Chúa, xin ngự đến và đừng trì hoãn. Ha-lê-lui-a.',
+        ],
+      },
+    ];
+    for (const sun of otherSundays) {
+      const mp = await resolveHour(sun.dateISO, '06:30', 'MORNING_PRAYER');
+      const full = mp.sections
+        .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+        .join('\n');
+      for (const expected of sun.expectedAnts) {
+        assert.ok(full.includes(expected), `${sun.dateISO} Morning Prayer missing antiphon: "${expected}"`);
+      }
+    }
+
+    // 3. All 8 Late Advent weekdays Dec 17–24 (skipping 2026-12-20 which is Sunday IV, tested above)
+    // verify Morning & Evening Prayer proper psalm antiphons overlay cleanly onto Psalter bodies
+    const lateAdventSamples: Array<{
+      dateISO: string;
+      morningAnt1: string;
+      eveningAnt1: string;
+    }> = [
+      {
+        dateISO: '2026-12-17',
+        morningAnt1: 'Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian',
+        eveningAnt1: 'Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian',
+      },
+      {
+        dateISO: '2026-12-18',
+        morningAnt1: 'Chúa sẽ nghiêng trời ngự xuống để cứu độ dân Người',
+        eveningAnt1: 'Chúa sẽ nghiêng trời ngự xuống để cứu độ dân Người',
+      },
+      {
+        dateISO: '2026-12-19',
+        morningAnt1: 'Chúa toàn năng sẽ từ Xi-on ngự đến mà cứu độ dân Người',
+        eveningAnt1: 'Chúa toàn năng sẽ từ Xi-on ngự đến mà cứu độ dân Người',
+      },
+      {
+        dateISO: '2026-12-21',
+        morningAnt1: 'Đấng nắm quyền thống trị sẽ từ Xi-on ngự đến',
+        eveningAnt1: 'Đấng nắm quyền thống trị sẽ từ Xi-on ngự đến',
+      },
+      {
+        dateISO: '2026-12-22',
+        morningAnt1: 'Chúa ngự giá từ đỉnh Li-băng',
+        eveningAnt1: 'Chúa ngự giá từ đỉnh Li-băng',
+      },
+      {
+        dateISO: '2026-12-23',
+        morningAnt1: 'Hãy nổi hiệu tù và tại Xi-on',
+        eveningAnt1: 'Hãy nhìn xem Đấng giáng trần cứu nhân độ thế',
+      },
+      {
+        dateISO: '2026-12-24',
+        morningAnt1: 'Hỡi Bê-lem, thuộc miền đất Giu-đa',
+        eveningAnt1: 'Hỡi Bê-lem, thuộc miền đất Giu-đa',
+      },
+    ];
+    for (const item of lateAdventSamples) {
+      const mp = await resolveHour(item.dateISO, '06:30', 'MORNING_PRAYER');
+      const mpText = mp.sections
+        .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+        .join('\n');
+      assert.ok(mpText.includes(item.morningAnt1), `${item.dateISO} Morning Prayer missing proper ĐC 1`);
+
+      // Skip EP2 check on Saturday 2026-12-19 (evening is First Vespers of Sunday IV) and 2026-12-24 (Christmas Vigil)
+      if (item.dateISO !== '2026-12-19' && item.dateISO !== '2026-12-24') {
+        const ep = await resolveHour(item.dateISO, '17:30', 'EVENING_PRAYER_2');
+        const epText = ep.sections
+          .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+          .join('\n');
+        assert.ok(epText.includes(item.eveningAnt1), `${item.dateISO} Evening Prayer missing proper ĐC 1`);
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('All 4 Advent Sundays Benedictus (Morning Prayer) & Magnificat (Evening Prayer II) match exact HĐGMVN texts with zero Week II/III swap', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const relPath = urlStr.replace(/^https?:\/\/[^/]+/, '').replace(/^\//, '');
+    const filePath = path.join(process.cwd(), 'public', relPath);
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    return new Response(raw, {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const resolveHour = async (
+    dateISO: string,
+    timeHHMM: string,
+    hour: 'MORNING_PRAYER' | 'EVENING_PRAYER_2'
+  ) => {
+    const day = resolveLiturgicalDay({
+      instant: new Date(`${dateISO}T${timeHHMM}:00+07:00`),
+      ianaTimezone: 'Asia/Ho_Chi_Minh',
+      branchCode: 'CM',
+      celebrations: [],
+      branchOverrides: [],
+      ranks: {},
+      languageCode: 'vi',
+    });
+    const res = await resolveVerbatimPdfHourSections({
+      resolvedDay: day,
+      activeHour: hour,
+      isSeasonalOption: true,
+    });
+    assert.ok(res, `Expected sections for ${dateISO} ${hour}`);
+    return res;
+  };
+
+  try {
+    const sundayExpectations: Array<{
+      dateISO: string;
+      label: string;
+      expectedBenedictus: string;
+      forbiddenBenedictus?: string;
+      expectedMagnificat: string;
+    }> = [
+      {
+        dateISO: '2026-11-29',
+        label: 'Sunday I Advent',
+        expectedBenedictus:
+          'Chúa Thánh Thần sẽ ngự xuống trên Bà, hỡi Đức Ma-ri-a, Bà đừng sợ, vì Bà sẽ cưu mang Con Thiên Chúa. Ha-lê-lui-a.',
+        expectedMagnificat:
+          'Đức Chúa sắp ngự đến từ trời cao, phúc cho ai sẵn sàng ra đón tiếp Người. Ha-lê-lui-a.',
+      },
+      {
+        dateISO: '2026-12-06',
+        label: 'Sunday II Advent',
+        expectedBenedictus:
+          'Đang ngồi tù, ông Gio-an được nghe biết những việc Đức Ki-tô làm, liền sai hai môn đệ tới hỏi: "Thầy có phải là Đấng Thiên Chúa sai đến không, hay chúng tôi còn phải đợi ai khác?"',
+        forbiddenBenedictus: 'Tôi là tiếng người kêu trong hoang địa',
+        expectedMagnificat:
+          'Ngài là Đấng phải đến sau tôi, nhưng đã có trước tôi; tôi không đáng cởi quai dép cho Ngài.',
+      },
+      {
+        dateISO: '2026-12-13',
+        label: 'Sunday III Advent (Gaudete)',
+        expectedBenedictus:
+          'Ông Gio-an nói rằng: "Tôi là tiếng người kêu trong hoang địa, hãy san phẳng đường lối để Chúa đi."',
+        forbiddenBenedictus: 'Đang ngồi tù, ông Gio-an được nghe biết',
+        expectedMagnificat:
+          'Trước Ta, không có một Thiên Chúa nào hết, và sau Ta cũng không, vì mọi người sẽ quỳ lạy và tán dương Ta.',
+      },
+      {
+        dateISO: '2026-12-20',
+        label: 'Sunday IV Advent',
+        expectedBenedictus:
+          'Kính chào Bà, Bà đầy ân sủng, Đức Chúa ở cùng Bà, Bà được chúc phúc giữa các người phụ nữ. Ha-lê-lui-a.',
+        // Dec 20 uses Great O-Antiphon (O Clavis David) at Evening Prayer II
+        expectedMagnificat: 'chìa khóa Đa-vít',
+      },
+    ];
+
+    for (const item of sundayExpectations) {
+      const mp = await resolveHour(item.dateISO, '06:30', 'MORNING_PRAYER');
+      const mpText = mp.sections
+        .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+        .join('\n');
+      assert.ok(
+        mpText.includes(item.expectedBenedictus),
+        `${item.label} (${item.dateISO}) Morning Prayer missing exact Benedictus antiphon`
+      );
+      if (item.forbiddenBenedictus) {
+        assert.equal(
+          mpText.includes(item.forbiddenBenedictus),
+          false,
+          `${item.label} (${item.dateISO}) Morning Prayer must NOT leak "${item.forbiddenBenedictus}"`
+        );
+      }
+
+      const ep2 = await resolveHour(item.dateISO, '17:30', 'EVENING_PRAYER_2');
+      const ep2Text = ep2.sections
+        .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+        .join('\n');
+      assert.ok(
+        ep2Text.includes(item.expectedMagnificat),
+        `${item.label} (${item.dateISO}) Evening Prayer II missing exact Magnificat antiphon`
+      );
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+

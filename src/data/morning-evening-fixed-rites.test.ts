@@ -142,8 +142,11 @@ test('Vietnamese KINH LẠY CHA and KẾT THÚC texts match exact official Các 
 
   const viClosing = CLOSING_RITE_CONTENT_BY_LANG.vi;
   assert.equal(viClosing.heading, 'KẾT THÚC');
-  assert.equal(viClosing.tabLabels.ordained, 'Chủ sự là linh mục hoặc phó tế');
-  assert.equal(viClosing.tabLabels.lay, 'Chủ sự không phải là linh mục hoặc phó tế');
+  assert.equal(viClosing.orSeparator, 'HOẶC');
+  assert.equal(viClosing.tabLabels.ordained, 'Mẫu 1');
+  assert.equal(viClosing.tabLabels.lay, 'Mẫu 2');
+  assert.equal(viClosing.tabDescriptions.ordained, 'Chủ sự là linh mục hoặc phó tế');
+  assert.equal(viClosing.tabDescriptions.lay, 'Chủ sự không phải là linh mục hoặc phó tế');
 
   assert.equal(viClosing.linesByRole.ordained.length, 6);
   assert.equal(viClosing.linesByRole.ordained[0].text, 'Chúa ở cùng anh (chị) em.');

@@ -36,7 +36,9 @@ export interface OurFatherLocaleContent {
 
 export interface ClosingRiteLocaleContent {
   heading: string;
+  orSeparator: string;
   tabLabels: Record<PresiderRoleOption, string>;
+  tabDescriptions: Record<PresiderRoleOption, string>;
   linesByRole: Record<PresiderRoleOption, ClosingDialogueLine[]>;
 }
 
@@ -202,7 +204,12 @@ export const OUR_FATHER_CONTENT_BY_LANG: Record<string, OurFatherLocaleContent> 
 export const CLOSING_RITE_CONTENT_BY_LANG: Record<string, ClosingRiteLocaleContent> = {
   vi: {
     heading: 'KẾT THÚC',
+    orSeparator: 'HOẶC',
     tabLabels: {
+      ordained: 'Mẫu 1',
+      lay: 'Mẫu 2',
+    },
+    tabDescriptions: {
       ordained: 'Chủ sự là linh mục hoặc phó tế',
       lay: 'Chủ sự không phải là linh mục hoặc phó tế',
     },
@@ -265,7 +272,12 @@ export const CLOSING_RITE_CONTENT_BY_LANG: Record<string, ClosingRiteLocaleConte
   },
   en: {
     heading: 'CONCLUSION',
+    orSeparator: 'OR',
     tabLabels: {
+      ordained: 'Form 1',
+      lay: 'Form 2',
+    },
+    tabDescriptions: {
       ordained: 'Priest or Deacon presiding',
       lay: 'Without a Priest or Deacon',
     },
@@ -296,7 +308,12 @@ export const CLOSING_RITE_CONTENT_BY_LANG: Record<string, ClosingRiteLocaleConte
   },
   fr: {
     heading: 'CONCLUSION',
+    orSeparator: 'OU',
     tabLabels: {
+      ordained: 'Formule 1',
+      lay: 'Formule 2',
+    },
+    tabDescriptions: {
       ordained: 'Présidé par un prêtre ou un diacre',
       lay: 'En l’absence de prêtre ou de diacre',
     },
@@ -327,7 +344,12 @@ export const CLOSING_RITE_CONTENT_BY_LANG: Record<string, ClosingRiteLocaleConte
   },
   es: {
     heading: 'CONCLUSIÓN',
+    orSeparator: 'O',
     tabLabels: {
+      ordained: 'Fórmula 1',
+      lay: 'Fórmula 2',
+    },
+    tabDescriptions: {
       ordained: 'Si preside un sacerdote o diácono',
       lay: 'En ausencia de sacerdote o diácono',
     },
@@ -358,7 +380,12 @@ export const CLOSING_RITE_CONTENT_BY_LANG: Record<string, ClosingRiteLocaleConte
   },
   it: {
     heading: 'CONCLUSIONE',
+    orSeparator: 'OPPURE',
     tabLabels: {
+      ordained: 'Formula 1',
+      lay: 'Formula 2',
+    },
+    tabDescriptions: {
       ordained: 'Presiede un sacerdote o un diacono',
       lay: 'In assenza di sacerdote o diacono',
     },

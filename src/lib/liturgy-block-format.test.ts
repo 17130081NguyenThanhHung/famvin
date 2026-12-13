@@ -159,13 +159,49 @@ test('Lời cầu splits invitation, congregational response, and individual pet
   assert.equal(out[2].label, 'PETITION');
   assert.equal(out[2].lines?.length, 2);
   assert.ok(out[2].lines?.[1].startsWith('– xin cho cuộc đời'));
+  assert.equal(out[2].people, 'Chúa là Đấng cứu độ chúng con!');
   assert.equal(out[3].type, 'verse');
   assert.equal(out[3].label, 'PETITION');
   assert.equal(out[3].lines?.length, 2);
   assert.ok(out[3].lines?.[1].startsWith('– để được kết hiệp'));
+  assert.equal(out[3].people, 'Chúa là Đấng cứu độ chúng con!');
   assert.equal(out[4].type, 'verse');
   assert.equal(out[4].label, 'PETITION');
   assert.deepEqual(out[4].lines, ['Xin đừng để chúng con làm phiền lòng ai.']);
+  assert.equal(out[4].people, 'Chúa là Đấng cứu độ chúng con!');
+});
+
+test('Lời cầu with multi-colon invitation preserves full invitation and attaches repeated response under every petition', () => {
+  const raw: StructuredLiturgyBlock[] = [
+    {
+      type: 'paragraph',
+      text: [
+        'Chúng ta hãy dâng lời cầu nguyện lên Chúa Cha: Người đã ban cho ta biết mong đợi ngày Chúa Giê-su Ki-tô xuất hiện. Ta hãy thưa Người rằng:',
+        'Lạy Cha, xin tỏ lòng nhân hậu với chúng con.',
+        'Lạy Cha nhân từ, Cha luôn chăm sóc chúng con, – xin cho chúng con biết tỉnh thức mà trông đợi Con Cha là Chúa Giê-su Ki-tô ngự đến.',
+        'Xin ban Thánh Thần làm cho Hội Thánh luôn đổi mới, – để mọi người nhận ra gương mặt nhân hậu của Cha.',
+        'Xin nâng đỡ những người nghèo khổ và ưu phiền, – để họ tìm thấy niềm vui trong ơn cứu độ của Cha.',
+        'Xin tha thứ mọi lỗi lầm cho các tín hữu đã qua đời, – và dẫn đưa họ vào hưởng ánh sáng vĩnh cửu.',
+      ].join('\n'),
+    },
+  ];
+
+  const out = normalizeDisplayBlocks(raw, 'Lời cầu');
+  assert.equal(out.length, 6);
+  assert.equal(out[0].type, 'paragraph');
+  assert.equal(
+    out[0].text,
+    'Chúng ta hãy dâng lời cầu nguyện lên Chúa Cha: Người đã ban cho ta biết mong đợi ngày Chúa Giê-su Ki-tô xuất hiện. Ta hãy thưa Người rằng:'
+  );
+  assert.equal(out[1].type, 'rubric');
+  assert.equal(out[1].label, 'INTERCESSION_RESPONSE');
+  assert.equal(out[1].text, 'Lạy Cha, xin tỏ lòng nhân hậu với chúng con.');
+  for (let i = 2; i < out.length; i += 1) {
+    assert.equal(out[i].type, 'verse');
+    assert.equal(out[i].label, 'PETITION');
+    assert.equal(out[i].people, 'Lạy Cha, xin tỏ lòng nhân hậu với chúng con.');
+    assert.equal(out[i].lines?.length, 2);
+  }
 });
 
 test('applyInvitatoryPsalmSelectionToHourItems switches among Tv 94, 99, 66, 23 on standard days without touching Giáo đầu ĐC:', () => {
@@ -564,7 +600,7 @@ test('Standard Psalm automatically appends canonical 2-stanza Vietnamese Doxolog
   assert.equal(closingAnt.text, 'Con cái Xion, hãy nhảy mừng, vì được Chúa làm Vua hiển trị.');
 });
 
-test('Canticle of the Three Young Men (Đn 3, 57-88.56) omits Doxology but still repeats closing ĐC:', () => {
+test('Canticle of the Three Young Men (Đn 3, 57-88.56) omits Doxology, separates red rubric from final stanza, and repeats closing ĐC:', () => {
   const raw: StructuredLiturgyBlock[] = [
     {
       type: 'antiphon',
@@ -579,7 +615,13 @@ test('Canticle of the Three Young Men (Đn 3, 57-88.56) omits Doxology but still
     {
       type: 'verse',
       role: 'CHOIR_2',
-      lines: ['Nào chúc tụng Chúa Cha,', 'Chúa Con, và Chúa Thánh Thần,'],
+      lines: [
+        'Nào chúc tụng Chúa Cha,',
+        'Chúa Con, và Chúa Thánh Thần,',
+        'muôn ngàn đời, xin ca tụng suy tôn.',
+        '(Chú ý: không đọc kinh "Vinh Danh" cuối thánh ca',
+        'này.)',
+      ],
     },
   ];
   const normalized = normalizeDisplayBlocks(raw, 'Tc Đn 3,57-88.56');
@@ -592,6 +634,22 @@ test('Canticle of the Three Young Men (Đn 3, 57-88.56) omits Doxology but still
   });
 
   assert.equal(enriched.some((b) => b.type === 'doxology'), false, 'Đn 3,57-88.56 must NOT include Sáng Danh');
+
+  // Final verse stanza must NOT contain the wrapped "(Chú ý: không đọc kinh...)" lines
+  const lastVerse = [...enriched].reverse().find((b) => b.type === 'verse');
+  assert.ok(lastVerse && Array.isArray(lastVerse.lines));
+  assert.equal(
+    lastVerse.lines.some((ln) => /Chú ý|không đọc kinh|này\.\)/i.test(ln)),
+    false,
+    'Wrapped no-doxology rubric must be stripped from the final verse stanza'
+  );
+
+  // Dedicated NO_DOXOLOGY_RUBRIC must sit immediately before the repeated closing ĐC:
+  const rubricBlock = enriched[enriched.length - 2];
+  assert.equal(rubricBlock.type, 'rubric');
+  assert.equal(rubricBlock.label, 'NO_DOXOLOGY_RUBRIC');
+  assert.equal(rubricBlock.text, '(Chú ý: không đọc kinh "Vinh Danh" cuối thánh ca này.)');
+
   const closing = enriched[enriched.length - 1];
   assert.equal(closing.type, 'antiphon');
   assert.equal(

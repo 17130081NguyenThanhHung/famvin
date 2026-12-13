@@ -17,6 +17,11 @@
  */
 
 import type { LiturgicalHourType, StructuredLiturgyBlock } from '../types/liturgy';
+import {
+  composePsalmodySectionsWithAntiphons,
+  resolvePsalmodyAntiphonsByPriority,
+  type PsalmodyAntiphonTuple,
+} from '../lib/psalmody-antiphon-composer';
 
 export type AdventWeekdaySlug =
   | 'sunday'
@@ -80,8 +85,8 @@ export interface AdventIntercessions {
 }
 
 export interface AdventEveningProper {
-  /** Optional 3 proper psalm/canticle antiphons for Sundays of Advent (overrides Psalter Ordinary Time antiphons). */
-  psalmAntiphons?: [string, string, string];
+  /** Optional 3 proper psalm/canticle antiphons for Sundays & Late Advent (overrides Psalter Ordinary Time antiphons). */
+  psalmAntiphons?: PsalmodyAntiphonTuple;
   shortReading: AdventShortReading;
   responsory: AdventResponsory;
   magnificatAntiphon: string;
@@ -93,8 +98,12 @@ export interface AdventDayProperRecord {
   titleVi: string;
   phase: 'EARLY_ADVENT' | 'LATE_ADVENT';
   invitatoryAntiphon: string;
+  /** Optional 3 proper psalm antiphons for Office of Readings (when proper to the day/season). */
+  officeOfReadingsPsalmAntiphons?: PsalmodyAntiphonTuple;
   officeOfReadingsResponsory: AdventResponsory;
   morning: {
+    /** Optional 3 proper psalm/canticle antiphons for Sundays & Dec 17–24 (overrides Psalter Ordinary Time antiphons). */
+    psalmAntiphons?: PsalmodyAntiphonTuple;
     shortReading: AdventShortReading;
     responsory: AdventResponsory;
     benedictusAntiphon: string;
@@ -946,10 +955,12 @@ function makeSundayRecord(params: {
   titleVi: string;
   phase: 'EARLY_ADVENT' | 'LATE_ADVENT';
   oddWeek: boolean;
+  officeOfReadingsPsalmAntiphons?: PsalmodyAntiphonTuple;
+  morningPsalmAntiphons: PsalmodyAntiphonTuple;
   benedictusAntiphon: string;
-  eveningIPsalmAntiphons: [string, string, string];
+  eveningIPsalmAntiphons: PsalmodyAntiphonTuple;
   eveningIMagnificatAntiphon: string;
-  eveningIIPsalmAntiphons: [string, string, string];
+  eveningIIPsalmAntiphons: PsalmodyAntiphonTuple;
   magnificatAntiphon: string;
   collect: string;
 }): AdventDayProperRecord {
@@ -963,8 +974,10 @@ function makeSundayRecord(params: {
     phase: params.phase,
     invitatoryAntiphon:
       params.phase === 'LATE_ADVENT' ? ADVENT_INVITATORY.late : ADVENT_INVITATORY.early,
+    officeOfReadingsPsalmAntiphons: params.officeOfReadingsPsalmAntiphons,
     officeOfReadingsResponsory: OOR_RESP_BY_DOW.sunday,
     morning: {
+      psalmAntiphons: params.morningPsalmAntiphons,
       shortReading: SUNDAY_MORNING_READING,
       responsory: SUNDAY_MORNING_RESPONSORY,
       benedictusAntiphon: params.benedictusAntiphon,
@@ -993,6 +1006,9 @@ function makeLateAdventRecord(params: {
   key: AdventDayKey;
   titleVi: string;
   invitatoryAntiphon?: string;
+  officeOfReadingsPsalmAntiphons?: PsalmodyAntiphonTuple;
+  morningPsalmAntiphons: PsalmodyAntiphonTuple;
+  eveningPsalmAntiphons?: PsalmodyAntiphonTuple;
   oorResponsory: AdventResponsory;
   morningReading: AdventShortReading;
   eveningReading: AdventShortReading;
@@ -1008,8 +1024,10 @@ function makeLateAdventRecord(params: {
     titleVi: params.titleVi,
     phase: 'LATE_ADVENT',
     invitatoryAntiphon: params.invitatoryAntiphon ?? ADVENT_INVITATORY.late,
+    officeOfReadingsPsalmAntiphons: params.officeOfReadingsPsalmAntiphons,
     officeOfReadingsResponsory: params.oorResponsory,
     morning: {
+      psalmAntiphons: params.morningPsalmAntiphons,
       shortReading: params.morningReading,
       responsory: WEEKDAY_MORNING_RESPONSORY,
       benedictusAntiphon: params.benedictusAntiphon,
@@ -1017,6 +1035,7 @@ function makeLateAdventRecord(params: {
     },
     midday: params.midday,
     evening: {
+      psalmAntiphons: params.eveningPsalmAntiphons ?? params.morningPsalmAntiphons,
       shortReading: params.eveningReading,
       responsory: WEEKDAY_EVENING_RESPONSORY,
       magnificatAntiphon: params.magnificatAntiphon,
@@ -1038,8 +1057,13 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     titleVi: 'Chúa Nhật I Mùa Vọng',
     phase: 'EARLY_ADVENT',
     oddWeek: true,
+    morningPsalmAntiphons: [
+      'Trong ngày đó, núi đồi sẽ tuôn tràn rượu ngọt, non cao sẽ chảy sữa tuôn mật. Ha-lê-lui-a.',
+      'Hỡi núi Xi-on, hãy trỗi dậy, hãy vui mừng hoan hỉ, vì Đức Chúa, Thiên Chúa của ngươi, sắp ngự đến. Ha-lê-lui-a.',
+      'Này Đức Vua Cao Cả sẽ ngự đến với uy quyền dũng mãnh để cứu độ muôn dân. Ha-lê-lui-a.',
+    ],
     benedictusAntiphon:
-      'Thưa bà Ma-ri-a, Thánh Thần sẽ ngự xuống trên Bà: Xin đừng sợ, Bà sẽ cưu mang Con Thiên Chúa. Ha-lê-lui-a.',
+      'Chúa Thánh Thần sẽ ngự xuống trên Bà, hỡi Đức Ma-ri-a, Bà đừng sợ, vì Bà sẽ cưu mang Con Thiên Chúa. Ha-lê-lui-a.',
     eveningIPsalmAntiphons: [
       'Ngày ấy, núi đồi sẽ tuôn đổ rượu ngọt, gò nỗng sẽ tràn trề sữa tươi. Ha-lê-lui-a.',
       'Thiếu nữ Xi-on hỡi, hãy vui mừng hoan hỷ, thiếu nữ Giê-ru-sa-lem ơi, hãy nhảy múa reo hò. Ha-lê-lui-a.',
@@ -1053,7 +1077,7 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
       'Chúa Giê-su đã phán: Này Ta sắp đến rồi. Ngay lúc đến, Ta sẽ thưởng công trị tội cho ai nấy xứng việc họ làm.',
     ],
     magnificatAntiphon:
-      'Nếu chủ nhà biết được vào canh nào kẻ trộm sẽ đến, chắc ông phải canh thức, không để nó khoét vách nhà mình.',
+      'Đức Chúa sắp ngự đến từ trời cao, phúc cho ai sẵn sàng ra đón tiếp Người. Ha-lê-lui-a.',
     collect:
       'Lạy Chúa Cha toàn năng, xin cho đoàn tín hữu chúng con hằng quyết tâm làm việc thiện mà đón chào Con Chúa đang ngự đến xét xử trần gian. Nhờ đó, chúng con sẽ được Người cho ở bên hữu và gọi vào hưởng phúc Nước Trời. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời.',
   }),
@@ -1132,8 +1156,13 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     titleVi: 'Chúa Nhật II Mùa Vọng',
     phase: 'EARLY_ADVENT',
     oddWeek: false,
+    morningPsalmAntiphons: [
+      'Này Chúa sẽ ngự đến trên đám mây trời, với quyền năng lớn lao. Ha-lê-lui-a.',
+      'Giê-ru-sa-lem hỡi, hãy vui mừng hớn hở, vì Đấng Cứu Độ sắp đến thăm ngươi. Ha-lê-lui-a.',
+      'Ta sẽ đặt ơn cứu độ tại Xi-on, và ban vinh quang Ta cho Ít-ra-en. Ha-lê-lui-a.',
+    ],
     benedictusAntiphon:
-      'Có tiếng người hô trong hoang địa: Hãy dọn sẵn con đường cho Chúa, sửa lối cho thẳng để Người đi.',
+      'Đang ngồi tù, ông Gio-an được nghe biết những việc Đức Ki-tô làm, liền sai hai môn đệ tới hỏi: "Thầy có phải là Đấng Thiên Chúa sai đến không, hay chúng tôi còn phải đợi ai khác?"',
     eveningIPsalmAntiphons: [
       'Này đây, Đức Chúa sẽ ngự đến trong ánh hào quang, Người sẽ mở mắt cho các tôi tớ Người thấy rõ. Ha-lê-lui-a.',
       'Này đây, Đức Chúa sẽ ngự trên mây trời mà đến đầy quyền năng vinh hiển. Ha-lê-lui-a.',
@@ -1147,7 +1176,7 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
       'Chúa là Vua lãnh đạo chúng ta, sẽ ngự đến cứu độ dân Người.',
     ],
     magnificatAntiphon:
-      'Ông Gio-an Tẩy Giả xuất hiện trong hoang địa và lên tiếng giảng rằng: Anh em hãy sám hối vì Nước Trời đã đến gần.',
+      'Ngài là Đấng phải đến sau tôi, nhưng đã có trước tôi; tôi không đáng cởi quai dép cho Ngài.',
     collect:
       'Lạy Thiên Chúa toàn năng ái tuất, xin đừng để chúng con mải mê thế sự, mà chẳng còn hăm hở đi đón mừng Con Chúa, nhưng xin dạy chúng con biết ham thích những sự trên trời, hầu được cùng Người vui hưởng phúc trường sinh. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời.',
   }),
@@ -1226,8 +1255,13 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     titleVi: 'Chúa Nhật III Mùa Vọng (Chúa Nhật Vui Mừng)',
     phase: 'EARLY_ADVENT',
     oddWeek: true,
+    morningPsalmAntiphons: [
+      'Chúa sẽ đến và không trì hoãn, sẽ phơi bày ra ánh sáng những gì bí ẩn nơi tối tăm, và thiên hạ sẽ thấy Chúa tỏ tường. Ha-lê-lui-a.',
+      'Các núi đồi, chúng con sẽ bạt xuống, đường quanh co, sẽ uốn thật ngay, nơi lồi lõm sẽ san cho bằng. Lạy Chúa, kính xin Ngài ngự đến và đừng trì hoãn nữa. Ha-lê-lui-a.',
+      'Này Ta sẽ cứu độ Xi-on, và Giê-ru-sa-lem sẽ làm danh thánh Ta rạng rỡ. Ha-lê-lui-a.',
+    ],
     benedictusAntiphon:
-      'Đang ngồi tù, ông Gio-an được nghe biết những việc Đức Ki-tô làm, liền sai hai môn đệ tới hỏi: "Thầy có phải là Đấng Thiên Chúa sai đến không, hay chúng tôi còn phải đợi ai khác?"',
+      'Ông Gio-an nói rằng: "Tôi là tiếng người kêu trong hoang địa, hãy san phẳng đường lối để Chúa đi."',
     eveningIPsalmAntiphons: [
       'Giê-ru-sa-lem hỡi, nào hớn hở tưng bừng, vì Đấng Cứu Tinh sẽ ngự đến thăm ngươi. Ha-lê-lui-a.',
       'Ta là Chúa, ngày Ta chiến thắng đã gần kề, chẳng còn xa nữa đâu. Này Ta đến cứu độ, chứ không trì hoãn.',
@@ -1320,8 +1354,13 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     titleVi: 'Chúa Nhật IV Mùa Vọng',
     phase: 'LATE_ADVENT',
     oddWeek: false,
+    morningPsalmAntiphons: [
+      'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.',
+      'Này Đấng muôn dân mong đợi sẽ ngự đến, và đền thờ Chúa sẽ tràn đầy vinh quang. Ha-lê-lui-a.',
+      'Những con đường quanh co sẽ được uốn thẳng, và những lối gồ ghề sẽ được san bằng; lạy Chúa, xin ngự đến và đừng trì hoãn. Ha-lê-lui-a.',
+    ],
     benedictusAntiphon:
-      'Này ông Giu-se, thuộc hoàng tộc Đa-vít, đừng ngại cưới bà Ma-ri-a về, vì người con bà đang cưu mang là do quyền năng Chúa Thánh Thần. Ha-lê-lui-a.',
+      'Kính chào Bà, Bà đầy ân sủng, Đức Chúa ở cùng Bà, Bà được chúc phúc giữa các người phụ nữ. Ha-lê-lui-a.',
     eveningIPsalmAntiphons: [
       'Nào thổi tù và lên tại Xi-on, vì ngày của Đức Chúa đã gần kề; kìa Người ngự đến cứu độ chúng ta. Ha-lê-lui-a.',
       'Kìa Đấng muôn dân hằng mong đợi sắp ngự đến, và vinh quang Đức Chúa sẽ tràn ngập đền thờ Người. Ha-lê-lui-a.',
@@ -1346,6 +1385,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
   advent_12_17: makeLateAdventRecord({
     key: 'advent_12_17',
     titleVi: 'Ngày 17 tháng 12 — Mùa Vọng',
+    morningPsalmAntiphons: [
+      'Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian. Phúc cho ai sẵn sàng nghênh đón Chúa!',
+      'Hát lên mừng Chúa một bài ca mới, tán tụng Người đi, từ cùng cõi địa cầu.',
+      'Khi Con Người ngự đến, liệu còn thấy niềm tin trên địa cầu nữa chăng?',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.saturday,
     morningReading: WEEKDAY_READINGS_BY_DOW.saturday.morning,
     eveningReading: {
@@ -1365,6 +1409,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
   advent_12_18: makeLateAdventRecord({
     key: 'advent_12_18',
     titleVi: 'Ngày 18 tháng 12 — Mùa Vọng',
+    morningPsalmAntiphons: [
+      'Chúa sẽ nghiêng trời ngự xuống để cứu độ dân Người.',
+      'Xi-on là thành trì vững chắc của ta, có Đấng Cứu Độ làm tường trong lũy ngoài. Ta cứ mở cửa, vì có Thiên Chúa ở cùng ta. Ha-lê-lui-a.',
+      'Xin cho cả hoàn cầu biết đường lối Chúa, và muôn nước biết ơn cứu độ của Ngài.',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.sunday,
     morningReading: SUNDAY_MORNING_READING,
     eveningReading: SUNDAY_EVENING_READING,
@@ -1381,6 +1430,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
   advent_12_19: makeLateAdventRecord({
     key: 'advent_12_19',
     titleVi: 'Ngày 19 tháng 12 — Mùa Vọng',
+    morningPsalmAntiphons: [
+      'Chúa toàn năng sẽ từ Xi-on ngự đến mà cứu độ dân Người.',
+      'Vì lòng mến Xi-on, tôi sẽ không nín lặng tới ngày Đấng Công Chính xuất hiện tựa hừng đông.',
+      'Thánh Thần Chúa ngự xuống trên tôi, sai tôi đem Tin Mừng cho người nghèo khổ.',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.monday,
     morningReading: WEEKDAY_READINGS_BY_DOW.monday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.monday.evening,
@@ -1397,6 +1451,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
   advent_12_20: makeLateAdventRecord({
     key: 'advent_12_20',
     titleVi: 'Ngày 20 tháng 12 — Mùa Vọng',
+    morningPsalmAntiphons: [
+      'Tâm hồn con, lạy Chúa, nguyện xin hướng lên Ngài, xin đến giải thoát con, vì bên Ngài con đang ẩn náu.',
+      'Lạy Chúa, xin thưởng công những kẻ trông đợi Ngài, xin cho lời tiên báo của ngôn sứ được mau thể hiện.',
+      'Lạy Chúa, xin mau mau trở lại, đừng chậm đến với dân con Ngài.',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.tuesday,
     morningReading: WEEKDAY_READINGS_BY_DOW.tuesday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.tuesday.evening,
@@ -1413,6 +1472,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
   advent_12_21: makeLateAdventRecord({
     key: 'advent_12_21',
     titleVi: 'Ngày 21 tháng 12 — Mùa Vọng',
+    morningPsalmAntiphons: [
+      'Đấng nắm quyền thống trị sẽ từ Xi-on ngự đến, tôn danh Người là "Thiên Chúa ở cùng ta".',
+      'Cứ vững tâm bền chí rồi sẽ thấy Chúa phù trợ anh em.',
+      'Tôi hằng trông ngóng Chúa, luôn hy vọng vào Thiên Chúa, Đấng cứu độ tôi.',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.wednesday,
     morningReading: WEEKDAY_READINGS_BY_DOW.wednesday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.wednesday.evening,
@@ -1429,6 +1493,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
   advent_12_22: makeLateAdventRecord({
     key: 'advent_12_22',
     titleVi: 'Ngày 22 tháng 12 — Mùa Vọng',
+    morningPsalmAntiphons: [
+      'Chúa ngự giá từ đỉnh Li-băng, Người rực rỡ khác nào ánh sáng.',
+      'Trời cao hỡi, xin cho Vị Công Chính mau giáng trần, tựa sương mát nhỏ sa. Tự ngàn mây, xin Người đến như mưa nhuần tuôn đổ, đất hãy mở ra, cho xuất hiện Đấng cứu đời.',
+      'Này Ít-ra-en, hãy sẵn sàng ra nghênh giá Chúa, Người sắp ngự đến rồi!',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.thursday,
     morningReading: WEEKDAY_READINGS_BY_DOW.thursday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.thursday.evening,
@@ -1445,6 +1514,16 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
   advent_12_23: makeLateAdventRecord({
     key: 'advent_12_23',
     titleVi: 'Ngày 23 tháng 12 — Mùa Vọng',
+    morningPsalmAntiphons: [
+      'Hãy nổi hiệu tù và tại Xi-on, vì ngày Chúa đã gần: Này Người đến cứu độ chúng ta. Ha-lê-lui-a.',
+      'Chúa đã gần ngự đến, hãy ra nghênh giá mà tâu lạy rằng: Vương quốc Ngài sẽ lan rộng bao la, triều đại Ngài sẽ vô cùng vô tận. Ngài chính là Thiên Chúa toàn năng, Đấng nắm quyền thống trị, Vua đem lại hòa bình. Ha-lê-lui-a.',
+      'Lạy Chúa, Con Chúa là Ngôi Lời toàn năng, sẽ rời bỏ ngai vàng thiên cung mà ngự đến. Ha-lê-lui-a.',
+    ],
+    eveningPsalmAntiphons: [
+      'Hãy nhìn xem Đấng giáng trần cứu nhân độ thế, Người vinh hiển dường bao!',
+      'Đường quanh co, chúng tôi xin uốn lại thật ngay, chỗ gồ ghề, nguyện san cho bằng phẳng: Lạy Chúa, kính xin Ngài ngự đến, và đừng trì hoãn nữa. Ha-lê-lui-a.',
+      'Vương quốc Người sẽ lan rộng bao la, cảnh thái hòa sẽ thiên thu vạn đại. Ha-lê-lui-a.',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.friday,
     morningReading: WEEKDAY_READINGS_BY_DOW.friday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.friday.evening,
@@ -1462,6 +1541,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     key: 'advent_12_24',
     titleVi: 'Ngày 24 tháng 12 — Mùa Vọng (Áp Lễ Giáng Sinh)',
     invitatoryAntiphon: ADVENT_INVITATORY.dec24,
+    morningPsalmAntiphons: [
+      'Hỡi Bê-lem, thuộc miền đất Giu-đa, ngươi đâu phải một châu thành bé nhỏ, từ nơi ngươi, xuất thân một lãnh tụ trị vì Ít-ra-en là dân Ta.',
+      'Hãy đứng thẳng và ngẩng đầu lên, vì anh em sắp được giải thoát.',
+      '"Mai là ngày Ta cứu độ các ngươi" — Chúa Tể càn khôn đã ngỏ lời như vậy.',
+    ],
     oorResponsory: OOR_RESP_BY_DOW.saturday,
     morningReading: WEEKDAY_READINGS_BY_DOW.saturday.morning,
     eveningReading: SUNDAY_EVENING_READING,
@@ -1821,6 +1905,8 @@ export function composeAdventHourWithPsalter(params: {
   /** Calendar month/day (used to pick the exact O-Antiphon on Dec 17–23 First Vespers) */
   calendarMonth: number;
   calendarDay: number;
+  /** Optional Tier 1 Solemnity/Feast proper psalm antiphons (overrides Seasonal & Psalter antiphons). */
+  solemnityOrFeastAntiphons?: readonly string[] | null;
 }): AdventHourSection[] {
   const {
     psalterSections,
@@ -1830,6 +1916,7 @@ export function composeAdventHourWithPsalter(params: {
     effectiveDay,
     calendarMonth,
     calendarDay,
+    solemnityOrFeastAntiphons,
   } = params;
 
   const proper = ADVENT_PROPER_BY_KEY[dayKey];
@@ -1887,13 +1974,22 @@ export function composeAdventHourWithPsalter(params: {
   // 1. OFFICE OF READINGS (Kinh Sách)
   // -------------------------------------------------------------------------
   if (activeHour === 'OFFICE_OF_READINGS') {
+    const resolvedOorAntiphons = resolvePsalmodyAntiphonsByPriority({
+      solemnityOrFeastAntiphons,
+      seasonalProperAntiphons: proper.officeOfReadingsPsalmAntiphons,
+      seasonalLabel: proper.titleVi,
+    });
+    const composedOorPsalms = composePsalmodySectionsWithAntiphons(
+      psalterPsalmSections,
+      resolvedOorAntiphons
+    );
     const out: AdventHourSection[] = [
       {
         id: `${idPrefix}-hymn`,
         title: 'Thánh thi',
         blocks: buildHymnBlocks(ADVENT_HYMNS[hymnPhase].OFFICE_OF_READINGS),
       },
-      ...psalterPsalmSections,
+      ...composedOorPsalms,
       {
         id: `${idPrefix}-responsory`,
         title: 'Xướng đáp',
@@ -1953,6 +2049,18 @@ export function composeAdventHourWithPsalter(params: {
   // 3. MORNING PRAYER (Kinh Sáng)
   // -------------------------------------------------------------------------
   if (activeHour === 'MORNING_PRAYER') {
+    // Strictly separate Psalm Bodies (from 4-Week Psalter) and 3 Morning Antiphons
+    // resolved by 3-tier GILH priority (Solemnity/Feast > Seasonal/Sunday/Dec 17-24 > Psalter Default).
+    const resolvedMorningAntiphons = resolvePsalmodyAntiphonsByPriority({
+      solemnityOrFeastAntiphons,
+      seasonalProperAntiphons: proper.morning.psalmAntiphons,
+      seasonalLabel: proper.titleVi,
+    });
+    const composedMorningPsalms = composePsalmodySectionsWithAntiphons(
+      psalterPsalmSections,
+      resolvedMorningAntiphons
+    );
+
     const giaoDauBlocks: StructuredLiturgyBlock[] = [
       ...(psalterGiaoDauOpeningBlocks.length > 0
         ? psalterGiaoDauOpeningBlocks
@@ -1994,7 +2102,7 @@ export function composeAdventHourWithPsalter(params: {
         title: 'Thánh thi',
         blocks: buildHymnBlocks(ADVENT_HYMNS[hymnPhase].MORNING_PRAYER),
       },
-      ...psalterPsalmSections,
+      ...composedMorningPsalms,
       {
         id: `${idPrefix}-reading`,
         title: `Lời Chúa (${proper.morning.shortReading.citation})`,
@@ -2043,25 +2151,17 @@ export function composeAdventHourWithPsalter(params: {
   const eveningProper =
     activeHour === 'EVENING_PRAYER_1' && proper.eveningI ? proper.eveningI : proper.evening;
 
-  // Overlay Sunday-proper Advent psalm/canticle antiphons onto the 3 Psalter psalmody sections
-  const resolvedEveningPsalmSections: AdventHourSection[] = eveningProper.psalmAntiphons
-    ? psalterPsalmSections.map((sec, idx) => {
-        const properAntiphon = eveningProper.psalmAntiphons?.[idx];
-        if (!properAntiphon) return sec;
-        const nonAntiphonBlocks = sec.blocks.filter((b) => b.type !== 'antiphon');
-        return {
-          ...sec,
-          blocks: [
-            {
-              type: 'antiphon' as const,
-              label: 'ĐC:',
-              text: properAntiphon,
-            },
-            ...nonAntiphonBlocks,
-          ],
-        };
-      })
-    : psalterPsalmSections;
+  // Strictly separate Psalm Bodies (from 4-Week Psalter) and 3 Evening Antiphons
+  // resolved by 3-tier GILH priority (Solemnity/Feast > Seasonal/Sunday/Dec 17-24 > Psalter Default).
+  const resolvedEveningAntiphons = resolvePsalmodyAntiphonsByPriority({
+    solemnityOrFeastAntiphons,
+    seasonalProperAntiphons: eveningProper.psalmAntiphons,
+    seasonalLabel: proper.titleVi,
+  });
+  const resolvedEveningPsalmSections = composePsalmodySectionsWithAntiphons(
+    psalterPsalmSections,
+    resolvedEveningAntiphons
+  );
 
   // Determine Magnificat antiphon: during Dec 17–23 (or Dec 24), always apply the
   // calendar evening's Great O-Antiphon (even on Sunday III/IV First or Second Vespers).

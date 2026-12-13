@@ -19,6 +19,13 @@ import {
   getAdventDayKey,
   getAdventDayProper,
 } from '../data/advent-liturgy-proper';
+import {
+  composePsalmodySectionsWithAntiphons,
+  extractAntiphonsFromSections,
+  isPsalmodyHour,
+  isPsalmodySectionTitle,
+  resolvePsalmodyAntiphonsByPriority,
+} from './psalmody-antiphon-composer';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -947,28 +954,40 @@ function mergePartialSeasonalWithPsalter(
   replaceSingleSlot(/^Lời\s+cầu\b/i);
   replaceSingleSlot(CLOSING_PRAYER_TITLE_RE, true);
 
-  // If seasonal fragment has 2+ psalms/canticles (excluding Invitatory Tv 94/99 and Gospel Canticle),
-  // replace the psalter's psalmody block cleanly instead of duplicating psalms.
-  const isPsalmodySection = (title: string): boolean => {
-    const t = title.trim();
-    if (/^tv\s*(?:94|99)\b/i.test(t)) return false;
-    if (/tc\s*tin\s*mừng|thánh\s*ca\s*tin\s*mừng|benedictus|magnificat/i.test(t)) return false;
-    return /^(?:ca\s*vịnh|tv\s*\d+|thánh\s*vịnh\s*\d+|tc\s+[a-zđà-ỹ])/i.test(t);
-  };
-  const seasonalPsalms = seasonalSections.filter((s) => isPsalmodySection(s.title ?? ''));
-  if (seasonalPsalms.length >= 2) {
-    const firstPsalmIdx = merged.findIndex((s) => isPsalmodySection(s.title ?? ''));
+  // Decoupled Psalmody & Antiphon Composition:
+  // - If seasonal fragment provides full proper psalm bodies (2+ psalm sections with verses),
+  //   replace the psalter's psalmody block cleanly instead of duplicating psalms.
+  // - Otherwise, if seasonal fragment provides 3 proper seasonal psalm antiphons without full psalm
+  //   bodies (e.g., Sundays/Octaves of Lent, Easter, Christmas, Holy Week), keep the Psalter's
+  //   pure psalm bodies and wrap them with Tier 2 SEASONAL_PROPER antiphons.
+  const seasonalPsalms = seasonalSections.filter((s) => isPsalmodySectionTitle(s.title ?? ''));
+  const seasonalPsalmsHaveFullVerses =
+    seasonalPsalms.length >= 2 &&
+    seasonalPsalms.every((s) =>
+      Array.isArray(s.blocks) && s.blocks.some((b) => b && b.type === 'verse')
+    );
+
+  if (seasonalPsalmsHaveFullVerses) {
+    const firstPsalmIdx = merged.findIndex((s) => isPsalmodySectionTitle(s.title ?? ''));
     if (firstPsalmIdx >= 0) {
       let psalmSpan = 0;
       while (
         firstPsalmIdx + psalmSpan < merged.length &&
-        isPsalmodySection(merged[firstPsalmIdx + psalmSpan]?.title ?? '')
+        isPsalmodySectionTitle(merged[firstPsalmIdx + psalmSpan]?.title ?? '')
       ) {
         psalmSpan++;
       }
       if (psalmSpan > 0) {
         merged.splice(firstPsalmIdx, psalmSpan, ...seasonalPsalms);
       }
+    }
+  } else {
+    const seasonalAntiphons = extractAntiphonsFromSections(seasonalSections);
+    if (seasonalAntiphons) {
+      const resolved = resolvePsalmodyAntiphonsByPriority({
+        seasonalProperAntiphons: seasonalAntiphons,
+      });
+      merged = composePsalmodySectionsWithAntiphons(merged, resolved);
     }
   }
 
@@ -1080,19 +1099,48 @@ export function mergeMemorialWithBaseHour(
 ): PdfHourSection[] {
   const properHour = entry?.hours?.[activeHour];
 
-  // If the Sanctorale entry already contains a full proper hour (>= 2 sections), return verbatim.
-  if (Array.isArray(properHour) && properHour.length >= 2) {
+  // If the Sanctorale entry already contains a full proper hour (>= 2 sections with psalm verses or non-stub proper hour), return verbatim.
+  const properHourHasFullPsalms =
+    Array.isArray(properHour) &&
+    properHour.some(
+      (sec) =>
+        isPsalmodySectionTitle(sec?.title ?? '') &&
+        Array.isArray(sec?.blocks) &&
+        sec.blocks.some((b) => b && b.type === 'verse')
+    );
+  const properFeastPsalmAntiphons =
+    Array.isArray(properHour) && isPsalmodyHour(activeHour)
+      ? extractAntiphonsFromSections(properHour)
+      : null;
+
+  if (
+    Array.isArray(properHour) &&
+    properHour.length >= 2 &&
+    (properHourHasFullPsalms || !properFeastPsalmAntiphons)
+  ) {
     return properHour;
   }
 
-  const merged: PdfHourSection[] = (Array.isArray(baseSections) ? baseSections : []).map((sec) => ({
+  let merged: PdfHourSection[] = (Array.isArray(baseSections) ? baseSections : []).map((sec) => ({
     ...sec,
     blocks: Array.isArray(sec.blocks) ? [...sec.blocks] : [],
   }));
 
-  // 1. Apply verbatim proper antiphon for Morning Prayer (Benedictus) or Evening Prayer (Magnificat)
-  const properAntiphonBlocks =
-    (Array.isArray(properHour) ? properHour : []).flatMap((sec) =>
+  // 0. Tier 1 (SOLEMNITY_OR_FEAST): If the Feast/Solemnity defines 3 proper psalmody antiphons
+  // without repeating full psalm bodies, wrap base psalm bodies cleanly via the decoupled composer.
+  if (properFeastPsalmAntiphons) {
+    const resolvedTier1 = resolvePsalmodyAntiphonsByPriority({
+      solemnityOrFeastAntiphons: properFeastPsalmAntiphons,
+      solemnityLabel: entry.title,
+    });
+    merged = composePsalmodySectionsWithAntiphons(merged, resolvedTier1);
+  }
+
+  // 1. Apply verbatim proper Gospel Canticle antiphon for Morning Prayer (Benedictus) or Evening Prayer (Magnificat)
+  // Exclude psalmody sections when properFeastPsalmAntiphons were already applied to Ca vịnh.
+  const properAntiphonBlocks = (Array.isArray(properHour) ? properHour : [])
+    .filter((sec) => !(properFeastPsalmAntiphons && isPsalmodySectionTitle(sec?.title ?? '')))
+    .flatMap((sec) =>
       (Array.isArray(sec?.blocks) ? sec.blocks : []).filter((b) => b?.type === 'antiphon')
     );
 

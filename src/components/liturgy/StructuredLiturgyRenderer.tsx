@@ -132,11 +132,13 @@ function SingleBlockView({
   lang,
   showRubrics,
   readingLayout,
+  fallbackIntercessionResponse,
 }: {
   block: StructuredLiturgyBlock;
   lang: string;
   showRubrics: boolean;
   readingLayout: 'FOCUS' | 'CHOIR' | 'STUDY';
+  fallbackIntercessionResponse?: string;
 }) {
   if (block.html) {
     if (block.type === 'antiphon') {
@@ -191,6 +193,18 @@ function SingleBlockView({
             </p>
           ))}
         </div>
+      );
+    }
+
+    if (block.label === 'NO_DOXOLOGY_RUBRIC') {
+      if (!block.text) return null;
+      return (
+        <p
+          data-liturgy-block="no-doxology-rubric"
+          className="text-red-700 dark:text-red-400 italic text-sm my-2.5 leading-relaxed"
+        >
+          {block.text}
+        </p>
       );
     }
 
@@ -358,9 +372,12 @@ function SingleBlockView({
           : block.text
             ? [block.text]
             : [];
+      const repeatedResponse = (block.people || fallbackIntercessionResponse || '').trim();
+      const respTag = lang === 'vi' ? 'Đ:' : 'R./';
       return (
         <div
-          className="my-3 pl-3.5 border-l-2 font-reader space-y-1"
+          data-liturgy-block="petition"
+          className="my-3.5 pl-3.5 border-l-2 font-reader space-y-1"
           style={{ borderColor: 'var(--v-border)' }}
         >
           {pLines.map((line, idx) => (
@@ -371,6 +388,21 @@ function SingleBlockView({
               {line}
             </p>
           ))}
+          {repeatedResponse && (
+            <p
+              data-liturgy-block="petition-response"
+              className="m-0 pt-1 italic leading-relaxed"
+              style={{ color: 'var(--v-text-muted)' }}
+            >
+              <span
+                className="font-semibold not-italic mr-1.5"
+                style={{ color: 'var(--v-rubric)' }}
+              >
+                {respTag}
+              </span>
+              <span>{repeatedResponse}</span>
+            </p>
+          )}
         </div>
       );
     }
@@ -552,6 +584,22 @@ export function StructuredLiturgyRenderer({
     enablePsalmodyClosure,
   ]);
 
+  const primaryIntercessionResp = useMemo(
+    () =>
+      normalizedPrimary
+        .find((b) => b.type === 'rubric' && b.label === 'INTERCESSION_RESPONSE' && b.text)
+        ?.text?.trim(),
+    [normalizedPrimary]
+  );
+
+  const secondaryIntercessionResp = useMemo(
+    () =>
+      (normalizedSecondary ?? [])
+        .find((b) => b.type === 'rubric' && b.label === 'INTERCESSION_RESPONSE' && b.text)
+        ?.text?.trim(),
+    [normalizedSecondary]
+  );
+
   const isBilingual =
     !overrideLang &&
     prefs.bilingualEnabled &&
@@ -568,6 +616,7 @@ export function StructuredLiturgyRenderer({
             lang={effectiveLang}
             showRubrics={effectiveShowRubrics}
             readingLayout={prefs.readingLayout}
+            fallbackIntercessionResponse={primaryIntercessionResp}
           />
         ))}
       </div>
@@ -594,6 +643,7 @@ export function StructuredLiturgyRenderer({
                 lang={prefs.primaryLanguage}
                 showRubrics={prefs.showRubrics}
                 readingLayout={prefs.readingLayout}
+                fallbackIntercessionResponse={primaryIntercessionResp}
               />
             ))}
           </div>
@@ -619,6 +669,7 @@ export function StructuredLiturgyRenderer({
                 lang={prefs.secondaryLanguage}
                 showRubrics={prefs.showRubrics}
                 readingLayout={prefs.readingLayout}
+                fallbackIntercessionResponse={secondaryIntercessionResp}
               />
             ))}
           </div>
@@ -646,6 +697,7 @@ export function StructuredLiturgyRenderer({
                 lang={prefs.primaryLanguage}
                 showRubrics={prefs.showRubrics}
                 readingLayout={prefs.readingLayout}
+                fallbackIntercessionResponse={primaryIntercessionResp}
               />
             )}
             {sBlock && (
@@ -655,6 +707,7 @@ export function StructuredLiturgyRenderer({
                   lang={prefs.secondaryLanguage}
                   showRubrics={prefs.showRubrics}
                   readingLayout={prefs.readingLayout}
+                  fallbackIntercessionResponse={secondaryIntercessionResp}
                 />
               </div>
             )}

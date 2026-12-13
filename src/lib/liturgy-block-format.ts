@@ -341,6 +341,27 @@ export function formatIntercessionsBlocks(
 ): StructuredLiturgyBlock[] {
   const result: StructuredLiturgyBlock[] = [];
 
+  const pushPetition = (sent: string, responseText?: string) => {
+    const dashMatch = sent.match(/^(.*?)\s+[-–—]\s*(.+)$/);
+    if (dashMatch && dashMatch[1].trim() && dashMatch[2].trim()) {
+      result.push({
+        type: 'verse',
+        role: 'CHOIR_1',
+        label: 'PETITION',
+        lines: [dashMatch[1].trim(), `– ${dashMatch[2].trim()}`],
+        ...(responseText ? { people: responseText } : {}),
+      });
+    } else {
+      result.push({
+        type: 'verse',
+        role: 'CHOIR_1',
+        label: 'PETITION',
+        lines: [sent],
+        ...(responseText ? { people: responseText } : {}),
+      });
+    }
+  };
+
   for (const block of blocks) {
     if (block.type !== 'paragraph' || !block.text) {
       result.push(block);
@@ -353,21 +374,53 @@ export function formatIntercessionsBlocks(
       continue;
     }
 
-    // 1. Check for opening invitation ending with ":" within the first 280 chars
+    // 0. Fast-path for explicitly newline-structured Intercessions:
+    //    line 0 = opening invitation (ending with ":"), line 1 = congregational response, lines 2+ = individual petitions
+    if (raw.includes('\n')) {
+      const rawLines = raw
+        .split(/\r?\n/)
+        .map((ln) => ln.trim())
+        .filter(Boolean);
+      if (
+        rawLines.length >= 3 &&
+        rawLines[0].endsWith(':') &&
+        !/\s[-–—]\s?/.test(rawLines[1]) &&
+        rawLines[1].length <= 160
+      ) {
+        const invitation = rawLines[0];
+        const responseText = rawLines[1];
+        result.push({ type: 'paragraph', text: invitation });
+        result.push({
+          type: 'rubric',
+          label: 'INTERCESSION_RESPONSE',
+          text: responseText,
+        });
+        for (let i = 2; i < rawLines.length; i++) {
+          pushPetition(rawLines[i], responseText);
+        }
+        continue;
+      }
+    }
+
+    // 1. Check for opening invitation ending with ":" within the first 280 chars.
+    // Prefer the LAST colon before the response (e.g. "lên Chúa Cha: ... Ta hãy thưa Người rằng:")
     let remainder = raw;
-    const colonIdx = raw.indexOf(':');
-    if (colonIdx > 15 && colonIdx < 280) {
+    let activeResponse: string | undefined;
+    const prefixWindow = raw.slice(0, 280);
+    const colonIdx = prefixWindow.lastIndexOf(':');
+    if (colonIdx > 15) {
       const invitation = raw.slice(0, colonIdx + 1).trim();
       remainder = raw.slice(colonIdx + 1).trim();
       result.push({ type: 'paragraph', text: invitation });
 
       // Check if the first sentence right after ":" is the short congregational response
-      const firstSentenceMatch = remainder.match(/^([^.!?]+[.!?])\s+(.+)$/);
+      const firstSentenceMatch = remainder.match(/^([^.!?\n]+[.!?])\s+(.+)$/s);
       if (firstSentenceMatch) {
         const candResp = firstSentenceMatch[1].trim();
         const afterResp = firstSentenceMatch[2].trim();
         const hasPetitionDash = /\s[-–—]\s?/.test(candResp);
-        if (!hasPetitionDash && candResp.length <= 145) {
+        if (!hasPetitionDash && candResp.length <= 160) {
+          activeResponse = candResp;
           result.push({
             type: 'rubric',
             label: 'INTERCESSION_RESPONSE',
@@ -399,24 +452,7 @@ export function formatIntercessionsBlocks(
     }
 
     for (let i = startIdx; i < sentences.length; i++) {
-      const sent = sentences[i];
-      // Split petition on " - " / " -" / " – " / " — "
-      const dashMatch = sent.match(/^(.*?)\s+[-–—]\s*(.+)$/);
-      if (dashMatch && dashMatch[1].trim() && dashMatch[2].trim()) {
-        result.push({
-          type: 'verse',
-          role: 'CHOIR_1',
-          label: 'PETITION',
-          lines: [dashMatch[1].trim(), `– ${dashMatch[2].trim()}`],
-        });
-      } else {
-        result.push({
-          type: 'verse',
-          role: 'CHOIR_1',
-          label: 'PETITION',
-          lines: [sent],
-        });
-      }
+      pushPetition(sentences[i], activeResponse);
     }
   }
 
@@ -1334,6 +1370,82 @@ interface SingleUnitClosureFlags {
   stripMidUnitDoxologies?: boolean;
 }
 
+const NO_DOXOLOGY_INLINE_NOTE_RE =
+  /\(?\s*(?:Chú\s+ý\s*:\s*)?không\s+đọc\s+kinh\s+["“']?Vinh\s+[Dd]anh["”']?\s+cuối\s+thánh\s+ca(?:\s+này\.?)?\s*\)?/i;
+
+const NO_DOXOLOGY_CONTINUATION_TAIL_RE = /^(?:ca\s+này|này)\.?\)?$/i;
+
+const CANONICAL_NO_DOXOLOGY_RUBRIC_TEXT =
+  '(Chú ý: không đọc kinh "Vinh Danh" cuối thánh ca này.)';
+
+function stripNoDoxologyNoteFromBlocks(blocks: StructuredLiturgyBlock[]): {
+  cleaned: StructuredLiturgyBlock[];
+  foundNote: boolean;
+} {
+  let foundNote = false;
+  const cleaned: StructuredLiturgyBlock[] = [];
+
+  for (const block of blocks) {
+    if (block.type === 'rubric') {
+      const txt = (block.text ?? '').trim();
+      if (block.label === 'NO_DOXOLOGY_RUBRIC' || NO_DOXOLOGY_INLINE_NOTE_RE.test(txt)) {
+        foundNote = true;
+        continue;
+      }
+      cleaned.push(block);
+      continue;
+    }
+
+    if (block.type === 'verse' && Array.isArray(block.lines) && block.lines.length > 0) {
+      const nextLines: string[] = [];
+      let skippingWrappedTail = false;
+      for (const rawLine of block.lines) {
+        const trimmed = rawLine.trim();
+        if (skippingWrappedTail) {
+          skippingWrappedTail = false;
+          if (NO_DOXOLOGY_CONTINUATION_TAIL_RE.test(trimmed)) {
+            continue;
+          }
+        }
+        if (NO_DOXOLOGY_INLINE_NOTE_RE.test(trimmed)) {
+          foundNote = true;
+          const stripped = trimmed.replace(NO_DOXOLOGY_INLINE_NOTE_RE, '').trim();
+          if (stripped) {
+            nextLines.push(stripped);
+          }
+          if (!trimmed.includes(')')) {
+            skippingWrappedTail = true;
+          }
+          continue;
+        }
+        nextLines.push(rawLine);
+      }
+      if (nextLines.length > 0) {
+        cleaned.push(
+          nextLines.length === block.lines.length ? block : { ...block, lines: nextLines }
+        );
+      }
+      continue;
+    }
+
+    if (block.type === 'paragraph' && typeof block.text === 'string') {
+      const trimmed = block.text.trim();
+      if (NO_DOXOLOGY_INLINE_NOTE_RE.test(trimmed)) {
+        foundNote = true;
+        const stripped = trimmed.replace(NO_DOXOLOGY_INLINE_NOTE_RE, '').trim();
+        if (stripped) {
+          cleaned.push({ ...block, text: stripped });
+        }
+        continue;
+      }
+    }
+
+    cleaned.push(block);
+  }
+
+  return { cleaned, foundNote };
+}
+
 function closeSinglePsalmUnit(
   unitBlocks: StructuredLiturgyBlock[],
   unitTitle: string | undefined,
@@ -1346,17 +1458,20 @@ function closeSinglePsalmUnit(
     return unitBlocks;
   }
 
-  // Separate trailing rubric NOTE blocks so Doxology + Repeated Antiphon appear right after the verses
-  let coreEnd = unitBlocks.length;
+  // Separate inline/standalone no-doxology rubric and trailing NOTE blocks cleanly
+  const { cleaned: sanitizedUnitBlocks, foundNote: hadNoDoxologyNote } =
+    stripNoDoxologyNoteFromBlocks(unitBlocks);
+
+  let coreEnd = sanitizedUnitBlocks.length;
   while (
     coreEnd > 0 &&
-    unitBlocks[coreEnd - 1].type === 'rubric' &&
-    unitBlocks[coreEnd - 1].label === 'NOTE'
+    sanitizedUnitBlocks[coreEnd - 1].type === 'rubric' &&
+    sanitizedUnitBlocks[coreEnd - 1].label === 'NOTE'
   ) {
     coreEnd--;
   }
-  const rawCore = unitBlocks.slice(0, coreEnd);
-  const trailingNotes = unitBlocks.slice(coreEnd);
+  const rawCore = sanitizedUnitBlocks.slice(0, coreEnd);
+  const trailingNotes = sanitizedUnitBlocks.slice(coreEnd);
 
   // Locate first and last spoken psalm/canticle body indices (excluding doxology blocks)
   let firstBodyIdx = -1;
@@ -1423,9 +1538,18 @@ function closeSinglePsalmUnit(
     } else {
       output.push(createCanonicalDoxologyBlock(lang));
     }
-  } else if (existingDoxology) {
-    // Respect explicit author block if somehow present, though Dan 3:57-88 omits Doxology
-    output.push(existingDoxology);
+  } else {
+    if (existingDoxology) {
+      // Respect explicit author block if somehow present, though Dan 3:57-88 omits Doxology
+      output.push(existingDoxology);
+    }
+    if (hadNoDoxologyNote || lang === 'vi') {
+      output.push({
+        type: 'rubric',
+        label: 'NO_DOXOLOGY_RUBRIC',
+        text: CANONICAL_NO_DOXOLOGY_RUBRIC_TEXT,
+      });
+    }
   }
 
   const explicitClosing =

@@ -978,14 +978,9 @@
             "title": "Ca vịnh · Tv 62 (63), 29",
             "blocks": [
               {
-                "type": "verse",
-                "role": "CHOIR_1",
-                "stanza": 1,
-                "lines": [
-                  "C: Lạy Thiên Chúa, ngay từ rạng đông,",
-                  "con tìm kiếm Chúa,",
-                  "để thấy uy lực và vinh quang của Ngài."
-                ]
+                "type": "antiphon",
+                "label": "ĐC:",
+                "text": "Lạy Thiên Chúa, ngay từ rạng đông, con tìm kiếm Chúa, để thấy uy lực và vinh quang của Ngài."
               },
               {
                 "type": "verse",

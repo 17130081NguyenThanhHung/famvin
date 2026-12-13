@@ -23,22 +23,35 @@ function resolveServerPort(): number {
       return parsed;
     }
   }
+  // Behind AI Studio's Nginx reverse proxy (NGINX_PORT=8080, PORT=8080), never collide with Nginx;
+  // always bind DEFAULT_APP_PORT (3000).
+  const nginxPort = Number(process.env.NGINX_PORT);
+  const defaultAppPort = Number(process.env.DEFAULT_APP_PORT);
   const envPort = Number(process.env.PORT);
+  if (Number.isInteger(nginxPort) && nginxPort > 0 && envPort === nginxPort) {
+    return Number.isInteger(defaultAppPort) && defaultAppPort > 0 && defaultAppPort < 65536
+      ? defaultAppPort
+      : 3000;
+  }
   if (Number.isInteger(envPort) && envPort > 0 && envPort < 65536) {
     return envPort;
+  }
+  if (Number.isInteger(defaultAppPort) && defaultAppPort > 0 && defaultAppPort < 65536) {
+    return defaultAppPort;
   }
   return 3000;
 }
 
 const PORT = resolveServerPort();
 const DIST_DIR = path.resolve(__dirname, 'dist');
-// Never treat AI Studio dev preview (NODE_ENV=development + K_SERVICE=ais-dev-*) as production
-const IS_DEV = process.env.NODE_ENV === 'development';
+const HAS_DIST_BUILD = fs.existsSync(path.join(DIST_DIR, 'index.html'));
+const IS_AI_STUDIO_DEV = Boolean(process.env.K_SERVICE?.startsWith('ais-dev-'));
+// Only serve static dist/ in production when a dist build actually exists and we are not in dev mode
 const IS_PRODUCTION =
-  !IS_DEV &&
-  (process.env.NODE_ENV === 'production' ||
-    Boolean(process.env.K_SERVICE) ||
-    fs.existsSync(path.join(DIST_DIR, 'index.html')));
+  HAS_DIST_BUILD &&
+  !IS_AI_STUDIO_DEV &&
+  process.env.NODE_ENV !== 'development' &&
+  (process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE));
 
 const STATIC_ASSET_EXT_RE = /\.(?:js|mjs|cjs|ts|tsx|css|map|json|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|webmanifest|xml|txt)$/i;
 
@@ -64,6 +77,7 @@ async function startServer() {
       server: {
         middlewareMode: true,
         hmr: process.env.DISABLE_HMR === 'true' ? false : { server },
+        watch: process.env.DISABLE_HMR === 'true' ? null : undefined,
       },
       appType: 'spa',
     });

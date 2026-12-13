@@ -144,34 +144,58 @@ export function ClosingRiteSectionBlock({
         {content.heading}
       </h3>
 
-      {/* Editorial 2-tab selector with prominent liturgical red bottom underline */}
-      <div
-        role="tablist"
-        aria-label={content.heading}
-        className="flex flex-wrap items-stretch gap-x-6 gap-y-2 border-b"
-        style={{ borderColor: 'var(--v-border)' }}
-      >
-        {roles.map((role) => {
-          const isActive = presiderRole === role;
-          return (
-            <button
-              key={role}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              data-testid={`closing-rite-tab-${role}`}
-              onClick={() => onSelectRole(role)}
-              className="relative pb-2.5 text-left font-reader-rubric transition-colors cursor-pointer -mb-px border-b-2"
-              style={{
-                borderBottomColor: isActive ? 'var(--v-rubric)' : 'transparent',
-                color: isActive ? 'var(--v-rubric)' : 'var(--v-text-muted)',
-                fontWeight: isActive ? 600 : 500,
-              }}
-            >
-              {content.tabLabels[role]}
-            </button>
-          );
-        })}
+      {/* Compact 2-tab selector (Mẫu 1 · HOẶC · Mẫu 2) with liturgical red underline */}
+      <div className="space-y-2">
+        <div
+          role="tablist"
+          aria-label={content.heading}
+          className="flex flex-wrap items-center gap-x-3.5 gap-y-2 border-b"
+          style={{ borderColor: 'var(--v-border)' }}
+        >
+          {roles.map((role, idx) => {
+            const isActive = presiderRole === role;
+            return (
+              <React.Fragment key={role}>
+                {idx > 0 && (
+                  <span
+                    aria-hidden="true"
+                    data-testid="closing-rite-or-separator"
+                    className="pb-2 text-[11px] font-semibold uppercase tracking-[0.14em] select-none"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    {content.orSeparator}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-describedby="closing-rite-role-caption"
+                  data-testid={`closing-rite-tab-${role}`}
+                  title={content.tabDescriptions[role]}
+                  onClick={() => onSelectRole(role)}
+                  className="relative pb-2 px-1 text-left font-reader-rubric transition-colors cursor-pointer -mb-px border-b-2"
+                  style={{
+                    borderBottomColor: isActive ? 'var(--v-rubric)' : 'transparent',
+                    color: isActive ? 'var(--v-rubric)' : 'var(--v-text-muted)',
+                    fontWeight: isActive ? 600 : 500,
+                  }}
+                >
+                  {content.tabLabels[role]}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </div>
+
+        <p
+          id="closing-rite-role-caption"
+          data-testid="closing-rite-role-caption"
+          className="m-0 text-xs sm:text-[13px] italic leading-snug"
+          style={{ color: 'var(--v-text-muted)' }}
+        >
+          ({content.tabDescriptions[presiderRole]})
+        </p>
       </div>
 
       {/* Aligned 2-column rubric dialogue: left red speaker label, right crisp serif text */}
@@ -179,7 +203,7 @@ export function ClosingRiteSectionBlock({
         role="tabpanel"
         data-testid="closing-rite-dialogue"
         data-presider-role={presiderRole}
-        className="space-y-2.5 pt-1"
+        className="space-y-2.5 pt-0.5"
       >
         {activeLines.map((line, idx) => (
           <div

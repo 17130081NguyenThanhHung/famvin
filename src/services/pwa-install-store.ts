@@ -60,7 +60,14 @@ export function resolvePwaInstallAction(input: {
   return 'fallback_hint';
 }
 
-// ─── Module-Level Singleton Store (captures `beforeinstallprompt` immediately at boot) ───
+declare global {
+  interface Window {
+    __deferredInstallPrompt?: BeforeInstallPromptEvent | null;
+    __pwaInstalled?: boolean;
+  }
+}
+
+// ─── Module-Level Singleton Store (synced with early `<head>` capture) ───
 
 let initialized = false;
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
@@ -75,6 +82,15 @@ let cachedSnapshot: PwaInstallSnapshot = {
 
 const listeners = new Set<() => void>();
 
+function readGlobalDeferredPrompt(): BeforeInstallPromptEvent | null {
+  if (typeof window === 'undefined') return null;
+  const candidate = window.__deferredInstallPrompt;
+  if (candidate && typeof candidate.prompt === 'function') {
+    return candidate;
+  }
+  return null;
+}
+
 function readCurrentDeviceFlags(): { standalone: boolean; appleMobile: boolean } {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return { standalone: false, appleMobile: false };
@@ -85,10 +101,11 @@ function readCurrentDeviceFlags(): { standalone: boolean; appleMobile: boolean }
       : false;
   const navigatorStandalone = (navigator as unknown as { standalone?: boolean }).standalone === true;
 
-  const standalone = detectStandaloneMode({
-    matchMediaStandalone,
-    navigatorStandalone,
-  });
+  const standalone =
+    detectStandaloneMode({
+      matchMediaStandalone,
+      navigatorStandalone,
+    }) || window.__pwaInstalled === true;
 
   const appleMobile = detectAppleMobileDevice({
     userAgent: navigator.userAgent || '',
@@ -99,14 +116,28 @@ function readCurrentDeviceFlags(): { standalone: boolean; appleMobile: boolean }
   return { standalone, appleMobile };
 }
 
+function syncFromGlobalWindow(): void {
+  if (typeof window === 'undefined') return;
+  const globalPrompt = readGlobalDeferredPrompt();
+  if (globalPrompt && deferredPrompt !== globalPrompt) {
+    deferredPrompt = globalPrompt;
+  }
+  if (window.__pwaInstalled === true) {
+    isInstalledState = true;
+    deferredPrompt = null;
+  }
+}
+
 function rebuildSnapshot(): void {
+  syncFromGlobalWindow();
+  const activePrompt = deferredPrompt ?? readGlobalDeferredPrompt();
   const next: PwaInstallSnapshot = {
-    isInstallable: deferredPrompt !== null,
+    isInstallable: !isInstalledState && activePrompt !== null,
     isInstalled: isInstalledState,
     isIOS: isAppleMobileState,
     action: resolvePwaInstallAction({
       isInstalled: isInstalledState,
-      hasDeferredPrompt: deferredPrompt !== null,
+      hasDeferredPrompt: activePrompt !== null,
       isAppleMobile: isAppleMobileState,
     }),
   };
@@ -123,9 +154,9 @@ function rebuildSnapshot(): void {
 }
 
 /**
- * Registers global `beforeinstallprompt`, `appinstalled`, and standalone `matchMedia`
- * listeners once at app startup so deferred install prompts are never lost before
- * the user opens the Customization drawer.
+ * Registers global `beforeinstallprompt`, `pwa-install-ready`, `appinstalled`,
+ * `pwa-app-installed`, and standalone `matchMedia` listeners once at app startup,
+ * immediately adopting any prompt already captured by the inline `<head>` script.
  */
 export function initPwaInstallCapture(): void {
   if (typeof window === 'undefined') return;
@@ -133,6 +164,7 @@ export function initPwaInstallCapture(): void {
   const { standalone, appleMobile } = readCurrentDeviceFlags();
   isInstalledState = isInstalledState || standalone;
   isAppleMobileState = appleMobile;
+  syncFromGlobalWindow();
   rebuildSnapshot();
 
   if (initialized) return;
@@ -140,18 +172,29 @@ export function initPwaInstallCapture(): void {
 
   const handleBeforeInstallPrompt = (e: Event) => {
     e.preventDefault();
-    deferredPrompt = e as BeforeInstallPromptEvent;
+    const promptEvent = e as BeforeInstallPromptEvent;
+    deferredPrompt = promptEvent;
+    window.__deferredInstallPrompt = promptEvent;
+    rebuildSnapshot();
+  };
+
+  const handleGlobalPromptReady = () => {
+    syncFromGlobalWindow();
     rebuildSnapshot();
   };
 
   const handleAppInstalled = () => {
     isInstalledState = true;
     deferredPrompt = null;
+    window.__deferredInstallPrompt = null;
+    window.__pwaInstalled = true;
     rebuildSnapshot();
   };
 
   window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+  window.addEventListener('pwa-install-ready', handleGlobalPromptReady);
   window.addEventListener('appinstalled', handleAppInstalled);
+  window.addEventListener('pwa-app-installed', handleAppInstalled);
 
   if (typeof window.matchMedia === 'function') {
     const mq = window.matchMedia('(display-mode: standalone)');
@@ -159,6 +202,8 @@ export function initPwaInstallCapture(): void {
       if (ev.matches) {
         isInstalledState = true;
         deferredPrompt = null;
+        window.__deferredInstallPrompt = null;
+        window.__pwaInstalled = true;
         rebuildSnapshot();
       }
     };
@@ -172,7 +217,13 @@ export function refreshPwaDeviceDetection(): void {
   const { standalone, appleMobile } = readCurrentDeviceFlags();
   isInstalledState = isInstalledState || standalone;
   isAppleMobileState = appleMobile;
+  syncFromGlobalWindow();
   rebuildSnapshot();
+}
+
+export function hasDeferredNativeInstallPrompt(): boolean {
+  syncFromGlobalWindow();
+  return !isInstalledState && (deferredPrompt !== null || readGlobalDeferredPrompt() !== null);
 }
 
 export function subscribePwaInstall(listener: () => void): () => void {
@@ -194,15 +245,23 @@ export async function triggerNativePwaInstall(): Promise<{
   prompted: boolean;
   outcome: 'accepted' | 'dismissed' | 'unavailable';
 }> {
-  if (!deferredPrompt) {
+  syncFromGlobalWindow();
+  const activePrompt = deferredPrompt ?? readGlobalDeferredPrompt();
+  if (!activePrompt) {
     return { prompted: false, outcome: 'unavailable' };
   }
-  const activePrompt = deferredPrompt;
   try {
     await activePrompt.prompt();
-    const { outcome } = await activePrompt.userChoice;
+    const choice = await activePrompt.userChoice;
+    const outcome = choice?.outcome === 'accepted' ? 'accepted' : 'dismissed';
     // A BeforeInstallPromptEvent can only be prompted once per spec
     deferredPrompt = null;
+    if (typeof window !== 'undefined') {
+      window.__deferredInstallPrompt = null;
+      if (outcome === 'accepted') {
+        window.__pwaInstalled = true;
+      }
+    }
     if (outcome === 'accepted') {
       isInstalledState = true;
     }
@@ -210,7 +269,27 @@ export async function triggerNativePwaInstall(): Promise<{
     return { prompted: true, outcome };
   } catch {
     deferredPrompt = null;
+    if (typeof window !== 'undefined') {
+      window.__deferredInstallPrompt = null;
+    }
     rebuildSnapshot();
     return { prompted: false, outcome: 'unavailable' };
   }
+}
+
+/**
+ * Resets internal store state for deterministic unit tests.
+ */
+export function __resetPwaInstallStoreForTesting(): void {
+  initialized = false;
+  deferredPrompt = null;
+  isInstalledState = false;
+  isAppleMobileState = false;
+  listeners.clear();
+  cachedSnapshot = {
+    isInstallable: false,
+    isInstalled: false,
+    isIOS: false,
+    action: 'fallback_hint',
+  };
 }

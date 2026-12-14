@@ -1,7 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, PlusSquare, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../../hooks/usePWAInstall';
+import {
+  hasDeferredNativeInstallPrompt,
+  triggerNativePwaInstall,
+} from '../../services/pwa-install-store';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { uiLabel } from '../../lib/i18n';
@@ -31,7 +35,7 @@ function SafariShareIcon({ className }: { className?: string }) {
  * across Mobile, iPad, and Desktop viewports.
  */
 export function PWAInstallDrawerSection() {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { isInstallable, isInstalled, isIOS } = usePWAInstall();
   const { cms } = useAppData();
   const { prefs } = useStudio();
   void cms.uiTranslations;
@@ -41,14 +45,24 @@ export function PWAInstallDrawerSection() {
 
   const lang = prefs.primaryLanguage;
 
+  // Automatically dismiss fallback hint the moment the browser fires `beforeinstallprompt`
+  useEffect(() => {
+    if (isInstallable || isInstalled) {
+      setShowFallbackHint(false);
+    }
+  }, [isInstallable, isInstalled]);
+
   const handleInstallClick = async () => {
     if (isInstalled) return;
 
     // 1. Android & Desktop Chrome/Edge: trigger native OS install dialog immediately (1 tap, no text dialog)
-    if (isInstallable) {
+    // Check both reactive state AND global window.__deferredInstallPrompt so a prompt captured before mount is never missed.
+    if (isInstallable || hasDeferredNativeInstallPrompt()) {
       setShowFallbackHint(false);
-      await install();
-      return;
+      const result = await triggerNativePwaInstall();
+      if (result.prompted) {
+        return;
+      }
     }
 
     // 2. iPhone & iPad (iOS + iPadOS): show concise 2-step illustrated Safari guide

@@ -14,16 +14,10 @@ export default defineConfig(({command}) => {
         ? [
             VitePWA({
               registerType: 'autoUpdate',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-          'sw-notifications.js',
-        ],
+        includeAssets: ['sw-notifications.js'],
         manifest: {
           id: '/',
+          lang: 'vi',
           name: 'Phụng Vụ Vinh Sơn',
           short_name: 'Phụng Vụ VS',
           description:
@@ -34,12 +28,6 @@ export default defineConfig(({command}) => {
           start_url: '/',
           scope: '/',
           icons: [
-            {
-              src: '/assets/aistudio/Logo_CM_081c2e08.png',
-              sizes: '1313x1313',
-              type: 'image/png',
-              purpose: 'any',
-            },
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
@@ -57,6 +45,12 @@ export default defineConfig(({command}) => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+            {
+              src: '/assets/aistudio/Logo_CM_081c2e08.png',
+              sizes: '1313x1313',
+              type: 'image/png',
+              purpose: 'any',
             },
           ],
         },

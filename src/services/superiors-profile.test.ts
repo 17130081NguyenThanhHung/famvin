@@ -5,8 +5,12 @@ import {
   filterSuperiors,
   formatRomanNumeral,
   formatSuperiorTerm,
+  getAdjacentSuperiors,
   getSuperiorInitials,
+  isIncumbentSuperior,
   mergeSuperiorsWithEnrichedDefaults,
+  resolveInitialSuperiorId,
+  sortSuperiors,
 } from './superiors-profile';
 import type { SuperiorGeneralProfile } from '../types/heritage';
 
@@ -162,3 +166,51 @@ test('mergeSuperiorsWithEnrichedDefaults preserves custom Admin edits (portrait,
   assert.equal(sg25.translations.vi.education, 'Học vấn tùy chỉnh bởi Admin');
   assert.equal(sg25.birthDate, '09/05/1959');
 });
+
+test('sortSuperiors defaults to newest_first with incumbent #25 first and Founder #1 last without mutating input', () => {
+  const snapshotBefore = INITIAL_SUPERIORS.map((s) => s.id);
+  const newestFirst = sortSuperiors(INITIAL_SUPERIORS);
+  assert.equal(newestFirst.length, 25);
+  assert.equal(newestFirst[0].orderNumber, 25);
+  assert.equal(isIncumbentSuperior(newestFirst[0]), true);
+  assert.match(newestFirst[0].translations.vi.fullName, /Tomaž Mavrič/i);
+  assert.equal(newestFirst[24].orderNumber, 1);
+  assert.equal(isIncumbentSuperior(newestFirst[24]), false);
+  assert.match(newestFirst[24].translations.vi.fullName, /Vinh Sơn Phaolô/i);
+
+  // Verify strict descending order
+  for (let i = 1; i < newestFirst.length; i++) {
+    assert.ok(newestFirst[i - 1].orderNumber > newestFirst[i].orderNumber);
+  }
+
+  // Verify input array was not mutated
+  assert.deepEqual(
+    INITIAL_SUPERIORS.map((s) => s.id),
+    snapshotBefore
+  );
+});
+
+test('sortSuperiors oldest_first restores historical order #1 to #25 and resolveInitialSuperiorId prefers incumbent', () => {
+  const oldestFirst = sortSuperiors(INITIAL_SUPERIORS, 'oldest_first');
+  assert.equal(oldestFirst[0].orderNumber, 1);
+  assert.equal(oldestFirst[24].orderNumber, 25);
+  assert.equal(resolveInitialSuperiorId(oldestFirst, true), 'sg-25');
+  assert.equal(resolveInitialSuperiorId(sortSuperiors(INITIAL_SUPERIORS, 'newest_first'), true), 'sg-25');
+});
+
+test('getAdjacentSuperiors preserves true historical predecessor and successor regardless of UI sort order', () => {
+  const asc = sortSuperiors(INITIAL_SUPERIORS, 'oldest_first');
+
+  const forIncumbent = getAdjacentSuperiors(asc, 'sg-25');
+  assert.equal(forIncumbent.prev?.orderNumber, 24);
+  assert.equal(forIncumbent.next, null);
+
+  const forFounder = getAdjacentSuperiors(asc, 'sg-01');
+  assert.equal(forFounder.prev, null);
+  assert.equal(forFounder.next?.orderNumber, 2);
+
+  const forMiddle = getAdjacentSuperiors(asc, 'sg-24');
+  assert.equal(forMiddle.prev?.orderNumber, 23);
+  assert.equal(forMiddle.next?.orderNumber, 25);
+});
+

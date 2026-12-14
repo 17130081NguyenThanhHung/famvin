@@ -113,7 +113,6 @@ import {
 import { InDayOptionTabs } from './InDayOptionTabs';
 import { KpvBookBrowserModal } from './KpvBookBrowserModal';
 import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
-import { PWAInstallButton } from '../common/PWAInstallControl';
 import {
   applyInvitatoryPsalmSelectionToHourItems,
   type InvitatoryPsalmId,
@@ -2175,8 +2174,6 @@ export function LiturgyWorkspace({
                   <BookMarked className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
                   <span>{uiLabel(lang, 'openKpvBook')}</span>
                 </button>
-
-                <PWAInstallButton label={t('installPwa', lang)} />
               </div>
 
               {lastUserSyncResult && (

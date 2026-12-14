@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CartesianGrid,
   Legend,
@@ -36,7 +36,7 @@ interface AdminAnalyticsPanelProps {
   cloudAnalyticsRecords: DailyAnalyticsRecord[];
   analyticsLoading: boolean;
   analyticsLastSyncedAt: string | null;
-  onRefreshAnalytics: () => Promise<void>;
+  onRefreshAnalytics: (options?: { force?: boolean }) => Promise<void>;
   onPublishCloud: () => Promise<void>;
   onNavigateTab?: (tab: AdminTabId) => void;
 }
@@ -141,6 +141,13 @@ export function AdminAnalyticsPanel({
     dataEntries: true,
     publications: true,
   });
+
+  // Lazily fetch cloud analytics only when an authorized Admin opens this tab
+  useEffect(() => {
+    if (!analyticsLastSyncedAt) {
+      void onRefreshAnalytics({ force: false });
+    }
+  }, [analyticsLastSyncedAt, onRefreshAnalytics]);
 
   const dateKeys = useMemo(() => buildRecentDateKeys(rangeDays), [rangeDays]);
 
@@ -275,7 +282,7 @@ export function AdminAnalyticsPanel({
 
           <button
             type="button"
-            onClick={() => void onRefreshAnalytics()}
+            onClick={() => void onRefreshAnalytics({ force: true })}
             disabled={analyticsLoading}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[44px] disabled:opacity-60 whitespace-nowrap"
             style={{

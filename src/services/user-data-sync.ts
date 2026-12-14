@@ -6,6 +6,11 @@ export type CloudBundleServerResult<T> =
       updatedAtIso: string | null;
     }
   | {
+      status: 'not_modified';
+      version: number;
+      updatedAtIso: string | null;
+    }
+  | {
       status: 'empty';
     }
   | {
@@ -94,6 +99,15 @@ export function evaluateCloudSyncDecision(
       nextVersion: localVersion,
       cloudUpdatedAtIso: lastCloudUpdatedAtIso,
       errorMessage: serverResult.errorMessage,
+    };
+  }
+
+  if (serverResult.status === 'not_modified') {
+    return {
+      status: 'up_to_date',
+      shouldApply: false,
+      nextVersion: localVersion,
+      cloudUpdatedAtIso: serverResult.updatedAtIso ?? lastCloudUpdatedAtIso,
     };
   }
 

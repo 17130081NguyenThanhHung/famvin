@@ -27,6 +27,7 @@ import {
   formatLastSyncedTime,
   formatUserSyncMessage,
 } from '../../services/user-data-sync';
+import { PWAInstallDrawerSection } from '../common/PWAInstallControl';
 import type { LiturgicalColor, StudioPreferences } from '../../types/liturgy';
 
 const THEME_MODES: {
@@ -129,8 +130,11 @@ export function ThemeStudioDrawer() {
         </div>
 
         <div className="space-y-7 py-6 text-sm">
+          {/* 0. Install App (PWA — visible on Mobile, iPad & Desktop) */}
+          <PWAInstallDrawerSection />
+
           {/* 1. Background Modes */}
-          <section className="space-y-3">
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
             <h3 className="font-semibold">{uiLabel(lang, 'studioBgMode')}</h3>
             <div className="grid grid-cols-2 gap-2.5">
               {THEME_MODES.map((m) => {

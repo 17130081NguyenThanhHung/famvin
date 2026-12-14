@@ -15,6 +15,7 @@ import {
   isFirestoreQuotaError,
   planIncrementalChunkedPublish,
   reassembleCmsStateFromFirestoreChunks,
+  shouldSkipFullChunkedCmsFetch,
   splitCmsStateIntoFirestoreChunks,
   toSafeFirestoreDocId,
 } from './firestore-chunked-cms';
@@ -353,5 +354,97 @@ test('isFirestoreQuotaError & formatPublishErrorMessage accurately detect Firest
     upgradeUrl,
     'https://console.firebase.google.com/project/gen-lang-client-0891743075/firestore/databases/ai-studio-a4f8c9b5-5dd5-4ef8-a49c-20a260824a46/data?openUpgradeDialog=true'
   );
+
+  // Also detects Firestore daily free-tier READ quota errors (raw & JSON-wrapped)
+  const readQuotaErr = new Error(
+    "Quota limit exceeded. Retry after quota limits are reset or enable billing for this project to avoid quota checks. Cause - Quota exceeded for quota metric 'Free daily read units per project (free tier database)' and limit 'Free daily read units per project (free tier database) per day' of service 'firestore.googleapis.com'"
+  );
+  assert.equal(isFirestoreQuotaError(readQuotaErr), true);
+  assert.match(formatPublishErrorMessage(readQuotaErr), /50\.000 read units/);
+
+  const wrappedReadQuotaErr = new Error(
+    JSON.stringify({
+      error: readQuotaErr.message,
+      operationType: 'list',
+      path: 'analytics_daily',
+    })
+  );
+  assert.equal(isFirestoreQuotaError(wrappedReadQuotaErr), true);
 });
+
+test('shouldSkipFullChunkedCmsFetch avoids scanning collections when local cache matches cloud manifest', () => {
+  // Exact match -> skip full collection scan (1 read instead of ~200+)
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 12,
+      cloudVersion: 12,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+    }),
+    true
+  );
+
+  // Newer local version with matching timestamp -> skip full scan
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 14,
+      cloudVersion: 12,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+    }),
+    true
+  );
+
+  // Missing local snapshot (first install) -> must fetch full chunks
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: false,
+      localVersion: 0,
+      cloudVersion: 12,
+      localUpdatedAtIso: null,
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+    }),
+    false
+  );
+
+  // Newer cloud version -> must fetch full chunks
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 12,
+      cloudVersion: 13,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+    }),
+    false
+  );
+
+  // Equal version but newer cloud updatedAt -> must fetch full chunks
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 12,
+      cloudVersion: 12,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T11:30:00.000Z',
+    }),
+    false
+  );
+
+  // Explicit manual forceFullFetch -> must fetch full chunks
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 12,
+      cloudVersion: 12,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      forceFullFetch: true,
+    }),
+    false
+  );
+});
+
 

@@ -29,6 +29,7 @@ import {
   isFirestoreQuotaError,
   planIncrementalChunkedPublish,
   reassembleCmsStateFromFirestoreChunks,
+  shouldSkipFullChunkedCmsFetch,
   splitCmsStateIntoFirestoreChunks,
 } from '../services/firestore-chunked-cms';
 import {
@@ -55,6 +56,15 @@ export const FIRESTORE_UPGRADE_CONSOLE_URL = buildFirestoreUpgradeUrl(
 
 let lastKnownMainManifestPayload: Record<string, unknown> | null = null;
 let sessionWriteQuotaExhausted = false;
+let sessionReadQuotaExhausted = false;
+
+export function isSessionReadQuotaExhausted(): boolean {
+  return sessionReadQuotaExhausted;
+}
+
+export function resetSessionReadQuotaFlag(): void {
+  sessionReadQuotaExhausted = false;
+}
 
 const app = initializeApp(firebaseConfig);
 
@@ -142,6 +152,7 @@ export function handleFirestoreError(
 
 let connectionTested = false;
 export async function testFirestoreConnection(): Promise<boolean> {
+  if (sessionReadQuotaExhausted) return false;
   if (connectionTested) return true;
   connectionTested = true;
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -151,6 +162,11 @@ export async function testFirestoreConnection(): Promise<boolean> {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      console.warn('Firestore daily read quota reached; local IndexedDB cache remains active.');
+      return false;
+    }
     if (isOfflineOrUnavailableError(error)) {
       console.warn('Firestore is currently operating in offline mode; local IndexedDB cache remains active.');
       return false;
@@ -169,6 +185,7 @@ export async function signOutAccount() {
 }
 
 export async function fetchCmsBundle<T>(bundleKey: string): Promise<T | null> {
+  if (sessionReadQuotaExhausted) return null;
   const path = `cms_bundles/${bundleKey}`;
   try {
     const snap = await getDoc(doc(db, 'cms_bundles', bundleKey));
@@ -176,6 +193,10 @@ export async function fetchCmsBundle<T>(bundleKey: string): Promise<T | null> {
     const data = snap.data();
     return (data?.payload as T) ?? null;
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      return null;
+    }
     if (isOfflineOrUnavailableError(error)) {
       return null;
     }
@@ -196,6 +217,13 @@ export async function fetchCmsBundleFromServer<T>(
 > {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { status: 'offline' };
+  }
+  if (sessionReadQuotaExhausted) {
+    return {
+      status: 'error',
+      errorMessage:
+        'Firestore đã chạm giới hạn đọc miễn phí hằng ngày. Ứng dụng đang sử dụng dữ liệu cục bộ.',
+    };
   }
   const path = `cms_bundles/${bundleKey}`;
   try {
@@ -229,9 +257,11 @@ export async function fetchCmsBundleFromServer<T>(
       return { status: 'offline' };
     }
     if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
       return {
         status: 'error',
-        errorMessage: error instanceof Error ? error.message : String(error),
+        errorMessage:
+          'Firestore đã chạm giới hạn đọc miễn phí hằng ngày. Ứng dụng đang sử dụng dữ liệu cục bộ.',
       };
     }
     if (error instanceof Error && /permission/i.test(error.message)) {
@@ -508,10 +538,15 @@ export async function publishChunkedCmsToFirestore(
  * to legacy `cms_bundles/core_state` if chunked documents have not been published yet.
  * Uses quota-efficient `getDoc`/`getDocs` rather than forcing uncached server scans.
  */
-export async function fetchChunkedCmsFromServer<T>(
-  options?: { timeoutMs?: number }
-): Promise<
+export async function fetchChunkedCmsFromServer<T>(options?: {
+  timeoutMs?: number;
+  hasLocalSnapshot?: boolean;
+  knownVersion?: number;
+  knownUpdatedAtIso?: string | null;
+  forceFullFetch?: boolean;
+}): Promise<
   | { status: 'ok'; payload: T; version: number; updatedAtIso: string | null }
+  | { status: 'not_modified'; version: number; updatedAtIso: string | null }
   | { status: 'empty' }
   | { status: 'offline' }
   | { status: 'error'; errorMessage: string }
@@ -519,10 +554,18 @@ export async function fetchChunkedCmsFromServer<T>(
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { status: 'offline' };
   }
+  if (sessionReadQuotaExhausted && !options?.forceFullFetch) {
+    return {
+      status: 'error',
+      errorMessage:
+        'Firestore đã chạm giới hạn đọc miễn phí hằng ngày. Ứng dụng đang sử dụng dữ liệu cục bộ.',
+    };
+  }
   const timeoutMs = options?.timeoutMs ?? FIRESTORE_PUBLISH_TIMEOUT_MS;
 
   const executeFetch = async (): Promise<
     | { status: 'ok'; payload: T; version: number; updatedAtIso: string | null }
+    | { status: 'not_modified'; version: number; updatedAtIso: string | null }
     | { status: 'empty' }
     | { status: 'offline' }
     | { status: 'error'; errorMessage: string }
@@ -543,6 +586,38 @@ export async function fetchChunkedCmsFromServer<T>(
 
     const mainPayload = rawMainPayload as Record<string, unknown>;
     lastKnownMainManifestPayload = mainPayload;
+
+    const rawManifestVersion =
+      typeof configDoc?.version === 'number'
+        ? configDoc.version
+        : typeof mainPayload.version === 'number'
+          ? (mainPayload.version as number)
+          : 1;
+    const manifestVersion = Math.max(1, Math.floor(rawManifestVersion || 1));
+    const manifestUpdatedAtIso =
+      typeof configDoc?.updatedAt?.toDate === 'function'
+        ? (configDoc.updatedAt.toDate() as Date).toISOString()
+        : null;
+
+    // Manifest-first optimization: if local IndexedDB already matches version & updatedAt,
+    // skip scanning saints_records, prayers_items, prayers_categories, and shards (1 read vs ~200+).
+    if (
+      shouldSkipFullChunkedCmsFetch({
+        hasLocalSnapshot: Boolean(options?.hasLocalSnapshot),
+        localVersion: options?.knownVersion ?? 0,
+        cloudVersion: manifestVersion,
+        localUpdatedAtIso: options?.knownUpdatedAtIso ?? null,
+        cloudUpdatedAtIso: manifestUpdatedAtIso,
+        forceFullFetch: options?.forceFullFetch,
+      })
+    ) {
+      sessionReadQuotaExhausted = false;
+      return {
+        status: 'not_modified',
+        version: manifestVersion,
+        updatedAtIso: manifestUpdatedAtIso,
+      };
+    }
 
     const mediaShardIds = Array.isArray(mainPayload.__mediaShardIds)
       ? mainPayload.__mediaShardIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
@@ -620,22 +695,12 @@ export async function fetchChunkedCmsFromServer<T>(
       prayerItemsRecords: prayersSnap ? prayerItemsRecords : undefined,
     });
 
-    const rawVersion =
-      typeof configDoc?.version === 'number'
-        ? configDoc.version
-        : typeof assembled.version === 'number'
-          ? (assembled.version as number)
-          : 1;
-    const updatedAtIso =
-      typeof configDoc?.updatedAt?.toDate === 'function'
-        ? (configDoc.updatedAt.toDate() as Date).toISOString()
-        : null;
-
+    sessionReadQuotaExhausted = false;
     return {
       status: 'ok',
       payload: assembled as T,
-      version: Math.max(1, Math.floor(rawVersion || 1)),
-      updatedAtIso,
+      version: manifestVersion,
+      updatedAtIso: manifestUpdatedAtIso,
     };
   };
 
@@ -650,9 +715,11 @@ export async function fetchChunkedCmsFromServer<T>(
       return { status: 'offline' };
     }
     if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
       return {
         status: 'error',
-        errorMessage: error instanceof Error ? error.message : String(error),
+        errorMessage:
+          'Firestore đã chạm giới hạn đọc miễn phí hằng ngày. Ứng dụng đang sử dụng dữ liệu cục bộ.',
       };
     }
     if (error instanceof Error && /permission/i.test(error.message)) {
@@ -666,6 +733,7 @@ export async function fetchChunkedCmsFromServer<T>(
 }
 
 export async function fetchAdminRoleDoc(uid: string): Promise<AdminRoleRecord | null> {
+  if (sessionReadQuotaExhausted) return null;
   const safeUid = validateAdminUid(uid);
   if (!safeUid || !auth.currentUser) return null;
   const path = `admins/${safeUid}`;
@@ -688,6 +756,10 @@ export async function fetchAdminRoleDoc(uid: string): Promise<AdminRoleRecord | 
           : null,
     };
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      return null;
+    }
     // Offline/unavailable or non-admin permission denials resolve cleanly to null
     if (
       isOfflineOrUnavailableError(error) ||
@@ -700,6 +772,7 @@ export async function fetchAdminRoleDoc(uid: string): Promise<AdminRoleRecord | 
 }
 
 export async function fetchAdminInviteDoc(email: string): Promise<AdminInviteRecord | null> {
+  if (sessionReadQuotaExhausted) return null;
   const safeEmail = normalizeAdminEmail(email);
   if (!safeEmail || !auth.currentUser) return null;
   const path = `admin_invites/${safeEmail}`;
@@ -730,6 +803,10 @@ export async function fetchAdminInviteDoc(email: string): Promise<AdminInviteRec
           : null,
     };
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      return null;
+    }
     if (
       isOfflineOrUnavailableError(error) ||
       (error instanceof Error && /permission|denied/i.test(error.message))
@@ -873,6 +950,12 @@ export async function listAdminRoles(): Promise<AdminRoleRecord[]> {
     });
     return rows.sort((a, b) => a.uid.localeCompare(b.uid));
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      throw new Error(
+        'Firestore đã chạm giới hạn đọc miễn phí hằng ngày (tự đặt lại vào 00:00 giờ Thái Bình Dương). Vui lòng thử lại sau.'
+      );
+    }
     if (isOfflineOrUnavailableError(error)) {
       throw new Error('Không thể tải danh sách Quản trị viên do mất kết nối Firestore Cloud.');
     }
@@ -913,6 +996,12 @@ export async function listAdminInvites(): Promise<AdminInviteRecord[]> {
     });
     return rows.sort((a, b) => a.email.localeCompare(b.email));
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      throw new Error(
+        'Firestore đã chạm giới hạn đọc miễn phí hằng ngày (tự đặt lại vào 00:00 giờ Thái Bình Dương). Vui lòng thử lại sau.'
+      );
+    }
     if (isOfflineOrUnavailableError(error)) {
       throw new Error('Không thể tải danh sách Email quản trị do mất kết nối Firestore Cloud.');
     }
@@ -1140,9 +1229,13 @@ export async function revokeAdminAccess(entry: {
 }
 
 export async function fetchRecentDailyAnalytics(
-  maxDays: number = 30
+  maxDays: number = 30,
+  options?: { force?: boolean }
 ): Promise<DailyAnalyticsRecord[]> {
   if (!auth.currentUser) return [];
+  if (sessionReadQuotaExhausted && !options?.force) {
+    return [];
+  }
   const safeLimit = Math.max(1, Math.min(90, Math.floor(maxDays || 30)));
   const path = 'analytics_daily';
   try {
@@ -1152,6 +1245,7 @@ export async function fetchRecentDailyAnalytics(
       limit(safeLimit)
     );
     const snap = await getDocs(q);
+    sessionReadQuotaExhausted = false;
     const rows: DailyAnalyticsRecord[] = [];
     snap.forEach((docSnap) => {
       const data = docSnap.data();
@@ -1176,6 +1270,13 @@ export async function fetchRecentDailyAnalytics(
     });
     return rows.sort((a, b) => a.dateKey.localeCompare(b.dateKey));
   } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      console.warn(
+        '[analytics_daily] Firestore daily read quota reached; falling back to local analytics cache.'
+      );
+      return [];
+    }
     if (
       isOfflineOrUnavailableError(error) ||
       (error instanceof Error && /permission|denied/i.test(error.message))
@@ -1189,7 +1290,12 @@ export async function fetchRecentDailyAnalytics(
 export async function upsertDailyAnalyticsRecord(
   record: DailyAnalyticsRecord
 ): Promise<boolean> {
-  if (sessionWriteQuotaExhausted || !auth.currentUser || !isValidAnalyticsDateKey(record.dateKey)) {
+  if (
+    sessionWriteQuotaExhausted ||
+    sessionReadQuotaExhausted ||
+    !auth.currentUser ||
+    !isValidAnalyticsDateKey(record.dateKey)
+  ) {
     return false;
   }
   const path = `analytics_daily/${record.dateKey}`;
@@ -1229,6 +1335,9 @@ export async function upsertDailyAnalyticsRecord(
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       sessionWriteQuotaExhausted = true;
+      if (/free daily read units/i.test(error instanceof Error ? error.message : String(error))) {
+        sessionReadQuotaExhausted = true;
+      }
       return false;
     }
     if (

@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -18,7 +20,12 @@ import {
   filterSuperiors,
   formatRomanNumeral,
   formatSuperiorTerm,
+  getAdjacentSuperiors,
   getSuperiorInitials,
+  isIncumbentSuperior,
+  resolveInitialSuperiorId,
+  sortSuperiors,
+  type SuperiorSortOrder,
 } from '../../services/superiors-profile';
 import type { SuperiorGeneralProfile } from '../../types/heritage';
 
@@ -114,20 +121,33 @@ export function HeritageSuperiorsView() {
   const { prefs } = useStudio();
   const lang = prefs.primaryLanguage;
 
-  const sorted = useMemo(
-    () => [...cms.superiors].sort((a, b) => a.orderNumber - b.orderNumber),
+  const [sortOrder, setSortOrder] = useState<SuperiorSortOrder>('newest_first');
+
+  const chronologicalAsc = useMemo(
+    () => sortSuperiors(cms.superiors, 'oldest_first'),
     [cms.superiors]
   );
 
-  const incumbent = useMemo(
-    () => sorted.find((s) => s.isCurrent || s.termEndYear === null) ?? sorted[sorted.length - 1] ?? null,
-    [sorted]
+  const sorted = useMemo(
+    () => sortSuperiors(cms.superiors, sortOrder),
+    [cms.superiors, sortOrder]
   );
 
-  const [selectedId, setSelectedId] = useState<string>(sorted[0]?.id ?? '');
+  const incumbent = useMemo(
+    () =>
+      chronologicalAsc.find((s) => isIncumbentSuperior(s)) ??
+      chronologicalAsc[chronologicalAsc.length - 1] ??
+      null,
+    [chronologicalAsc]
+  );
+
+  const [selectedId, setSelectedId] = useState<string>(() =>
+    resolveInitialSuperiorId(sortSuperiors(cms.superiors, 'newest_first'), true)
+  );
   const [query, setQuery] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
   const detailRef = useRef<HTMLElement | null>(null);
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const filtered = useMemo(() => filterSuperiors(sorted, query, lang), [sorted, query, lang]);
@@ -137,17 +157,23 @@ export function HeritageSuperiorsView() {
 
   const selectedLoc = selected ? pickLocalized(selected.translations, lang) ?? null : null;
 
-  const selectedIndexInSorted = selected
-    ? sorted.findIndex((s) => s.id === selected.id)
-    : -1;
-  const prevSuperior = selectedIndexInSorted > 0 ? sorted[selectedIndexInSorted - 1] : null;
-  const nextSuperior =
-    selectedIndexInSorted >= 0 && selectedIndexInSorted < sorted.length - 1
-      ? sorted[selectedIndexInSorted + 1]
-      : null;
+  const { prev: prevSuperior, next: nextSuperior } = useMemo(
+    () =>
+      selected
+        ? getAdjacentSuperiors(chronologicalAsc, selected.id)
+        : { prev: null, next: null },
+    [chronologicalAsc, selected]
+  );
 
   const overview = SUPERIORS_HISTORICAL_OVERVIEW[lang] ?? SUPERIORS_HISTORICAL_OVERVIEW.vi;
   const presentLabel = uiLabel(lang, 'supPresent');
+
+  const handleChangeSortOrder = (nextOrder: SuperiorSortOrder) => {
+    setSortOrder(nextOrder);
+    window.requestAnimationFrame(() => {
+      listContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  };
 
   const handleSelectSuperior = (id: string, shouldScrollOnMobile = true) => {
     setSelectedId(id);
@@ -218,8 +244,8 @@ export function HeritageSuperiorsView() {
 
   return (
     <div className="space-y-6">
-      {/* Header & Controls */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p
             className="text-xs font-semibold uppercase tracking-widest"
@@ -232,48 +258,26 @@ export function HeritageSuperiorsView() {
           </h2>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full md:w-auto">
-          {incumbent && (
-            <button
-              type="button"
-              onClick={() => handleSelectSuperior(incumbent.id, true)}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[42px] whitespace-nowrap transition-colors"
-              style={{
-                backgroundColor:
-                  selected?.id === incumbent.id ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
-                borderColor:
-                  selected?.id === incumbent.id ? 'var(--v-accent)' : 'var(--v-border)',
-                color:
-                  selected?.id === incumbent.id
-                    ? 'var(--v-accent-contrast)'
-                    : 'var(--v-accent)',
-              }}
-            >
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>{uiLabel(lang, 'supJumpIncumbent')}</span>
-            </button>
-          )}
-
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
-              style={{ color: 'var(--v-text-muted)' }}
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={uiLabel(lang, 'supSearchPlaceholder')}
-              aria-label={uiLabel(lang, 'supSearchPlaceholder')}
-              className="w-full pl-9 pr-3 py-2 rounded-lg border text-sm min-h-[42px]"
-              style={{
-                backgroundColor: 'var(--v-bg-elevated)',
-                borderColor: 'var(--v-border)',
-                color: 'var(--v-text-primary)',
-              }}
-            />
-          </div>
-        </div>
+        {incumbent && (
+          <button
+            type="button"
+            onClick={() => handleSelectSuperior(incumbent.id, true)}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-semibold min-h-[42px] whitespace-nowrap transition-colors self-start sm:self-auto"
+            style={{
+              backgroundColor:
+                selected?.id === incumbent.id ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
+              borderColor:
+                selected?.id === incumbent.id ? 'var(--v-accent)' : 'var(--v-border)',
+              color:
+                selected?.id === incumbent.id
+                  ? 'var(--v-accent-contrast)'
+                  : 'var(--v-accent)',
+            }}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{uiLabel(lang, 'supJumpIncumbent')}</span>
+          </button>
+        )}
       </div>
 
       {/* Collapsible Historical Overview (Role, 6-year term, Salvatoris Nostri 1632) */}
@@ -314,6 +318,77 @@ export function HeritageSuperiorsView() {
             </p>
           </div>
         )}
+      </div>
+
+      {/* Unified Search & 1-Tap Sort Toggle Bar */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="relative w-full md:max-w-sm">
+          <Search
+            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2"
+            style={{ color: 'var(--v-text-muted)' }}
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={uiLabel(lang, 'supSearchPlaceholder')}
+            aria-label={uiLabel(lang, 'supSearchPlaceholder')}
+            className="w-full pl-9 pr-3 py-2 rounded-xl border text-sm min-h-[44px]"
+            style={{
+              backgroundColor: 'var(--v-bg-elevated)',
+              borderColor: 'var(--v-border)',
+              color: 'var(--v-text-primary)',
+            }}
+          />
+        </div>
+
+        <div
+          role="group"
+          aria-label={uiLabel(lang, 'supSortLabel')}
+          className="flex flex-col sm:inline-flex sm:flex-row items-stretch sm:items-center gap-1 p-1 rounded-xl border self-stretch md:self-auto"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderColor: 'var(--v-border)',
+          }}
+        >
+          <button
+            type="button"
+            data-testid="superiors-sort-newest"
+            aria-pressed={sortOrder === 'newest_first'}
+            onClick={() => handleChangeSortOrder('newest_first')}
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[40px] sm:min-h-[38px] transition-all whitespace-nowrap"
+            style={{
+              backgroundColor:
+                sortOrder === 'newest_first' ? 'var(--v-accent)' : 'transparent',
+              color:
+                sortOrder === 'newest_first'
+                  ? 'var(--v-accent-contrast)'
+                  : 'var(--v-text-muted)',
+            }}
+          >
+            <ArrowDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{uiLabel(lang, 'supSortNewest')}</span>
+          </button>
+          <button
+            type="button"
+            data-testid="superiors-sort-oldest"
+            aria-pressed={sortOrder === 'oldest_first'}
+            onClick={() => handleChangeSortOrder('oldest_first')}
+            className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 rounded-lg text-xs font-semibold min-h-[40px] sm:min-h-[38px] transition-all whitespace-nowrap"
+            style={{
+              backgroundColor:
+                sortOrder === 'oldest_first' ? 'var(--v-accent)' : 'transparent',
+              color:
+                sortOrder === 'oldest_first'
+                  ? 'var(--v-accent-contrast)'
+                  : 'var(--v-text-muted)',
+            }}
+          >
+            <ArrowUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{uiLabel(lang, 'supSortOldest')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Mobile / Tablet Quick Switcher so users don't have to scroll past 25 items */}
@@ -395,12 +470,11 @@ export function HeritageSuperiorsView() {
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>{formatRomanNumeral(selected.orderNumber)}</span>
-                  {(selected.isCurrent || selected.termEndYear === null) && (
+                  {isIncumbentSuperior(selected) && (
                     <>
                       <span aria-hidden="true">·</span>
                       <span
-                        className="font-semibold"
-                        style={{ color: 'var(--v-accent)' }}
+                        className="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold tracking-wide bg-amber-50 text-amber-900 border-amber-300/90 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-600/60"
                       >
                         {uiLabel(lang, 'supIncumbentBadge')}
                       </span>
@@ -584,6 +658,8 @@ export function HeritageSuperiorsView() {
 
         {/* Chronological Timeline Selector */}
         <div
+          ref={listContainerRef}
+          data-testid="superiors-list"
           className="order-2 lg:order-1 lg:col-span-5 rounded-2xl border max-h-[680px] overflow-y-auto"
           style={{
             backgroundColor: 'var(--v-bg-elevated)',
@@ -594,7 +670,7 @@ export function HeritageSuperiorsView() {
             const loc = pickLocalized(sup.translations, lang);
             if (!loc) return null;
             const active = selected?.id === sup.id;
-            const isIncumbent = Boolean(sup.isCurrent || sup.termEndYear === null);
+            const isIncumbent = isIncumbentSuperior(sup);
             const displayName = localizeSuperiorName(loc.fullName, lang);
 
             return (
@@ -604,6 +680,7 @@ export function HeritageSuperiorsView() {
                   rowRefs.current[sup.id] = el;
                 }}
                 type="button"
+                data-superior-order={sup.orderNumber}
                 onClick={() => handleSelectSuperior(sup.id, true)}
                 className="w-full text-left px-3.5 py-3 flex items-center gap-3 transition-colors min-h-[64px] border-b last:border-b-0"
                 style={{
@@ -618,7 +695,7 @@ export function HeritageSuperiorsView() {
                 />
 
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline justify-between gap-2">
+                  <div className="flex items-center justify-between gap-2">
                     <span
                       className="text-[11px] font-semibold uppercase tracking-wider tabular-nums"
                       style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
@@ -628,8 +705,8 @@ export function HeritageSuperiorsView() {
                     </span>
                     {isIncumbent && (
                       <span
-                        className="text-[11px] font-semibold"
-                        style={{ color: 'var(--v-accent)' }}
+                        data-testid="incumbent-badge"
+                        className="inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-semibold tracking-wide shrink-0 bg-amber-50 text-amber-900 border-amber-300/90 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-600/60"
                       >
                         {uiLabel(lang, 'supIncumbentShort')}
                       </span>

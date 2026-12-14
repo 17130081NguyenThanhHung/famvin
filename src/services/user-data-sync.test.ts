@@ -100,6 +100,21 @@ test('evaluateCloudSyncDecision handles offline, empty, and error states safely'
   assert.equal(empty.status, 'up_to_date');
   assert.equal(empty.shouldApply, false);
 
+  const notModified = evaluateCloudSyncDecision({
+    serverResult: {
+      status: 'not_modified',
+      version: 4,
+      updatedAtIso: '2026-12-03T08:00:00.000Z',
+    },
+    localVersion: 4,
+    lastCloudUpdatedAtIso: '2026-12-03T08:00:00.000Z',
+    forceRefresh: false,
+  });
+  assert.equal(notModified.status, 'up_to_date');
+  assert.equal(notModified.shouldApply, false);
+  assert.equal(notModified.nextVersion, 4);
+  assert.equal(notModified.cloudUpdatedAtIso, '2026-12-03T08:00:00.000Z');
+
   const err = evaluateCloudSyncDecision({
     serverResult: { status: 'error', errorMessage: 'Timeout' },
     localVersion: 2,

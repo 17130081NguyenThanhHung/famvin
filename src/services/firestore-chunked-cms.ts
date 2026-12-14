@@ -665,6 +665,37 @@ export function buildFirestoreUpgradeUrl(projectId: string, databaseId: string):
 }
 
 /**
+ * Pure manifest-first read optimization: determines whether `liturgy_config/main`
+ * already matches the caller's local IndexedDB snapshot so we can skip scanning
+ * `saints_records`, `prayers_items`, `prayers_categories`, and media/config shards.
+ * Reduces unchanged page loads from ~200+ Firestore read units down to 1 read unit.
+ */
+export function shouldSkipFullChunkedCmsFetch(input: {
+  hasLocalSnapshot: boolean;
+  localVersion: number;
+  cloudVersion: number;
+  localUpdatedAtIso: string | null;
+  cloudUpdatedAtIso: string | null;
+  forceFullFetch?: boolean;
+}): boolean {
+  if (input.forceFullFetch) return false;
+  if (!input.hasLocalSnapshot) return false;
+
+  const safeCloudVersion = Math.max(1, Math.floor(Number(input.cloudVersion) || 1));
+  const safeLocalVersion = Math.max(0, Math.floor(Number(input.localVersion) || 0));
+
+  if (safeCloudVersion > safeLocalVersion) {
+    return false;
+  }
+
+  if (input.cloudUpdatedAtIso && input.cloudUpdatedAtIso !== input.localUpdatedAtIso) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
  * Formats any Firestore publish failure into a clear, user-friendly Vietnamese message
  * that ALWAYS includes the underlying technical cause (`error.message`) for rapid diagnosis.
  */
@@ -676,6 +707,9 @@ export function formatPublishErrorMessage(error: unknown): string {
       : '';
 
   if (isFirestoreQuotaError(error)) {
+    if (/free daily read units/i.test(rawMessage)) {
+      return `Firestore đã chạm giới hạn đọc miễn phí hằng ngày (Free Tier: 50.000 read units/ngày — tự động đặt lại vào 00:00 giờ Thái Bình Dương / ~14:00–15:00 giờ VN). Ứng dụng tiếp tục hoạt động bình thường với dữ liệu cục bộ (IndexedDB). Chi tiết: ${rawMessage}`;
+    }
     return `Firestore đã chạm giới hạn ghi miễn phí hằng ngày (Free Tier: 40.000 write units/ngày — tự động đặt lại vào 00:00 giờ Thái Bình Dương / ~14:00–15:00 giờ VN). Dữ liệu của bạn đã lưu an toàn trên máy (IndexedDB). Chi tiết: ${rawMessage}`;
   }
 

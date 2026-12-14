@@ -1056,14 +1056,15 @@ function VincentianShell() {
             <button
               type="button"
               data-testid="open-studio-btn"
+              aria-label={t('btnStudio', prefs.primaryLanguage)}
               onClick={() => setStudioDrawerOpen(true)}
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 min-h-[44px]"
+              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 min-h-[44px] min-w-[44px]"
               style={{
                 backgroundColor: 'var(--v-accent)',
                 color: 'var(--v-accent-contrast)',
               }}
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+              <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{t('btnStudio', prefs.primaryLanguage)}</span>
             </button>
           </div>

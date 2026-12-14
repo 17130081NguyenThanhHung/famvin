@@ -1,9 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { initPwaInstallCapture } from './services/pwa-install-store';
 
-// Recover cleanly if a browser holds a stale Service Worker or outdated hashed chunk
+// Capture `beforeinstallprompt` & standalone state immediately at boot
 if (typeof window !== 'undefined') {
+  initPwaInstallCapture();
+
   if (import.meta.env.DEV && 'serviceWorker' in navigator) {
     void navigator.serviceWorker.getRegistrations().then((registrations) => {
       registrations.forEach((reg) => {

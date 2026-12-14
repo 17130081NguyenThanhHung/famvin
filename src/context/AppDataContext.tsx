@@ -45,11 +45,11 @@ import {
   fetchCmsBundleFromServer,
   fetchRecentDailyAnalytics,
   FIRESTORE_UPGRADE_CONSOLE_URL,
+  isSessionReadQuotaExhausted,
   publishChunkedCmsToFirestore,
   resolveAndAutoLinkAdminRole,
   signInWithGoogle,
   signOutAccount,
-  testFirestoreConnection,
   upsertDailyAnalyticsRecord,
 } from '../lib/firebase';
 import {
@@ -226,7 +226,7 @@ interface AppDataContextValue {
   cloudAnalyticsRecords: DailyAnalyticsRecord[];
   analyticsLoading: boolean;
   analyticsLastSyncedAt: string | null;
-  refreshAnalytics: () => Promise<void>;
+  refreshAnalytics: (options?: { force?: boolean }) => Promise<void>;
   // Translation lookup
   t: (key: string, lang: string) => string;
 }
@@ -272,6 +272,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   setRuntimeUiOverrides(cms.uiTranslations);
   const lastCloudUpdatedAtRef = useRef<string | null>(initialSyncMeta.lastCloudUpdatedAtIso);
   const lastBackgroundCheckMsRef = useRef<number>(0);
+  const lastAnalyticsFetchMsRef = useRef<number>(0);
   const isPublishingRef = useRef<boolean>(false);
 
   const resolveCloudPayloadWithMediaShards = useCallback(
@@ -335,12 +336,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  // Boot: record daily reader activity, verify Firestore connection, hydrate local IndexedDB & Firestore CMS snapshots
+  // Boot: record daily reader activity, hydrate local IndexedDB & manifest-first Firestore CMS snapshots
   useEffect(() => {
     let active = true;
     const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('USER_ACTIVITY');
     setLocalAnalyticsMap(nextAnalyticsMap);
-    void testFirestoreConnection();
 
     const unsub = onAuthStateChanged(auth, (u) => {
       if (!active) return;
@@ -394,11 +394,18 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         const savedBookmarks = await getAllLocalBookmarks();
         if (active) setBookmarks(savedBookmarks);
 
-        const serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>();
+        const serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
+          hasLocalSnapshot: Boolean(localSnap),
+          knownVersion: hydratedLocal?.version ?? 0,
+          knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          forceFullFetch: schemaUpgradeNeeded,
+        });
         let activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;
         let cloudApplied = false;
 
-        if (active && serverResult.status === 'ok') {
+        if (active && serverResult.status === 'not_modified') {
+          lastBackgroundCheckMsRef.current = Date.now();
+        } else if (active && serverResult.status === 'ok') {
           const localVersion = hydratedLocal?.version ?? 0;
           const shouldApply =
             schemaUpgradeNeeded ||
@@ -433,6 +440,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
               DATA_SCHEMA_VERSION
             );
             lastCloudUpdatedAtRef.current = serverResult.updatedAtIso;
+            lastBackgroundCheckMsRef.current = Date.now();
             const nowIso = new Date().toISOString();
             setLastSyncedAtIso(nowIso);
             saveStoredSyncMeta({
@@ -540,27 +548,41 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     );
   }, [user, adminRoleDoc, adminInviteDoc, authReady, roleChecked]);
 
-  const refreshAnalytics = useCallback(async () => {
-    if (!adminAccess.canEditCms || !user) return;
-    setAnalyticsLoading(true);
-    try {
-      const records = await fetchRecentDailyAnalytics(30);
-      setCloudAnalyticsRecords(records);
-      setAnalyticsLastSyncedAt(new Date().toISOString());
-    } finally {
-      setAnalyticsLoading(false);
-    }
-  }, [adminAccess.canEditCms, user]);
+  const refreshAnalytics = useCallback(
+    async (options?: { force?: boolean }) => {
+      if (!adminAccess.canEditCms || !user) return;
+      const force = Boolean(options?.force);
+      const ANALYTICS_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
+      const now = Date.now();
+      if (!force && lastAnalyticsFetchMsRef.current > 0 && now - lastAnalyticsFetchMsRef.current < ANALYTICS_REFRESH_COOLDOWN_MS) {
+        return;
+      }
+      setAnalyticsLoading(true);
+      try {
+        const records = await fetchRecentDailyAnalytics(30, { force });
+        lastAnalyticsFetchMsRef.current = Date.now();
+        if (records.length > 0 || !isSessionReadQuotaExhausted()) {
+          setCloudAnalyticsRecords(records);
+          setAnalyticsLastSyncedAt(new Date().toISOString());
+        }
+      } catch (err) {
+        console.warn('[AppDataContext] Cloud analytics refresh skipped:', err);
+      } finally {
+        setAnalyticsLoading(false);
+      }
+    },
+    [adminAccess.canEditCms, user]
+  );
 
-  // Fetch cloud daily analytics automatically once an authorized Admin signs in
+  // Clear cloud analytics state on sign-out; actual Firestore analytics reads are
+  // triggered lazily only when an authorized Admin opens the Analytics panel.
   useEffect(() => {
     if (!adminAccess.canEditCms || !user) {
       setCloudAnalyticsRecords([]);
       setAnalyticsLastSyncedAt(null);
-      return;
+      lastAnalyticsFetchMsRef.current = 0;
     }
-    void refreshAnalytics();
-  }, [adminAccess.canEditCms, user, refreshAnalytics]);
+  }, [adminAccess.canEditCms, user]);
 
   const dismissPublishToast = useCallback(() => {
     setPublishToast(null);
@@ -874,6 +896,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       const hadSchemaUpgrade = needsDataSchemaUpgrade(loadStoredDataSchemaVersion());
       const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
 
+      if (silent && isSessionReadQuotaExhausted()) {
+        const cachedResult: UserDataSyncResult = {
+          status: 'up_to_date',
+          previousVersion,
+          currentVersion: previousVersion,
+          cloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          syncedAtIso: new Date().toISOString(),
+          cachedDays: cachedDaysCount,
+          appUpdateReady: false,
+        };
+        return cachedResult;
+      }
+
       if (!silent) {
         setUserSyncStatus('syncing');
       }
@@ -887,7 +922,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
       let serverResult: Awaited<ReturnType<typeof fetchChunkedCmsFromServer<Partial<CmsDataState>>>>;
       try {
-        serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>();
+        serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
+          hasLocalSnapshot:
+            cmsRef.current.isInitialized ||
+            previousVersion > 1 ||
+            Boolean(lastCloudUpdatedAtRef.current),
+          knownVersion: previousVersion,
+          knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          forceFullFetch: !silent || hadSchemaUpgrade,
+        });
       } catch (err) {
         serverResult = {
           status: 'error',
@@ -927,7 +970,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             nextCms.version,
             DATA_SCHEMA_VERSION
           );
-        } else if (!silent || hadSchemaUpgrade) {
+        } else if (serverResult.status === 'empty' && (!silent || hadSchemaUpgrade)) {
           // Even when Firestore Cloud has no custom bundle yet, re-hydrate cleanly from
           // the latest built-in liturgical defaults (all 48+ Vincentian proper feasts)
           nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, null, {
@@ -1005,10 +1048,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   // Silent throttled check when an installed PWA returns to foreground or regains network
   useEffect(() => {
-    const MIN_BACKGROUND_SYNC_MS = 3 * 60 * 1000;
+    const MIN_BACKGROUND_SYNC_MS = 30 * 60 * 1000;
     const maybeSilentCheck = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (isSessionReadQuotaExhausted()) return;
       const now = Date.now();
       if (now - lastBackgroundCheckMsRef.current < MIN_BACKGROUND_SYNC_MS) return;
       lastBackgroundCheckMsRef.current = now;

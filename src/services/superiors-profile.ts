@@ -209,15 +209,63 @@ export function mergeSuperiorsWithEnrichedDefaults(
   return customExtras.length > 0 ? [...mergedDefaults, ...customExtras] : mergedDefaults;
 }
 
-/** Find the default-selected Superior General (prefer current incumbent or #1). */
+export type SuperiorSortOrder = 'newest_first' | 'oldest_first';
+
+/** Check whether a Superior General profile represents the current incumbent. */
+export function isIncumbentSuperior(
+  sup: Pick<SuperiorGeneralProfile, 'isCurrent' | 'termEndYear'>
+): boolean {
+  return Boolean(sup.isCurrent || sup.termEndYear === null);
+}
+
+/**
+ * Sort Superiors General by order number / tenure without mutating the source array.
+ * Default is `newest_first` (current incumbent #25 first, descending to Founder #1).
+ */
+export function sortSuperiors(
+  list: SuperiorGeneralProfile[],
+  order: SuperiorSortOrder = 'newest_first'
+): SuperiorGeneralProfile[] {
+  return [...list].sort((a, b) => {
+    const orderDiff = a.orderNumber - b.orderNumber;
+    if (orderDiff !== 0) {
+      return order === 'newest_first' ? -orderDiff : orderDiff;
+    }
+    const yearDiff = a.termStartYear - b.termStartYear;
+    if (yearDiff !== 0) {
+      return order === 'newest_first' ? -yearDiff : yearDiff;
+    }
+    const incumbentDiff = Number(isIncumbentSuperior(a)) - Number(isIncumbentSuperior(b));
+    return order === 'newest_first' ? -incumbentDiff : incumbentDiff;
+  });
+}
+
+/**
+ * Resolve true historical predecessor (#n-1) and successor (#n+1) from an ascending
+ * chronological list, independent of the user's current visual sort order.
+ */
+export function getAdjacentSuperiors(
+  chronologicalAsc: SuperiorGeneralProfile[],
+  selectedId: string
+): { prev: SuperiorGeneralProfile | null; next: SuperiorGeneralProfile | null } {
+  const idx = chronologicalAsc.findIndex((s) => s.id === selectedId);
+  if (idx < 0) return { prev: null, next: null };
+  return {
+    prev: idx > 0 ? chronologicalAsc[idx - 1] : null,
+    next: idx < chronologicalAsc.length - 1 ? chronologicalAsc[idx + 1] : null,
+  };
+}
+
+/** Find the default-selected Superior General (prefer current incumbent or first item). */
 export function resolveInitialSuperiorId(
   list: SuperiorGeneralProfile[],
-  preferIncumbent = false
+  preferIncumbent = true
 ): string {
   if (list.length === 0) return '';
   if (preferIncumbent) {
-    const incumbent = list.find((s) => s.isCurrent || s.termEndYear === null);
+    const incumbent = list.find((s) => isIncumbentSuperior(s));
     if (incumbent) return incumbent.id;
   }
   return list[0].id;
 }
+

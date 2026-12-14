@@ -30,15 +30,15 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeIte
 }
 
 test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated schema versions accurately', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.13.7');
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.14.1');
   assert.equal(compareDataSchemaVersion(null, DATA_SCHEMA_VERSION), -1);
-  assert.equal(compareDataSchemaVersion('2026.12.13.6', '2026.12.13.7'), -1);
-  assert.equal(compareDataSchemaVersion('2026.12.13.7', '2026.12.13.7'), 0);
-  assert.equal(compareDataSchemaVersion('2026.12.14.0', '2026.12.13.7'), 1);
+  assert.equal(compareDataSchemaVersion('2026.12.13.7', '2026.12.14.1'), -1);
+  assert.equal(compareDataSchemaVersion('2026.12.14.1', '2026.12.14.1'), 0);
+  assert.equal(compareDataSchemaVersion('2026.12.15.0', '2026.12.14.1'), 1);
 
   assert.equal(needsDataSchemaUpgrade(null), true);
-  assert.equal(needsDataSchemaUpgrade('2026.12.13.6'), true);
-  assert.equal(needsDataSchemaUpgrade('2026.12.13.7'), false);
+  assert.equal(needsDataSchemaUpgrade('2026.12.13.7'), true);
+  assert.equal(needsDataSchemaUpgrade('2026.12.14.1'), false);
   assert.equal(needsDataSchemaUpgrade('2027.01.01.0'), false);
 });
 

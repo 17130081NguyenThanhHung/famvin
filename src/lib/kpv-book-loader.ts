@@ -32,6 +32,11 @@ import {
   SPECIAL_TRANSITION_LITURGY,
 } from '../data/liturgical-year-abc-antiphons';
 import { applySeasonalCanticleAndRubrics } from './seasonal-canticle-rubrics';
+import {
+  composeSaintHourWithPsalterPsalmody,
+  extractCleanCommonCollect,
+  resolveLiturgicalAssemblyMode,
+} from '../engine/liturgical-hour-assembler';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -696,21 +701,92 @@ export function pdfSectionsToHourItems(
 export function resolveCommonSlugFromRef(commonRef: string | undefined): string | null {
   if (!commonRef) return null;
   const text = commonRef.toLowerCase();
-  if (text.includes('đức trinh nữ maria') || text.includes('đức maria') || text.includes('ảnh phép lạ')) return 'DUC_MARIA';
-  if (text.includes('cung hiến')) return 'CUNG_HIEN';
-  if (text.includes('tông đồ')) return 'THANH_TONG_DO';
+  if (
+    text.includes('đức trinh nữ maria') ||
+    text.includes('đức maria') ||
+    text.includes('đức mẹ') ||
+    text.includes('mẹ hội thánh') ||
+    text.includes('mother-of-the-church') ||
+    text.includes('ảnh phép lạ') ||
+    text.includes('miraculous')
+  ) {
+    return 'DUC_MARIA';
+  }
+  if (text.includes('cung hiến') || text.includes('thánh đường')) return 'CUNG_HIEN';
   if (text.includes('tử đạo') || text.includes('martyr')) return 'THANH_TU_DAO';
-  if (text.includes('mục tử') || text.includes('giám mục') || text.includes('bishop')) return 'THANH_MUC_TU';
-  if (text.includes('tiến sĩ') || text.includes('tsĩ')) return 'THANH_TIEN_SI';
-  if (text.includes('trinh nữ') || text.includes('virgin')) return 'THANH_TRINH_NU';
-  if (text.includes('thánh nữ') || text.includes('hiền mẫu') || text.includes('nữ tử')) return 'THANH_NU';
-  if (text.includes('thánh nam') || text.includes('tu sĩ') || text.includes('linh mục') || text.includes('giáo dân')) return 'THANH_NAM';
+  if (
+    text.includes('tông đồ') ||
+    text.includes('thánh sử') ||
+    text.includes('apostle') ||
+    text.includes('evangelist')
+  ) {
+    return 'THANH_TONG_DO';
+  }
+  if (
+    text.includes('tiến sĩ') ||
+    text.includes('tsĩ') ||
+    text.includes('doctor') ||
+    text.includes('gioan thánh giá') ||
+    text.includes('john-of-the-cross') ||
+    text.includes('ambrôsiô') ||
+    text.includes('ambrose') ||
+    text.includes('gioan đamascênô') ||
+    text.includes('john-damascene') ||
+    text.includes('tôma aquinô') ||
+    text.includes('augustinô') ||
+    text.includes('gioan kim khẩu')
+  ) {
+    return 'THANH_TIEN_SI';
+  }
+  if (
+    text.includes('trinh nữ') ||
+    text.includes('virgin') ||
+    text.includes('nữ tu') ||
+    text.includes('labouré') ||
+    text.includes('rosalie') ||
+    text.includes('lucia')
+  ) {
+    return 'THANH_TRINH_NU';
+  }
+  if (
+    text.includes('quả phụ') ||
+    text.includes('hiền mẫu') ||
+    text.includes('thánh nữ') ||
+    text.includes('nữ tử') ||
+    text.includes('marillac') ||
+    text.includes('seton') ||
+    text.includes('gamelin')
+  ) {
+    return 'THANH_NU';
+  }
+  if (
+    text.includes('mục tử') ||
+    text.includes('giám mục') ||
+    text.includes('linh mục') ||
+    text.includes('giáo hoàng') ||
+    text.includes('bishop') ||
+    text.includes('priest') ||
+    text.includes('pastor') ||
+    text.includes('pope') ||
+    text.includes('durando') ||
+    text.includes('vinh sơn') ||
+    text.includes('vincent') ||
+    text.includes('jacobis') ||
+    text.includes('phanxicô xaviê') ||
+    text.includes('francis-xavier') ||
+    text.includes('nicôla')
+  ) {
+    return 'THANH_MUC_TU';
+  }
+  if (text.includes('thánh nam') || text.includes('tu sĩ') || text.includes('giáo dân')) {
+    return 'THANH_NAM';
+  }
   return null;
 }
 
 /**
- * Infers the appropriate Common of Saints slug when a Vincentian Solemnity/Feast
- * does not have a dedicated entry in the General Roman Sanctorale PDF.
+ * Infers the appropriate Common of Saints slug when a Solemnity/Feast/Memorial
+ * does not explicitly specify a Common reference in the General Roman Sanctorale PDF.
  */
 export function inferCommonSlugForCelebration(params: {
   title?: string;
@@ -718,10 +794,27 @@ export function inferCommonSlugForCelebration(params: {
   color?: string;
 }): string | null {
   const combined = `${params.title ?? ''} ${params.slug ?? ''}`.toLowerCase();
-  if (combined.includes('miraculous-medal') || combined.includes('đức mẹ') || combined.includes('maria')) {
+  if (
+    combined.includes('miraculous-medal') ||
+    combined.includes('đức mẹ') ||
+    combined.includes('maria') ||
+    combined.includes('mother-of-the-church') ||
+    combined.includes('mẹ hội thánh')
+  ) {
     return 'DUC_MARIA';
   }
-  if (params.color === 'RED' || combined.includes('tử đạo') || combined.includes('martyr')) {
+  if (
+    params.color === 'RED' &&
+    !/(ngũ tuần|hiện xuống|pentecost|thứ sáu tuần thánh|good-friday|lễ lá|palm-sunday|suy tôn thánh giá|exaltation-of-the-holy-cross)/i.test(
+      combined
+    )
+  ) {
+    if (/(tông đồ|thánh sử|apostle|evangelist)/i.test(combined)) {
+      return 'THANH_TONG_DO';
+    }
+    return 'THANH_TU_DAO';
+  }
+  if (combined.includes('tử đạo') || combined.includes('martyr')) {
     return 'THANH_TU_DAO';
   }
   const fromRef = resolveCommonSlugFromRef(combined);
@@ -1292,7 +1385,7 @@ export function mergeMemorialWithBaseHour(
     /lời\s*nguyện/i.test(sec?.title ?? '')
   );
   if (properCollect && Array.isArray(properCollect.blocks) && properCollect.blocks.length > 0) {
-    const collectIdx = merged.findIndex((sec) => /lời\s*nguyện/i.test(sec.title ?? ''));
+    const collectIdx = merged.findIndex((sec) => CLOSING_PRAYER_TITLE_RE.test((sec.title ?? '').trim()));
     if (collectIdx >= 0) {
       merged[collectIdx] = {
         ...properCollect,
@@ -2123,68 +2216,48 @@ export async function resolveVerbatimPdfHourSections(params: {
     // 2.2 Moveable Memorial: BVM, Mother of the Church (Monday after Pentecost, EASTER+50).
     // Resolve directly before fixed-date Sanctorale lookup so it never collides with a fixed saint on that date (e.g., May 25 St. Mary Magdalene de' Pazzi).
     if (displayedSlug === 'mary-mother-of-the-church' && !isSeasonalOption) {
+      const mom = SPECIAL_TRANSITION_LITURGY.MARY_MOTHER_OF_THE_CHURCH;
+      const commons = await loadCommons();
+      const bvmCommon = commons.items.DUC_MARIA;
+      const lookupHour: LiturgicalHourType =
+        activeHour === 'EVENING_PRAYER_1' && !bvmCommon?.hours[activeHour]
+          ? 'EVENING_PRAYER_2'
+          : activeHour;
+      const rawBvmSecs = bvmCommon?.hours[activeHour] ?? bvmCommon?.hours[lookupHour] ?? [];
+      const slicedBvm = extractSeasonalHourCycle(rawBvmSecs, 0);
+      const bvmCommonSections = isMidday
+        ? inheritMiddayPsalmsAndCollect({
+            sections: normalizeSeasonalMiddaySections(slicedBvm, activeHour),
+            activeHour,
+            terceSections: bvmCommon?.hours.MIDDAY_TERCE,
+          })
+        : slicedBvm;
+      const bvmMorningSections = extractSeasonalHourCycle(
+        bvmCommon?.hours.MORNING_PRAYER ?? [],
+        0
+      );
       const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
-      if (psalterBase.sections.length > 0) {
-        const mom = SPECIAL_TRANSITION_LITURGY.MARY_MOTHER_OF_THE_CHURCH;
-        const composedSections = psalterBase.sections.map((s) => ({ ...s, blocks: [...s.blocks] }));
-        const properAntText =
-          activeHour === 'MORNING_PRAYER'
-            ? mom.benedictusAntiphon
-            : activeHour === 'EVENING_PRAYER_2' || activeHour === 'EVENING_PRAYER_1'
-              ? mom.magnificatAntiphon
-              : null;
-        if (properAntText) {
-          const tcIdx = composedSections.findIndex((s) =>
-            /^(?:Tc\s+Tin\s+Mừng|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng)/i.test(
-              (s.title ?? '').trim()
-            )
-          );
-          const antBlock: StructuredLiturgyBlock = {
-            type: 'antiphon',
-            role: 'ALL',
-            label: 'ĐC:',
-            text: properAntText,
-          };
-          if (tcIdx >= 0) {
-            composedSections[tcIdx] = {
-              ...composedSections[tcIdx],
-              title: 'Tc Tin Mừng',
-              blocks: [antBlock],
-            };
-          } else {
-            const bodyIdx = composedSections.findIndex((s) =>
-              /^(?:Thánh\s+ca\s+Tin\s+Mừng|Benedictus|Magnificat)/i.test((s.title ?? '').trim())
-            );
-            const antSec: PdfHourSection = {
-              id: `mom-ant-${activeHour}`,
-              title: 'Tc Tin Mừng',
-              blocks: [antBlock],
-            };
-            if (bodyIdx >= 0) composedSections.splice(bodyIdx, 0, antSec);
-            else composedSections.push(antSec);
-          }
-        }
-        const collectIdx = composedSections.findIndex((s) =>
-          CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
-        );
-        const properCollectSec: PdfHourSection = {
-          id: 'proper-collect-mary-mother-of-the-church',
-          title: 'Lời nguyện',
-          blocks: [{ type: 'paragraph', text: mom.collect }],
-        };
-        if (collectIdx >= 0) {
-          composedSections[collectIdx] = properCollectSec;
-        } else {
-          const ketThucIdx = composedSections.findIndex((s) =>
-            KET_THUC_TITLE_RE.test((s?.title ?? '').trim())
-          );
-          if (ketThucIdx >= 0) composedSections.splice(ketThucIdx, 0, properCollectSec);
-          else composedSections.push(properCollectSec);
-        }
+
+      const composed = composeSaintHourWithPsalterPsalmody({
+        activeHour,
+        assemblyMode: 'MEMORIAL_FULL',
+        commonSections: bvmCommonSections,
+        commonMorningSections: bvmMorningSections,
+        psalterSections: psalterBase.sections,
+        properOverride: {
+          collect: mom.collect,
+          benedictusAntiphon: mom.benedictusAntiphon,
+          magnificatAntiphon: mom.magnificatAntiphon,
+        },
+        saintTitle: mom.titleVi,
+        saintIdPrefix: `moveable-mary-mother-of-the-church-${activeHour}`,
+      });
+
+      if (composed.length > 0) {
         return finalize(
-          composedSections,
+          composed,
           `moveable-mary-mother-of-the-church-${activeHour}`,
-          `${mom.titleVi} (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`
+          `${mom.titleVi} (${bvmCommon?.title ?? 'Phần Chung Đức Maria'} · Ca vịnh ${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`
         );
       }
     }
@@ -2192,7 +2265,18 @@ export async function resolveVerbatimPdfHourSections(params: {
     // 2.5 Commemoration Mode (Lent weekdays & Late Advent Dec 17-24):
     // Keep 100% of the Seasonal Weekday hour intact, and ONLY append the Saint's Collect
     // (plus Reading II / Responsory II in Office of Readings if available).
-    if (isCommemorationOption) {
+    const computedAssemblyMode = resolveLiturgicalAssemblyMode({
+      activeHour,
+      season: effectiveSeason,
+      month,
+      day,
+      rankCode: displayedRankCode,
+      celebrationSlug: displayedSlug,
+      isSeasonalOption,
+      isCommemoration: isCommemorationOption,
+    });
+
+    if (isCommemorationOption || computedAssemblyMode === 'MEMORIAL_COMMEMORATION') {
       const seasonalResolved = await resolveSeasonalEntrySections();
       let baseSections: PdfHourSection[] = seasonalResolved?.sections ?? [];
       let basePrefix = seasonalResolved?.idPrefix ?? `comm-season-${effectiveDateISO}-${activeHour}`;
@@ -2275,10 +2359,15 @@ export async function resolveVerbatimPdfHourSections(params: {
           if (inferredCommon) {
             const commons = await loadCommons();
             const commonItem = commons.items[inferredCommon];
-            const commonMorning = commonItem?.hours?.MORNING_PRAYER ?? [];
-            commCollect =
-              commonMorning.find((s) => CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())) ??
-              null;
+            const commonMorning = extractSeasonalHourCycle(
+              commonItem?.hours?.MORNING_PRAYER ?? [],
+              0
+            );
+            commCollect = extractCleanCommonCollect(
+              commonMorning,
+              saintTitle,
+              `comm-${saintSlug}`
+            );
           }
         }
 
@@ -2415,92 +2504,114 @@ export async function resolveVerbatimPdfHourSections(params: {
             );
           }
 
-          // Memorial or upgraded Solemnity/Feast referencing a Common (e.g., 3/12 Thánh Phanxicô Xaviê -> Phần Chung Các Thánh Mục Tử)
-          const isHighRank =
-            displayedRankCode.includes('SOLEMNITY') || displayedRankCode.includes('FEAST');
+          // Assemble Solemnity, Feast, or Memorial using the canonical GILH matrix:
+          // - Non-psalmody parts (Giáo đầu, Thánh thi, Bài đọc ngắn, Xướng đáp, Điệp ca Tin Mừng, Lời cầu, Lời nguyện):
+          //   Proper -> 100% synchronized from matched Common of Saints (NEVER mixed with Advent/Seasonal Weekday!)
+          // - Ca vịnh (Psalmody): Weekday 4-Week Psalter for MEMORIAL_FULL & FEAST_SAINT;
+          //   Proper / Common Sunday W1 psalmody for SOLEMNITY & FEAST_LORD.
+          const effectiveSaintMode =
+            computedAssemblyMode === 'SOLEMNITY' ||
+            computedAssemblyMode === 'FEAST_LORD' ||
+            computedAssemblyMode === 'FEAST_SAINT' ||
+            computedAssemblyMode === 'MEMORIAL_FULL'
+              ? computedAssemblyMode
+              : 'MEMORIAL_FULL';
+
           const commonSlug =
             resolveCommonSlugFromRef(entry.commonRef || entry.rankNote) ??
-            (isHighRank
-              ? inferCommonSlugForCelebration({
-                  title: displayedTitle,
-                  slug: displayedSlug,
-                  color: resolvedDay.primaryCelebration.color,
-                })
-              : null);
+            resolveCommonSlugFromRef(entry.title) ??
+            inferCommonSlugForCelebration({
+              title: displayedTitle || entry.title,
+              slug: displayedSlug,
+              color: resolvedDay.primaryCelebration.color,
+            });
 
-          let baseSections: PdfHourSection[] = [];
-          let baseNote = '';
+          let commonSections: PdfHourSection[] = [];
+          let commonMorningSections: PdfHourSection[] = [];
+          let commonLabel = '';
 
-          if (isHighRank && commonSlug) {
+          if (commonSlug) {
             const commons = await loadCommons();
             const commonItem = commons.items[commonSlug];
-            const rawCommonSecs =
-              commonItem?.hours[activeHour] ?? commonItem?.hours[lookupHour] ?? [];
-            if (commonItem && rawCommonSecs.length > 0) {
+            if (commonItem) {
+              commonLabel = commonItem.title;
+              const rawCommonSecs =
+                commonItem.hours[activeHour] ?? commonItem.hours[lookupHour] ?? [];
               const slicedCommon = extractSeasonalHourCycle(rawCommonSecs, 0);
-              baseSections = isMidday
+              commonSections = isMidday
                 ? inheritMiddayPsalmsAndCollect({
                     sections: normalizeSeasonalMiddaySections(slicedCommon, activeHour),
                     activeHour,
                     terceSections: commonItem.hours.MIDDAY_TERCE,
                   })
                 : slicedCommon;
-              baseNote = commonItem.title;
+              commonMorningSections = extractSeasonalHourCycle(
+                commonItem.hours.MORNING_PRAYER ?? [],
+                0
+              );
             }
           }
 
-          // For Memorials during Advent/Lent/Easter, prefer the seasonal weekday base hour so Advent/Lent/Easter hymns & antiphons are kept
-          if (
-            baseSections.length === 0 &&
-            !isHighRank &&
-            (effectiveSeason === 'ADVENT' ||
-              effectiveSeason === 'LENT' ||
-              effectiveSeason === 'EASTER')
-          ) {
-            const seasonalBaseLabel =
-              resolvedDay.seasonalContextTitle ||
-              (effectiveSeason === 'ADVENT'
-                ? 'Mùa Vọng'
-                : effectiveSeason === 'LENT'
-                  ? 'Mùa Chay'
-                  : 'Mùa Phục Sinh');
-            const seasonalBase = await resolveSeasonalEntrySections(seasonalBaseLabel);
-            if (seasonalBase && seasonalBase.sections.length > 0) {
-              baseSections = seasonalBase.sections;
-              baseNote = seasonalBaseLabel;
+          const psalterBase = await loadPsalterBaseHour(
+            effectivePsalterWeek,
+            dayOfWeek,
+            activeHour
+          );
+
+          const composed = composeSaintHourWithPsalterPsalmody({
+            activeHour,
+            assemblyMode: effectiveSaintMode,
+            commonSections,
+            commonMorningSections,
+            psalterSections: psalterBase.sections,
+            sanctoraleEntry: entry,
+            saintTitle: displayEntryName,
+            saintIdPrefix: `sanc-${entry.id}-${lookupHour}`,
+          });
+
+          if (composed.length > 0) {
+            const labelParts: string[] = [];
+            if (commonLabel) labelParts.push(commonLabel);
+            if (
+              (effectiveSaintMode === 'MEMORIAL_FULL' || effectiveSaintMode === 'FEAST_SAINT') &&
+              psalterBase.label
+            ) {
+              labelParts.push(`Ca vịnh ${psalterBase.label}`);
             }
-          }
-
-          if (baseSections.length === 0) {
-            const psalterBase = await loadPsalterBaseHour(
-              effectivePsalterWeek,
-              dayOfWeek,
-              activeHour
-            );
-            baseSections = psalterBase.sections;
-            baseNote = psalterBase.label;
-          }
-
-          if (baseSections.length > 0) {
-            const merged = mergeMemorialWithBaseHour(baseSections, entry, lookupHour);
+            const sourceSuffix = labelParts.length > 0 ? ` (${labelParts.join(' · ')})` : '';
             return finalize(
-              merged,
-              `sanc-merged-${entry.id}-${lookupHour}`,
-              `${displayEntryName} (${baseNote}) — Các Giờ Kinh Phụng Vụ`
+              composed,
+              `sanc-assembled-${entry.id}-${lookupHour}`,
+              `${displayEntryName}${sourceSuffix} — Các Giờ Kinh Phụng Vụ`
             );
           }
         }
       }
 
-      // 4b. Vincentian Proper Solemnities & Feasts not in General Roman Sanctorale PDF (e.g., May 9 St. Louise, Jul 9 Clet, Jul 30 Jacobis, Sep 11 Perboyre, Nov 27 Miraculous Medal)
-      const isProperHighRank =
-        displayedRankCode.includes('SOLEMNITY') || displayedRankCode.includes('FEAST');
-      if (isProperHighRank && displayedSlug !== 'seasonal-default') {
+      // 4b. Vincentian Proper Solemnities, Feasts & Memorials (and Moveable Memorials like Mary Mother of the Church)
+      // not in General Roman Sanctorale PDF:
+      // Assemble cleanly via the same canonical GILH matrix:
+      // - Non-psalmody parts 100% from matched Common of Saints (+ Proper overrides for Mary Mother of the Church or CMS)
+      // - Ca vịnh from Weekday 4-Week Psalter (for Memorials & Saint Feasts) or Common Sunday W1 (for Solemnities).
+      if (displayedSlug !== 'seasonal-default') {
+        const effectiveSaintMode =
+          computedAssemblyMode === 'SOLEMNITY' ||
+          computedAssemblyMode === 'FEAST_LORD' ||
+          computedAssemblyMode === 'FEAST_SAINT' ||
+          computedAssemblyMode === 'MEMORIAL_FULL'
+            ? computedAssemblyMode
+            : 'MEMORIAL_FULL';
+
         const inferredCommon = inferCommonSlugForCelebration({
           title: displayedTitle,
           slug: displayedSlug,
           color: resolvedDay.primaryCelebration.color,
         });
+
+        let commonSections: PdfHourSection[] = [];
+        let commonMorningSections: PdfHourSection[] = [];
+        let commonLabel = '';
+
         if (inferredCommon) {
           const commons = await loadCommons();
           const commonItem = commons.items[inferredCommon];
@@ -2508,163 +2619,67 @@ export async function resolveVerbatimPdfHourSections(params: {
             activeHour === 'EVENING_PRAYER_1' && !commonItem?.hours[activeHour]
               ? 'EVENING_PRAYER_2'
               : activeHour;
-          const rawCommonSecs =
-            commonItem?.hours[activeHour] ?? commonItem?.hours[lookupHour] ?? [];
-          if (commonItem && rawCommonSecs.length > 0) {
+          if (commonItem) {
+            commonLabel = commonItem.title;
+            const rawCommonSecs =
+              commonItem.hours[activeHour] ?? commonItem.hours[lookupHour] ?? [];
             const slicedCommon = extractSeasonalHourCycle(rawCommonSecs, 0);
-            const commonSecs = isMidday
+            commonSections = isMidday
               ? inheritMiddayPsalmsAndCollect({
                   sections: normalizeSeasonalMiddaySections(slicedCommon, activeHour),
                   activeHour,
                   terceSections: commonItem.hours.MIDDAY_TERCE,
                 })
               : slicedCommon;
-            return finalize(
-              commonSecs,
-              `common-${inferredCommon}-${displayedSlug}-${lookupHour}`,
-              `${displayedTitle ?? displayedSlug} (${commonItem.title}) — Các Giờ Kinh Phụng Vụ`
+            commonMorningSections = extractSeasonalHourCycle(
+              commonItem.hours.MORNING_PRAYER ?? [],
+              0
             );
           }
         }
-      }
 
-      // 4c. Vincentian Proper Memorials not in General Roman Sanctorale PDF (e.g., 10/12 Bl. Marc Antonio Durando in Early Advent):
-      // Compose from Seasonal Weekday base (in Advent/Lent/Easter) or 4-Week Psalter, and fill missing Collect
-      // from the inferred Common of Saints (Pastors / Religious / Martyrs / Virgins) so every hour is complete;
-      // any Proper Collect & Office of Readings Reading II from CMS or Vincentian Missal will overlay cleanly in LiturgyWorkspace.
-      if (!isProperHighRank && displayedSlug !== 'seasonal-default') {
-        let baseSections: PdfHourSection[] = [];
-        let baseNote = '';
+        const psalterBase = await loadPsalterBaseHour(
+          effectivePsalterWeek,
+          dayOfWeek,
+          activeHour
+        );
 
-        if (
-          effectiveSeason === 'ADVENT' ||
-          effectiveSeason === 'LENT' ||
-          effectiveSeason === 'EASTER'
-        ) {
-          const seasonalBaseLabel =
-            resolvedDay.seasonalContextTitle ||
-            (effectiveSeason === 'ADVENT'
-              ? 'Mùa Vọng'
-              : effectiveSeason === 'LENT'
-                ? 'Mùa Chay'
-                : 'Mùa Phục Sinh');
-          const seasonalBase = await resolveSeasonalEntrySections(seasonalBaseLabel);
-          if (seasonalBase && seasonalBase.sections.length > 0) {
-            baseSections = seasonalBase.sections;
-            baseNote = seasonalBaseLabel;
-          }
-        }
+        const mom =
+          displayedSlug === 'mary-mother-of-the-church'
+            ? SPECIAL_TRANSITION_LITURGY.MARY_MOTHER_OF_THE_CHURCH
+            : null;
 
-        if (baseSections.length === 0) {
-          const psalterBase = await loadPsalterBaseHour(
-            effectivePsalterWeek,
-            dayOfWeek,
-            activeHour
-          );
-          baseSections = psalterBase.sections;
-          baseNote = psalterBase.label;
-        }
-
-        if (baseSections.length > 0) {
-          let composedSections = [...baseSections];
-          const inferredCommon = inferCommonSlugForCelebration({
-            title: displayedTitle,
-            slug: displayedSlug,
-            color: resolvedDay.primaryCelebration.color,
-          });
-          let commonLabel = '';
-          if (inferredCommon) {
-            const commons = await loadCommons();
-            const commonItem = commons.items[inferredCommon];
-            const commonMorning = commonItem?.hours?.MORNING_PRAYER ?? [];
-            const commonCollect = commonMorning.find((s) =>
-              CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
-            );
-            if (commonCollect && Array.isArray(commonCollect.blocks) && commonCollect.blocks.length > 0) {
-              commonLabel = commonItem.title;
-              const collectIdx = composedSections.findIndex((s) =>
-                CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
-              );
-              const fallbackCollectSec: PdfHourSection = {
-                ...commonCollect,
-                id: `common-collect-${inferredCommon}-${displayedSlug}`,
-                title: 'Lời nguyện',
-              };
-              if (collectIdx >= 0) {
-                composedSections[collectIdx] = fallbackCollectSec;
-              } else {
-                const ketThucIdx = composedSections.findIndex((s) =>
-                  KET_THUC_TITLE_RE.test((s?.title ?? '').trim())
-                );
-                if (ketThucIdx >= 0) {
-                  composedSections.splice(ketThucIdx, 0, fallbackCollectSec);
-                } else {
-                  composedSections.push(fallbackCollectSec);
-                }
+        const composed = composeSaintHourWithPsalterPsalmody({
+          activeHour,
+          assemblyMode: effectiveSaintMode,
+          commonSections,
+          commonMorningSections,
+          psalterSections: psalterBase.sections,
+          properOverride: mom
+            ? {
+                collect: mom.collect,
+                benedictusAntiphon: mom.benedictusAntiphon,
+                magnificatAntiphon: mom.magnificatAntiphon,
               }
-            }
-          }
+            : null,
+          saintTitle: displayedTitle ?? displayedSlug,
+          saintIdPrefix: `vf-${displayedSlug}-${activeHour}`,
+        });
 
-          if (displayedSlug === 'mary-mother-of-the-church') {
-            const mom = SPECIAL_TRANSITION_LITURGY.MARY_MOTHER_OF_THE_CHURCH;
-            const properAntText =
-              activeHour === 'MORNING_PRAYER'
-                ? mom.benedictusAntiphon
-                : activeHour === 'EVENING_PRAYER_2' || activeHour === 'EVENING_PRAYER_1'
-                  ? mom.magnificatAntiphon
-                  : null;
-            if (properAntText) {
-              const tcIdx = composedSections.findIndex((s) =>
-                /^(?:Tc\s+Tin\s+Mừng|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng)/i.test(
-                  (s.title ?? '').trim()
-                )
-              );
-              const antBlock: StructuredLiturgyBlock = {
-                type: 'antiphon',
-                role: 'ALL',
-                label: 'ĐC:',
-                text: properAntText,
-              };
-              if (tcIdx >= 0) {
-                composedSections[tcIdx] = {
-                  ...composedSections[tcIdx],
-                  title: 'Tc Tin Mừng',
-                  blocks: [antBlock],
-                };
-              } else {
-                const bodyIdx = composedSections.findIndex((s) =>
-                  /^(?:Thánh\s+ca\s+Tin\s+Mừng|Benedictus|Magnificat)/i.test(
-                    (s.title ?? '').trim()
-                  )
-                );
-                const antSec: PdfHourSection = {
-                  id: `mom-ant-${activeHour}`,
-                  title: 'Tc Tin Mừng',
-                  blocks: [antBlock],
-                };
-                if (bodyIdx >= 0) composedSections.splice(bodyIdx, 0, antSec);
-                else composedSections.push(antSec);
-              }
-            }
-            const collectIdx = composedSections.findIndex((s) =>
-              CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())
-            );
-            const properCollectSec: PdfHourSection = {
-              id: `proper-collect-mary-mother-of-the-church`,
-              title: 'Lời nguyện',
-              blocks: [{ type: 'paragraph', text: mom.collect }],
-            };
-            if (collectIdx >= 0) {
-              composedSections[collectIdx] = properCollectSec;
-            } else {
-              composedSections.push(properCollectSec);
-            }
+        if (composed.length > 0) {
+          const labelParts: string[] = [];
+          if (commonLabel) labelParts.push(commonLabel);
+          if (
+            (effectiveSaintMode === 'MEMORIAL_FULL' || effectiveSaintMode === 'FEAST_SAINT') &&
+            psalterBase.label
+          ) {
+            labelParts.push(`Ca vịnh ${psalterBase.label}`);
           }
-
+          const sourceSuffix = labelParts.length > 0 ? ` (${labelParts.join(' · ')})` : '';
           return finalize(
-            composedSections,
-            `vf-memorial-${displayedSlug}-${activeHour}`,
-            `${displayedTitle ?? displayedSlug} (${baseNote}${commonLabel ? ` · ${commonLabel}` : ''}) — Các Giờ Kinh Phụng Vụ`
+            composed,
+            `vf-assembled-${inferredCommon ?? 'common'}-${displayedSlug}-${activeHour}`,
+            `${displayedTitle ?? displayedSlug}${sourceSuffix} — Các Giờ Kinh Phụng Vụ`
           );
         }
       }

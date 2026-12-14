@@ -398,7 +398,7 @@ export function inferDefaultCommonOfSaints(
     return undefined;
   }
 
-  if (/(đức mẹ|đức trinh nữ|maria|mân côi|mẹ thiên chúa|hồn xác lên trời|vô nhiễm|ảnh phép lạ|miraculous)/.test(haystack)) {
+  if (/(đức mẹ|đức trinh nữ|maria|mân côi|mẹ thiên chúa|mẹ hội thánh|mother-of-the-church|hồn xác lên trời|vô nhiễm|ảnh phép lạ|miraculous)/.test(haystack)) {
     return 'DUC_MARIA';
   }
   if (/(cung hiến|thánh đường|đền thờ)/.test(haystack)) {
@@ -407,10 +407,10 @@ export function inferDefaultCommonOfSaints(
   if (/(tử đạo|martyr|perboyre|clet|planchat|mayr-nusser|tôma trần|anrê dũng lạc)/.test(haystack)) {
     return 'THANH_TU_DAO';
   }
-  if (/(tông đồ|thánh sử|phêrô|phaolô|anrê|giacôbê|gioan|philipphê|batôlômêô|mátthêu|tôma|simôn|giuđa|máthia|máccô|luca)/.test(haystack)) {
+  if (/(tông đồ|thánh sử|apostle|evangelist)/.test(haystack)) {
     return 'THANH_TONG_DO';
   }
-  if (/(tiến sĩ|doctor)/.test(haystack)) {
+  if (/(tiến sĩ|tsĩ|doctor|gioan thánh giá|john-of-the-cross|ambrôsiô|ambrose|tôma aquinô|augustinô|gioan đamascênô|gioan kim khẩu|bênađô|anphongsô|giêrônimô)/.test(haystack)) {
     return 'THANH_TIEN_SI';
   }
   if (/(trinh nữ|đồng trinh|nữ tu|catherine|labouré|rosalie|louise|marillac|seton|bosatta|janer|cirer|robles|uffing|gamelin|isabel)/.test(haystack)) {
@@ -419,7 +419,7 @@ export function inferDefaultCommonOfSaints(
     }
     return 'THANH_TRINH_NU';
   }
-  if (/(giám mục|linh mục|mục tử|giáo hoàng|vinh sơn|vincent|jacobis|cottolengo|orione|guanella|cusmano|paleari|jamet|vigne|albert|faa-di-bruno)/.test(haystack)) {
+  if (/(giám mục|linh mục|mục tử|giáo hoàng|bishop|priest|pastor|pope|vinh sơn|vincent|durando|jacobis|cottolengo|orione|guanella|cusmano|paleari|jamet|vigne|albert|faa-di-bruno|phanxicô xaviê|francis-xavier|nicôla)/.test(haystack)) {
     return 'THANH_MUC_TU';
   }
   if (/(ozanam|pampuri|marvelli|toniolo|ferrini|bordino|giuse|thánh nam|chân phước)/.test(haystack)) {

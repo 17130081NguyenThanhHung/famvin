@@ -405,10 +405,10 @@ test('resolveVerbatimPdfHourSections resolves liturgically accurate hours across
     const dec6KetThucIdx = dec6Sext.res.sections.findIndex((s) => /^kết thúc/i.test(s.titleByLang.vi));
     assert.ok(dec6CollectIdx >= 0 && (dec6KetThucIdx < 0 || dec6CollectIdx < dec6KetThucIdx), 'Midday Lời nguyện must precede Kết thúc');
 
-    // 2. Dec 7, 2026 08:00 (St. Ambrose Memorial in Advent): keeps Advent weekday base + Ambrose collect + clean source label
+    // 2. Dec 7, 2026 08:00 (St. Ambrose Memorial in Early Advent): synchronized Common of Pastors + Monday W2 Psalter psalmody + Ambrose collect
     const dec7Mp = await resolveFor('2026-12-07', '08:00', 'MORNING_PRAYER');
     assert.ok(dec7Mp.res);
-    assert.match(dec7Mp.res.sourceLabel, /Thánh Ambrôsiô.*\(Thứ Hai Tuần II Mùa Vọng\)/i);
+    assert.match(dec7Mp.res.sourceLabel, /Thánh Ambrôsiô.*Phần Chung Các Thánh Mục Tử.*Ca vịnh Thánh Vịnh Tuần II/i);
     assert.ok(
       dec7Mp.res.sections.some((s) =>
         s.blocksByLang.vi.some((b) => /Amrôxiô|Ambrôsiô/i.test(b.text ?? ''))

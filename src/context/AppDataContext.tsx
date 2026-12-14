@@ -119,6 +119,7 @@ import {
   rehydrateMediaShardsIntoPayload,
 } from '../services/cms-media-sharding';
 import {
+  clearStaleLocalStorageLiturgicalCaches,
   DATA_SCHEMA_VERSION,
   DEFAULT_VINCENTIAN_BRANCH_CODE,
   emitAutoUpdateNotice,
@@ -372,11 +373,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           hasOlderStorageSchema || hasOlderIndexedDbSchema;
         const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
 
-        if (schemaUpgradeNeeded && isOnline) {
-          await clearLocalLiturgicalCaches();
-          await clearRuntimeLiturgicalCaches();
+        if (schemaUpgradeNeeded) {
+          clearStaleLocalStorageLiturgicalCaches();
           clearKpvBookMemoryCache();
           clearVincentianMissalMemoryCache();
+          if (isOnline) {
+            await clearLocalLiturgicalCaches();
+            await clearRuntimeLiturgicalCaches();
+          }
         }
 
         let hydratedLocal: CmsDataState | null = null;

@@ -8,7 +8,7 @@
  * Firestore Cloud edits, and ensure the Vincentian CM branch default is active.
  */
 
-export const DATA_SCHEMA_VERSION = '2026.12.13.7';
+export const DATA_SCHEMA_VERSION = '2026.12.14.1';
 export const DATA_VERSION = DATA_SCHEMA_VERSION;
 export const DEFAULT_VINCENTIAN_BRANCH_CODE = 'CM';
 
@@ -100,6 +100,43 @@ export function saveStoredDataSchemaVersion(
   } catch {
     // Ignore storage quota / private mode restrictions
   }
+}
+
+const STALE_LITURGICAL_CACHE_KEY_RE =
+  /^(?:vincentian_liturgy_cache|liturgy_hour_cache|kpv_book_cache|vincentian_day_cache)/i;
+
+/**
+ * Clears stale liturgical computation caches from localStorage/sessionStorage on schema upgrade
+ * while strictly preserving user bookmarks, typography preferences, auth state, and all
+ * Vincentian Family Saint records (stored in IndexedDB / Firestore Cloud).
+ */
+export function clearStaleLocalStorageLiturgicalCaches(
+  storage?: Storage | null
+): number {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return 0;
+  let removed = 0;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < target.length; i += 1) {
+      const k = target.key(i);
+      if (k && STALE_LITURGICAL_CACHE_KEY_RE.test(k)) {
+        keysToRemove.push(k);
+      }
+    }
+    for (const key of keysToRemove) {
+      target.removeItem(key);
+      removed += 1;
+    }
+  } catch {
+    // Ignore storage access errors in restricted modes
+  }
+  return removed;
 }
 
 /**

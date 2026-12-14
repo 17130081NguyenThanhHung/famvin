@@ -1,4 +1,8 @@
-import { isValidLocalDateISO } from '../engine/timezone-clock';
+import {
+  DEFAULT_LITURGICAL_TIMEZONE,
+  getLocalClockSnapshot,
+  isValidLocalDateISO,
+} from '../engine/timezone-clock';
 import {
   findPrayerBySlug,
   findSaintBySlug,
@@ -902,6 +906,26 @@ export function buildLiturgyPath(options?: {
   }
 
   return localizeAppPath(base, lang);
+}
+
+/**
+ * Computes the canonical live Liturgy URL (`/:lang/phung-vu/YYYY-MM-DD/:hourSlug`)
+ * for the current real-time instant in the user's liturgical timezone (default `Asia/Ho_Chi_Minh`).
+ */
+export function resolveCanonicalLiveLiturgyPath(options?: {
+  now?: Date;
+  timezone?: string;
+  lang?: string | null;
+  hourOverride?: LiturgicalHourType | null;
+}): string {
+  const tz = options?.timezone || DEFAULT_LITURGICAL_TIMEZONE;
+  const snap = getLocalClockSnapshot(options?.now ?? new Date(), tz);
+  return buildLiturgyPath({
+    dateISO: snap.localDateISO,
+    subModule: 'HOURS',
+    hour: options?.hourOverride ?? snap.detectedHour,
+    lang: options?.lang,
+  });
 }
 
 /**

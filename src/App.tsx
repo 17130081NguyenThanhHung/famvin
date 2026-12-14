@@ -48,6 +48,7 @@ import {
   detectBrowserNavigationType,
   extractLangFromPathname,
   parseAppPathname,
+  resolveCanonicalLiveLiturgyPath,
   resolveInitialBootRoute,
   stripLangQueryParam,
   syncBrowserUrl,
@@ -246,7 +247,13 @@ function VincentianShell() {
           } else if (nextRoute === 'PRAYERS') {
             syncBrowserUrl(buildPrayersPath({ lang }), 'push');
           } else {
-            syncBrowserUrl(buildLiturgyPath({ lang }), 'push');
+            syncBrowserUrl(
+              resolveCanonicalLiveLiturgyPath({
+                timezone: detectDeviceTimezone(),
+                lang,
+              }),
+              'push'
+            );
           }
         }
         window.scrollTo({ top: 0, behavior: 'auto' });
@@ -544,7 +551,14 @@ function VincentianShell() {
       missalSaintSlug: null,
       nonce: (prev?.nonce ?? 0) + 1,
     }));
-    syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
+    syncBrowserUrl(
+      resolveCanonicalLiveLiturgyPath({
+        now: new Date(),
+        timezone: tz,
+        lang: prefs.primaryLanguage,
+      }),
+      'push'
+    );
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -820,6 +834,7 @@ function VincentianShell() {
       subModule: LiturgySubModule;
       hour?: LiturgicalHourType | null;
       missalSaintSlug?: string | null;
+      mode?: 'push' | 'replace';
     }) => {
       if (next.subModule === 'MISSAL') {
         setRouteLiturgyState((prev) => ({
@@ -837,7 +852,7 @@ function VincentianShell() {
           missalSaintSlug: next.missalSaintSlug ?? null,
           lang: prefs.primaryLanguage,
         }),
-        'push'
+        next.mode ?? 'push'
       );
     },
     [prefs.primaryLanguage]
@@ -893,7 +908,14 @@ function VincentianShell() {
         missalSaintSlug: null,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
-      syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
+      syncBrowserUrl(
+        resolveCanonicalLiveLiturgyPath({
+          now: new Date(),
+          timezone: tz,
+          lang: prefs.primaryLanguage,
+        }),
+        'push'
+      );
     }
   }, [activeRoute, prefs.primaryLanguage]);
 
@@ -914,7 +936,12 @@ function VincentianShell() {
     setSelectedSaint(null);
     setActiveRoute('LITURGY');
     syncBrowserUrl(
-      buildLiturgyPath({ dateISO: targetDateISO, lang: prefs.primaryLanguage }),
+      buildLiturgyPath({
+        dateISO: targetDateISO,
+        subModule: 'HOURS',
+        hour: 'MORNING_PRAYER',
+        lang: prefs.primaryLanguage,
+      }),
       'push'
     );
   };

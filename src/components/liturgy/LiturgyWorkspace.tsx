@@ -78,8 +78,12 @@ import { ShareContentButton } from '../common/ShareContentButton';
 import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
 import { MassRubricsGuideCard } from './MassRubricsGuideCard';
-import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
-import { stripOuterQuotes } from '../../services/saints-enrichment';
+import { SaintShortBioCard } from './SaintShortBioCard';
+import {
+  isSaintCelebrationForBioCard,
+  resolveRomanSaintBiography,
+} from '../../data/roman-saints-biographies';
+import { parseAppPathname } from '../../services/app-router';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDaySafe } from '../../engine/precedence-engine';
@@ -188,6 +192,7 @@ interface LiturgyWorkspaceProps {
     subModule: LiturgySubModule;
     hour?: LiturgicalHourType | null;
     missalSaintSlug?: string | null;
+    mode?: 'push' | 'replace';
   }) => void;
   distractionFree?: boolean;
   onToggleDistractionFree?: () => void;
@@ -760,12 +765,35 @@ export function LiturgyWorkspace({
     }
   };
 
+  // Keep browser URL 100% synchronized with displayed date & active liturgical hour
+  // (canonicalizes bare `/` or `/phung-vu` -> `/phung-vu/YYYY-MM-DD/:hourSlug`,
+  // and immediately heals stale URLs like `/phung-vu/2026-12-13/kinh-chieu` on midnight/hour rollover).
+  useEffect(() => {
+    if (typeof window === 'undefined' || !onLiturgyUrlSync) return;
+    if (activeSubModule !== 'HOURS') return;
+    const parsed = parseAppPathname(window.location.pathname);
+    if (parsed.main !== 'LITURGY') return;
+    if (
+      parsed.subModule !== 'HOURS' ||
+      parsed.dateISO !== resolvedDay.localDateISO ||
+      parsed.hour !== currentHour
+    ) {
+      onLiturgyUrlSync({
+        dateISO: resolvedDay.localDateISO,
+        subModule: 'HOURS',
+        hour: currentHour,
+        mode: 'replace',
+      });
+    }
+  }, [activeSubModule, resolvedDay.localDateISO, currentHour, onLiturgyUrlSync]);
+
   const handleSelectHour = (hourId: LiturgicalHourType) => {
     setManualHourOverride(hourId);
     onLiturgyUrlSync?.({
       dateISO: resolvedDay.localDateISO,
       subModule: 'HOURS',
       hour: hourId,
+      mode: 'push',
     });
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
@@ -779,8 +807,9 @@ export function LiturgyWorkspace({
     onLiturgyUrlSync?.({
       dateISO: resolvedDay.localDateISO,
       subModule: nextSubModule,
-      hour: nextSubModule === 'HOURS' ? manualHourOverride : null,
+      hour: nextSubModule === 'HOURS' ? currentHour : null,
       missalSaintSlug: nextSubModule === 'MISSAL' ? selectedMissalSaintSlug : null,
+      mode: 'push',
     });
   };
 
@@ -1883,7 +1912,8 @@ export function LiturgyWorkspace({
                         onLiturgyUrlSync?.({
                           dateISO: nextISO,
                           subModule: activeSubModule,
-                          hour: activeSubModule === 'HOURS' ? manualHourOverride : null,
+                          hour: activeSubModule === 'HOURS' ? currentHour : null,
+                          mode: 'push',
                         });
                       }}
                       aria-label={lang === 'vi' ? 'Ngày trước' : 'Previous day'}
@@ -1911,7 +1941,8 @@ export function LiturgyWorkspace({
                             onLiturgyUrlSync?.({
                               dateISO: e.target.value,
                               subModule: activeSubModule,
-                              hour: activeSubModule === 'HOURS' ? manualHourOverride : null,
+                              hour: activeSubModule === 'HOURS' ? currentHour : null,
+                              mode: 'push',
                             });
                           }
                         }}
@@ -1930,7 +1961,8 @@ export function LiturgyWorkspace({
                         onLiturgyUrlSync?.({
                           dateISO: nextISO,
                           subModule: activeSubModule,
-                          hour: activeSubModule === 'HOURS' ? manualHourOverride : null,
+                          hour: activeSubModule === 'HOURS' ? currentHour : null,
+                          mode: 'push',
                         });
                       }}
                       aria-label={lang === 'vi' ? 'Ngày kế tiếp' : 'Next day'}
@@ -2203,12 +2235,21 @@ export function LiturgyWorkspace({
           onSelect={(opt) => {
             setSelectedOptionId(opt.optionId);
             setMassReadingMode(opt.optionType === 'SEASONAL_WEEKDAY' ? 'SEASONAL' : 'PROPER');
+            let nextMissalSlug = selectedMissalSaintSlug;
             if (opt.optionType === 'PROPER_CONGREGATION' && opt.linkedSaintIds.length > 0) {
               const linkedSaint = cms.saints.find((s) => opt.linkedSaintIds.includes(s.id));
               if (linkedSaint) {
-                setSelectedMissalSaintSlug(linkedSaint.slug || linkedSaint.id);
+                nextMissalSlug = linkedSaint.slug || linkedSaint.id;
+                setSelectedMissalSaintSlug(nextMissalSlug);
               }
             }
+            onLiturgyUrlSync?.({
+              dateISO: resolvedDay.localDateISO,
+              subModule: activeSubModule,
+              hour: activeSubModule === 'HOURS' ? currentHour : null,
+              missalSaintSlug: activeSubModule === 'MISSAL' ? nextMissalSlug : null,
+              mode: 'replace',
+            });
           }}
         />
       )}
@@ -2581,130 +2622,60 @@ export function LiturgyWorkspace({
               )}
             </header>
 
-            {/* 2-Way Heritage Link: Daily Saint Summary Box at top of Hour Reading Canvas */}
-            {linkedSaints.length > 0 && (
-              <section
-                data-testid="daily-saint-summary-card"
-                aria-label={lang === 'vi' ? 'Tiểu sử tóm tắt trong ngày' : 'Daily Saint Biography Summary'}
-                className="rounded-xl border p-4 sm:p-5 space-y-3"
-                style={{
-                  borderColor: 'color-mix(in srgb, var(--v-accent) 32%, var(--v-border))',
-                  backgroundColor: 'color-mix(in srgb, var(--v-accent-soft) 55%, var(--v-bg-secondary))',
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="inline-flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
-                    <span
-                      className="text-xs font-bold uppercase tracking-wider"
-                      style={{ color: 'var(--v-accent)' }}
-                    >
-                      {lang === 'vi' ? 'Tiểu sử tóm tắt trong ngày' : 'Daily Saint Summary'}
-                    </span>
-                  </div>
-                  <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
-                    {lang === 'vi' ? 'Liên thông Di Sản Gia Đình Vinh Sơn' : 'Vincentian Heritage Link'}
-                  </span>
-                </div>
+            {/* Collapsible Saint Short Biography Card directly above Giáo đầu (Vincentian & General Roman Saints; hidden on Seasonal Weekdays) */}
+            {(() => {
+              const isSeasonalSelection =
+                !activeOption?.isCommemoration &&
+                (activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
+                  displayedCelebration.slug === 'seasonal-default');
+              const showBio = isSaintCelebrationForBioCard({
+                slug: displayedCelebration.slug,
+                rankCode: displayedCelebration.rankCode,
+                isSeasonalOption: isSeasonalSelection,
+                isCommemoration: Boolean(activeOption?.isCommemoration),
+                commemorationSlug: activeOption?.isCommemoration
+                  ? activeOption.celebrationSlug
+                  : undefined,
+              });
+              if (!showBio) return null;
 
-                <div className="space-y-3">
-                  {linkedSaints.slice(0, 2).map((saint) => {
-                    const tr = pickLocalized(saint.translations, lang);
-                    const rankText =
-                      saint.canonizationRank === 'SAINT'
-                        ? lang === 'vi'
-                          ? 'Thánh'
-                          : 'Saint'
-                        : lang === 'vi'
-                          ? 'Chân phước'
-                          : 'Blessed';
-                    const lifeSpan =
-                      saint.birthYear || saint.deathYear
-                        ? `${saint.birthYear ?? '?'} – ${saint.deathYear ?? '?'}`
-                        : null;
-                    return (
-                      <div
-                        key={saint.id}
-                        className="rounded-lg border p-3.5 sm:p-4 flex items-start gap-3.5 sm:gap-4"
-                        style={{
-                          borderColor: 'var(--v-border)',
-                          backgroundColor: 'var(--v-bg-elevated)',
-                        }}
-                      >
-                        <SaintPortraitFrame
-                          portraitUrl={saint.portraitUrl}
-                          fullName={tr?.fullName ?? saint.id}
-                          subtitle={tr?.religiousTitle}
-                          lifeSpan={lifeSpan}
-                          size="md"
-                          zoomable
-                        />
-                        <div className="space-y-2 min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
-                              style={{
-                                backgroundColor: 'var(--v-accent-soft)',
-                                color: 'var(--v-accent)',
-                              }}
-                            >
-                              {rankText}
-                            </span>
-                            <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
-                              {tr?.fullName ?? saint.id}
-                            </h3>
-                            {lifeSpan && (
-                              <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                                ({lifeSpan})
-                              </span>
-                            )}
-                          </div>
-                          {tr?.religiousTitle && (
-                            <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--v-text-muted)' }}>
-                              {tr.religiousTitle}
-                              {tr.countryName ? ` · ${tr.countryName}` : ''}
-                            </p>
-                          )}
-                          {tr?.shortBio && (
-                            <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
-                              {tr.shortBio}
-                            </p>
-                          )}
-                          {tr?.famousQuote && (
-                            <p className="text-xs sm:text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
-                              “{stripOuterQuotes(tr.famousQuote)}”
-                            </p>
-                          )}
-                          <div className="pt-1">
-                            <button
-                              type="button"
-                              data-testid="open-saint-in-heritage-btn"
-                              onClick={() =>
-                                onOpenSaintInHeritage
-                                  ? onOpenSaintInHeritage(saint.id)
-                                  : onOpenSaintProfile(saint.id)
-                              }
-                              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold min-h-[40px] transition-opacity hover:opacity-90"
-                              style={{
-                                backgroundColor: 'var(--v-accent)',
-                                color: 'var(--v-accent-contrast)',
-                              }}
-                            >
-                              <span>
-                                {lang === 'vi'
-                                  ? 'Xem hồ sơ chi tiết trong Di Sản'
-                                  : 'View Full Profile in Heritage'}
-                              </span>
-                              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
+              const bioTargetSlug = activeOption?.isCommemoration
+                ? activeOption.celebrationSlug
+                : displayedCelebration.slug;
+              const bioTargetTitle = activeOption?.isCommemoration
+                ? activeOption.title
+                : displayedCelebration.title;
+              const bioTargetSubtitle = activeOption?.isCommemoration
+                ? activeOption.subtitle
+                : displayedCelebration.subtitle;
+              const bioRankLabel = activeOption?.isCommemoration
+                ? activeOption.rankLabel
+                : displayedCelebration.rankLabel;
+              const romanBio =
+                linkedSaints.length === 0
+                  ? resolveRomanSaintBiography({
+                      slug: bioTargetSlug,
+                      title: bioTargetTitle,
+                      subtitle: bioTargetSubtitle,
+                      rankLabel: bioRankLabel,
+                      sourceMonth: displayedCelebration.sourceMonth,
+                      sourceDay: displayedCelebration.sourceDay,
+                    })
+                  : null;
+
+              return (
+                <SaintShortBioCard
+                  key={`${resolvedDay.localDateISO}-${bioTargetSlug}`}
+                  lang={lang}
+                  vincentianSaints={linkedSaints}
+                  romanSaintBio={romanBio}
+                  rankLabel={bioRankLabel}
+                  isCommemoration={Boolean(activeOption?.isCommemoration)}
+                  onOpenSaintInHeritage={onOpenSaintInHeritage}
+                  onOpenSaintProfile={onOpenSaintProfile}
+                />
+              );
+            })()}
 
             <div className="space-y-9">
               {displayedHourSections.map((section, sectionIdx) => {

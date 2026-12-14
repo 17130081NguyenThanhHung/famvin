@@ -1885,7 +1885,7 @@ export const INITIAL_MASS_CONTENT: MassContentBundle = {
     {
       id: 'mass-saint-entrance',
       partType: 'ENTRANCE_ANTIPHON',
-      labelByLang: { vi: 'Ca Nhập Lễ (Lễ Riêng Gia Đình Vinh Sơn)', en: 'Entrance Antiphon (Vincentian Proper)', fr: 'Antienne d’ouverture (Propre)' },
+      labelByLang: { vi: 'Ca Nhập Lễ', en: 'Entrance Antiphon', fr: 'Antienne d’ouverture' },
       citationByLang: { vi: 'Lc 4, 18', en: 'Lk 4:18' },
       blocksByLang: {
         vi: [{ type: 'paragraph', text: 'Thần Khí Chúa ngự trên tôi, vì Chúa đã xức dầu tấn phong tôi, sai tôi đi loan báo Tin Mừng cho người nghèo khó.' }],
@@ -1895,7 +1895,7 @@ export const INITIAL_MASS_CONTENT: MassContentBundle = {
     {
       id: 'mass-saint-r1',
       partType: 'FIRST_READING',
-      labelByLang: { vi: 'Bài Đọc I (Lễ Các Thánh Vinh Sơn)', en: 'First Reading (Vincentian Saints)', fr: 'Première Lecture' },
+      labelByLang: { vi: 'Bài Đọc I', en: 'First Reading', fr: 'Première Lecture' },
       citationByLang: { vi: 'Is 58, 6-11', en: 'Is 58:6-11' },
       rubricIntroByLang: {
         vi: 'Bài trích sách Tiên tri I-sai-a.',

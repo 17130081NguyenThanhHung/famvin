@@ -77,8 +77,8 @@ import { CopyLinkButton } from '../common/CopyLinkButton';
 import { ShareContentButton } from '../common/ShareContentButton';
 import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
-import { MassRubricsGuideCard } from './MassRubricsGuideCard';
 import { SaintShortBioCard } from './SaintShortBioCard';
+import { formatMassReadingSectionLabel } from '../../services/mass-reading-labels';
 import {
   isSaintCelebrationForBioCard,
   resolveRomanSaintBiography,
@@ -1360,13 +1360,56 @@ export function LiturgyWorkspace({
     [resolvedDay.localDateISO]
   );
 
-  // Match current celebration against the 32 verbatim feasts in Sách Lễ Gia Đình Vinh Sơn (PDF)
+  const linkedSaints = useMemo(() => {
+    const ids = Array.isArray(displayedCelebration.linkedSaintIds)
+      ? displayedCelebration.linkedSaintIds
+      : [];
+    const saintsList = Array.isArray(cms.saints) ? cms.saints : [];
+    return ids
+      .map((id) => saintsList.find((s) => s.id === id))
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+  }, [displayedCelebration.linkedSaintIds, cms.saints]);
+
+  const activeCelebrationRecord = useMemo(
+    () =>
+      displayedCelebration.slug !== 'seasonal-default'
+        ? cms.celebrations.find((c) => c.slug === displayedCelebration.slug)
+        : undefined,
+    [cms.celebrations, displayedCelebration.slug]
+  );
+
+  // Strict Vincentian Family Proper flag (true ONLY for genuine Vincentian Saints/Blesseds
+  // or Congregation Proper feasts — never for General Roman Calendar feasts, Sundays,
+  // seasonal weekdays, or Vietnam local feasts even when sharing a calendar date).
+  const isCurrentCelebrationVincentian = useMemo(() => {
+    if (displayedCelebration.slug === 'seasonal-default') return false;
+    if (activeOption) {
+      if (activeOption.optionType === 'PROPER_CONGREGATION') return true;
+      if (
+        activeOption.optionType === 'SEASONAL_WEEKDAY' ||
+        activeOption.optionType === 'GENERAL_MEMORIAL' ||
+        activeOption.optionType === 'VIETNAM_TRADITIONAL'
+      ) {
+        return false;
+      }
+    }
+    if (linkedSaints.length > 0) return true;
+    return isVincentianProperCelebration(activeCelebrationRecord);
+  }, [
+    displayedCelebration.slug,
+    activeOption,
+    linkedSaints.length,
+    activeCelebrationRecord,
+  ]);
+
+  // Match current celebration against the 32 verbatim feasts in Sách Lễ Gia Đình Vinh Sơn (PDF).
+  // Strictly gated to Vincentian Family celebrations so General Roman feasts sharing a calendar
+  // date (e.g., Sunday Epiphany on 04/01) never pull a Vincentian saint's Mass propers.
   const activeMissalFeast = useMemo(() => {
-    const isSeasonalOption =
-      activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
-      displayedCelebration.slug === 'seasonal-default';
-    if (isSeasonalOption && !isCommemorationActive) return null;
-    const saintIds = isCommemorationActive && activeOption
+    const isCommemoratingVincentian =
+      isCommemorationActive && Boolean(activeOption?.linkedSaintIds?.length);
+    if (!isCurrentCelebrationVincentian && !isCommemoratingVincentian) return null;
+    const saintIds = isCommemoratingVincentian && activeOption
       ? activeOption.linkedSaintIds
       : displayedCelebration.linkedSaintIds;
     return findMissalFeastForCelebration(missalArchive, resolvedDay.localDateISO, saintIds);
@@ -1375,7 +1418,7 @@ export function LiturgyWorkspace({
     resolvedDay.localDateISO,
     activeOption,
     isCommemorationActive,
-    displayedCelebration.slug,
+    isCurrentCelebrationVincentian,
     displayedCelebration.linkedSaintIds,
   ]);
 
@@ -1384,10 +1427,14 @@ export function LiturgyWorkspace({
   const hasProperMassReadings =
     (displayedCelebration.slug !== 'seasonal-default' &&
       Boolean(safeMassContent[displayedCelebration.slug] ?? safeMassContent['PROPER_SAINT_DEFAULT'])) ||
-    Boolean(activeMissalFeast);
+    Boolean(activeMissalFeast && isCurrentCelebrationVincentian);
 
   const useVerbatimMissalMass =
-    lang === 'vi' && massReadingMode === 'PROPER' && Boolean(activeMissalFeast);
+    lang === 'vi' &&
+    massReadingMode === 'PROPER' &&
+    Boolean(activeMissalFeast) &&
+    isCurrentCelebrationVincentian &&
+    !activeOption?.isCommemoration;
 
   const massReadings: MassReadingItem[] = useMemo(() => {
     const useProper = massReadingMode === 'PROPER' && hasProperMassReadings;
@@ -1482,15 +1529,11 @@ export function LiturgyWorkspace({
     setPendingScrollSectionId(null);
   }, [activeSubModule, pendingScrollSectionId, displayedHourSections]);
 
-  const linkedSaints = useMemo(() => {
-    const ids = Array.isArray(displayedCelebration.linkedSaintIds)
-      ? displayedCelebration.linkedSaintIds
-      : [];
-    const saintsList = Array.isArray(cms.saints) ? cms.saints : [];
-    return ids
-      .map((id) => saintsList.find((s) => s.id === id))
-      .filter((s): s is NonNullable<typeof s> => Boolean(s));
-  }, [displayedCelebration.linkedSaintIds, cms.saints]);
+  const isVincentianMassCelebration = useMemo(() => {
+    if (massReadingMode === 'SEASONAL') return false;
+    if (activeOption?.isCommemoration) return false;
+    return isCurrentCelebrationVincentian;
+  }, [massReadingMode, activeOption?.isCommemoration, isCurrentCelebrationVincentian]);
 
   const safeLanguages = Array.isArray(cms.languages) ? cms.languages : [];
   const primaryLangLabel =
@@ -2488,11 +2531,6 @@ export function LiturgyWorkspace({
           data-testid="liturgy-reading-canvas"
           className="w-full scroll-mt-[128px] lg:scroll-mt-[140px]"
         >
-          <MassRubricsGuideCard
-            resolvedDay={resolvedDay}
-            activeCelebration={displayedCelebration}
-            lang={lang}
-          />
           <VincentianMissalWorkspace
             lang={lang}
             localDateISO={resolvedDay.localDateISO}
@@ -2992,16 +3030,16 @@ export function LiturgyWorkspace({
               )}
             </header>
 
-            <MassRubricsGuideCard
-              resolvedDay={resolvedDay}
-              activeCelebration={displayedCelebration}
-              lang={lang}
-            />
-
             <div className="space-y-10">
               {massReadings.map((reading) => {
-                const label =
+                const rawLabel =
                   pickLocalized(reading.labelByLang, lang) ?? reading.partType;
+                const label = formatMassReadingSectionLabel({
+                  rawLabel,
+                  partType: reading.partType,
+                  isVincentian: isVincentianMassCelebration,
+                  lang,
+                });
                 const citation =
                   pickLocalized(reading.citationByLang, lang) ?? '';
                 const rubricIntro = pickLocalized(reading.rubricIntroByLang, lang);

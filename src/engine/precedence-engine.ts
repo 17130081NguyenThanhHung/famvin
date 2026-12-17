@@ -536,7 +536,12 @@ function evaluateCandidatesForDate(
     let effectiveRank =
       safeRanks[effectiveRankCode] ?? safeRanks['WEEKDAY'] ?? SAFE_FALLBACK_WEEKDAY_RANK;
     let effectiveColor: LiturgicalColor =
-      ov?.overrideColor ?? cel.liturgicalColor ?? seasonal.seasonColor ?? 'GREEN';
+      ov?.overrideColor ??
+      (cel.slug === 'mary-mother-of-the-church' && cel.liturgicalColor === 'GREEN'
+        ? 'WHITE'
+        : cel.liturgicalColor) ??
+      (cel.slug === 'mary-mother-of-the-church' ? 'WHITE' : seasonal.seasonColor) ??
+      'GREEN';
     let isCommemoration = false;
 
     // Canonical GNLYC rule: During Lent weekdays & Advent Dec 17-24,
@@ -1175,7 +1180,8 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     hasGloria: primary.effectiveRank.hasGloria,
     hasCredo: primary.effectiveRank.hasCredo,
     seasonalContextTitle:
-      primary.celebration.celebrationType === 'WEEKDAY_SEASONAL'
+      primary.celebration.celebrationType === 'WEEKDAY_SEASONAL' ||
+      primary.celebration.slug === 'baptism-of-the-lord'
         ? undefined
         : seasonalContextTitle,
     transferredFromISO: primary.transferredFromISO,

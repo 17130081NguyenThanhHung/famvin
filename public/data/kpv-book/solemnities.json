@@ -3850,7 +3850,7 @@
         "MIDDAY_TERCE": [
           {
             "id": "sol-minh_mau_thanh-midday_terce-s1",
-            "title": "Giờ Kinh",
+            "title": "Thánh thi",
             "blocks": [
               {
                 "type": "rubric",
@@ -4335,7 +4335,7 @@
         "MIDDAY_SEXT": [
           {
             "id": "sol-minh_mau_thanh-midday_sext-s1",
-            "title": "Giờ Kinh",
+            "title": "Thánh thi",
             "blocks": [
               {
                 "type": "rubric",
@@ -4820,7 +4820,7 @@
         "MIDDAY_NONE": [
           {
             "id": "sol-minh_mau_thanh-midday_none-s1",
-            "title": "Giờ Kinh",
+            "title": "Thánh thi",
             "blocks": [
               {
                 "type": "rubric",

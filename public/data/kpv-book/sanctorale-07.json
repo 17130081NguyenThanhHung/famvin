@@ -2474,7 +2474,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-07-11-5-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2487,7 +2487,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-07-11-5-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2597,7 +2597,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-07-16-9-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2610,7 +2610,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-07-16-9-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2676,7 +2676,7 @@
             "blocks": [
               {
                 "type": "paragraph",
-                "text": "Thánh nữ Maria Mađalêna Lễ nhớ Lạy Thiên Chúa hằng hữu, thánh nữ Maria Ma-đa-lê- na là người thứ nhất được Con Một Chúa giao cho sứ mạng loan Tin Mừng Phục Sinh. Nhờ lời thánh nữ chuyển cầu, xin cho chúng con cũng biết noi gương người mà rao giảng mầu nhiệm Chúa Ki-tô phục sinh, để mai sau được vào Nước Trời chiêm ngưỡng Chúa Ki-tô là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời."
+                "text": "Thánh nữ Maria Mađalêna Lễ nhớ Lạy Thiên Chúa hằng hữu, thánh nữ Maria Ma-đa-lê-na là người thứ nhất được Con Một Chúa giao cho sứ mạng loan Tin Mừng Phục Sinh. Nhờ lời thánh nữ chuyển cầu, xin cho chúng con cũng biết noi gương người mà rao giảng mầu nhiệm Chúa Ki-tô phục sinh, để mai sau được vào Nước Trời chiêm ngưỡng Chúa Ki-tô là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời."
               }
             ]
           }
@@ -5167,7 +5167,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-07-29-15-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -5180,7 +5180,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-07-29-15-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -5242,7 +5242,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-07-31-17-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -5255,7 +5255,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-07-31-17-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",

@@ -15,7 +15,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-09-03-1-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -28,7 +28,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-09-03-1-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3140,7 +3140,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-09-14-5-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6306,7 +6306,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-09-16-7-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6319,7 +6319,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-09-16-7-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6429,7 +6429,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-09-21-11-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6442,7 +6442,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-09-21-11-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6497,19 +6497,69 @@
         "mmdd": "09-27",
         "day": 27,
         "month": 9,
-        "title": "Thánh Vinhsơn Phaolô, linh mục",
+        "title": "Thánh Vinh Sơn Phaolô, linh mục",
         "rankNote": "Lễ nhớ, xem Phần Chung Các Thánh Mục Tử",
         "commonRef": "Lễ nhớ, xem Phần Chung Các Thánh Mục Tử",
         "hours": {
           "MORNING_PRAYER": [
             {
+              "id": "sanc-09-27-13-morning_prayer-hymn",
+              "title": "Thánh thi",
+              "blocks": [
+                {
+                  "type": "verse",
+                  "role": "CHOIR_1",
+                  "stanza": 1,
+                  "lines": [
+                    "Lạy Chúa Giêsu, Đấng Cứu Độ nhân lành,",
+                    "Chúa đã sai Thánh Vinh Sơn Phaolô,",
+                    "Bừng cháy lửa yêu thương người nghèo khó,",
+                    "Loan báo Tin Mừng giải thoát khắp muôn nơi."
+                  ]
+                },
+                {
+                  "type": "verse",
+                  "role": "CHOIR_2",
+                  "stanza": 2,
+                  "lines": [
+                    "Trong gương mặt người khổ đau bé mọn,",
+                    "Thánh nhân nhận ra chính dung mạo Chúa mình,",
+                    "Hiến trọn đời sống đơn sơ khiêm hạ,",
+                    "Nâng đỡ cô nhi, quả phụ, kẻ cơ hàn."
+                  ]
+                },
+                {
+                  "type": "verse",
+                  "role": "CHOIR_1",
+                  "stanza": 3,
+                  "lines": [
+                    "Người tận tụy đào tạo hàng linh mục,",
+                    "Quy tụ đoàn con phục vụ đức ái nồng,",
+                    "Khắp năm châu tiếp nối nguồn ơn thánh,",
+                    "Xây Nước Trời trong khiêm tốn hy sinh."
+                  ]
+                },
+                {
+                  "type": "verse",
+                  "role": "CHOIR_2",
+                  "stanza": 4,
+                  "lines": [
+                    "Muôn lời ca kính dâng lên Chúa Cha,",
+                    "Cùng Chúa Con và Thánh Thần chí thánh,",
+                    "Xin cho chúng con noi gương Thánh Vinh Sơn,",
+                    "Biết sống Tin Mừng bằng bác ái chân thành. Amen."
+                  ]
+                }
+              ]
+            },
+            {
               "id": "sanc-09-27-13-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
                   "label": "ĐC:",
-                  "text": "Thánh Vinhsơ là người an ủi kẻ ưu phiền, bênh vực cô nhi và đỡ nâng quả phụ."
+                  "text": "Thánh Vinh Sơn là người an ủi kẻ ưu phiền, bênh vực cô nhi và đỡ nâng quả phụ."
                 }
               ]
             }
@@ -6517,7 +6567,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-09-27-13-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6535,7 +6585,7 @@
             "blocks": [
               {
                 "type": "paragraph",
-                "text": "Lạy Chúa, Chúa đã ban cho thánh Vinhsơn Phaolô linh mục, mọi đức tính xứng bậc tông đồ để thánh nhân phục vụ người cùng khốn và đào tạo hàng giáo sĩ. Xin cho chúng con biết nghe lời người dạy, bắt chước việc người làm mà xả thân vì bác ái. Chúng con cầu xin..."
+                "text": "Lạy Chúa, Chúa đã ban cho thánh Vinh Sơn Phaolô linh mục, mọi đức tính xứng bậc tông đồ để thánh nhân phục vụ người cùng khốn và đào tạo hàng giáo sĩ. Xin cho chúng con biết nghe lời người dạy, bắt chước việc người làm mà xả thân vì bác ái. Chúng con cầu xin..."
               }
             ]
           }
@@ -6949,7 +6999,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-09-29-16-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",

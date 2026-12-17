@@ -60,7 +60,7 @@ test('mergeMemorialWithBaseHour applies verbatim proper antiphon and collect for
   ) as KpvSanctoraleMonthData;
   const vincent = sepData.entriesByDate['09-27']?.[0];
   assert.ok(vincent, 'Sept 27 entry must exist in sanctorale-09.json');
-  assert.match(vincent.title, /Vinhsơn Phaolô/i);
+  assert.match(vincent.title, /Vinh Sơn Phaolô/i);
 
   const psalterW1 = JSON.parse(
     fs.readFileSync(path.join(DATA_DIR, 'psalter-w1.json'), 'utf8')
@@ -74,7 +74,7 @@ test('mergeMemorialWithBaseHour applies verbatim proper antiphon and collect for
   const collect = hourItems.find((s) => /lời nguyện/i.test(s.titleByLang.vi));
   assert.ok(collect, 'Merged hour must include verbatim Lời nguyện');
   assert.ok(
-    collect.blocksByLang.vi.some((b) => (b.text ?? '').includes('thánh Vinhsơn Phaolô linh mục')),
+    collect.blocksByLang.vi.some((b) => (b.text ?? '').includes('thánh Vinh Sơn Phaolô linh mục')),
     'Lời nguyện must contain verbatim PDF prayer for St. Vincent de Paul'
   );
 

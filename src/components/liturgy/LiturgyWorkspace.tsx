@@ -289,6 +289,7 @@ export function LiturgyWorkspace({
   const [invitatoryManualChoice, setInvitatoryManualChoice] = useState<InvitatoryPsalmId | null>(null);
   const [complineHymnOverride, setComplineHymnOverride] = useState<ComplineHymnId | null>(null);
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
+  const [selectedCollectVariants, setSelectedCollectVariants] = useState<Record<string, number>>({});
   const [presiderRole, setPresiderRole] = useState<PresiderRoleOption>(() => loadPresiderRole());
   const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
 
@@ -936,6 +937,10 @@ export function LiturgyWorkspace({
     isViewingFirstVespers,
   ]);
 
+  useEffect(() => {
+    setSelectedCollectVariants({});
+  }, [verbatimRequestKey]);
+
   // Only consume verbatimPdfHour when it strictly matches the active day/hour/option request key
   const verbatimPdfHour =
     verbatimPdfState.key === verbatimRequestKey ? verbatimPdfState.data : null;
@@ -961,24 +966,7 @@ export function LiturgyWorkspace({
     return Array.isArray(candidate) ? candidate : null;
   }, [cms.hoursContent, effectiveDateISOForHour, effectivePsalterWeek, effectiveSeason, currentHour]);
 
-  // Resolve sections for the selected liturgical hour (Verbatim PDF for Vietnamese; CMS for other languages & bilingual pairing)
-  const cmsHourSections: HourSectionItem[] = useMemo(() => {
-    const properBundle = cms.hoursContent?.[displayedCelebration.slug];
-    const defaultBundle = cms.hoursContent?.['DEFAULT_PSALTER'];
-    const lookupHour: LiturgicalHourType =
-      currentHour === 'EVENING_PRAYER_1' && !properBundle?.[currentHour] && !defaultBundle?.[currentHour]
-        ? 'EVENING_PRAYER_2'
-        : currentHour;
-
-    const resolved =
-      customPsalterHourSections ??
-      properBundle?.[lookupHour] ??
-      defaultBundle?.[lookupHour] ??
-      defaultBundle?.MORNING_PRAYER ??
-      [];
-    return Array.isArray(resolved) ? resolved : [];
-  }, [cms.hoursContent, customPsalterHourSections, displayedCelebration.slug, currentHour]);
-
+  // Check if CMS has genuine localized sections authored for this specific day/celebration in `lang`
   const cmsProperOverrideSections: HourSectionItem[] | undefined = useMemo(() => {
     const properBundle = cms.hoursContent?.[displayedCelebration.slug];
     if (!properBundle) return undefined;
@@ -990,11 +978,59 @@ export function LiturgyWorkspace({
     return Array.isArray(candidate) ? candidate : undefined;
   }, [cms.hoursContent, displayedCelebration.slug, currentHour]);
 
+  const hasDedicatedLocalizedCmsHour = useMemo(() => {
+    const source = customPsalterHourSections ?? cmsProperOverrideSections;
+    if (!source || source.length === 0) return false;
+    return source.some(
+      (sec) => Array.isArray(sec.blocksByLang?.[lang]) && sec.blocksByLang[lang].length > 0
+    );
+  }, [customPsalterHourSections, cmsProperOverrideSections, lang]);
+
+  // Resolve sections for the selected liturgical hour (Verbatim KPV for Vietnamese & as truthful base
+  // when non-VI languages do not have genuine localized texts for this day — NEVER swap in fake Psalm 63!)
+  const cmsHourSections: HourSectionItem[] = useMemo(() => {
+    if (customPsalterHourSections && customPsalterHourSections.length > 0) {
+      return customPsalterHourSections;
+    }
+    if (cmsProperOverrideSections && cmsProperOverrideSections.length > 0) {
+      return cmsProperOverrideSections;
+    }
+    return [];
+  }, [customPsalterHourSections, cmsProperOverrideSections]);
+
+  const isShowingVietnameseFallbackForNonVi =
+    lang !== 'vi' &&
+    !hasDedicatedLocalizedCmsHour &&
+    Boolean(verbatimPdfHour && verbatimPdfHour.sections.length > 0);
+
+  const showHourLoadingSkeleton =
+    isVerbatimHourLoading &&
+    !verbatimPdfHour &&
+    !customPsalterHourSections?.length &&
+    !hasDedicatedLocalizedCmsHour;
+
   const hourSections: HourSectionItem[] = useMemo(() => {
     if (customPsalterHourSections && customPsalterHourSections.length > 0) {
       return customPsalterHourSections;
     }
-    if (lang === 'vi' && verbatimPdfHour && verbatimPdfHour.sections.length > 0) {
+    if (verbatimPdfHour && verbatimPdfHour.sections.length > 0) {
+      // If user chose non-VI and we actually have dedicated localized CMS sections for this specific feast, prefer those
+      if (lang !== 'vi' && hasDedicatedLocalizedCmsHour && cmsProperOverrideSections?.length) {
+        if (!prefs.bilingualEnabled) {
+          return cmsProperOverrideSections;
+        }
+        return cmsProperOverrideSections.map((sec, idx) => {
+          const pdfSec = verbatimPdfHour.sections[idx];
+          return pdfSec
+            ? {
+                ...sec,
+                titleByLang: { ...sec.titleByLang, vi: pdfSec.titleByLang.vi },
+                blocksByLang: { ...sec.blocksByLang, vi: pdfSec.blocksByLang.vi },
+              }
+            : sec;
+        });
+      }
+
       const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
         verbatimPdfHour.sections,
         cmsProperOverrideSections
@@ -1014,37 +1050,20 @@ export function LiturgyWorkspace({
       });
     }
 
-    if (
-      prefs.bilingualEnabled &&
-      prefs.secondaryLanguage === 'vi' &&
-      verbatimPdfHour &&
-      verbatimPdfHour.sections.length > 0
-    ) {
-      const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
-        verbatimPdfHour.sections,
-        cmsProperOverrideSections
-      );
-      return cmsHourSections.map((sec, idx) => {
-        const pdfSec = mergedViBase[idx];
-        return pdfSec
-          ? {
-              ...sec,
-              titleByLang: { ...sec.titleByLang, vi: pdfSec.titleByLang.vi },
-              blocksByLang: { ...sec.blocksByLang, vi: pdfSec.blocksByLang.vi },
-            }
-          : sec;
-      });
+    if (showHourLoadingSkeleton) {
+      return [];
     }
 
     return cmsHourSections;
   }, [
     lang,
     prefs.bilingualEnabled,
-    prefs.secondaryLanguage,
     verbatimPdfHour,
     cmsHourSections,
     cmsProperOverrideSections,
     customPsalterHourSections,
+    hasDedicatedLocalizedCmsHour,
+    showHourLoadingSkeleton,
   ]);
 
   // 4-Layer Slot-Based Liturgical Inheritance Resolver (Layer 4 Vincentian -> Layer 3 General Church -> Common Buffer -> Layer 2 Season -> Layer 1 Psalter Base)
@@ -1421,11 +1440,22 @@ export function LiturgyWorkspace({
     displayedCelebration.linkedSaintIds,
   ]);
 
-  // Resolve Mass readings (Proper vs Seasonal Weekday toggle, plus Second Reading & Lent Alleluia rules)
+  // Resolve Mass readings: ONLY show genuine celebration-specific, exact-date, or Vincentian Missal readings.
+  // NEVER fall back to generic sample readings (SEASONAL_DEFAULT / PROPER_SAINT_DEFAULT: Is 58, 6-11 / Mt 25, 31-40).
   const safeMassContent = cms.massContent && typeof cms.massContent === 'object' ? cms.massContent : {};
+  const explicitCelebrationMass =
+    displayedCelebration.slug !== 'seasonal-default' &&
+    Array.isArray(safeMassContent[displayedCelebration.slug]) &&
+    safeMassContent[displayedCelebration.slug].length > 0
+      ? safeMassContent[displayedCelebration.slug]
+      : null;
+  const explicitDateMass =
+    Array.isArray(safeMassContent[resolvedDay.localDateISO]) &&
+    safeMassContent[resolvedDay.localDateISO].length > 0
+      ? safeMassContent[resolvedDay.localDateISO]
+      : null;
   const hasProperMassReadings =
-    (displayedCelebration.slug !== 'seasonal-default' &&
-      Boolean(safeMassContent[displayedCelebration.slug] ?? safeMassContent['PROPER_SAINT_DEFAULT'])) ||
+    Boolean(explicitCelebrationMass) ||
     Boolean(activeMissalFeast && isCurrentCelebrationVincentian);
 
   const useVerbatimMissalMass =
@@ -1438,10 +1468,8 @@ export function LiturgyWorkspace({
   const massReadings: MassReadingItem[] = useMemo(() => {
     const useProper = massReadingMode === 'PROPER' && hasProperMassReadings;
     const rawCandidate = useProper
-      ? safeMassContent[displayedCelebration.slug] ??
-        safeMassContent['PROPER_SAINT_DEFAULT'] ??
-        []
-      : safeMassContent['SEASONAL_DEFAULT'] ?? [];
+      ? explicitCelebrationMass ?? []
+      : explicitDateMass ?? [];
     const cmsRaw = Array.isArray(rawCandidate)
       ? rawCandidate.filter((item): item is MassReadingItem => Boolean(item && typeof item === 'object'))
       : [];
@@ -1494,12 +1522,12 @@ export function LiturgyWorkspace({
       return true;
     });
   }, [
-    safeMassContent,
-    displayedCelebration.slug,
+    explicitCelebrationMass,
+    explicitDateMass,
     displayedCelebration.rankCode,
+    resolvedDay.localDateISO,
     hasProperMassReadings,
     massReadingMode,
-    resolvedDay.hasSecondReading,
     useVerbatimMissalMass,
     activeMissalFeast,
     prefs.bilingualEnabled,
@@ -2613,7 +2641,7 @@ export function LiturgyWorkspace({
                   )}
                 </div>
               </div>
-              {lang === 'vi' && verbatimPdfHour && (
+              {verbatimPdfHour && (
                 <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
                   {uiLabel(lang, 'kpvSourcePrefix')}{' '}
                   <button
@@ -2626,7 +2654,26 @@ export function LiturgyWorkspace({
                   </button>
                 </p>
               )}
-              {lang === 'vi' && isVerbatimHourLoading && !verbatimPdfHour && !customPsalterHourSections?.length && (
+              {isShowingVietnameseFallbackForNonVi && (
+                <div
+                  data-testid="non-vi-liturgy-language-notice"
+                  className="rounded-lg border px-3.5 py-2.5 text-xs leading-relaxed"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-muted)',
+                  }}
+                >
+                  {lang === 'fr'
+                    ? 'Les textes liturgiques de cette heure sont affichés en vietnamien (édition officielle KPV) pendant la préparation de la traduction française.'
+                    : lang === 'es'
+                      ? 'Los textos litúrgicos de esta hora se muestran en vietnamita (edición oficial KPV) mientras se prepara la traducción al español.'
+                      : lang === 'it'
+                        ? 'I testi liturgici di questa ora sono mostrati in vietnamita (edizione ufficiale KPV) mentre è in preparazione la traduzione italiana.'
+                        : 'Liturgical texts for this hour are displayed in Vietnamese (official KPV edition) while multilingual texts for this day are being prepared.'}
+                </div>
+              )}
+              {showHourLoadingSkeleton && (
                 <div
                   className="inline-flex items-center gap-2 text-xs font-medium"
                   style={{ color: 'var(--v-text-muted)' }}
@@ -2637,21 +2684,25 @@ export function LiturgyWorkspace({
                   <span>{uiLabel(lang, 'kpvLoading')}</span>
                 </div>
               )}
-              {lang === 'vi' && verbatimHourError && !isVerbatimHourLoading && (
+              {verbatimHourError && !isVerbatimHourLoading && (
                 <div
                   className="inline-flex flex-wrap items-center gap-2 text-xs font-medium"
                   style={{ color: 'var(--v-rubric)' }}
                   role="alert"
                 >
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>Không thể nạp đầy đủ bản văn sách kinh. Đang dùng bản dự phòng.</span>
+                  <span>
+                    {lang === 'vi'
+                      ? 'Không thể nạp đầy đủ bản văn sách kinh.'
+                      : 'Unable to load full liturgical hour texts.'}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setVerbatimRetryNonce((n) => n + 1)}
                     className="underline underline-offset-2 font-semibold hover:opacity-80"
                     style={{ color: 'var(--v-accent)' }}
                   >
-                    Thử tải lại
+                    {lang === 'vi' ? 'Thử tải lại' : 'Retry'}
                   </button>
                 </div>
               )}
@@ -2712,14 +2763,66 @@ export function LiturgyWorkspace({
               );
             })()}
 
+            {showHourLoadingSkeleton ? (
+              <div
+                data-testid="liturgy-hour-loading-skeleton"
+                className="space-y-8 animate-pulse py-2"
+                aria-busy="true"
+                aria-label={uiLabel(lang, 'kpvLoading')}
+              >
+                {[1, 2, 3].map((item) => (
+                  <div key={item} className="space-y-3">
+                    <div
+                      className="h-5 w-44 rounded"
+                      style={{ backgroundColor: 'var(--v-bg-secondary)' }}
+                    />
+                    <div
+                      className="h-12 w-full rounded-lg border-l-[3px]"
+                      style={{
+                        backgroundColor: 'var(--v-bg-secondary)',
+                        borderLeftColor: 'var(--v-border)',
+                      }}
+                    />
+                    <div className="space-y-2 pt-1">
+                      <div
+                        className="h-4 w-full rounded"
+                        style={{ backgroundColor: 'var(--v-bg-secondary)' }}
+                      />
+                      <div
+                        className="h-4 w-11/12 rounded"
+                        style={{ backgroundColor: 'var(--v-bg-secondary)' }}
+                      />
+                      <div
+                        className="h-4 w-4/5 rounded"
+                        style={{ backgroundColor: 'var(--v-bg-secondary)' }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
             <div className="space-y-9">
               {displayedHourSections.map((section, sectionIdx) => {
                 const sectionTitle =
                   pickLocalized(section.titleByLang, lang) ?? section.id;
+                const altVariants =
+                  Array.isArray(section.alternativeVariants) &&
+                  section.alternativeVariants.length > 1
+                    ? section.alternativeVariants
+                    : null;
+                const activeVariantIdx = altVariants
+                  ? Math.min(
+                      Math.max(0, selectedCollectVariants[section.id] ?? 0),
+                      altVariants.length - 1
+                    )
+                  : 0;
+                const activeBlocksSource = altVariants
+                  ? altVariants[activeVariantIdx]?.blocksByLang ?? section.blocksByLang
+                  : section.blocksByLang;
                 const pBlocks =
-                  pickLocalized(section.blocksByLang, lang) ?? [];
+                  pickLocalized(activeBlocksSource, lang) ?? [];
                 const sBlocks =
-                  pickLocalized(section.blocksByLang, prefs.secondaryLanguage) ?? [];
+                  pickLocalized(activeBlocksSource, prefs.secondaryLanguage) ?? [];
                 const effectiveSundayCycle =
                   currentHour === 'EVENING_PRAYER_1' && resolvedDay.firstVespersContext
                     ? resolvedDay.firstVespersContext.sundayCycle
@@ -2939,6 +3042,45 @@ export function LiturgyWorkspace({
                         </div>
                       );
                     })()}
+                    {altVariants && (
+                      <div
+                        data-testid="collect-variant-switcher"
+                        role="group"
+                        aria-label={lang === 'vi' ? 'Chọn mẫu lời nguyện' : 'Select collect sample'}
+                        className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                      >
+                        {altVariants.map((variant, vIdx) => {
+                          const isSelectedVariant = vIdx === activeVariantIdx;
+                          return (
+                            <button
+                              key={`${section.id}-var-${vIdx}`}
+                              type="button"
+                              aria-pressed={isSelectedVariant}
+                              onClick={() =>
+                                setSelectedCollectVariants((prev) => ({
+                                  ...prev,
+                                  [section.id]: vIdx,
+                                }))
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors min-h-[34px]"
+                              style={{
+                                borderColor: isSelectedVariant
+                                  ? 'var(--v-accent)'
+                                  : 'var(--v-border)',
+                                backgroundColor: isSelectedVariant
+                                  ? 'var(--v-accent-soft)'
+                                  : 'var(--v-bg-secondary)',
+                                color: isSelectedVariant
+                                  ? 'var(--v-accent)'
+                                  : 'var(--v-text-muted)',
+                              }}
+                            >
+                              {variant.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <StructuredLiturgyRenderer
                       primaryBlocks={pBlocks}
                       secondaryBlocks={sBlocks}
@@ -2955,6 +3097,7 @@ export function LiturgyWorkspace({
                 );
               })}
             </div>
+            )}
           </>
         ) : (
           <>
@@ -3028,6 +3171,61 @@ export function LiturgyWorkspace({
             </header>
 
             <div className="space-y-10">
+              {massReadings.length === 0 && activeMissalPrayers.length === 0 && (
+                <div
+                  data-testid="mass-readings-unavailable-notice"
+                  className="rounded-xl border p-6 sm:p-8 text-center space-y-3"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                  }}
+                >
+                  <BookOpen
+                    className="w-7 h-7 mx-auto opacity-80"
+                    style={{ color: 'var(--v-accent)' }}
+                    aria-hidden="true"
+                  />
+                  <h3 className="text-base sm:text-lg font-semibold">
+                    {lang === 'vi'
+                      ? 'Chưa có dữ liệu Bài đọc Thánh lễ riêng cho ngày này'
+                      : 'Mass Lectionary readings for this day are not yet available'}
+                  </h3>
+                  <p
+                    className="text-sm max-w-xl mx-auto leading-relaxed"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    {lang === 'vi'
+                      ? 'Hệ thống chỉ hiển thị Bài đọc Thánh lễ khi có bản văn chính xác theo ngày lễ (chẳng hạn các ngày lễ trong Sách Lễ Riêng Gia Đình Vinh Sơn hoặc ngày đã được biên tập). Quý cộng đoàn vui lòng đối chiếu Lịch Phụng Vụ của Hội Đồng Giám Mục Việt Nam cho Thánh lễ hôm nay.'
+                      : 'This workspace displays Mass readings only when exact Lectionary texts for the day or feast are present (such as the Vincentian Family Proper Missal). Please consult the official daily Lectionary for today’s Mass.'}
+                  </p>
+                  <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSubModule('HOURS')}
+                      className="px-4 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[40px]"
+                      style={{
+                        borderColor: 'var(--v-accent)',
+                        backgroundColor: 'var(--v-accent-soft)',
+                        color: 'var(--v-accent)',
+                      }}
+                    >
+                      {lang === 'vi' ? 'Về Giờ Kinh Phụng Vụ' : 'Back to Liturgy of the Hours'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectSubModule('MISSAL')}
+                      className="px-4 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[40px]"
+                      style={{
+                        borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-elevated)',
+                        color: 'var(--v-text-primary)',
+                      }}
+                    >
+                      {uiLabel(lang, 'missalSourceBookName')}
+                    </button>
+                  </div>
+                </div>
+              )}
               {massReadings.map((reading) => {
                 const rawLabel =
                   pickLocalized(reading.labelByLang, lang) ?? reading.partType;

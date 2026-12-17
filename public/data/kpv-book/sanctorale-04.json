@@ -15,7 +15,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-04-02-1-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -28,7 +28,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-04-02-1-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -66,7 +66,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-04-04-2-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -79,7 +79,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-04-04-2-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -110,14 +110,14 @@
         "mmdd": "04-05",
         "day": 5,
         "month": 4,
-        "title": "Thánh Vinhsơn Phêriê, linh mục",
+        "title": "Thánh Vinh Sơn Phêriê, linh mục",
         "rankNote": "Lễ nhớ, xem Phần Chung Các Thánh Mục Tử",
         "commonRef": "Lễ nhớ, xem Phần Chung Các Thánh Mục Tử",
         "hours": {
           "MORNING_PRAYER": [
             {
               "id": "sanc-04-05-3-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -130,7 +130,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-04-05-3-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -148,7 +148,7 @@
             "blocks": [
               {
                 "type": "paragraph",
-                "text": "Lạy Chúa, Chúa đã cho thánh Vinhsơn linh mục xuất hiện như sứ giả Tin Mừng để nhắc nhở cho mọi người phải luôn sẵn sàng ra trước tòa Chúa Kitô. Xin cho chúng con biết chuẩn bị chờ đón Chúa Kitô ngự đến xét xử trần gian, để được chiêm ngắm thánh nhan Người trên thiên quốc. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời."
+                "text": "Lạy Chúa, Chúa đã cho thánh Vinh Sơn linh mục xuất hiện như sứ giả Tin Mừng để nhắc nhở cho mọi người phải luôn sẵn sàng ra trước tòa Chúa Kitô. Xin cho chúng con biết chuẩn bị chờ đón Chúa Kitô ngự đến xét xử trần gian, để được chiêm ngắm thánh nhan Người trên thiên quốc. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời."
               }
             ]
           }
@@ -168,7 +168,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-04-07-4-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -181,7 +181,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-04-07-4-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -219,7 +219,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-04-11-5-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -232,7 +232,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-04-11-5-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -270,7 +270,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-04-13-6-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -283,7 +283,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-04-13-6-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -1804,7 +1804,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-04-29-14-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -1817,7 +1817,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-04-29-14-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",

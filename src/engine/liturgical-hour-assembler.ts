@@ -55,7 +55,8 @@ export interface ResolveAssemblyModeInput {
 
 const CLOSING_PRAYER_RE = /^(?:lời\s*nguyện|kinh\s*lạy\s*cha)\b/i;
 const COLLECT_ONLY_RE = /^lời\s*nguyện\b/i;
-const HYMN_TITLE_RE = /^(?:thánh\s*thi|giờ\s*kinh)\b/i;
+const HYMN_TITLE_RE = /^thánh\s*thi\b/i;
+const HYMN_OR_LEGACY_GIO_KINH_RE = /^(?:thánh\s*thi|giờ\s*kinh)\b/i;
 const INVITATORY_TITLE_RE = /^giáo\s*đầu\b/i;
 const INVITATORY_PSALM_TITLE_RE = /^tv\s*(?:94|99|66|23)\b/i;
 const READING_TITLE_RE = /^lời\s*chúa\b/i;
@@ -254,18 +255,267 @@ function cloneSections(sections: PdfHourSection[]): PdfHourSection[] {
   return (Array.isArray(sections) ? sections : []).map((sec) => ({
     ...sec,
     blocks: Array.isArray(sec.blocks) ? sec.blocks.map((b) => ({ ...b })) : [],
+    ...(Array.isArray(sec.alternativeBlocks)
+      ? {
+          alternativeBlocks: sec.alternativeBlocks.map((alt) => ({
+            label: alt.label,
+            blocks: Array.isArray(alt.blocks) ? alt.blocks.map((b) => ({ ...b })) : [],
+          })),
+        }
+      : {}),
   }));
+}
+
+/**
+ * Cleans common PDF/OCR text artifacts in KPV book strings:
+ * - Joins hyphenated line breaks (`Ma-\nri-a`, `a-\n c`, `ê- n`)
+ * - Fixes "Vinhsơ" / "Vinhsơn" typos -> "Vinh Sơn"
+ */
+export function cleanKpvOcrText(raw: string): string {
+  if (!raw) return raw;
+  return raw
+    .replace(/([A-Za-zÀ-ỹ])-\r?\n\s*([a-zà-ỹ])/g, '$1-$2')
+    .replace(/([A-Za-zÀ-ỹ])-\s+([a-zà-ỹ])/g, '$1-$2')
+    .replace(/(?<![A-Za-zÀ-ỹ])Vinhsơn(?![A-Za-zÀ-ỹ])/g, 'Vinh Sơn')
+    .replace(/(?<![A-Za-zÀ-ỹ])vinhsơn(?![A-Za-zÀ-ỹ])/g, 'Vinh Sơn')
+    .replace(/(?<![A-Za-zÀ-ỹ])Vinhsơ(?![A-Za-zÀ-ỹ])/g, 'Vinh Sơn')
+    .replace(/(?<![A-Za-zÀ-ỹ])vinhsơ(?![A-Za-zÀ-ỹ])/g, 'Vinh Sơn');
+}
+
+export interface ParsedCollectVariant {
+  label: string;
+  categoryHint?: string;
+  seasonHint?: 'ADVENT' | 'CHRISTMAS' | 'EASTER' | 'ORDINARY' | 'LENT';
+  blocks: StructuredLiturgyBlock[];
+}
+
+function detectSeasonHint(label: string): ParsedCollectVariant['seasonHint'] | undefined {
+  const lower = label.toLowerCase();
+  if (lower.includes('mùa vọng')) return 'ADVENT';
+  if (lower.includes('mùa giáng sinh')) return 'CHRISTMAS';
+  if (lower.includes('mùa phục sinh')) return 'EASTER';
+  if (lower.includes('mùa chay')) return 'LENT';
+  if (lower.includes('thường niên')) return 'ORDINARY';
+  return undefined;
+}
+
+/**
+ * Splits concatenated commons.json Collect blocks (e.g. "Thường Niên Mẫu A ... Mẫu B ... Mẫu C ..."
+ * + "Mùa Vọng" + "Mùa Giáng Sinh" or "*Thánh tu sĩ ... *Một thánh nam Mẫu A ... Mẫu B ...")
+ * into discrete single Collect variants so the UI renders 1 clean Collect by default with
+ * a Mẫu 1 / Mẫu 2 switcher.
+ */
+export function parseCommonCollectVariants(
+  blocks: StructuredLiturgyBlock[],
+  saintTitle?: string,
+  season?: LiturgicalSeasonCode | string
+): ParsedCollectVariant[] {
+  const shortSaintName = (saintTitle ?? '')
+    .split(',')[0]
+    .replace(/^(?:thánh|chân\s*phước|lễ\s*(?:nhớ|kính|trọng))\s+/i, '')
+    .trim();
+
+  const applySaintName = (text: string): string => {
+    let next = cleanKpvOcrText(text).trim();
+    if (shortSaintName) {
+      // Only substitute explicit saint-name placeholders (e.g. "thánh ...", "chân phước T."),
+      // NEVER the concluding liturgical ellipsis "Chúng con cầu xin..."
+      next = next.replace(
+        /((?:các\s+)?(?:thánh|chân\s*phước|vị\s*tử\s*đạo|giám\s*mục|linh\s*mục|trinh\s*nữ|nữ\s*tu)\s+)(?:\.\s*\.\s*\.|…|\bT\.\b|\bN\.\b)/gi,
+        `$1${shortSaintName}`
+      );
+    }
+    return next.replace(/\s{2,}/g, ' ').trim();
+  };
+
+  const rawEntries: Array<{ categoryHint: string; text: string }> = [];
+  let activeRubricHeading = '';
+
+  const splitInlinePrayerSamples = (rawText: string, inheritedCategory: string) => {
+    let text = rawText
+      .replace(/^Lời\s+nguyện\s+khi\s+không\s+có\s+lời\s+nguyện\s+riêng\s*:\s*/i, '')
+      .trim();
+    if (!text || /^\(theo\s+ngày\)$/i.test(text)) return;
+
+    // Extract leading category prefix before "Mẫu A" or "Lạy ..."
+    let localCategory = inheritedCategory;
+    const leadingCatMatch =
+      /^(?:\*\s*)?((?:Thường\s+Niên|Mùa\s+(?:Vọng|Giáng\s+Sinh|Phục\s+Sinh|Chay)|(?:Một|Nhiều)\s+thánh(?:\s+(?:nam|nữ|trinh\s+nữ|tử\s+đạo|mục\s+tử|tông\s+đồ|tiến\s+sĩ))?|Thánh(?:\s+(?:viện\s+phụ|tu\s+sĩ|nữ\s+tử\s+đạo|giám\s+mục|linh\s+mục|giáo\s+hoàng|tử\s+đạo|lo\s+việc\s+(?:bác\s+ái|giáo\s+dục)))|Trinh\s+nữ\s+tử\s+đạo|Trong\s+mùa\s+Phục\s+Sinh|Ngoài\s+mùa\s+Phục\s+Sinh)(?:\s*[:\-–])?)\s+(?=(?:Mẫu\s+[A-ZĐ1-9]|Lạy\s+))/i.exec(
+        text
+      );
+    if (leadingCatMatch) {
+      localCategory = leadingCatMatch[1].replace(/[:\-–]\s*$/, '').trim();
+      text = text.slice(leadingCatMatch[0].length).trim();
+    }
+
+    // Split on inline "Mẫu A", "Mẫu B", ..., "Mẫu Đ", "Mẫu 1", "Hoặc:", "Hay là:"
+    const markerRe = /(?:^|\s)(?:Mẫu\s+[A-ZĐ1-9]|Hoặc\s*:|Hay\s+là\s*:)\s+/gi;
+    const markers: Array<{ index: number; end: number; tag: string }> = [];
+    let m: RegExpExecArray | null;
+    while ((m = markerRe.exec(text)) !== null) {
+      markers.push({
+        index: m.index,
+        end: m.index + m[0].length,
+        tag: m[0].trim().replace(/:$/, ''),
+      });
+    }
+
+    if (markers.length >= 1) {
+      // If there's prayer text before the first marker (e.g. prayer 1 followed by "Hoặc: prayer 2")
+      const leadBeforeFirst = text.slice(0, markers[0].index).trim();
+      if (leadBeforeFirst.length >= 25 && /^Lạy\s+/i.test(leadBeforeFirst)) {
+        rawEntries.push({
+          categoryHint: localCategory,
+          text: applySaintName(leadBeforeFirst),
+        });
+      }
+      for (let i = 0; i < markers.length; i += 1) {
+        const start = markers[i].end;
+        const end = i + 1 < markers.length ? markers[i + 1].index : text.length;
+        const body = text.slice(start, end).trim();
+        if (body.length >= 20) {
+          rawEntries.push({
+            categoryHint: localCategory,
+            text: applySaintName(body),
+          });
+        }
+      }
+      return;
+    }
+
+    // Fallback: if a single paragraph still contains multiple full collects separated by "Chúng con cầu xin... Lạy "
+    const multiPrayerParts = text
+      .split(/(?<=Chúng\s+con\s+cầu\s+xin(?:\.\.\.|…|\.)?)\s+(?=(?:Mẫu\s+[A-ZĐ1-9]\s+|Lạy\s+))/i)
+      .map((p) => p.replace(/^Mẫu\s+[A-ZĐ1-9]\s+/i, '').trim())
+      .filter((p) => p.length >= 20);
+
+    if (multiPrayerParts.length > 1) {
+      for (const part of multiPrayerParts) {
+        rawEntries.push({
+          categoryHint: localCategory,
+          text: applySaintName(part),
+        });
+      }
+      return;
+    }
+
+    if (text.length >= 20) {
+      rawEntries.push({
+        categoryHint: localCategory,
+        text: applySaintName(text),
+      });
+    }
+  };
+
+  for (const block of blocks) {
+    if (!block?.text) continue;
+    const raw = block.text.trim();
+    if (!raw) continue;
+    if (/^Lời\s+nguyện\s+khi\s+không\s+có\s+lời\s+nguyện\s+riêng\s*:?$/i.test(raw)) {
+      continue;
+    }
+    if (block.type === 'rubric' && raw.length <= 80 && !/^Lạy\s+/i.test(raw)) {
+      activeRubricHeading = raw.replace(/[:\-–]\s*$/, '').trim();
+      continue;
+    }
+    splitInlinePrayerSamples(raw, activeRubricHeading);
+  }
+
+  if (rawEntries.length === 0) return [];
+
+  // Deduplicate identical prayer bodies
+  const deduped: Array<{ categoryHint: string; text: string }> = [];
+  const seenTexts = new Set<string>();
+  for (const entry of rawEntries) {
+    const key = entry.text.toLowerCase().slice(0, 120);
+    if (seenTexts.has(key)) continue;
+    seenTexts.add(key);
+    deduped.push(entry);
+  }
+
+  // Score each variant so the most liturgically appropriate Collect becomes Mẫu 1 by default
+  const normSeason = String(season ?? '').toUpperCase();
+  const normSaint = (saintTitle ?? '').toLowerCase();
+  const isPluralSaint =
+    /\b(?:các\s+thánh|bạn\s+tử\s+đạo|và\s+các\s+bạn|companions|martyrs)\b/i.test(normSaint);
+
+  const scored = deduped.map((entry, originalIdx) => {
+    let score = 0;
+    const catLower = entry.categoryHint.toLowerCase();
+    const sHint = detectSeasonHint(entry.categoryHint);
+
+    // 1. Season alignment (e.g. Advent on 10/12 Our Lady of Loreto -> Mùa Vọng collect first!)
+    if (normSeason === 'ADVENT' && sHint === 'ADVENT') score += 50;
+    else if (normSeason === 'CHRISTMAS' && sHint === 'CHRISTMAS') score += 50;
+    else if (normSeason === 'EASTER' && sHint === 'EASTER') score += 50;
+    else if ((normSeason === 'ORDINARY_1' || normSeason === 'ORDINARY_2') && sHint === 'ORDINARY') score += 25;
+    else if (sHint && normSeason && !normSeason.startsWith(sHint)) score -= 20;
+
+    // 2. Saint category alignment
+    if (isPluralSaint && catLower.includes('nhiều')) score += 30;
+    if (!isPluralSaint && catLower.includes('một')) score += 20;
+    if (!isPluralSaint && catLower.includes('nhiều')) score -= 15;
+    if (normSaint.includes('trinh nữ') && normSaint.includes('tử đạo') && catLower.includes('trinh nữ tử đạo')) score += 40;
+    else if (normSaint.includes('trinh nữ') && catLower.includes('trinh nữ')) score += 25;
+    else if (normSaint.includes('nữ tu') && catLower.includes('tu sĩ')) score += 25;
+    else if (normSaint.includes('bác ái') && catLower.includes('bác ái')) score += 25;
+    else if (normSaint.includes('viện phụ') && catLower.includes('viện phụ')) score += 30;
+    else if (normSaint.includes('giám mục') && catLower.includes('giám mục')) score += 25;
+    else if (normSaint.includes('giáo hoàng') && catLower.includes('giáo hoàng')) score += 25;
+    else if (normSaint.includes('linh mục') && catLower.includes('linh mục')) score += 25;
+
+    return { entry, originalIdx, score, sHint };
+  });
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.originalIdx - b.originalIdx;
+  });
+
+  // Keep a clean, manageable set of variants (up to 6; prioritize top seasonal / relevant ones)
+  const selected = scored.slice(0, 6);
+
+  return selected.map((item, idx) => {
+    const shortCat = item.entry.categoryHint
+      ? item.entry.categoryHint.replace(/^\*\s*/, '').trim()
+      : '';
+    const isSeasonalTag = Boolean(item.sHint && item.sHint !== 'ORDINARY');
+    const label =
+      isSeasonalTag && shortCat
+        ? `Mẫu ${idx + 1} (${shortCat})`
+        : `Mẫu ${idx + 1}`;
+    const blocksForVariant: StructuredLiturgyBlock[] = [];
+    if (shortCat && selected.length > 1) {
+      blocksForVariant.push({
+        type: 'rubric',
+        label: 'NOTE',
+        text: shortCat,
+      });
+    }
+    blocksForVariant.push({
+      type: 'paragraph',
+      text: item.entry.text,
+    });
+    return {
+      label,
+      categoryHint: shortCat || undefined,
+      seasonHint: item.sHint,
+      blocks: blocksForVariant,
+    };
+  });
 }
 
 /**
  * Extracts a clean fallback Collect from a Common of Saints' Morning Prayer or Evening Prayer
  * (which in commons.json may live in either a `Lời nguyện` section or inside `Kinh Lạy Cha`
  * prefixed with "Lời nguyện khi không có lời nguyện riêng: ...").
+ * Always displays ONLY 1 default Collect and attaches `alternativeBlocks` when multiple samples exist.
  */
 export function extractCleanCommonCollect(
   commonSections: PdfHourSection[],
   saintTitle?: string,
-  idPrefix = 'common'
+  idPrefix = 'common',
+  season?: LiturgicalSeasonCode | string
 ): PdfHourSection | null {
   if (!Array.isArray(commonSections) || commonSections.length === 0) return null;
 
@@ -273,13 +523,21 @@ export function extractCleanCommonCollect(
     COLLECT_ONLY_RE.test((s?.title ?? '').trim())
   );
   if (directCollect && Array.isArray(directCollect.blocks) && directCollect.blocks.length > 0) {
-    const cleanedBlocks = cleanCommonCollectBlocks(directCollect.blocks, saintTitle);
-    if (cleanedBlocks.length > 0) {
+    const variants = parseCommonCollectVariants(directCollect.blocks, saintTitle, season);
+    if (variants.length > 0) {
       return {
         ...directCollect,
         id: `${idPrefix}-common-collect`,
         title: 'Lời nguyện',
-        blocks: cleanedBlocks,
+        blocks: variants[0].blocks,
+        ...(variants.length > 1
+          ? {
+              alternativeBlocks: variants.map((v) => ({
+                label: v.label,
+                blocks: v.blocks,
+              })),
+            }
+          : {}),
       };
     }
   }
@@ -292,42 +550,25 @@ export function extractCleanCommonCollect(
     Array.isArray(ourFatherWithCollect.blocks) &&
     ourFatherWithCollect.blocks.length > 0
   ) {
-    const cleanedBlocks = cleanCommonCollectBlocks(ourFatherWithCollect.blocks, saintTitle);
-    if (cleanedBlocks.length > 0) {
+    const variants = parseCommonCollectVariants(ourFatherWithCollect.blocks, saintTitle, season);
+    if (variants.length > 0) {
       return {
         id: `${idPrefix}-common-collect`,
         title: 'Lời nguyện',
-        blocks: cleanedBlocks,
+        blocks: variants[0].blocks,
+        ...(variants.length > 1
+          ? {
+              alternativeBlocks: variants.map((v) => ({
+                label: v.label,
+                blocks: v.blocks,
+              })),
+            }
+          : {}),
       };
     }
   }
 
   return null;
-}
-
-function cleanCommonCollectBlocks(
-  blocks: StructuredLiturgyBlock[],
-  saintTitle?: string
-): StructuredLiturgyBlock[] {
-  const shortSaintName = (saintTitle ?? '')
-    .split(',')[0]
-    .replace(/^(?:thánh|chân\s*phước|lễ\s*(?:nhớ|kính|trọng))\s+/i, '')
-    .trim();
-
-  const out: StructuredLiturgyBlock[] = [];
-  for (const block of blocks) {
-    if (!block?.text) continue;
-    let text = block.text
-      .replace(/^Lời\s+nguyện\s+khi\s+không\s+có\s+lời\s+nguyện\s+riêng\s*:\s*/i, '')
-      .trim();
-    if (!text) continue;
-    if (/^\(theo\s+ngày\)$/i.test(text)) continue;
-    if (shortSaintName) {
-      text = text.replace(/\.\s*\.\s*\./g, shortSaintName);
-    }
-    out.push({ ...block, text });
-  }
-  return out;
 }
 
 function replaceOrInsertCollect(
@@ -394,6 +635,7 @@ export interface ComposeSaintHourParams {
   } | null;
   saintTitle: string;
   saintIdPrefix: string;
+  season?: LiturgicalSeasonCode | string;
 }
 
 /**
@@ -419,6 +661,7 @@ export function composeSaintHourWithPsalterPsalmody(
     properOverride,
     saintTitle,
     saintIdPrefix,
+    season,
   } = params;
 
   const isMidday =
@@ -574,9 +817,14 @@ export function composeSaintHourWithPsalterPsalmody(
       const title = (sec?.title ?? '').trim();
       if (!title || !Array.isArray(sec.blocks) || sec.blocks.length === 0) continue;
       if (isPsalmodySectionTitle(title)) continue;
-      if (HYMN_TITLE_RE.test(title)) {
-        composed = replaceSingleSectionByTitle(composed, HYMN_TITLE_RE, {
+      const isHymnCandidate =
+        HYMN_TITLE_RE.test(title) ||
+        (HYMN_OR_LEGACY_GIO_KINH_RE.test(title) &&
+          sec.blocks.some((b) => b?.type === 'verse'));
+      if (isHymnCandidate) {
+        composed = replaceSingleSectionByTitle(composed, HYMN_OR_LEGACY_GIO_KINH_RE, {
           ...sec,
+          title: 'Thánh thi',
           blocks: [...sec.blocks],
         });
       } else if (READING_TITLE_RE.test(title)) {
@@ -658,8 +906,8 @@ export function composeSaintHourWithPsalterPsalmody(
     });
   } else {
     const cleanCommonCollect =
-      extractCleanCommonCollect(composed, saintTitle, saintIdPrefix) ??
-      extractCleanCommonCollect(commonMorningSections, saintTitle, saintIdPrefix);
+      extractCleanCommonCollect(composed, saintTitle, saintIdPrefix, season) ??
+      extractCleanCommonCollect(commonMorningSections, saintTitle, saintIdPrefix, season);
     if (cleanCommonCollect) {
       composed = replaceOrInsertCollect(composed, cleanCommonCollect);
     } else {

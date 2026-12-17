@@ -109,7 +109,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-08-05-5-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -122,7 +122,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-08-05-5-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -1587,7 +1587,7 @@
               "blocks": [
                 {
                   "type": "paragraph",
-                  "text": "Hôm nay Thiên Chúa muốn cho Đức Ki-tô tỏ vinh quang mình cho ba môn đệ được thấy. Ta hãy tôn vinh Người và tha thiết cầu nguyện: Xin cho đời chúng con bừng sáng huy hoàng nhờ ánh vinh quang của Chúa. Lạy Thiên Chúa là Cha nhân từ, Chúa đã cho ba môn đệ được nhìn ngắm vinh quang của Thánh Tử Giê- su, và được nghe tiếng Chúa phán dạy phải vâng nghe lời Người, - xincho chúng con cũng biết vâng phục Người luôn mãi. Chúa đã ban phúc lộc đầy dư cho những người Chúa chọn, - xin cho chúng con biết tìm đến Đức Ki-tô là mạch suối trường sinh. Trong những giờ đen tối, xin cho chúng con được soi sáng nhờ ánh vinh quang Chúa tỏ hiện nơi dung nhan Đức Ki-tô, - và cho chúng con hằng tha thiết chiêm ngưỡng thánh nhan Người. Nhờ mầu nhiệm Đức Ki-tô hiển dung, Chúa kêu gọi chúng con đổi mới cuộc đời, - xin cho mọi người trên thế giới được nhờ ánh sáng Tin Mừng mà đạt tới phúc trường sinh. Vì yêu thương, Chúa đã cho chúng con được trở thành con cái Chúa, - xin làm cho chúng con thật nên giống Thánh Tử Giê-su khi Người quang lâm."
+                  "text": "Hôm nay Thiên Chúa muốn cho Đức Ki-tô tỏ vinh quang mình cho ba môn đệ được thấy. Ta hãy tôn vinh Người và tha thiết cầu nguyện: Xin cho đời chúng con bừng sáng huy hoàng nhờ ánh vinh quang của Chúa. Lạy Thiên Chúa là Cha nhân từ, Chúa đã cho ba môn đệ được nhìn ngắm vinh quang của Thánh Tử Giê-su, và được nghe tiếng Chúa phán dạy phải vâng nghe lời Người, - xincho chúng con cũng biết vâng phục Người luôn mãi. Chúa đã ban phúc lộc đầy dư cho những người Chúa chọn, - xin cho chúng con biết tìm đến Đức Ki-tô là mạch suối trường sinh. Trong những giờ đen tối, xin cho chúng con được soi sáng nhờ ánh vinh quang Chúa tỏ hiện nơi dung nhan Đức Ki-tô, - và cho chúng con hằng tha thiết chiêm ngưỡng thánh nhan Người. Nhờ mầu nhiệm Đức Ki-tô hiển dung, Chúa kêu gọi chúng con đổi mới cuộc đời, - xin cho mọi người trên thế giới được nhờ ánh sáng Tin Mừng mà đạt tới phúc trường sinh. Vì yêu thương, Chúa đã cho chúng con được trở thành con cái Chúa, - xin làm cho chúng con thật nên giống Thánh Tử Giê-su khi Người quang lâm."
                 }
               ]
             },
@@ -4732,7 +4732,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-08-14-13-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -5062,7 +5062,7 @@
                   "lines": [
                     "Đó là đưa thời gian tới hồi viên mãn, *",
                     "là quy tụ mọi loài trong trời đất",
-                    "dưới quyền một thủ lãnh là Đức Ki- tô."
+                    "dưới quyền một thủ lãnh là Đức Ki-tô."
                   ]
                 }
               ],
@@ -6935,7 +6935,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-08-20-17-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6948,7 +6948,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-08-20-17-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -7010,7 +7010,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-08-22-19-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -7023,7 +7023,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-08-22-19-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -7155,7 +7155,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-08-27-24-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -7168,7 +7168,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-08-27-24-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -7206,7 +7206,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-08-28-25-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -7219,7 +7219,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-08-28-25-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",

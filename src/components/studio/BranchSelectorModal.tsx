@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Check, X } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { useAppData } from '../../context/AppDataContext';
@@ -7,6 +7,18 @@ import { pickLocalized, uiLabel } from '../../lib/i18n';
 export function BranchSelectorModal() {
   const { prefs, updatePrefs, isBranchModalOpen, setBranchModalOpen } = useStudio();
   const { cms, t } = useAppData();
+
+  useEffect(() => {
+    if (!isBranchModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setBranchModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isBranchModalOpen, setBranchModalOpen]);
 
   if (!isBranchModalOpen) return null;
 
@@ -21,6 +33,11 @@ export function BranchSelectorModal() {
       role="dialog"
       aria-modal="true"
       aria-label={t('branchSelectorTitle', lang)}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          setBranchModalOpen(false);
+        }
+      }}
     >
       <div
         className="w-full max-w-2xl rounded-xl border p-6 shadow-2xl max-h-[90vh] overflow-y-auto"

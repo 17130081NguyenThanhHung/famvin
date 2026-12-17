@@ -119,22 +119,35 @@ export function HeritageSaintsView({
     }
   }, [selectedSaintSlug, focusNonce, cms.saints]);
 
+  const visibleSaints = useMemo(
+    () =>
+      cms.saints.filter((saint) => {
+        const viName = (saint.translations?.vi?.fullName ?? '').trim().toLowerCase();
+        const enName = (saint.translations?.en?.fullName ?? '').trim().toLowerCase();
+        return (
+          viName !== 'hồ sơ thánh / chân phước mới' &&
+          enName !== 'new saint / blessed profile'
+        );
+      }),
+    [cms.saints]
+  );
+
   const distinctCountries = useMemo(() => {
     const map = new Map<string, string>();
-    for (const s of cms.saints) {
+    for (const s of visibleSaints) {
       const cName = pickLocalized(s.translations, lang)?.countryName ?? s.countryCode;
       map.set(s.countryCode, cName);
     }
     return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], isVi ? 'vi' : 'en'));
-  }, [cms.saints, lang, isVi]);
+  }, [visibleSaints, lang, isVi]);
 
   const distinctBranches = useMemo(() => {
-    return Array.from(new Set(cms.saints.map((s) => s.branchCode))).sort();
-  }, [cms.saints]);
+    return Array.from(new Set(visibleSaints.map((s) => s.branchCode))).sort();
+  }, [visibleSaints]);
 
   const filtered = useMemo(
     () =>
-      filterAndSortHeritageSaints(cms.saints, {
+      filterAndSortHeritageSaints(visibleSaints, {
         query,
         rank: rankFilter,
         branch: branchFilter,
@@ -143,7 +156,7 @@ export function HeritageSaintsView({
         sortBy,
         lang,
       }),
-    [cms.saints, query, rankFilter, branchFilter, countryFilter, monthFilter, sortBy, lang]
+    [visibleSaints, query, rankFilter, branchFilter, countryFilter, monthFilter, sortBy, lang]
   );
 
   const showMonthGroups = sortBy === 'FEAST_DATE' && query.trim().length === 0;

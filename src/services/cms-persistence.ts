@@ -482,26 +482,40 @@ export function hydrateCmsSnapshot(
       shouldUpgradeVincentianCelebrations,
       (item) => V2_NEW_CATALOG_IDS.has(item.id) || isVincentianProperCelebration(item)
     ).map((cel) => {
-      if (!shouldUpgradeVincentianCelebrations) return cel;
-      const mig = V3_LEGACY_DATE_MIGRATIONS[cel.id];
+      let nextCel = cel;
+      if (nextCel.slug === 'mary-mother-of-the-church' && nextCel.liturgicalColor !== 'WHITE') {
+        nextCel = { ...nextCel, liturgicalColor: 'WHITE' };
+      }
+      if (!shouldUpgradeVincentianCelebrations) return nextCel;
+      const mig = V3_LEGACY_DATE_MIGRATIONS[nextCel.id];
       if (
         mig &&
-        Number(cel.fixedMonth) === mig.legacyMonth &&
-        Number(cel.fixedDay) === mig.legacyDay
+        Number(nextCel.fixedMonth) === mig.legacyMonth &&
+        Number(nextCel.fixedDay) === mig.legacyDay
       ) {
         return {
-          ...cel,
+          ...nextCel,
           fixedMonth: mig.canonicalMonth,
           fixedDay: mig.canonicalDay,
         };
       }
-      return cel;
+      return nextCel;
     }),
     saints: mergeSaintsWithEnrichedDefaults(defaults.saints, snap.saints, {
       deletedIds: deletedSet,
       preserveDeletions: isInitialized,
       upgradeNewCatalogEntries: shouldUpgradeV2Catalog,
       newCatalogIds: V2_NEW_CATALOG_IDS,
+    }).filter((saint) => {
+      const viName = (saint.translations?.vi?.fullName ?? '').trim().toLowerCase();
+      const enName = (saint.translations?.en?.fullName ?? '').trim().toLowerCase();
+      if (
+        viName === 'hồ sơ thánh / chân phước mới' ||
+        enName === 'new saint / blessed profile'
+      ) {
+        return false;
+      }
+      return true;
     }),
     books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized, false, false),
     provinces: resolveEntityArray(defaults.provinces, snap.provinces, deletedSet, isInitialized, false, false),

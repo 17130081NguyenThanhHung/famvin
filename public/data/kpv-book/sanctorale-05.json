@@ -5221,7 +5221,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-05-14-6-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -6743,7 +6743,7 @@
             },
             {
               "id": "sanc-05-14-6-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",

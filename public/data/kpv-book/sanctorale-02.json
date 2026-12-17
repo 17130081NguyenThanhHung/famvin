@@ -2833,7 +2833,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-05-4-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2846,7 +2846,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-05-4-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2884,7 +2884,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-06-5-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2897,7 +2897,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-06-5-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2935,7 +2935,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-08-6-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2948,7 +2948,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-08-6-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2986,7 +2986,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-10-7-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -2999,7 +2999,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-10-7-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3037,7 +3037,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-11-8-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3050,7 +3050,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-11-8-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3088,7 +3088,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-14-9-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3101,7 +3101,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-14-9-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3139,7 +3139,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-17-10-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3152,7 +3152,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-17-10-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3190,7 +3190,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-21-11-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -3203,7 +3203,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-21-11-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -4170,7 +4170,7 @@
           "MIDDAY_TERCE": [
             {
               "id": "sanc-02-22-12-midday_terce-s1",
-              "title": "Giờ Kinh",
+              "title": "Thánh thi",
               "blocks": [
                 {
                   "type": "rubric",
@@ -4408,7 +4408,7 @@
           "MIDDAY_SEXT": [
             {
               "id": "sanc-02-22-12-midday_sext-s1",
-              "title": "Giờ Kinh",
+              "title": "Thánh thi",
               "blocks": [
                 {
                   "type": "rubric",
@@ -4646,7 +4646,7 @@
           "MIDDAY_NONE": [
             {
               "id": "sanc-02-22-12-midday_none-s1",
-              "title": "Giờ Kinh",
+              "title": "Thánh thi",
               "blocks": [
                 {
                   "type": "rubric",
@@ -5359,7 +5359,7 @@
           "MORNING_PRAYER": [
             {
               "id": "sanc-02-23-13-morning_prayer-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",
@@ -5372,7 +5372,7 @@
           "EVENING_PRAYER_2": [
             {
               "id": "sanc-02-23-13-evening_prayer_2-s1",
-              "title": "Giờ Kinh",
+              "title": "Tc Tin Mừng",
               "blocks": [
                 {
                   "type": "antiphon",

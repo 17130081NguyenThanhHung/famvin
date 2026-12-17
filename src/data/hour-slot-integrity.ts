@@ -23,7 +23,7 @@ const CONCLUDING_PRAYER_TITLE_RE =
   /^(?:Lời\s+nguyện|Concluding\s+Prayer|Prayer|Collect|Oraison|Oración|Orazione)\b/i;
 
 const COMMEMORATION_PRAYER_TITLE_RE =
-  /Kính\s+nhớ|Commemoration|Mémoire|Conmemoración|Memoria\s+facoltativa/i;
+  /K[ỷỉ]\s+niệm|Tưởng\s+niệm|Kính\s+nhớ|Commemoration|Mémoire|Conmemoración|Memoria\s+facoltativa/i;
 
 const DOXOLOGY_TEXT_RE =
   /^(?:Vinh\s+danh\s+Chúa\s+Cha|Sáng\s+danh\s+Đức\s+Chúa\s+Cha|Glory\s+to\s+the\s+Father|Gloire\s+au\s+Père|Gloria\s+al\s+Padre|Glória\s+Patri)/i;

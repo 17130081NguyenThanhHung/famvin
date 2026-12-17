@@ -410,6 +410,7 @@ export function HeritagePrayersView({
           {dynamicCategories.map((cat) => {
             const active = categoryFilter === cat.id;
             const count = countPrayersInCategory(cms.prayers, cat.id, dynamicCategories);
+            if (count === 0 && !active) return null;
             const catLabel = getDynamicPrayerCategoryLabel(
               cat.id,
               dynamicCategories,
@@ -429,7 +430,9 @@ export function HeritagePrayersView({
                   color: active ? 'var(--v-accent)' : 'var(--v-text-primary)',
                 }}
               >
-                {catLabel} ({count})
+                {count > 0
+                  ? `${catLabel} (${count})`
+                  : `${catLabel} · ${lang === 'vi' ? 'Đang cập nhật' : 'Updating'}`}
               </button>
             );
           })}

@@ -226,6 +226,11 @@ export interface HourSectionItem {
   citation?: string;
   blocksByLang: Record<string, StructuredLiturgyBlock[]>;
   psalmodyClosing?: PsalmodyClosingMeta;
+  /** Optional alternative prayer variants (e.g. Mẫu 1 / Mẫu 2 Collects from commons.json) */
+  alternativeVariants?: Array<{
+    label: string;
+    blocksByLang: Record<string, StructuredLiturgyBlock[]>;
+  }>;
 }
 
 export type HoursContentBundle = Record<

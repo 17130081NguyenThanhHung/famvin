@@ -22,6 +22,7 @@ import {
 import {
   composePsalmodySectionsWithAntiphons,
   extractAntiphonsFromSections,
+  findPsalmodySectionIndices,
   isPsalmodyHour,
   isPsalmodySectionTitle,
   resolvePsalmodyAntiphonsByPriority,
@@ -1325,7 +1326,8 @@ function mergePartialSeasonalWithPsalter(
   // - Otherwise, if seasonal fragment provides 3 proper seasonal psalm antiphons without full psalm
   //   bodies (e.g., Sundays/Octaves of Lent, Easter, Christmas, Holy Week), keep the Psalter's
   //   pure psalm bodies and wrap them with Tier 2 SEASONAL_PROPER antiphons.
-  const seasonalPsalms = seasonalSections.filter((s) => isPsalmodySectionTitle(s.title ?? ''));
+  const seasonalPsalmIndices = findPsalmodySectionIndices(seasonalSections);
+  const seasonalPsalms = seasonalPsalmIndices.map((idx) => seasonalSections[idx]);
   const seasonalPsalmsHaveFullVerses =
     seasonalPsalms.length >= 2 &&
     seasonalPsalms.every((s) =>
@@ -1333,8 +1335,9 @@ function mergePartialSeasonalWithPsalter(
     );
 
   if (seasonalPsalmsHaveFullVerses) {
-    const firstPsalmIdx = merged.findIndex((s) => isPsalmodySectionTitle(s.title ?? ''));
-    if (firstPsalmIdx >= 0) {
+    const mergedPsalmIndices = findPsalmodySectionIndices(merged);
+    if (mergedPsalmIndices.length > 0) {
+      const firstPsalmIdx = mergedPsalmIndices[0];
       let psalmSpan = 0;
       while (
         firstPsalmIdx + psalmSpan < merged.length &&
@@ -1465,11 +1468,14 @@ export function mergeMemorialWithBaseHour(
   const properHour = entry?.hours?.[activeHour];
 
   // If the Sanctorale entry already contains a full proper hour (>= 2 sections with psalm verses or non-stub proper hour), return verbatim.
+  const properPsalmIndexSet = new Set(
+    Array.isArray(properHour) ? findPsalmodySectionIndices(properHour) : []
+  );
   const properHourHasFullPsalms =
     Array.isArray(properHour) &&
     properHour.some(
-      (sec) =>
-        isPsalmodySectionTitle(sec?.title ?? '') &&
+      (sec, idx) =>
+        properPsalmIndexSet.has(idx) &&
         Array.isArray(sec?.blocks) &&
         sec.blocks.some((b) => b && b.type === 'verse')
     );
@@ -1534,7 +1540,7 @@ export function mergeMemorialWithBaseHour(
   // 1. Apply verbatim proper Gospel Canticle antiphon for Morning Prayer (Benedictus) or Evening Prayer (Magnificat)
   // Exclude psalmody sections when properFeastPsalmAntiphons were already applied to Ca vịnh.
   const properAntiphonBlocks = (Array.isArray(properHour) ? properHour : [])
-    .filter((sec) => !(properFeastPsalmAntiphons && isPsalmodySectionTitle(sec?.title ?? '')))
+    .filter((_sec, idx) => !(properFeastPsalmAntiphons && properPsalmIndexSet.has(idx)))
     .flatMap((sec) =>
       (Array.isArray(sec?.blocks) ? sec.blocks : []).filter((b) => b?.type === 'antiphon')
     );

@@ -1090,7 +1090,7 @@ function makeLateAdventRecord(params: {
     morning: {
       psalmAntiphons: params.morningPsalmAntiphons,
       shortReading: params.morningReading,
-      responsory: params.morningResponsory ?? WEEKDAY_MORNING_RESPONSORY,
+      responsory: WEEKDAY_MORNING_RESPONSORY,
       benedictusAntiphon: params.benedictusAntiphon,
       intercessions: params.morningIntercessions,
     },
@@ -1098,7 +1098,7 @@ function makeLateAdventRecord(params: {
     evening: {
       psalmAntiphons: params.eveningPsalmAntiphons ?? params.morningPsalmAntiphons,
       shortReading: params.eveningReading,
-      responsory: params.eveningResponsory ?? WEEKDAY_EVENING_RESPONSORY,
+      responsory: WEEKDAY_EVENING_RESPONSORY,
       magnificatAntiphon: params.magnificatAntiphon,
       intercessions: params.eveningIntercessions,
     },
@@ -1454,7 +1454,7 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
       citation: '1 Tx 5, 23-24',
       text: 'Nguyện chính Thiên Chúa là nguồn mạch bình an, thánh hóa toàn diện con người anh em, để thần trí, tâm hồn và thân xác anh em được gìn giữ vẹn toàn, không gì đáng trách, trong ngày Đức Giê-su Ki-tô, Chúa chúng ta, quang lâm. Đấng kêu gọi anh em là Đấng trung thành: Người sẽ thực hiện điều đó.',
     },
-    eveningResponsory: SUNDAY_EVENING_RESPONSORY,
+    eveningResponsory: WEEKDAY_EVENING_RESPONSORY,
     midday: WEEKDAY_READINGS_BY_DOW.saturday.midday,
     morningIntercessions: {
       intro:
@@ -1479,11 +1479,11 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     key: 'advent_12_18',
     titleVi: 'Ngày 18 tháng 12 — Mùa Vọng',
     morningPsalmAntiphons: LATE_ADVENT_WEEKDAY_PSALM_ANTIPHONS.friday,
-    oorResponsory: OOR_RESP_BY_DOW.sunday,
+    oorResponsory: OOR_RESP_BY_DOW.friday,
     morningReading: SUNDAY_MORNING_READING,
-    morningResponsory: SUNDAY_MORNING_RESPONSORY,
+    morningResponsory: WEEKDAY_MORNING_RESPONSORY,
     eveningReading: SUNDAY_EVENING_READING,
-    eveningResponsory: SUNDAY_EVENING_RESPONSORY,
+    eveningResponsory: WEEKDAY_EVENING_RESPONSORY,
     midday: SUNDAY_MIDDAY,
     morningIntercessions: SUNDAY_INTERCESSIONS_EVEN.morning,
     eveningIntercessions: SUNDAY_INTERCESSIONS_EVEN.evening,
@@ -2080,6 +2080,11 @@ export function composeAdventHourWithPsalter(params: {
       psalterPsalmSections,
       resolvedOorAntiphons
     );
+    const isDec17To24Key = isDec17To23WeekdayKey || dayKey === 'advent_12_24';
+    const dynamicOorResponsory =
+      isDec17To24Key && typeof dayOfWeek === 'number' && dayOfWeek >= 0 && dayOfWeek <= 6
+        ? OOR_RESP_BY_DOW[WEEKDAY_SLUGS[dayOfWeek]]
+        : proper.officeOfReadingsResponsory;
     const out: AdventHourSection[] = [
       {
         id: `${idPrefix}-hymn`,
@@ -2090,7 +2095,7 @@ export function composeAdventHourWithPsalter(params: {
       {
         id: `${idPrefix}-responsory`,
         title: 'Xướng đáp',
-        blocks: buildShortResponsoryBlocks(proper.officeOfReadingsResponsory, false),
+        blocks: buildShortResponsoryBlocks(dynamicOorResponsory, false),
       },
       {
         id: `${idPrefix}-collect`,

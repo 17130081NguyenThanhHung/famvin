@@ -181,32 +181,58 @@ export function normalizePublicAssetUrl(url: string | undefined): string | undef
 const OCR_VIET_VOWEL_WITH_DIACRITIC =
   '(?:ươ|ướ|ườ|ưở|ưỡ|ượ|iê|iế|iề|iể|iễ|iệ|yê|yế|yề|yể|yễ|yệ|uô|uố|uồ|uổ|uỗ|uộ|ư|ứ|ừ|ử|ữ|ự|ơ|ớ|ờ|ở|ỡ|ợ|ă|ắ|ằ|ẳ|ẵ|ặ|â|ấ|ầ|ẩ|ẫ|ậ|ê|ế|ề|ể|ễ|ệ|ô|ố|ồ|ổ|ỗ|ộ|á|à|ả|ã|ạ|é|è|ẻ|ẽ|ẹ|í|ì|ỉ|ĩ|ị|ó|ò|ỏ|õ|ọ|ú|ù|ủ|ũ|ụ|ý|ỳ|ỷ|ỹ|ỵ)';
 
+// Rule A: bare consonant onset (never a standalone Vietnamese word) + space + accented vowel (+ optional space + coda)
 const OCR_SPLIT_SYLLABLE_RE = new RegExp(
   `(^|[\\s“"'(–—-])((?:ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđ]))\\s+(${OCR_VIET_VOWEL_WITH_DIACRITIC})(?:\\s+(ng|nh|ch|[nmtcpiuoy]))?(?=$|[\\s.,;:!?…”"')–—-])`,
   'gi'
 );
 
+// Rule B: consonant + medial glide (i/u/o/uy) + space + accented vowel + space + bare coda
+// e.g. "Hi ệ n" -> "Hiện", "Xu ố ng" -> "Xuống", "nguy ệ n" -> "nguyện", "hi ể u" -> "hiểu"
+const OCR_GLIDE_SPLIT_SYLLABLE_RE = new RegExp(
+  `(^|[\\s“"'(–—-])((?:ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđ])(?:uy|i|u|o))\\s+(${OCR_VIET_VOWEL_WITH_DIACRITIC})\\s+(ng|nh|ch|[nmtcpiuoy])(?=$|[\\s.,;:!?…”"')–—-])`,
+  'gi'
+);
+
+// Rule C: accented syllable stem + space + bare consonant coda (never a standalone Vietnamese word)
+// e.g. "Hiệ n" -> "Hiện", "Xuố ng" -> "Xuống"
+const OCR_BARE_CODA_RE = new RegExp(
+  `(^|[\\s“"'(–—-])([a-zđà-ỹ]*${OCR_VIET_VOWEL_WITH_DIACRITIC})\\s+(ng|nh|ch|[nmtcp])(?=$|[\\s.,;:!?…”"')–—-])`,
+  'gi'
+);
+
 /**
  * Repairs common Vietnamese OCR spacing artifacts (e.g. "Noi g ươ ng" -> "Noi gương",
- * "chúng ta,và" -> "chúng ta, và") without altering legitimate Vietnamese words.
+ * "Vào ngày L ễ Hi ệ n Xu ố ng" -> "Vào ngày Lễ Hiện Xuống", "chúng ta,và" -> "chúng ta, và")
+ * without altering legitimate Vietnamese words.
  */
 export function cleanVietnameseOcrText(text: string): string {
   if (!text || typeof text !== 'string') return text;
   let cleaned = text
-    .replace(
-      OCR_SPLIT_SYLLABLE_RE,
-      (_match, lead: string, onset: string, vowel: string, coda?: string) =>
-        `${lead}${onset}${vowel}${coda ?? ''}`
-    )
     .replace(/([a-zà-ỹđ]),([a-zà-ỹđ])/gi, '$1, $2')
     .replace(/([a-zà-ỹđ]);([a-zà-ỹđ])/gi, '$1; $2')
     .replace(/\bAnseLmo\b/g, 'Anselmo');
-  // Second pass handles chained split tokens like "g ươ ng" when adjacent to another split token
-  cleaned = cleaned.replace(
-    OCR_SPLIT_SYLLABLE_RE,
-    (_match, lead: string, onset: string, vowel: string, coda?: string) =>
-      `${lead}${onset}${vowel}${coda ?? ''}`
-  );
+
+  for (let pass = 0; pass < 6; pass += 1) {
+    const prev = cleaned;
+    cleaned = cleaned
+      .replace(
+        OCR_GLIDE_SPLIT_SYLLABLE_RE,
+        (_match, lead: string, onset: string, vowel: string, coda: string) =>
+          `${lead}${onset}${vowel}${coda}`
+      )
+      .replace(
+        OCR_SPLIT_SYLLABLE_RE,
+        (_match, lead: string, onset: string, vowel: string, coda?: string) =>
+          `${lead}${onset}${vowel}${coda ?? ''}`
+      )
+      .replace(
+        OCR_BARE_CODA_RE,
+        (_match, lead: string, stem: string, coda: string) => `${lead}${stem}${coda}`
+      );
+    if (cleaned === prev) break;
+  }
+
   return cleaned;
 }
 

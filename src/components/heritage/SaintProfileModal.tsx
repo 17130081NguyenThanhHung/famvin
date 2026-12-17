@@ -16,6 +16,7 @@ import {
 import { isRichHtmlContent } from '../../lib/rich-text-sanitizer';
 import { getSaintRouteSlug } from '../../lib/slug';
 import { buildHeritagePath } from '../../services/app-router';
+import { cleanVietnameseOcrText } from '../../services/cms-persistence';
 import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
 import { CopyLinkButton } from '../common/CopyLinkButton';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
@@ -70,8 +71,11 @@ export function SaintProfileModal({
   const rankLabel =
     pickLocalized(CANONIZATION_RANK_NAMES[saint.canonizationRank], lang) ?? saint.canonizationRank;
 
-  const bioParagraphs = splitBiographyParagraphs(loc.fullBiography);
-  const cleanQuote = stripOuterQuotes(loc.famousQuote);
+  const cleanedFullBiography = cleanVietnameseOcrText(loc.fullBiography);
+  const bioParagraphs = splitBiographyParagraphs(cleanedFullBiography);
+  const cleanQuote = stripOuterQuotes(
+    loc.famousQuote ? cleanVietnameseOcrText(loc.famousQuote) : loc.famousQuote
+  );
   const effectiveFeastMonth = saint.feastMonth ?? missalFeast?.month ?? 1;
   const effectiveFeastDay = saint.feastDay ?? missalFeast?.day ?? 1;
   const lifeSpan =

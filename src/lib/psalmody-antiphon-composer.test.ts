@@ -4,13 +4,14 @@ import {
   composePsalmodySectionsWithAntiphons,
   extractAntiphonsFromSections,
   extractPsalmContentBlocks,
+  findPsalmodySectionIndices,
   isPsalmodyHour,
   isPsalmodySectionTitle,
   resolvePsalmodyAntiphonsByPriority,
   type PsalmodySectionLike,
 } from './psalmody-antiphon-composer';
 
-test('isPsalmodyHour and isPsalmodySectionTitle cleanly separate psalmody from Invitatory and Gospel Canticles', () => {
+test('isPsalmodyHour, isPsalmodySectionTitle, and findPsalmodySectionIndices separate Invitatory by position while keeping Tv 99 in Psalmody', () => {
   assert.equal(isPsalmodyHour('OFFICE_OF_READINGS'), true);
   assert.equal(isPsalmodyHour('MORNING_PRAYER'), true);
   assert.equal(isPsalmodyHour('EVENING_PRAYER_1'), true);
@@ -21,12 +22,24 @@ test('isPsalmodyHour and isPsalmodySectionTitle cleanly separate psalmody from I
   assert.equal(isPsalmodySectionTitle('Tv 92 (93)'), true);
   assert.equal(isPsalmodySectionTitle('Tc Đn 3, 57-88.56'), true);
   assert.equal(isPsalmodySectionTitle('Tv 148'), true);
+  assert.equal(isPsalmodySectionTitle('Tv 99'), true);
   assert.equal(isPsalmodySectionTitle('Ca vịnh · Tv 109 (110)'), true);
-  assert.equal(isPsalmodySectionTitle('Tv 94'), false);
-  assert.equal(isPsalmodySectionTitle('Tv 99'), false);
+  assert.equal(isPsalmodySectionTitle('Giáo đầu'), false);
   assert.equal(isPsalmodySectionTitle('Tc Tin Mừng'), false);
   assert.equal(isPsalmodySectionTitle('Thánh ca Tin Mừng "Chúc tụng Đức Chúa"'), false);
   assert.equal(isPsalmodySectionTitle('Thánh thi'), false);
+
+  // Position-aware check: Tv 94 before Thánh thi is Invitatory (excluded), while Tv 99 after Thánh thi is Psalm 3 (included)
+  const fridayMorningSections: PsalmodySectionLike[] = [
+    { id: 'gd', title: 'Giáo đầu', blocks: [] },
+    { id: 'inv', title: 'Tv 94', blocks: [{ type: 'verse', lines: ['Hãy đến đây ta reo hò mừng Chúa'] }] },
+    { id: 'hymn', title: 'Thánh thi', blocks: [{ type: 'verse', lines: ['Đã vang dội'] }] },
+    { id: 'p1', title: 'Tv 50', blocks: [{ type: 'antiphon', text: 'OT 1' }, { type: 'verse', lines: ['Lạy Thiên Chúa'] }] },
+    { id: 'p2', title: 'Tc Kb 3,2-4', blocks: [{ type: 'antiphon', text: 'OT 2' }, { type: 'verse', lines: ['Lạy Đức Chúa'] }] },
+    { id: 'p3', title: 'Tv 99', blocks: [{ type: 'antiphon', text: 'Chính Chúa là Thượng Đế' }, { type: 'verse', lines: ['Tung hô Chúa'] }] },
+    { id: 'gospel', title: 'Tc Tin Mừng', blocks: [{ type: 'antiphon', text: 'Benedictus' }] },
+  ];
+  assert.deepEqual(findPsalmodySectionIndices(fridayMorningSections), [3, 4, 5]);
 });
 
 test('resolvePsalmodyAntiphonsByPriority enforces strict 3-tier GILH precedence (Solemnity/Feast > Seasonal Proper > Psalter Default)', () => {

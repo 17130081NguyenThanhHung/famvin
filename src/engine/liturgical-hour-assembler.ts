@@ -6,6 +6,7 @@ import {
 } from '../lib/kpv-book-loader';
 import {
   extractAntiphonsFromSections,
+  findPsalmodySectionIndices,
   isPsalmodyHour,
   isPsalmodySectionTitle,
   resolvePsalmodyAntiphonsByPriority,
@@ -679,11 +680,14 @@ export function composeSaintHourWithPsalterPsalmody(
   // 0. If the Sanctorale entry already supplies a FULL proper hour with psalm verses
   //    (e.g. Solemnities like 08/12 Immaculate Conception, 19/03 St. Joseph, 01/11 All Saints, 24/11 Vietnamese Martyrs,
   //     or Feasts of the Lord / Major Feasts with proper psalms), honor it directly for SOLEMNITY/FEAST_LORD/FEAST_SAINT.
+  const properPsalmIndexSet = new Set(
+    Array.isArray(properHour) ? findPsalmodySectionIndices(properHour) : []
+  );
   const properHourHasFullPsalms =
     Array.isArray(properHour) &&
     properHour.some(
-      (sec) =>
-        isPsalmodySectionTitle(sec?.title ?? '') &&
+      (sec, idx) =>
+        properPsalmIndexSet.has(idx) &&
         Array.isArray(sec?.blocks) &&
         sec.blocks.some((b) => b && b.type === 'verse')
     );
@@ -848,7 +852,7 @@ export function composeSaintHourWithPsalterPsalmody(
 
     // Apply Proper Gospel Canticle Antiphon (Benedictus / Magnificat) if present in properHour
     const properAntiphonBlocks = properHour
-      .filter((sec) => !(properFeastPsalmAntiphons && isPsalmodySectionTitle(sec?.title ?? '')))
+      .filter((_sec, idx) => !(properFeastPsalmAntiphons && properPsalmIndexSet.has(idx)))
       .flatMap((sec) =>
         (Array.isArray(sec?.blocks) ? sec.blocks : []).filter((b) => b?.type === 'antiphon')
       );

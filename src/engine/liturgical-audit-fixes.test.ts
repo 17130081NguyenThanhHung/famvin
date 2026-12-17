@@ -298,6 +298,17 @@ test('Heritage branch display names, OCR sanitizer, public image normalization, 
     'Noi gương thánh nữ, sống yêu thương và phục vụ chúng ta, và cầu nguyện.'
   );
   assert.equal(
+    cleanVietnameseOcrText(
+      'Vào ngày L ễ Hi ệ n Xu ố ng, trong lúc ch ầ u Thánh Th ể hay khi đang c ầ u nguy ệ n trong nhà th ờ, tâm hồn tôi bỗng sáng ra.'
+    ),
+    'Vào ngày Lễ Hiện Xuống, trong lúc chầu Thánh Thể hay khi đang cầu nguyện trong nhà thờ, tâm hồn tôi bỗng sáng ra.'
+  );
+  // Ensure legitimate Vietnamese phrases are never altered
+  assert.equal(
+    cleanVietnameseOcrText('Chị ấy đi ở nhà thờ cùng người ấy trong ngày lễ.'),
+    'Chị ấy đi ở nhà thờ cùng người ấy trong ngày lễ.'
+  );
+  assert.equal(
     normalizePublicAssetUrl('/src/assets/images/st_vincent_heritage_1795740438995.jpg'),
     '/images/st_vincent_heritage_1795740438995.jpg'
   );
@@ -308,6 +319,8 @@ test('Heritage branch display names, OCR sanitizer, public image normalization, 
     'utf8'
   );
   assert.doesNotMatch(missalRaw, /chúng ta,và/);
+  assert.doesNotMatch(missalRaw, /của Thiên Chúa chúng ta Người sai tôi đi yên ủi/);
+  assert.match(missalRaw, /của Thiên Chúa chúng ta\. Người sai tôi đi yên ủi/);
   const missal = JSON.parse(missalRaw);
   const sep27 = missal.feasts.find((f: { id: string }) => f.id === 'vm-09-27');
   assert.ok(sep27);
@@ -408,4 +421,83 @@ test('Lectionary-ready architecture resolves all 6 canonical Mass parts for Sund
       'COMMUNION_ANTIPHON',
     ]
   );
+});
+
+test('Late Advent Dec 17-18, 2026: Friday Morning Tv 99 gets Antiphon 3 + Weekday Responsory, Evening gets Weekday Responsory, OOR resolves Responsory by dayOfWeek', async () => {
+  await withPublicJsonFetch(async () => {
+    // 1. 2026-12-18 (Friday) Morning Prayer
+    const dec18Day = resolveDay('2026-12-18', '06:00:00', 'CM');
+    const dec18Morning = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec18Day,
+      activeHour: 'MORNING_PRAYER',
+    });
+    assert.ok(dec18Morning, '2026-12-18 Morning Prayer must resolve');
+    const dec18MorningText = flattenSectionsText(dec18Morning.sections);
+
+    const tv99Section = dec18Morning.sections.find((s) =>
+      /^Tv\s*99\b/i.test((s.titleByLang?.vi ?? '').trim())
+    );
+    assert.ok(tv99Section, '2026-12-18 Morning Prayer (Friday Psalter W3) must include Tv 99');
+    const tv99Antiphons = (tv99Section.blocksByLang?.vi ?? [])
+      .filter((b) => b.type === 'antiphon')
+      .map((b) => b.text ?? '')
+      .join(' ');
+    assert.match(
+      tv99Antiphons,
+      /Tôi hằng trông ngóng Chúa, luôn hy vọng vào Thiên Chúa, Đấng cứu độ tôi\./
+    );
+    assert.doesNotMatch(
+      dec18MorningText,
+      /Chính Chúa là Thượng Đế/,
+      'Tv 99 must NOT retain Ordinary Time antiphon'
+    );
+
+    // Morning Responsory on 2026-12-18 (Friday) must be Weekday Advent Responsory, NOT Sunday Responsory
+    assert.match(dec18MorningText, /Giê-ru-sa-lem hỡi/);
+    assert.match(dec18MorningText, /Chính nơi ngươi sẽ rạng ngời vinh quang của Chúa/);
+    assert.doesNotMatch(
+      dec18MorningText,
+      /Lạy Đức Ki-tô, Con Chúa Trời hằng sống/,
+      '2026-12-18 Morning Prayer must NOT use Sunday Advent Responsory'
+    );
+
+    // 2. 2026-12-17 (Thursday) & 2026-12-18 (Friday) Evening Prayer
+    for (const dateISO of ['2026-12-17', '2026-12-18']) {
+      const dayRec = resolveDay(dateISO, '17:30:00', 'CM');
+      const vespers = await resolveVerbatimPdfHourSections({
+        resolvedDay: dayRec,
+        activeHour: 'EVENING_PRAYER_2',
+      });
+      assert.ok(vespers, `${dateISO} Evening Prayer must resolve`);
+      const vespersText = flattenSectionsText(vespers.sections);
+      assert.match(
+        vespersText,
+        /Lạy Chúa là Chúa Tể càn khôn, \* xin đến cùng chúng con và thương giải thoát/,
+        `${dateISO} Evening Prayer must use Weekday Advent Evening Responsory`
+      );
+      assert.doesNotMatch(
+        vespersText,
+        /Lạy Chúa, \* xin tỏ cho chúng con thấy tình thương/,
+        `${dateISO} Evening Prayer must NOT use Sunday Advent Evening Responsory`
+      );
+    }
+
+    // 3. Office of Readings dynamic OOR_RESP_BY_DOW by actual dayOfWeek (Thu 2026-12-17 & Fri 2026-12-18)
+    const dec17Oor = await resolveVerbatimPdfHourSections({
+      resolvedDay: resolveDay('2026-12-17', '04:30:00', 'CM'),
+      activeHour: 'OFFICE_OF_READINGS',
+    });
+    assert.ok(dec17Oor);
+    const dec17OorText = flattenSectionsText(dec17Oor.sections);
+    assert.match(dec17OorText, /Muôn dân hỡi, lắng nghe Lời Chúa/);
+
+    const dec18Oor = await resolveVerbatimPdfHourSections({
+      resolvedDay: resolveDay('2026-12-18', '04:30:00', 'CM'),
+      activeHour: 'OFFICE_OF_READINGS',
+    });
+    assert.ok(dec18Oor);
+    const dec18OorText = flattenSectionsText(dec18Oor.sections);
+    assert.match(dec18OorText, /Lạy Chúa, xin cho chúng con được hưởng tình thương Chúa/);
+    assert.doesNotMatch(dec18OorText, /Hãy đứng thẳng và ngẩng đầu lên/);
+  });
 });

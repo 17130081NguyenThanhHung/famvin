@@ -46,16 +46,60 @@ export function isPsalmodyHour(hour: LiturgicalHourType): boolean {
   );
 }
 
+const PSALMODY_HYMN_RE =
+  /^(?:thánh\s*thi|giờ\s+(?:ba|sáu|chín)\s*[·•:\-–—]?\s*thánh\s*thi)/i;
+const PSALMODY_INVITATORY_HEADER_RE = /^(?:giáo\s*đầu|thánh\s*vịnh\s*mời\s*gọi)/i;
+const PSALMODY_INVITATORY_PSALM_RE = /^tv\s*(?:94|99|66|23)\b/i;
+
 /**
- * Matches genuine psalm/canticle sections (Positions 1, 2, 3) while strictly excluding
- * Invitatory Psalms (Tv 94 / Tv 99) and Gospel Canticles (Benedictus / Magnificat).
+ * Matches psalm/canticle section titles while excluding Gospel Canticles
+ * (Benedictus / Magnificat) and Invitatory headers (Giáo đầu / Thánh vịnh mời gọi).
+ *
+ * NOTE: Does NOT blindly reject `Tv 99` or `Tv 94` by title alone, because `Tv 99`
+ * (Ps 99/100) is the 3rd Psalmody Psalm of Friday Morning Prayer in Psalter Weeks I & III.
+ * Use `findPsalmodySectionIndices(sections)` to exclude Invitatory Psalms strictly by position
+ * (before `Thánh thi` / directly after `Giáo đầu`).
  */
 export function isPsalmodySectionTitle(title: string): boolean {
   const t = (title ?? '').trim();
   if (!t) return false;
-  if (/^tv\s*(?:94|99)\b/i.test(t)) return false;
+  if (PSALMODY_INVITATORY_HEADER_RE.test(t)) return false;
   if (/tc\s*tin\s*mừng|thánh\s*ca\s*tin\s*mừng|benedictus|magnificat/i.test(t)) return false;
   return /^(?:ca\s*vịnh|tv\s*\d+|thánh\s*vịnh\s*\d+|tc\s+[a-zđà-ỹ])/i.test(t);
+}
+
+/**
+ * Returns the indices of genuine Psalmody (Ca vịnh) sections within an ordered hour section list.
+ * Strictly excludes Invitatory Psalms (e.g. Tv 94 / Tv 99 / Tv 66 / Tv 23) ONLY when they appear
+ * in the Invitatory slot (before `Thánh thi`, or directly following `Giáo đầu` when no Hymn is present).
+ * Inside the Psalmody block after `Thánh thi`, `Tv 99` (and `Tv 94/66/23`) are always included.
+ */
+export function findPsalmodySectionIndices(
+  sections: readonly PsalmodySectionLike[]
+): number[] {
+  if (!Array.isArray(sections) || sections.length === 0) return [];
+  const hymnIdx = sections.findIndex((s) => PSALMODY_HYMN_RE.test((s?.title ?? '').trim()));
+  const startScan = hymnIdx >= 0 ? hymnIdx + 1 : 0;
+  const indices: number[] = [];
+
+  for (let i = startScan; i < sections.length; i += 1) {
+    const title = (sections[i]?.title ?? '').trim();
+    if (!title) continue;
+    // When no Thánh thi is present in a fragment, still skip an Invitatory psalm directly after Giáo đầu
+    if (
+      hymnIdx < 0 &&
+      i === 1 &&
+      PSALMODY_INVITATORY_HEADER_RE.test((sections[0]?.title ?? '').trim()) &&
+      PSALMODY_INVITATORY_PSALM_RE.test(title)
+    ) {
+      continue;
+    }
+    if (isPsalmodySectionTitle(title)) {
+      indices.push(i);
+    }
+  }
+
+  return indices;
 }
 
 function normalizeAntiphonTuple(
@@ -139,7 +183,8 @@ export function extractPsalmContentBlocks(
 export function extractAntiphonsFromSections(
   sections: readonly PsalmodySectionLike[]
 ): PsalmodyAntiphonTuple | null {
-  const psalmSections = sections.filter((s) => isPsalmodySectionTitle(s.title));
+  const psalmIndices = findPsalmodySectionIndices(sections);
+  const psalmSections = psalmIndices.map((idx) => sections[idx]);
   if (psalmSections.length === 0) return null;
 
   const collected: string[] = [];
@@ -196,12 +241,7 @@ export function composePsalmodySectionsWithAntiphons<T extends PsalmodySectionLi
   }
 
   const antiphons = resolved.antiphons;
-  const psalmIndices: number[] = [];
-  sections.forEach((sec, idx) => {
-    if (isPsalmodySectionTitle(sec.title)) {
-      psalmIndices.push(idx);
-    }
-  });
+  const psalmIndices = findPsalmodySectionIndices(sections);
 
   if (psalmIndices.length === 0) {
     return [...sections];

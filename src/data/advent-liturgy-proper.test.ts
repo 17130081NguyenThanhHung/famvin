@@ -537,47 +537,77 @@ test('Decoupled Psalmody & Antiphons: All 4 Advent Sundays Morning Prayer (incl.
       }
     }
 
-    // 3. All 8 Late Advent weekdays Dec 17–24 (skipping 2026-12-20 which is Sunday IV, tested above)
-    // verify Morning & Evening Prayer proper psalm antiphons overlay cleanly onto Psalter bodies
+    // 3. All 7 Late Advent weekdays Dec 17–24 in 2026 (skipping 2026-12-20 which is Sunday IV, tested above)
+    // verify Morning & Evening Prayer proper day-of-week Late Advent psalm antiphons (Dec 17–23)
+    // and fixed Dec 24 Morning antiphons overlay cleanly onto Psalter bodies
     const lateAdventSamples: Array<{
       dateISO: string;
       morningAnt1: string;
       eveningAnt1: string;
+      expectedMorningCitation: string;
+      expectedMiddayTerceCitation: string;
+      expectedOAntiphonFragment?: string;
     }> = [
       {
+        // 2026-12-17 = Thursday
         dateISO: '2026-12-17',
-        morningAnt1: 'Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian',
-        eveningAnt1: 'Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian',
+        morningAnt1: 'Tâm hồn con, lạy Chúa, nguyện xin hướng lên Ngài, xin đến giải thoát con, vì bên Ngài con đang ẩn náu.',
+        eveningAnt1: 'Tâm hồn con, lạy Chúa, nguyện xin hướng lên Ngài, xin đến giải thoát con, vì bên Ngài con đang ẩn náu.',
+        expectedMorningCitation: 'Is 11, 1-3a',
+        expectedMiddayTerceCitation: 'Is 4, 2',
+        expectedOAntiphonFragment: 'Lạy Ngôi Lời khôn ngoan thượng trí',
       },
       {
+        // 2026-12-18 = Friday
         dateISO: '2026-12-18',
-        morningAnt1: 'Chúa sẽ nghiêng trời ngự xuống để cứu độ dân Người',
-        eveningAnt1: 'Chúa sẽ nghiêng trời ngự xuống để cứu độ dân Người',
+        morningAnt1: 'Đấng nắm quyền thống trị sẽ từ Xi-on ngự đến, tôn danh Người là "Thiên Chúa ở cùng ta".',
+        eveningAnt1: 'Đấng nắm quyền thống trị sẽ từ Xi-on ngự đến, tôn danh Người là "Thiên Chúa ở cùng ta".',
+        expectedMorningCitation: 'Rm 13, 11b-12',
+        expectedMiddayTerceCitation: 'Rm 13, 13-14a',
+        expectedOAntiphonFragment: 'Lạy Chúa là Thủ Lãnh nhà Ít-ra-en',
       },
       {
+        // 2026-12-19 = Saturday
         dateISO: '2026-12-19',
-        morningAnt1: 'Chúa toàn năng sẽ từ Xi-on ngự đến mà cứu độ dân Người',
-        eveningAnt1: 'Chúa toàn năng sẽ từ Xi-on ngự đến mà cứu độ dân Người',
+        morningAnt1: 'Chúa ngự giá từ đỉnh Li-băng, Người rực rỡ khác nào ánh sáng.',
+        eveningAnt1: 'Chúa ngự giá từ đỉnh Li-băng, Người rực rỡ khác nào ánh sáng.',
+        expectedMorningCitation: 'Is 2, 3',
+        expectedMiddayTerceCitation: 'x. Is 10, 20-21',
       },
       {
+        // 2026-12-21 = Monday
         dateISO: '2026-12-21',
-        morningAnt1: 'Đấng nắm quyền thống trị sẽ từ Xi-on ngự đến',
-        eveningAnt1: 'Đấng nắm quyền thống trị sẽ từ Xi-on ngự đến',
+        morningAnt1: 'Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian. Phúc cho ai sẵn sàng nghênh đón Chúa!',
+        eveningAnt1: 'Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian. Phúc cho ai sẵn sàng nghênh đón Chúa!',
+        expectedMorningCitation: 'Is 7, 14b-15',
+        expectedMiddayTerceCitation: 'Is 2, 11',
+        expectedOAntiphonFragment: 'vầng đông xuất hiện',
       },
       {
+        // 2026-12-22 = Tuesday
         dateISO: '2026-12-22',
-        morningAnt1: 'Chúa ngự giá từ đỉnh Li-băng',
-        eveningAnt1: 'Chúa ngự giá từ đỉnh Li-băng',
+        morningAnt1: 'Chúa sẽ nghiêng trời ngự xuống để cứu độ dân Người.',
+        eveningAnt1: 'Chúa sẽ nghiêng trời ngự xuống để cứu độ dân Người.',
+        expectedMorningCitation: 'Is 45, 8',
+        expectedMiddayTerceCitation: 'Mk 5, 3-4a',
+        expectedOAntiphonFragment: 'Lạy Đức Vua muôn dân hằng trông đợi',
       },
       {
+        // 2026-12-23 = Wednesday
         dateISO: '2026-12-23',
-        morningAnt1: 'Hãy nổi hiệu tù và tại Xi-on',
-        eveningAnt1: 'Hãy nhìn xem Đấng giáng trần cứu nhân độ thế',
+        morningAnt1: 'Chúa toàn năng sẽ từ Xi-on ngự đến mà cứu độ dân Người.',
+        eveningAnt1: 'Chúa toàn năng sẽ từ Xi-on ngự đến mà cứu độ dân Người.',
+        expectedMorningCitation: 'Gr 30, 21-22',
+        expectedMiddayTerceCitation: 'Gr 29, 11.13',
+        expectedOAntiphonFragment: 'Muôn lạy Đức Em-ma-nu-en',
       },
       {
+        // 2026-12-24 = Thursday (Dec 24 Morning always uses fixed Dec 24 antiphons)
         dateISO: '2026-12-24',
         morningAnt1: 'Hỡi Bê-lem, thuộc miền đất Giu-đa',
         eveningAnt1: 'Hỡi Bê-lem, thuộc miền đất Giu-đa',
+        expectedMorningCitation: 'Is 11, 1-3a',
+        expectedMiddayTerceCitation: 'Is 4, 2',
       },
     ];
     for (const item of lateAdventSamples) {
@@ -586,6 +616,39 @@ test('Decoupled Psalmody & Antiphons: All 4 Advent Sundays Morning Prayer (incl.
         .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
         .join('\n');
       assert.ok(mpText.includes(item.morningAnt1), `${item.dateISO} Morning Prayer missing proper ĐC 1`);
+      assert.ok(
+        mp.sections.some((s) => (s.citation ?? '') === item.expectedMorningCitation || s.titleByLang.vi.includes(item.expectedMorningCitation)),
+        `${item.dateISO} Morning Prayer missing proper Short Reading (${item.expectedMorningCitation})`
+      );
+
+      // Verify Midday Terce / Sext / None apply single proper Advent antiphon (no Ordinary Time Psalter antiphon)
+      // and proper date-specific Short Reading
+      const terceDay = resolveLiturgicalDay({
+        instant: new Date(`${item.dateISO}T09:00:00+07:00`),
+        ianaTimezone: 'Asia/Ho_Chi_Minh',
+        branchCode: 'CM',
+        celebrations: [],
+        branchOverrides: [],
+        ranks: {},
+        languageCode: 'vi',
+      });
+      const terceRes = await resolveVerbatimPdfHourSections({
+        resolvedDay: terceDay,
+        activeHour: 'MIDDAY_TERCE',
+        isSeasonalOption: true,
+      });
+      assert.ok(terceRes, `${item.dateISO} MIDDAY_TERCE must resolve`);
+      const terceText = terceRes.sections
+        .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+        .join('\n');
+      assert.ok(
+        terceText.includes('Như lời các ngôn sứ đã báo trước, Chúa Cứu Thế sẽ giáng sinh làm người từ lòng Đức Trinh Nữ Ma-ri-a.'),
+        `${item.dateISO} MIDDAY_TERCE must carry single proper Advent Terce antiphon`
+      );
+      assert.ok(
+        terceRes.sections.some((s) => (s.citation ?? '') === item.expectedMiddayTerceCitation),
+        `${item.dateISO} MIDDAY_TERCE missing proper reading ${item.expectedMiddayTerceCitation}`
+      );
 
       // Skip EP2 check on Saturday 2026-12-19 (evening is First Vespers of Sunday IV) and 2026-12-24 (Christmas Vigil)
       if (item.dateISO !== '2026-12-19' && item.dateISO !== '2026-12-24') {
@@ -594,8 +657,58 @@ test('Decoupled Psalmody & Antiphons: All 4 Advent Sundays Morning Prayer (incl.
           .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
           .join('\n');
         assert.ok(epText.includes(item.eveningAnt1), `${item.dateISO} Evening Prayer missing proper ĐC 1`);
+        if (item.expectedOAntiphonFragment) {
+          assert.ok(
+            epText.includes(item.expectedOAntiphonFragment),
+            `${item.dateISO} Evening Prayer missing Great O-Antiphon (${item.expectedOAntiphonFragment})`
+          );
+        }
       }
     }
+
+    // 4. Verbatim canonical kpv.vn audit for Thursday 17/12/2026 Morning Prayer
+    const dec17Mp = await resolveHour('2026-12-17', '06:30', 'MORNING_PRAYER');
+    const dec17MpText = dec17Mp.sections
+      .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+      .join('\n');
+    assert.ok(
+      dec17MpText.includes('Tâm hồn con, lạy Chúa, nguyện xin hướng lên Ngài, xin đến giải thoát con, vì bên Ngài con đang ẩn náu.'),
+      '2026-12-17 Morning Prayer must include exact ĐC 1'
+    );
+    assert.ok(
+      dec17MpText.includes('Lạy Chúa, xin thưởng công những kẻ trông đợi Ngài, xin cho lời tiên báo của ngôn sứ được mau thể hiện.'),
+      '2026-12-17 Morning Prayer must include exact ĐC 2'
+    );
+    assert.ok(
+      dec17MpText.includes('Lạy Chúa, xin mau mau trở lại, đừng chậm đến với dân con Ngài.'),
+      '2026-12-17 Morning Prayer must include exact ĐC 3'
+    );
+    assert.ok(
+      dec17MpText.includes('Từ ngàn xưa Chúa Cha đã sắp đặt chương trình cứu độ dân Người. Chúng ta hãy dâng lời nguyện xin:'),
+      '2026-12-17 Morning Prayer must include exact Lời cầu intro'
+    );
+    assert.ok(
+      dec17MpText.includes('Lạy Chúa, xin gìn giữ chúng con.'),
+      '2026-12-17 Morning Prayer must include exact Lời cầu response'
+    );
+    assert.ok(
+      dec17MpText.includes('Chúa đã hứa ban Đức Ki-tô, Đấng thánh hoá mọi người'),
+      '2026-12-17 Morning Prayer must include exact Lời cầu intention 1'
+    );
+    assert.ok(
+      dec17MpText.includes('mãi đến ngày Chúa Ki-tô vinh hiển giáng lâm.'),
+      '2026-12-17 Morning Prayer must include exact Lời cầu intention 4'
+    );
+    assert.equal(
+      dec17MpText.includes('Này Chúa sắp ngự đến, Người cầm đầu mọi vương đế trần gian'),
+      false,
+      '2026-12-17 Thursday Morning Prayer must NOT leak Monday antiphon'
+    );
+    assert.equal(
+      dec17MpText.includes('Lạy Cha, xin tỏ lòng nhân hậu với chúng con.'),
+      false,
+      '2026-12-17 Morning Prayer must NOT leak Odd Sunday morning intercessions'
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

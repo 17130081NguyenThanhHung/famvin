@@ -1856,6 +1856,7 @@ export async function resolveVerbatimPdfHourSections(params: {
             effectiveDay: day,
             calendarMonth: todayMonth,
             calendarDay: todayDay,
+            dayOfWeek,
             sundayCycle: effectiveSeasonal.sundayCycle,
           });
           const cleanAdventLabel =

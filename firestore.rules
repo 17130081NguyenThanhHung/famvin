@@ -143,6 +143,34 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidAnalyticsSummary(data) {
+      return data.keys().hasAll(['docKey', 'allTimeUniqueVisitors', 'allTimeSessions', 'countryCounts', 'languageCounts', 'dailyTraffic', 'updatedAt'])
+        && data.keys().hasOnly(['docKey', 'allTimeUniqueVisitors', 'allTimeSessions', 'countryCounts', 'languageCounts', 'dailyTraffic', 'updatedAt'])
+        && data.docKey is string && data.docKey == 'summary'
+        && data.allTimeUniqueVisitors is int && data.allTimeUniqueVisitors >= 0 && data.allTimeUniqueVisitors <= 10000000
+        && data.allTimeSessions is int && data.allTimeSessions >= 0 && data.allTimeSessions <= 100000000
+        && data.countryCounts is map && data.countryCounts.size() <= 250
+        && data.languageCounts is map && data.languageCounts.size() <= 30
+        && data.dailyTraffic is map && data.dailyTraffic.size() <= 400
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAnalyticsPresence(data) {
+      return data.keys().hasAll(['docKey', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['docKey', 'active', 'updatedAt'])
+        && data.docKey is string && data.docKey == 'presence'
+        && data.active is map && data.active.size() <= 500
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAnalyticsVisitors(data) {
+      return data.keys().hasAll(['docKey', 'entries', 'updatedAt'])
+        && data.keys().hasOnly(['docKey', 'entries', 'updatedAt'])
+        && data.docKey is string && data.docKey == 'visitors'
+        && data.entries is map && data.entries.size() <= 500
+        && data.updatedAt == request.time;
+    }
+
     function isValidLiturgyConfig(data, configId) {
       return data.keys().hasAll(['configKey', 'version', 'payload', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['configKey', 'version', 'payload', 'updatedBy', 'updatedAt'])
@@ -374,6 +402,78 @@ service cloud.firestore {
         ])
         && isAdmin();
       allow delete: if isValidDateKey(dateKey) && isSuperAdmin();
+    }
+
+    // Compact aggregated global visitor analytics (Admin-only read; bounded single-step telemetry writes)
+    match /analytics/summary {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isValidAnalyticsSummary(incoming())
+        && (
+          isAdmin()
+          || (incoming().allTimeUniqueVisitors <= 1
+            && incoming().allTimeSessions <= 1
+            && incoming().countryCounts.size() <= 1
+            && incoming().languageCounts.size() <= 1
+            && incoming().dailyTraffic.size() <= 1)
+        );
+      allow update: if isValidAnalyticsSummary(incoming())
+        && incoming().docKey == existing().docKey
+        && (
+          isAdmin()
+          || (incoming().diff(existing()).affectedKeys().hasOnly([
+              'docKey',
+              'allTimeUniqueVisitors',
+              'allTimeSessions',
+              'countryCounts',
+              'languageCounts',
+              'dailyTraffic',
+              'updatedAt'
+            ])
+            && incoming().allTimeUniqueVisitors >= existing().allTimeUniqueVisitors
+            && incoming().allTimeUniqueVisitors <= existing().allTimeUniqueVisitors + 1
+            && incoming().allTimeSessions >= existing().allTimeSessions
+            && incoming().allTimeSessions <= existing().allTimeSessions + 1
+            && incoming().countryCounts.diff(existing().countryCounts).removedKeys().size() == 0
+            && incoming().countryCounts.diff(existing().countryCounts).affectedKeys().size() <= 1
+            && incoming().languageCounts.diff(existing().languageCounts).removedKeys().size() == 0
+            && incoming().languageCounts.diff(existing().languageCounts).affectedKeys().size() <= 1
+            && incoming().dailyTraffic.diff(existing().dailyTraffic).removedKeys().size() == 0
+            && incoming().dailyTraffic.diff(existing().dailyTraffic).affectedKeys().size() <= 1)
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    match /analytics/presence {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isValidAnalyticsPresence(incoming())
+        && (isAdmin() || incoming().active.size() <= 1);
+      allow update: if isValidAnalyticsPresence(incoming())
+        && incoming().docKey == existing().docKey
+        && (
+          isAdmin()
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['docKey', 'active', 'updatedAt'])
+            && incoming().active.diff(existing().active).removedKeys().size() == 0
+            && incoming().active.diff(existing().active).affectedKeys().size() <= 1)
+        );
+      allow delete: if isSuperAdmin();
+    }
+
+    match /analytics/visitors {
+      allow get: if isAdmin();
+      allow list: if false;
+      allow create: if isValidAnalyticsVisitors(incoming())
+        && (isAdmin() || incoming().entries.size() <= 1);
+      allow update: if isValidAnalyticsVisitors(incoming())
+        && incoming().docKey == existing().docKey
+        && (
+          isAdmin()
+          || (incoming().diff(existing()).affectedKeys().hasOnly(['docKey', 'entries', 'updatedAt'])
+            && incoming().entries.diff(existing().entries).removedKeys().size() == 0
+            && incoming().entries.diff(existing().entries).affectedKeys().size() <= 1)
+        );
+      allow delete: if isSuperAdmin();
     }
   }
 }

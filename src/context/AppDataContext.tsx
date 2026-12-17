@@ -43,11 +43,14 @@ import {
   auth,
   fetchChunkedCmsFromServer,
   fetchCmsBundleFromServer,
+  fetchGlobalAnalyticsBundle,
   fetchRecentDailyAnalytics,
   FIRESTORE_UPGRADE_CONSOLE_URL,
   isSessionReadQuotaExhausted,
   publishChunkedCmsToFirestore,
+  recordGlobalVisitorSessionToCloud,
   resolveAndAutoLinkAdminRole,
+  sendPresenceHeartbeatToCloud,
   signInWithGoogle,
   signOutAccount,
   upsertDailyAnalyticsRecord,
@@ -69,6 +72,15 @@ import {
   recordLocalAnalyticsEvent,
   type DailyAnalyticsRecord,
 } from '../services/admin-analytics';
+import {
+  ensureAndTouchLocalVisitorSession,
+  loadLocalVisitorProfile,
+  markVisitorSessionSyncedToCloud,
+  PRESENCE_HEARTBEAT_INTERVAL_MS,
+  saveLocalVisitorProfile,
+  type GlobalAnalyticsBundle,
+  type LocalVisitorProfile,
+} from '../services/global-visitor-analytics';
 import {
   clearLocalLiturgicalCaches,
   countCachedDays,
@@ -221,9 +233,11 @@ interface AppDataContextValue {
   loginAdminGoogle: () => Promise<void>;
   logoutAdmin: () => Promise<void>;
   publishCmsToCloud: () => Promise<void>;
-  // Admin Daily Activity & Publication Analytics
+  // Admin Daily Activity & Global Community Analytics
   localAnalyticsMap: Record<string, DailyAnalyticsRecord>;
   cloudAnalyticsRecords: DailyAnalyticsRecord[];
+  globalAnalyticsBundle: GlobalAnalyticsBundle;
+  localVisitorProfile: LocalVisitorProfile | null;
   analyticsLoading: boolean;
   analyticsLastSyncedAt: string | null;
   refreshAnalytics: (options?: { force?: boolean }) => Promise<void>;
@@ -263,6 +277,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     () => loadLocalAnalyticsMap()
   );
   const [cloudAnalyticsRecords, setCloudAnalyticsRecords] = useState<DailyAnalyticsRecord[]>([]);
+  const [globalAnalyticsBundle, setGlobalAnalyticsBundle] = useState<GlobalAnalyticsBundle>({
+    summary: null,
+    presence: null,
+    visitors: null,
+  });
+  const [localVisitorProfile, setLocalVisitorProfile] = useState<LocalVisitorProfile | null>(
+    () => loadLocalVisitorProfile()
+  );
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsLastSyncedAt, setAnalyticsLastSyncedAt] = useState<string | null>(null);
 
@@ -336,11 +358,68 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  // Boot: record daily reader activity, hydrate local IndexedDB & manifest-first Firestore CMS snapshots
+  // Boot: record daily reader activity, anonymous session write (0 reads), hydrate local IndexedDB & manifest-first Firestore CMS snapshots
   useEffect(() => {
     let active = true;
     const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('USER_ACTIVITY');
     setLocalAnalyticsMap(nextAnalyticsMap);
+
+    // Lightweight anonymous visitor tracking & visibility-gated live presence heartbeat (0 Firestore reads)
+    const storedLang = (() => {
+      try {
+        return window.localStorage?.getItem('vincentian_language_v1') || undefined;
+      } catch {
+        return undefined;
+      }
+    })();
+    const sessionInit = ensureAndTouchLocalVisitorSession(storedLang);
+    let currentProfile = sessionInit.profile;
+    setLocalVisitorProfile(currentProfile);
+
+    if (sessionInit.shouldSyncSessionToCloud) {
+      void recordGlobalVisitorSessionToCloud({
+        profile: currentProfile,
+        isFirstEverCloudVisit: sessionInit.isFirstEverCloudVisit,
+        isNewDailyVisitor: sessionInit.isNewDailyVisitor,
+      }).then((ok) => {
+        if (ok && active) {
+          currentProfile = markVisitorSessionSyncedToCloud(currentProfile);
+          setLocalVisitorProfile(currentProfile);
+        }
+      });
+    }
+
+    let lastHeartbeatSentMs = 0;
+    const sendHeartbeatIfVisible = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      const nowMs = Date.now();
+      if (nowMs - lastHeartbeatSentMs < PRESENCE_HEARTBEAT_INTERVAL_MS - 10_000) {
+        return;
+      }
+      lastHeartbeatSentMs = nowMs;
+      currentProfile = saveLocalVisitorProfile({
+        ...currentProfile,
+        lastSeenMs: nowMs,
+      });
+      if (active) {
+        setLocalVisitorProfile(currentProfile);
+      }
+      void sendPresenceHeartbeatToCloud(currentProfile, nowMs);
+    };
+
+    sendHeartbeatIfVisible();
+    const heartbeatTimer = window.setInterval(
+      sendHeartbeatIfVisible,
+      PRESENCE_HEARTBEAT_INTERVAL_MS
+    );
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeatIfVisible();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     const unsub = onAuthStateChanged(auth, (u) => {
       if (!active) return;
@@ -480,6 +559,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       active = false;
+      window.clearInterval(heartbeatTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsub();
     };
   }, []);
@@ -552,16 +633,26 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     async (options?: { force?: boolean }) => {
       if (!adminAccess.canEditCms || !user) return;
       const force = Boolean(options?.force);
-      const ANALYTICS_REFRESH_COOLDOWN_MS = 5 * 60 * 1000;
+      const ANALYTICS_REFRESH_COOLDOWN_MS = 2 * 60 * 1000;
       const now = Date.now();
       if (!force && lastAnalyticsFetchMsRef.current > 0 && now - lastAnalyticsFetchMsRef.current < ANALYTICS_REFRESH_COOLDOWN_MS) {
         return;
       }
       setAnalyticsLoading(true);
       try {
-        const records = await fetchRecentDailyAnalytics(30, { force });
+        const [bundle, records] = await Promise.all([
+          fetchGlobalAnalyticsBundle({ force }),
+          fetchRecentDailyAnalytics(90, { force }),
+        ]);
         lastAnalyticsFetchMsRef.current = Date.now();
-        if (records.length > 0 || !isSessionReadQuotaExhausted()) {
+        if (
+          bundle.summary ||
+          bundle.presence ||
+          bundle.visitors ||
+          records.length > 0 ||
+          !isSessionReadQuotaExhausted()
+        ) {
+          setGlobalAnalyticsBundle(bundle);
           setCloudAnalyticsRecords(records);
           setAnalyticsLastSyncedAt(new Date().toISOString());
         }
@@ -579,6 +670,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!adminAccess.canEditCms || !user) {
       setCloudAnalyticsRecords([]);
+      setGlobalAnalyticsBundle({ summary: null, presence: null, visitors: null });
       setAnalyticsLastSyncedAt(null);
       lastAnalyticsFetchMsRef.current = 0;
     }
@@ -1177,6 +1269,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       publishCmsToCloud,
       localAnalyticsMap,
       cloudAnalyticsRecords,
+      globalAnalyticsBundle,
+      localVisitorProfile,
       analyticsLoading,
       analyticsLastSyncedAt,
       refreshAnalytics,
@@ -1221,6 +1315,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       publishCmsToCloud,
       localAnalyticsMap,
       cloudAnalyticsRecords,
+      globalAnalyticsBundle,
+      localVisitorProfile,
       analyticsLoading,
       analyticsLastSyncedAt,
       refreshAnalytics,

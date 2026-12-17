@@ -316,6 +316,75 @@
         }
       },
       "required": ["docId", "visibility", "orderIndex", "version", "record", "updatedBy", "updatedAt"]
+    },
+    "AnalyticsSummaryDoc": {
+      "title": "AnalyticsSummaryDoc",
+      "description": "Single compact aggregated global analytics summary (all-time unique visitors, all-time sessions, country/language distribution, and daily reader traffic).",
+      "type": "object",
+      "properties": {
+        "docKey": {
+          "type": "string",
+          "enum": ["summary"]
+        },
+        "allTimeUniqueVisitors": {
+          "type": "number"
+        },
+        "allTimeSessions": {
+          "type": "number"
+        },
+        "countryCounts": {
+          "type": "object"
+        },
+        "languageCounts": {
+          "type": "object"
+        },
+        "dailyTraffic": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docKey", "allTimeUniqueVisitors", "allTimeSessions", "countryCounts", "languageCounts", "dailyTraffic", "updatedAt"]
+    },
+    "AnalyticsPresenceDoc": {
+      "title": "AnalyticsPresenceDoc",
+      "description": "Single compact live presence document storing recent active visitor heartbeat timestamps (cleaned periodically to stay tiny).",
+      "type": "object",
+      "properties": {
+        "docKey": {
+          "type": "string",
+          "enum": ["presence"]
+        },
+        "active": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docKey", "active", "updatedAt"]
+    },
+    "AnalyticsVisitorsDoc": {
+      "title": "AnalyticsVisitorsDoc",
+      "description": "Single compact anonymized visitor ledger storing visitor code (#V-XXXX), country, timezone, language, visit count, and first/last visit timestamps (no PII).",
+      "type": "object",
+      "properties": {
+        "docKey": {
+          "type": "string",
+          "enum": ["visitors"]
+        },
+        "entries": {
+          "type": "object"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["docKey", "entries", "updatedAt"]
     }
   },
   "firestore": {
@@ -354,6 +423,18 @@
     "/analytics_daily/{dateKey}": {
       "schema": { "$ref": "#/entities/DailyAnalytics" },
       "description": "Admin-only daily user activity, CMS data entry, and cloud publication analytics keyed by YYYY-MM-DD."
+    },
+    "/analytics/summary": {
+      "schema": { "$ref": "#/entities/AnalyticsSummaryDoc" },
+      "description": "Admin-read compact aggregated global visitor summary (all-time unique visitors, sessions, country/language counts, daily reader traffic)."
+    },
+    "/analytics/presence": {
+      "schema": { "$ref": "#/entities/AnalyticsPresenceDoc" },
+      "description": "Admin-read compact live online presence heartbeat map."
+    },
+    "/analytics/visitors": {
+      "schema": { "$ref": "#/entities/AnalyticsVisitorsDoc" },
+      "description": "Admin-read compact anonymized visitor engagement ledger (no PII)."
     }
   }
 }

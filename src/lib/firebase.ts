@@ -3,11 +3,13 @@ import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
+  increment,
   initializeFirestore,
   limit,
   orderBy,
@@ -43,11 +45,26 @@ import {
   type AdminRoleRecord,
 } from '../services/admin-auth';
 import {
+  buildLocalDateKey,
   clampMetricCount,
   isValidAnalyticsDateKey,
   sanitizeDailyAnalyticsRecord,
   type DailyAnalyticsRecord,
 } from '../services/admin-analytics';
+import {
+  findStalePresenceKeys,
+  MAX_STORED_VISITORS,
+  normalizeAnalyticsLang,
+  normalizeCountryCode,
+  normalizeVisitorCode,
+  PRESENCE_STALE_CLEANUP_MS,
+  sanitizePresenceDoc,
+  sanitizeSummaryDoc,
+  sanitizeVisitorsDoc,
+  selectVisitorKeysToPrune,
+  type GlobalAnalyticsBundle,
+  type LocalVisitorProfile,
+} from '../services/global-visitor-analytics';
 
 export const FIRESTORE_UPGRADE_CONSOLE_URL = buildFirestoreUpgradeUrl(
   firebaseConfig.projectId,
@@ -1349,5 +1366,203 @@ export async function upsertDailyAnalyticsRecord(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+/**
+ * Ultra-lightweight session write for global community analytics (0 Firestore reads).
+ * Updates compact aggregated `analytics/summary` and `analytics/visitors` docs once per session.
+ */
+export async function recordGlobalVisitorSessionToCloud(params: {
+  profile: LocalVisitorProfile;
+  isFirstEverCloudVisit: boolean;
+  isNewDailyVisitor: boolean;
+  dateKey?: string;
+}): Promise<boolean> {
+  if (sessionWriteQuotaExhausted) return false;
+  const code = normalizeVisitorCode(params.profile.visitorCode);
+  if (!code) return false;
+  const dateKey = params.dateKey && isValidAnalyticsDateKey(params.dateKey)
+    ? params.dateKey
+    : buildLocalDateKey();
+  const countryCode = normalizeCountryCode(params.profile.countryCode);
+  const langCode = normalizeAnalyticsLang(params.profile.lang);
+  const safeTz = (params.profile.timezone || 'UTC').slice(0, 64);
+
+  try {
+    const summaryRef = doc(db, 'analytics', 'summary');
+    await setDoc(
+      summaryRef,
+      {
+        docKey: 'summary',
+        allTimeUniqueVisitors: increment(params.isFirstEverCloudVisit ? 1 : 0),
+        allTimeSessions: increment(1),
+        countryCounts: {
+          [countryCode]: increment(params.isFirstEverCloudVisit ? 1 : 0),
+        },
+        languageCounts: {
+          [langCode]: increment(params.isFirstEverCloudVisit ? 1 : 0),
+        },
+        dailyTraffic: {
+          [dateKey]: {
+            users: increment(params.isNewDailyVisitor ? 1 : 0),
+            sessions: increment(1),
+          },
+        },
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    const visitorsRef = doc(db, 'analytics', 'visitors');
+    await setDoc(
+      visitorsRef,
+      {
+        docKey: 'visitors',
+        entries: {
+          [code]: {
+            code,
+            country: countryCode,
+            tz: safeTz,
+            lang: langCode,
+            visits: Math.max(1, clampMetricCount(params.profile.visits)),
+            firstSeenMs: Math.floor(params.profile.firstSeenMs),
+            lastSeenMs: Math.floor(params.profile.lastSeenMs),
+          },
+        },
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return true;
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionWriteQuotaExhausted = true;
+      return false;
+    }
+    // Never interrupt liturgy reader UX on background telemetry failures
+    return false;
+  }
+}
+
+/**
+ * Lightweight live presence heartbeat write (0 Firestore reads).
+ * Called at most every 2 minutes and ONLY while the browser tab is visible.
+ */
+export async function sendPresenceHeartbeatToCloud(
+  profile: LocalVisitorProfile,
+  nowMs: number = Date.now()
+): Promise<boolean> {
+  if (sessionWriteQuotaExhausted) return false;
+  const code = normalizeVisitorCode(profile.visitorCode);
+  if (!code) return false;
+
+  try {
+    const presenceRef = doc(db, 'analytics', 'presence');
+    await setDoc(
+      presenceRef,
+      {
+        docKey: 'presence',
+        active: {
+          [code]: {
+            lastSeenMs: Math.floor(nowMs),
+            country: normalizeCountryCode(profile.countryCode),
+            lang: normalizeAnalyticsLang(profile.lang),
+          },
+        },
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+    return true;
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionWriteQuotaExhausted = true;
+    }
+    return false;
+  }
+}
+
+/**
+ * Lazy Admin-only fetch of the 3 compact aggregated analytics docs (3 getDocs total).
+ * Also prunes stale presence heartbeats (> 15 min) or overflow visitors (> 400) if present.
+ */
+export async function fetchGlobalAnalyticsBundle(
+  options?: { force?: boolean }
+): Promise<GlobalAnalyticsBundle> {
+  if (!auth.currentUser) {
+    return { summary: null, presence: null, visitors: null };
+  }
+  if (sessionReadQuotaExhausted && !options?.force) {
+    return { summary: null, presence: null, visitors: null };
+  }
+
+  try {
+    const [summarySnap, presenceSnap, visitorsSnap] = await Promise.all([
+      getDoc(doc(db, 'analytics', 'summary')),
+      getDoc(doc(db, 'analytics', 'presence')),
+      getDoc(doc(db, 'analytics', 'visitors')),
+    ]);
+    sessionReadQuotaExhausted = false;
+
+    const toIso = (val: unknown): string | null => {
+      if (val && typeof (val as { toDate?: unknown }).toDate === 'function') {
+        return ((val as { toDate: () => Date }).toDate()).toISOString();
+      }
+      return typeof val === 'string' ? val : null;
+    };
+
+    const rawSummary = summarySnap.exists() ? summarySnap.data() : null;
+    const rawPresence = presenceSnap.exists() ? presenceSnap.data() : null;
+    const rawVisitors = visitorsSnap.exists() ? visitorsSnap.data() : null;
+
+    const summary = rawSummary
+      ? sanitizeSummaryDoc({ ...rawSummary, updatedAt: toIso(rawSummary.updatedAt) })
+      : null;
+    const presence = rawPresence
+      ? sanitizePresenceDoc({ ...rawPresence, updatedAt: toIso(rawPresence.updatedAt) })
+      : null;
+    const visitors = rawVisitors
+      ? sanitizeVisitorsDoc({ ...rawVisitors, updatedAt: toIso(rawVisitors.updatedAt) })
+      : null;
+
+    // Best-effort background cleanup by Admin to keep presence & visitors docs tiny
+    if (!sessionWriteQuotaExhausted && presence) {
+      const staleKeys = findStalePresenceKeys(presence.active, Date.now(), PRESENCE_STALE_CLEANUP_MS);
+      if (staleKeys.length > 0) {
+        const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+        for (const k of staleKeys.slice(0, 100)) {
+          patch[`active.${k}`] = deleteField();
+        }
+        void updateDoc(doc(db, 'analytics', 'presence'), patch).catch(() => {});
+      }
+    }
+
+    if (!sessionWriteQuotaExhausted && visitors) {
+      const pruneKeys = selectVisitorKeysToPrune(visitors.entries, MAX_STORED_VISITORS);
+      if (pruneKeys.length > 0) {
+        const patch: Record<string, unknown> = { updatedAt: serverTimestamp() };
+        for (const k of pruneKeys.slice(0, 100)) {
+          patch[`entries.${k}`] = deleteField();
+        }
+        void updateDoc(doc(db, 'analytics', 'visitors'), patch).catch(() => {});
+      }
+    }
+
+    return { summary, presence, visitors };
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      console.warn('[analytics] Firestore daily read quota reached; using local analytics fallback.');
+      return { summary: null, presence: null, visitors: null };
+    }
+    if (
+      isOfflineOrUnavailableError(error) ||
+      (error instanceof Error && /permission|denied/i.test(error.message))
+    ) {
+      return { summary: null, presence: null, visitors: null };
+    }
+    handleFirestoreError(error, OperationType.GET, 'analytics/summary');
+  }
+}
+
 
 

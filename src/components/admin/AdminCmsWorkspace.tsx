@@ -219,6 +219,8 @@ export function AdminCmsWorkspace({
     publishCmsToCloud,
     localAnalyticsMap,
     cloudAnalyticsRecords,
+    globalAnalyticsBundle,
+    localVisitorProfile,
     analyticsLoading,
     analyticsLastSyncedAt,
     refreshAnalytics,
@@ -1111,6 +1113,8 @@ export function AdminCmsWorkspace({
           cloudSyncStatus={cloudSyncStatus}
           localAnalyticsMap={localAnalyticsMap}
           cloudAnalyticsRecords={cloudAnalyticsRecords}
+          globalAnalyticsBundle={globalAnalyticsBundle}
+          localVisitorProfile={localVisitorProfile}
           analyticsLoading={analyticsLoading}
           analyticsLastSyncedAt={analyticsLastSyncedAt}
           onRefreshAnalytics={refreshAnalytics}

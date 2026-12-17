@@ -165,6 +165,77 @@ export function makeMassDeletionId(slug: string): string {
   return `mass:${slug}`;
 }
 
+/**
+ * Normalizes legacy dev-only Vite asset URLs (`/src/assets/images/...`) stored in
+ * older Firestore / IndexedDB snapshots to production-safe `/images/...` public paths.
+ */
+export function normalizePublicAssetUrl(url: string | undefined): string | undefined {
+  if (typeof url !== 'string') return url;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('/src/assets/images/')) {
+    return `/images/${trimmed.slice('/src/assets/images/'.length)}`;
+  }
+  return url;
+}
+
+const OCR_VIET_VOWEL_WITH_DIACRITIC =
+  '(?:ươ|ướ|ườ|ưở|ưỡ|ượ|iê|iế|iề|iể|iễ|iệ|yê|yế|yề|yể|yễ|yệ|uô|uố|uồ|uổ|uỗ|uộ|ư|ứ|ừ|ử|ữ|ự|ơ|ớ|ờ|ở|ỡ|ợ|ă|ắ|ằ|ẳ|ẵ|ặ|â|ấ|ầ|ẩ|ẫ|ậ|ê|ế|ề|ể|ễ|ệ|ô|ố|ồ|ổ|ỗ|ộ|á|à|ả|ã|ạ|é|è|ẻ|ẽ|ẹ|í|ì|ỉ|ĩ|ị|ó|ò|ỏ|õ|ọ|ú|ù|ủ|ũ|ụ|ý|ỳ|ỷ|ỹ|ỵ)';
+
+const OCR_SPLIT_SYLLABLE_RE = new RegExp(
+  `(^|[\\s“"'(–—-])((?:ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđ]))\\s+(${OCR_VIET_VOWEL_WITH_DIACRITIC})(?:\\s+(ng|nh|ch|[nmtcpiuoy]))?(?=$|[\\s.,;:!?…”"')–—-])`,
+  'gi'
+);
+
+/**
+ * Repairs common Vietnamese OCR spacing artifacts (e.g. "Noi g ươ ng" -> "Noi gương",
+ * "chúng ta,và" -> "chúng ta, và") without altering legitimate Vietnamese words.
+ */
+export function cleanVietnameseOcrText(text: string): string {
+  if (!text || typeof text !== 'string') return text;
+  let cleaned = text
+    .replace(
+      OCR_SPLIT_SYLLABLE_RE,
+      (_match, lead: string, onset: string, vowel: string, coda?: string) =>
+        `${lead}${onset}${vowel}${coda ?? ''}`
+    )
+    .replace(/([a-zà-ỹđ]),([a-zà-ỹđ])/gi, '$1, $2')
+    .replace(/([a-zà-ỹđ]);([a-zà-ỹđ])/gi, '$1; $2')
+    .replace(/\bAnseLmo\b/g, 'Anselmo');
+  // Second pass handles chained split tokens like "g ươ ng" when adjacent to another split token
+  cleaned = cleaned.replace(
+    OCR_SPLIT_SYLLABLE_RE,
+    (_match, lead: string, onset: string, vowel: string, coda?: string) =>
+      `${lead}${onset}${vowel}${coda ?? ''}`
+  );
+  return cleaned;
+}
+
+function sanitizeSaintProfileForReader(saint: SaintProfile): SaintProfile {
+  const nextPortrait = normalizePublicAssetUrl(saint.portraitUrl);
+  const nextTranslations: SaintProfile['translations'] = {};
+  for (const [langCode, tr] of Object.entries(saint.translations ?? {})) {
+    if (!tr) continue;
+    nextTranslations[langCode] = {
+      ...tr,
+      shortBio: cleanVietnameseOcrText(tr.shortBio),
+      fullBiography: cleanVietnameseOcrText(tr.fullBiography),
+      famousQuote: tr.famousQuote ? cleanVietnameseOcrText(tr.famousQuote) : tr.famousQuote,
+    };
+  }
+  return {
+    ...saint,
+    portraitUrl: nextPortrait,
+    translations: nextTranslations,
+  };
+}
+
+function sanitizeLibraryBookForReader(book: LibraryBook): LibraryBook {
+  return {
+    ...book,
+    coverUrl: normalizePublicAssetUrl(book.coverUrl),
+  };
+}
+
 export function normalizeDeletedIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
@@ -506,18 +577,22 @@ export function hydrateCmsSnapshot(
       preserveDeletions: isInitialized,
       upgradeNewCatalogEntries: shouldUpgradeV2Catalog,
       newCatalogIds: V2_NEW_CATALOG_IDS,
-    }).filter((saint) => {
-      const viName = (saint.translations?.vi?.fullName ?? '').trim().toLowerCase();
-      const enName = (saint.translations?.en?.fullName ?? '').trim().toLowerCase();
-      if (
-        viName === 'hồ sơ thánh / chân phước mới' ||
-        enName === 'new saint / blessed profile'
-      ) {
-        return false;
-      }
-      return true;
-    }),
-    books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized, false, false),
+    })
+      .filter((saint) => {
+        const viName = (saint.translations?.vi?.fullName ?? '').trim().toLowerCase();
+        const enName = (saint.translations?.en?.fullName ?? '').trim().toLowerCase();
+        if (
+          viName === 'hồ sơ thánh / chân phước mới' ||
+          enName === 'new saint / blessed profile'
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .map(sanitizeSaintProfileForReader),
+    books: resolveEntityArray(defaults.books, snap.books, deletedSet, isInitialized, false, false).map(
+      sanitizeLibraryBookForReader
+    ),
     provinces: resolveEntityArray(defaults.provinces, snap.provinces, deletedSet, isInitialized, false, false),
     superiors: hydratedSuperiors,
     prayers: hydratedPrayers,

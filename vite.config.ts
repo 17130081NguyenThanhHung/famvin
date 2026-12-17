@@ -114,6 +114,21 @@ export default defineConfig(({command}) => {
               },
             },
             {
+              urlPattern: /\/data\/lectionary\/.*\.json$/i,
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'lectionary-json-cache',
+                networkTimeoutSeconds: 4,
+                expiration: {
+                  maxEntries: 20,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',
               options: {
@@ -168,6 +183,36 @@ export default defineConfig(({command}) => {
         },
       },
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('firebase')) return 'firebase-vendor';
+              if (id.includes('lucide-react')) return 'icons-vendor';
+              if (id.includes('react-dom') || id.includes('/react/')) return 'react-vendor';
+              return 'vendor';
+            }
+            if (
+              id.includes('/src/data/saints-biographies-') ||
+              id.includes('/src/data/saints-seed') ||
+              id.includes('/src/data/heritage-seed') ||
+              id.includes('/src/data/vincentian-daily-prayers')
+            ) {
+              return 'heritage-data';
+            }
+            if (
+              id.includes('/src/data/advent-liturgy-proper') ||
+              id.includes('/src/data/roman-vietnam-sanctorale') ||
+              id.includes('/src/data/liturgy-seed')
+            ) {
+              return 'liturgy-data';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

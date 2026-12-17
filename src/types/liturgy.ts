@@ -315,7 +315,8 @@ export interface MassReadingItem {
     | 'RESPONSORIAL_PSALM'
     | 'SECOND_READING'
     | 'GOSPEL_ACCLAMATION'
-    | 'GOSPEL';
+    | 'GOSPEL'
+    | 'COMMUNION_ANTIPHON';
   labelByLang: Record<string, string>;
   citationByLang: Record<string, string>;
   rubricIntroByLang?: Record<string, string>;

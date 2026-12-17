@@ -1,7 +1,8 @@
-import type {
-  KpvSanctoraleEntry,
-  PdfHourSection,
-  VerbatimHourResolution,
+import {
+  resolveVerbatimPdfHourSections,
+  type KpvSanctoraleEntry,
+  type PdfHourSection,
+  type VerbatimHourResolution,
 } from '../lib/kpv-book-loader';
 import {
   extractAntiphonsFromSections,
@@ -962,8 +963,6 @@ export async function assembleLiturgicalHour(
   hour: LiturgicalHourType,
   option?: InDayLiturgicalOption | null
 ): Promise<VerbatimHourResolution | null> {
-  const { resolveVerbatimPdfHourSections } = await import('../lib/kpv-book-loader');
-
   const isCommemoration = Boolean(option?.isCommemoration);
   const isSeasonalOption =
     isCommemoration ||

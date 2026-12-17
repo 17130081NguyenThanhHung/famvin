@@ -6,8 +6,8 @@ import type {
 } from '../types/heritage';
 import { VINCENTIAN_BOOKLET_PRAYERS } from './vincentian-daily-prayers';
 
-export const LIBRARY_COVER_IMAGE = '/src/assets/images/vincentian_library_manuscript_1795740440175.jpg';
-export const CHAPEL_PRAYER_IMAGE = '/src/assets/images/miraculous_medal_chapel_1795740438672.jpg';
+export const LIBRARY_COVER_IMAGE = '/images/vincentian_library_manuscript_1795740440175.jpg';
+export const CHAPEL_PRAYER_IMAGE = '/images/miraculous_medal_chapel_1795740438672.jpg';
 
 export const INITIAL_BOOKS: LibraryBook[] = [
   {

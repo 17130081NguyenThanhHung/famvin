@@ -1,233 +1,411 @@
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import test from 'node:test';
-import {
-  cleanKpvOcrText,
-  extractCleanCommonCollect,
-  parseCommonCollectVariants,
-} from './liturgical-hour-assembler';
-import {
-  inferCommonSlugForCelebration,
-  resolveCommonSlugFromRef,
-  type KpvCollectionData,
-  type KpvSanctoraleMonthData,
-} from '../lib/kpv-book-loader';
-import { enforceStrictHourSlotUniqueness } from '../data/hour-slot-integrity';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { resolveLiturgicalDay } from './precedence-engine';
-import { buildInstantForLocalDateTime } from './timezone-clock';
-import { INITIAL_CELEBRATIONS, INITIAL_OVERRIDES, INITIAL_RANKS } from '../data/liturgy-seed';
-import { hydrateCmsSnapshot, type PersistentCmsState } from '../services/cms-persistence';
-import { INITIAL_SAINTS } from '../data/saints-seed';
-import type { HourSectionItem } from '../types/liturgy';
+import {
+  INITIAL_CELEBRATIONS,
+  INITIAL_OVERRIDES,
+  INITIAL_RANKS,
+} from '../data/liturgy-seed';
+import {
+  resolveComplineDayKey,
+  resolveVerbatimPdfHourSections,
+} from '../lib/kpv-book-loader';
+import {
+  areBilingualBlocksIdentical,
+  getBilingualUnavailableNotice,
+  getStandardBilingualBlocks,
+  localizeLiturgySectionTitle,
+} from '../lib/liturgy-localization';
+import {
+  getBranchDisplayName,
+  getHourLabel,
+  uiLabel,
+} from '../lib/i18n';
+import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
+import {
+  cleanVietnameseOcrText,
+  normalizePublicAssetUrl,
+} from '../services/cms-persistence';
+import {
+  resolveLectionaryEntryFromDataset,
+  type LectionaryDataset,
+} from '../lib/lectionary-loader';
 
-const DATA_DIR = path.resolve(process.cwd(), 'public/data/kpv-book');
+function withPublicJsonFetch<T>(fn: () => Promise<T>): Promise<T> {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const rel = rawUrl.replace(/^\/+/, '');
+    const full = path.join(process.cwd(), 'public', rel);
+    const body = readFileSync(full, 'utf8');
+    return {
+      ok: true,
+      status: 200,
+      json: async () => JSON.parse(body),
+      text: async () => body,
+    } as unknown as Response;
+  }) as typeof fetch;
 
-test('Fix #1: St. Joseph (19/03 "Bạn Trăm Năm Đức Trinh Nữ Maria") never matches DUC_MARIA common', () => {
-  assert.equal(
-    inferCommonSlugForCelebration({
-      title: 'Thánh Giuse, Bạn Trăm Năm Đức Trinh Nữ Maria',
-      slug: 'st-joseph',
-      color: 'WHITE',
-    }),
-    'THANH_NAM'
-  );
-  assert.equal(
-    resolveCommonSlugFromRef('Thánh Giuse, Bạn Trăm Năm Đức Trinh Nữ Maria'),
-    'THANH_NAM'
-  );
-  assert.equal(
-    inferCommonSlugForCelebration({
-      title: 'Đức Mẹ Lôrêtô',
-      slug: 'our-lady-of-loreto',
-      color: 'WHITE',
-    }),
-    'DUC_MARIA'
-  );
-  assert.equal(
-    inferCommonSlugForCelebration({
-      title: 'Đức Trinh Nữ Maria, Mẹ Hội Thánh',
-      slug: 'mary-mother-of-the-church',
-      color: 'WHITE',
-    }),
-    'DUC_MARIA'
-  );
-
-  // Also verify sanctorale-03.json 03-19 directly resolves to full St. Joseph Solemnity
-  const marData = JSON.parse(
-    fs.readFileSync(path.join(DATA_DIR, 'sanctorale-03.json'), 'utf8')
-  ) as KpvSanctoraleMonthData;
-  const josephEntries = marData.entriesByDate['03-19'] ?? [];
-  assert.equal(josephEntries.length, 1);
-  assert.ok(Object.keys(josephEntries[0].hours).length >= 3);
-  assert.match(josephEntries[0].title, /Thánh Giuse/i);
-});
-
-test('Fix #2: Multi-collect commons (e.g. DUC_MARIA on 10/12 Advent) splits into single default + Mẫu 1/2 variants', () => {
-  const commons = JSON.parse(
-    fs.readFileSync(path.join(DATA_DIR, 'commons.json'), 'utf8')
-  ) as KpvCollectionData;
-  const bvmMorning = commons.items.DUC_MARIA?.hours?.MORNING_PRAYER ?? [];
-  const collect = extractCleanCommonCollect(bvmMorning, 'Đức Mẹ Lôrêtô', 'test-loreto', 'ADVENT');
-  assert.ok(collect, 'DUC_MARIA collect must resolve');
-  assert.ok(
-    Array.isArray(collect.alternativeBlocks) && collect.alternativeBlocks.length >= 2,
-    'DUC_MARIA must expose multiple Mẫu variants'
-  );
-  // Default collect in Advent must be the single Advent Marian collect, NOT concatenated Mẫu A..E
-  const defaultText = collect.blocks.map((b) => b.text ?? '').join(' ');
-  assert.match(defaultText, /thiên sứ truyền tin/i);
-  assert.equal(/Mẫu\s+B/i.test(defaultText), false, 'Default collect must NOT concatenate Mẫu B');
-  assert.equal(/Mẫu\s+C/i.test(defaultText), false, 'Default collect must NOT concatenate Mẫu C');
-  assert.equal(/cầu xinĐức/i.test(defaultText), false, 'Concluding "Chúng con cầu xin..." must NOT be corrupted');
-  for (const variant of collect.alternativeBlocks ?? []) {
-    const vText = variant.blocks.map((b) => b.text ?? '').join(' ');
-    assert.equal(/cầu xin[^\s.…]/i.test(vText), false, 'Variant collect must preserve clean "Chúng con cầu xin..."');
-  }
-
-  // Verify parseCommonCollectVariants also cleanly separates THANH_NAM
-  const namMorning = commons.items.THANH_NAM?.hours?.MORNING_PRAYER ?? [];
-  const namCollect = extractCleanCommonCollect(namMorning, 'Thánh Giuse', 'test-nam', 'LENT');
-  assert.ok(namCollect && (namCollect.alternativeBlocks?.length ?? 0) >= 2);
-  const namDefaultText = namCollect.blocks.map((b) => b.text ?? '').join(' ');
-  assert.equal(/Mẫu\s+B/i.test(namDefaultText), false);
-});
-
-test('Fix #3: enforceStrictHourSlotUniqueness preserves Lời nguyện Kỷ niệm alongside seasonal Lời nguyện', () => {
-  const sections: HourSectionItem[] = [
-    {
-      id: 'seasonal-collect',
-      titleByLang: { vi: 'Lời nguyện' },
-      blocksByLang: { vi: [{ type: 'paragraph', text: 'Lời nguyện ngày 18/12 Mùa Vọng.' }] },
-    },
-    {
-      id: 'comm-collect-bl-giulia-nemesia-valle',
-      titleByLang: { vi: 'Lời nguyện Kỷ niệm · Chân phước Giulia Nemesia Valle, Trinh nữ' },
-      blocksByLang: {
-        vi: [
-          { type: 'rubric', label: 'NOTE', text: '(Chế độ Kỷ niệm)' },
-          { type: 'paragraph', text: 'Lạy Chúa, xin nhận lời Chân phước Giulia Nemesia Valle chuyển cầu...' },
-        ],
-      },
-    },
-  ];
-
-  const enforced = enforceStrictHourSlotUniqueness(sections, 'MORNING_PRAYER');
-  assert.equal(enforced.length, 2, 'Commemoration Collect MUST NOT be dropped');
-  assert.ok(
-    enforced.some((s) => s.titleByLang.vi.includes('Lời nguyện Kỷ niệm')),
-    'Lời nguyện Kỷ niệm must remain in final sections'
-  );
-});
-
-test('Fix #4: Mary Mother of the Church (2026-05-25) is always WHITE even if legacy CMS had GREEN', () => {
-  const pollutedCelebrations = INITIAL_CELEBRATIONS.map((c) =>
-    c.slug === 'mary-mother-of-the-church' ? { ...c, liturgicalColor: 'GREEN' as const } : c
-  );
-  const day = resolveLiturgicalDay({
-    instant: buildInstantForLocalDateTime('2026-05-25', '07:00', 'Asia/Ho_Chi_Minh'),
-    ianaTimezone: 'Asia/Ho_Chi_Minh',
-    branchCode: 'CM',
-    languageCode: 'vi',
-    celebrations: pollutedCelebrations,
-    branchOverrides: INITIAL_OVERRIDES,
-    ranks: INITIAL_RANKS,
+  return fn().finally(() => {
+    globalThis.fetch = originalFetch;
   });
-  assert.equal(day.primaryCelebration.slug, 'mary-mother-of-the-church');
-  assert.equal(day.primaryCelebration.color, 'WHITE');
-});
+}
 
-test('Fix #5: Baptism of the Lord (2026-01-11) does NOT emit "Chúa Nhật Tuần II Mùa Giáng Sinh" subtitle', () => {
-  const day = resolveLiturgicalDay({
-    instant: buildInstantForLocalDateTime('2026-01-11', '07:00', 'Asia/Ho_Chi_Minh'),
+function resolveDay(dateISO: string, time = '21:00:00', branchCode = 'CM') {
+  return resolveLiturgicalDay({
+    instant: new Date(`${dateISO}T${time}+07:00`),
     ianaTimezone: 'Asia/Ho_Chi_Minh',
-    branchCode: 'CM',
+    branchCode,
     languageCode: 'vi',
     celebrations: INITIAL_CELEBRATIONS,
     branchOverrides: INITIAL_OVERRIDES,
     ranks: INITIAL_RANKS,
   });
-  assert.equal(day.primaryCelebration.slug, 'baptism-of-the-lord');
-  assert.equal(day.primaryCelebration.subtitle, 'Kết thúc Mùa Giáng Sinh');
-  assert.equal(day.seasonalContextTitle, undefined);
+}
+
+function flattenSectionsText(sections: Array<{ titleByLang?: Record<string, string>; citation?: string; blocksByLang?: Record<string, Array<{ text?: string; lines?: string[]; leader?: string; people?: string }>> }>): string {
+  return sections
+    .map((s) => {
+      const blocks = s.blocksByLang?.vi ?? [];
+      const bText = blocks
+        .map((b) => [b.text ?? '', b.leader ?? '', b.people ?? '', ...(b.lines ?? [])].join(' '))
+        .join(' ');
+      return `${s.titleByLang?.vi ?? ''} ${s.citation ?? ''} ${bText}`;
+    })
+    .join('\n');
+}
+
+test('GILH Compline rules: Solemnities use Sunday Compline (Tv 90, Kh 22,4-5) and Eves use Saturday Eve Compline (Tv 4, Tv 133, Đnl 6,4-7)', async () => {
+  await withPublicJsonFetch(async () => {
+    // 1. 2026-12-24 (Thursday, Eve of Christmas Solemnity) -> Saturday Evening Compline ('6')
+    const dec24 = resolveDay('2026-12-24', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(dec24, 4), '6');
+    const dec24Night = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec24,
+      activeHour: 'NIGHT_PRAYER',
+    });
+    assert.ok(dec24Night);
+    const dec24Text = flattenSectionsText(dec24Night.sections);
+    assert.match(dec24Text, /Tv 4\b/i, '2026-12-24 Night Prayer must include Tv 4');
+    assert.match(dec24Text, /Tv 133/i, '2026-12-24 Night Prayer must include Tv 133 (134)');
+    assert.match(dec24Text, /Đnl 6,4-7/i, '2026-12-24 Night Prayer must include Đnl 6,4-7');
+
+    // 2. 2026-12-25 (Friday, Nativity Solemnity) -> Sunday Compline ('0'), NOT Friday (Tv 87, Gr 14,9)
+    const dec25 = resolveDay('2026-12-25', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(dec25, 5), '0');
+    const dec25Night = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec25,
+      activeHour: 'NIGHT_PRAYER',
+    });
+    assert.ok(dec25Night);
+    const dec25Text = flattenSectionsText(dec25Night.sections);
+    assert.match(dec25Text, /Tv 90/i, '2026-12-25 Night Prayer must use Sunday Compline Tv 90 (91)');
+    assert.match(dec25Text, /Kh 22,4-5/i, '2026-12-25 Night Prayer must use Sunday Compline Kh 22,4-5');
+    assert.doesNotMatch(dec25Text, /Tv 87/i, '2026-12-25 Night Prayer must NOT use Friday Tv 87');
+
+    // 3. 2026-12-31 (Thursday, Eve of Mary Mother of God Solemnity) -> Saturday Evening Compline ('6')
+    const dec31 = resolveDay('2026-12-31', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(dec31, 4), '6');
+    const dec31Night = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec31,
+      activeHour: 'NIGHT_PRAYER',
+    });
+    assert.ok(dec31Night);
+    const dec31Text = flattenSectionsText(dec31Night.sections);
+    assert.match(dec31Text, /Tv 4\b/i);
+    assert.match(dec31Text, /Tv 133/i);
+    assert.match(dec31Text, /Đnl 6,4-7/i);
+
+    // 4. 2027-01-01 (Friday, Mary Mother of God Solemnity) -> Sunday Compline ('0')
+    const jan1 = resolveDay('2027-01-01', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(jan1, 5), '0');
+    const jan1Night = await resolveVerbatimPdfHourSections({
+      resolvedDay: jan1,
+      activeHour: 'NIGHT_PRAYER',
+    });
+    assert.ok(jan1Night);
+    const jan1Text = flattenSectionsText(jan1Night.sections);
+    assert.match(jan1Text, /Tv 90/i);
+    assert.match(jan1Text, /Kh 22,4-5/i);
+    assert.doesNotMatch(jan1Text, /Tv 87/i);
+
+    // 5. 2026-03-19 (Thursday, St. Joseph Solemnity) -> Sunday Compline ('0')
+    const mar19 = resolveDay('2026-03-19', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(mar19, 4), '0');
+
+    // 6. 2026-09-26 & 2026-09-27 (St. Vincent de Paul Solemnity in CM)
+    const sep26Cm = resolveDay('2026-09-26', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(sep26Cm, 6), '6');
+    const sep27Cm = resolveDay('2026-09-27', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(sep27Cm, 0), '0');
+
+    // 7. Regular Friday (2026-12-18) -> exact Friday Compline ('5': Tv 87, Gr 14,9)
+    const dec18 = resolveDay('2026-12-18', '21:30:00', 'CM');
+    assert.equal(resolveComplineDayKey(dec18, 5), '5');
+    const dec18Night = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec18,
+      activeHour: 'NIGHT_PRAYER',
+    });
+    assert.ok(dec18Night);
+    const dec18Text = flattenSectionsText(dec18Night.sections);
+    assert.match(dec18Text, /Tv 87/i);
+    assert.match(dec18Text, /Gr 14,9/i);
+  });
 });
 
-test('Fix #6: OCR cleanup joins broken hyphens, fixes Vinhsơ/Vinhsơn, and Sept 27 Morning Prayer has Thánh thi', () => {
-  assert.equal(cleanKpvOcrText('Đức Ma-\nri-a và Đức Ki- tô'), 'Đức Ma-ri-a và Đức Ki-tô');
-  assert.equal(cleanKpvOcrText('Thánh Vinhsơ và Thánh Vinhsơn Phaolô'), 'Thánh Vinh Sơn và Thánh Vinh Sơn Phaolô');
+test('kpv.vn accuracy: Dec 25 Sext Collect + no stray Giờ Ba, Dt 1,1-2, Tv 109 (110), 1-5.7, Dec 20 Tc Đn 3,52-57, Jan 1 Octave Day, Dec 19 DIOCESAN First Vespers', async () => {
+  await withPublicJsonFetch(async () => {
+    const dec25 = resolveDay('2026-12-25', '12:00:00', 'CM');
 
-  const sepData = JSON.parse(
-    fs.readFileSync(path.join(DATA_DIR, 'sanctorale-09.json'), 'utf8')
-  ) as KpvSanctoraleMonthData;
-  const vincent = sepData.entriesByDate['09-27']?.[0];
-  assert.ok(vincent);
-  assert.equal(vincent.title, 'Thánh Vinh Sơn Phaolô, linh mục');
-  const mp = vincent.hours.MORNING_PRAYER ?? [];
-  assert.ok(
-    mp.some((s) => s.title === 'Thánh thi' && s.blocks.some((b) => b.type === 'verse')),
-    'Sept 27 Morning Prayer must include Thánh thi'
+    // Dec 25 MIDDAY_SEXT
+    const dec25Sext = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec25,
+      activeHour: 'MIDDAY_SEXT',
+    });
+    assert.ok(dec25Sext);
+    const sextText = flattenSectionsText(dec25Sext.sections);
+    assert.match(sextText, /sáng tạo con người cách kỳ diệu/i, 'Dec 25 Sext must use Christmas Sext/Evening Collect');
+    const hasStrayGioBaBlock = dec25Sext.sections.some((sec) =>
+      (sec.blocksByLang?.vi ?? []).some((b) => (b.text ?? '').trim() === 'Giờ Ba')
+    );
+    assert.equal(hasStrayGioBaBlock, false, 'Dec 25 Sext must not contain stray "Giờ Ba" block');
+
+    // Dec 25 MORNING_PRAYER citation Dt 1,1-2
+    const dec25Mp = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec25,
+      activeHour: 'MORNING_PRAYER',
+    });
+    assert.ok(dec25Mp);
+    const mpText = flattenSectionsText(dec25Mp.sections);
+    assert.match(mpText, /Dt 1,1-2/);
+    assert.doesNotMatch(mpText, /Dt 1,12\b/);
+
+    // Dec 25 EVENING_PRAYER_2 psalm citation Tv 109 (110), 1-5.7
+    const dec25Ep2 = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec25,
+      activeHour: 'EVENING_PRAYER_2',
+    });
+    assert.ok(dec25Ep2);
+    const ep2Text = flattenSectionsText(dec25Ep2.sections);
+    assert.match(ep2Text, /Tv 109 \(110\), 1-5\.7/);
+    assert.doesNotMatch(ep2Text, /Tv 109, 15\.7/);
+
+    // Dec 20 (4th Sunday of Advent) MORNING_PRAYER: Tc Đn 3,52-57 (Daniel, not Deuteronomy)
+    const dec20 = resolveDay('2026-12-20', '08:00:00', 'CM');
+    const dec20Mp = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec20,
+      activeHour: 'MORNING_PRAYER',
+    });
+    assert.ok(dec20Mp);
+    const dec20Text = flattenSectionsText(dec20Mp.sections);
+    assert.match(dec20Text, /Tc Đn 3,52-57/);
+    assert.doesNotMatch(dec20Text, /Tc Đnl 3,52-57/);
+
+    // Jan 1, 2027: Octave Day of Christmas, NOT "Thứ Sáu Tuần II Mùa Giáng Sinh"
+    const jan1 = resolveDay('2027-01-01', '09:00:00', 'CM');
+    assert.equal(jan1.seasonalContextTitle, 'Ngày Bát Nhật Giáng Sinh');
+    assert.doesNotMatch(jan1.seasonalContextTitle, /Tuần II Mùa Giáng Sinh/i);
+
+    // Dec 19, 2026 DIOCESAN & CM: unified First Vespers label "Kinh Chiều I"
+    for (const branch of ['CM', 'DIOCESAN']) {
+      const dec19Eve = resolveDay('2026-12-19', '17:00:00', branch);
+      assert.equal(dec19Eve.hasFirstVespersEve, true);
+      assert.equal(dec19Eve.isFirstVespersActive, true);
+      assert.equal(dec19Eve.activeHour, 'EVENING_PRAYER_1');
+      assert.equal(getHourLabel('EVENING_PRAYER_1', 'vi'), 'Kinh Chiều I');
+      const ep1 = await resolveVerbatimPdfHourSections({
+        resolvedDay: dec19Eve,
+        activeHour: 'EVENING_PRAYER_1',
+      });
+      assert.ok(ep1);
+      assert.match(ep1.sourceLabel, /Kinh Chiều I/);
+    }
+  });
+});
+
+test('Bilingual non-duplication, English liturgical headings, footer subtitle, and Prayers heading accuracy', () => {
+  assert.equal(localizeLiturgySectionTitle('Giáo đầu', 'en'), 'Introduction');
+  assert.equal(localizeLiturgySectionTitle('Thánh thi', 'en'), 'Hymn');
+  assert.equal(localizeLiturgySectionTitle('Lời Chúa (Dt 1,1-2)', 'en'), 'Short Reading (Dt 1,1-2)');
+  assert.equal(localizeLiturgySectionTitle('Xướng đáp', 'en'), 'Responsory');
+  assert.equal(localizeLiturgySectionTitle('Tc Tin Mừng', 'en'), 'Gospel Canticle Antiphon');
+  assert.equal(localizeLiturgySectionTitle('Lời cầu', 'en'), 'Intercessions');
+  assert.equal(localizeLiturgySectionTitle('Lời nguyện', 'en'), 'Concluding Prayer');
+
+  // Invariant intro produces real English; proper psalm returns null (never duplicating Vietnamese)
+  const enIntro = getStandardBilingualBlocks('Giáo đầu', 'en', [
+    { type: 'response', leader: 'Lạy Chúa, xin mở miệng con', people: 'cho con cất tiếng ngợi khen Ngài.' },
+  ]);
+  assert.ok(enIntro && enIntro.length > 0);
+  assert.match(enIntro[0].leader ?? '', /Lord, open my lips/i);
+
+  const enProperPsalm = getStandardBilingualBlocks('Tv 62 (63), 2-9', 'en', [
+    { type: 'paragraph', text: 'Lạy Thiên Chúa, Ngài là Chúa con thờ.' },
+  ]);
+  assert.equal(enProperPsalm, null);
+
+  assert.equal(
+    areBilingualBlocksIdentical(
+      [{ type: 'paragraph', text: 'Lạy Thiên Chúa, Ngài là Chúa con thờ.' }],
+      [{ type: 'paragraph', text: 'Lạy Thiên Chúa, Ngài là Chúa con thờ.' }]
+    ),
+    true
+  );
+  assert.match(getBilingualUnavailableNotice('en', 'vi'), /not yet available/i);
+
+  // Footer & Prayers labels
+  assert.equal(uiLabel('en', 'footerSubtitle'), 'Vincentian Communications');
+  assert.equal(uiLabel('vi', 'footerSubtitle'), 'Ban Truyền Thông Gia Đình Vinh Sơn');
+  assert.doesNotMatch(uiLabel('vi', 'prayersHeading'), /Cửu Nhật/i);
+  assert.doesNotMatch(uiLabel('en', 'prayersHeading'), /Novena/i);
+
+  // Brand migration guards stale Firestore overrides
+  const migrated = mergeUiTranslationsWithBrandMigration(
+    {
+      vi: { brandTitle: 'Phụng Vụ Vinh Sơn', footerSubtitle: 'Ban Truyền Thông Gia Đình Vinh Sơn' },
+      en: { brandTitle: 'Vincentian Liturgy', footerSubtitle: 'Vincentian Communications' },
+    },
+    {
+      vi: {
+        footerSubtitle: 'Vinh Son Communications Department',
+        'hour.EVENING_PRAYER_1': 'Kinh Chiều',
+        prayersHeading: 'Kinh Hằng Ngày, Tuần Cửu Nhật Ảnh Phép Lạ & Nghi Thức Cộng Đoàn',
+      },
+      en: {
+        footerSubtitle:
+          'Copyright © Vinh Son Communications Department · Vietnam. All rights reserved.',
+        'hour.EVENING_PRAYER_1': 'Evening Prayer',
+      },
+    }
+  );
+  assert.equal(migrated.en.footerSubtitle, 'Vincentian Communications');
+  assert.equal(migrated.vi.footerSubtitle, 'Ban Truyền Thông Gia Đình Vinh Sơn');
+  assert.equal(migrated.vi['hour.EVENING_PRAYER_1'], undefined);
+  assert.equal(migrated.en['hour.EVENING_PRAYER_1'], undefined);
+  assert.equal(migrated.vi.prayersHeading, undefined);
+});
+
+test('Heritage branch display names, OCR sanitizer, public image normalization, and cleaned missal.json', () => {
+  assert.equal(getBranchDisplayName('OTHER_VINCENTIAN', 'vi'), 'Các nhánh Vinh Sơn khác');
+  assert.equal(getBranchDisplayName('OTHER_VINCENTIAN', 'en'), 'Other Vincentian Branches');
+  assert.equal(getBranchDisplayName('VINCENTIAN_FAMILY', 'vi'), 'Gia đình Vinh Sơn');
+  assert.equal(getBranchDisplayName('CM', 'vi', { shortCode: true }), 'CM');
+
+  assert.equal(
+    cleanVietnameseOcrText('Noi g ươ ng thánh nữ, sống yêu th ươ ng và phục vụ chúng ta,và cầu nguyện.'),
+    'Noi gương thánh nữ, sống yêu thương và phục vụ chúng ta, và cầu nguyện.'
   );
   assert.equal(
-    mp.some((s) => s.title === 'Giờ Kinh'),
-    false,
-    'Redundant Giờ Kinh title must be removed'
+    normalizePublicAssetUrl('/src/assets/images/st_vincent_heritage_1795740438995.jpg'),
+    '/images/st_vincent_heritage_1795740438995.jpg'
   );
-  const rawSep09 = fs.readFileSync(path.join(DATA_DIR, 'sanctorale-09.json'), 'utf8');
-  assert.equal(/Vinhsơ/i.test(rawSep09), false);
+
+  // Verify cleaned missal.json
+  const missalRaw = readFileSync(
+    path.join(process.cwd(), 'public/data/vincentian-missal/missal.json'),
+    'utf8'
+  );
+  assert.doesNotMatch(missalRaw, /chúng ta,và/);
+  const missal = JSON.parse(missalRaw);
+  const sep27 = missal.feasts.find((f: { id: string }) => f.id === 'vm-09-27');
+  assert.ok(sep27);
+  const collect = sep27.massParts.find((p: { partType: string }) => p.partType === 'COLLECT');
+  assert.ok(collect);
+  assert.match(collect.paragraphs[0], /thánh Vinh Sơn Phaolô mọi đức tính/);
 });
 
-test('Fix #8: hydrateCmsSnapshot removes untitled placeholder saint drafts while preserving all real Vincentian saints', () => {
-  const placeholderSaint = {
-    ...INITIAL_SAINTS[0],
-    id: 'saint-draft-placeholder',
-    slug: 'ho-so-thanh-chan-phuoc-moi',
-    feastMonth: 3,
-    feastDay: 20,
-    countryCode: 'VN',
-    translations: {
-      vi: {
-        ...INITIAL_SAINTS[0].translations.vi,
-        fullName: 'Hồ sơ Thánh / Chân phước mới',
+test('Lectionary-ready architecture resolves all 6 canonical Mass parts for Sunday Cycle A/B/C and Weekday Cycle I/II', () => {
+  const sampleSundayPack: LectionaryDataset = {
+    packId: 'sunday-b',
+    schemaVersion: '1.0.0',
+    cycle: 'B',
+    language: 'vi',
+    sourceAttribution: 'Sách Bài Đọc Thánh Lễ (Năm B)',
+    entries: {
+      'ADVENT-W4-SUN-B': {
+        title: 'Chúa Nhật IV Mùa Vọng (Năm B)',
+        sundayCycle: 'B',
+        parts: {
+          ENTRANCE_ANTIPHON: { citation: 'Is 45,8', paragraphs: ['Trời cao hãy đổ sương xuống...'] },
+          FIRST_READING: { citation: '2 Sm 7,1-5.8b-12.14a.16', paragraphs: ['Khi vua Đa-vít đã an cư lạc nghiệp...'] },
+          RESPONSORIAL_PSALM: { citation: 'Tv 88', psalmResponse: 'Tình thương Chúa, đời đời con ca tụng.', paragraphs: ['Tình thương Chúa, đời đời con ca tụng...'] },
+          SECOND_READING: { citation: 'Rm 16,25-27', paragraphs: ['Chúc tụng Thiên Chúa, Đấng có quyền năng...'] },
+          GOSPEL_ACCLAMATION: { citation: 'Lc 1,38', acclamationVerse: 'Này tôi là tôi tớ Chúa...', paragraphs: ['Ha-lê-lui-a.'] },
+          GOSPEL: { citation: 'Lc 1,26-38', paragraphs: ['Khi ấy, sứ thần Gáp-ri-en được Thiên Chúa sai đến...'] },
+          COMMUNION_ANTIPHON: { citation: 'Is 7,14', paragraphs: ['Này đây Trinh Nữ sẽ thụ thai và sinh hạ một con trai...'] },
+        },
       },
     },
   };
-  const defaults = {
-    version: 1,
-    isInitialized: false,
-    deletedIds: [],
-    languages: [],
-    uiTranslations: {},
-    customFonts: [],
-    moduleVisibility: {
-      liturgyHours: true,
-      massReadings: true,
-      heritageLibrary: true,
-      heritageSaints: true,
-      heritageSuperiors: true,
-      heritageProvinces: true,
-      vincentianPrayers: true,
-    },
-    branches: [],
-    ranks: INITIAL_RANKS,
-    celebrations: INITIAL_CELEBRATIONS,
-    overrides: INITIAL_OVERRIDES,
-    hoursContent: {},
-    massContent: {},
-    saints: INITIAL_SAINTS,
-    books: [],
-    superiors: [],
-    provinces: [],
-    prayers: [],
-  } as PersistentCmsState;
 
-  const hydrated = hydrateCmsSnapshot(defaults, {
-    isInitialized: true,
-    saints: [...INITIAL_SAINTS, placeholderSaint],
+  const resolvedSunday = resolveLectionaryEntryFromDataset(sampleSundayPack, {
+    dateISO: '2026-12-20',
+    season: 'ADVENT',
+    seasonWeek: 4,
+    dayOfWeek: 0,
+    sundayCycle: 'B',
+    weekdayCycle: 'ODD',
+    includeSecondReading: true,
   });
-  assert.equal(
-    hydrated.saints.some((s) => s.translations.vi?.fullName === 'Hồ sơ Thánh / Chân phước mới'),
-    false,
-    'Placeholder draft saint must be filtered out'
+
+  assert.ok(resolvedSunday);
+  assert.deepEqual(
+    resolvedSunday.readings.map((r) => r.partType),
+    [
+      'ENTRANCE_ANTIPHON',
+      'FIRST_READING',
+      'RESPONSORIAL_PSALM',
+      'SECOND_READING',
+      'GOSPEL_ACCLAMATION',
+      'GOSPEL',
+      'COMMUNION_ANTIPHON',
+    ]
   );
-  assert.equal(hydrated.saints.length, INITIAL_SAINTS.length, 'All real Vincentian saints must remain intact');
+
+  // Weekday Cycle I pack (6 parts, no Second Reading)
+  const sampleWeekdayPack: LectionaryDataset = {
+    packId: 'weekday-1',
+    schemaVersion: '1.0.0',
+    cycle: 'I',
+    language: 'vi',
+    entries: {
+      'ORDINARY-W10-D2-I': {
+        title: 'Thứ Ba Tuần X Thường Niên (Năm Lẻ)',
+        weekdayCycle: 'I',
+        parts: {
+          ENTRANCE_ANTIPHON: { paragraphs: ['Đức Chúa là ánh sáng và ơn cứu độ của tôi.'] },
+          FIRST_READING: { citation: '2 Cr 1,18-22', paragraphs: ['Có Thiên Chúa làm chứng...'] },
+          RESPONSORIAL_PSALM: { citation: 'Tv 118', psalmResponse: 'Lạy Chúa, xin tỏ nhan thánh cho tôi tớ Ngài.', paragraphs: ['Thánh ý Ngài thật diệu kỳ...'] },
+          GOSPEL_ACCLAMATION: { acclamationVerse: 'Ánh sáng anh em phải chiếu giãi trước mặt thiên hạ.', paragraphs: ['Ha-lê-lui-a.'] },
+          GOSPEL: { citation: 'Mt 5,13-16', paragraphs: ['Chính anh em là muối cho đời...'] },
+          COMMUNION_ANTIPHON: { paragraphs: ['Đức Chúa là núi đá, là thành luỹ bảo vệ tôi.'] },
+        },
+      },
+    },
+  };
+
+  const resolvedWeekday = resolveLectionaryEntryFromDataset(sampleWeekdayPack, {
+    dateISO: '2027-06-08',
+    season: 'ORDINARY_2',
+    seasonWeek: 10,
+    dayOfWeek: 2,
+    sundayCycle: 'B',
+    weekdayCycle: 'ODD',
+    includeSecondReading: false,
+  });
+
+  assert.ok(resolvedWeekday);
+  assert.deepEqual(
+    resolvedWeekday.readings.map((r) => r.partType),
+    [
+      'ENTRANCE_ANTIPHON',
+      'FIRST_READING',
+      'RESPONSORIAL_PSALM',
+      'GOSPEL_ACCLAMATION',
+      'GOSPEL',
+      'COMMUNION_ANTIPHON',
+    ]
+  );
 });

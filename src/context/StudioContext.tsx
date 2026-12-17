@@ -232,7 +232,10 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   };
 
   const resetTypographyDefaults = () => {
-    updatePrefs(getDefaultTypographyPatch());
+    updatePrefs({
+      ...getDefaultTypographyPatch(),
+      bilingualEnabled: false,
+    });
   };
 
   const palette = THEME_PALETTES[prefs.themePresetSlug] ?? THEME_PALETTES['warm-sepia'];

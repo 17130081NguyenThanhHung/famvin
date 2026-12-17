@@ -25,6 +25,7 @@ interface StructuredLiturgyRendererProps {
   enablePsalmodyClosure?: boolean;
   overrideLang?: string;
   overrideShowRubrics?: boolean;
+  secondaryUnavailableNotice?: string;
 }
 
 function SafeInlineText({
@@ -519,6 +520,7 @@ export function StructuredLiturgyRenderer({
   enablePsalmodyClosure = true,
   overrideLang,
   overrideShowRubrics,
+  secondaryUnavailableNotice,
 }: StructuredLiturgyRendererProps) {
   const { prefs } = useStudio();
   const effectiveLang = overrideLang ?? prefs.primaryLanguage;
@@ -600,11 +602,12 @@ export function StructuredLiturgyRenderer({
     [normalizedSecondary]
   );
 
+  const hasSecondaryContent = Boolean(normalizedSecondary && normalizedSecondary.length > 0);
   const isBilingual =
     !overrideLang &&
     prefs.bilingualEnabled &&
-    Boolean(normalizedSecondary && normalizedSecondary.length > 0) &&
-    prefs.secondaryLanguage !== prefs.primaryLanguage;
+    prefs.secondaryLanguage !== prefs.primaryLanguage &&
+    (hasSecondaryContent || Boolean(secondaryUnavailableNotice));
 
   if (!isBilingual) {
     return (
@@ -661,24 +664,60 @@ export function StructuredLiturgyRenderer({
               {secondaryLangLabel}
             </div>
           )}
-          <div className="space-y-1">
-            {(normalizedSecondary ?? []).map((block, idx) => (
-              <SingleBlockView
-                key={idx}
-                block={block}
-                lang={prefs.secondaryLanguage}
-                showRubrics={prefs.showRubrics}
-                readingLayout={prefs.readingLayout}
-                fallbackIntercessionResponse={secondaryIntercessionResp}
-              />
-            ))}
-          </div>
+          {hasSecondaryContent ? (
+            <div className="space-y-1">
+              {(normalizedSecondary ?? []).map((block, idx) => (
+                <SingleBlockView
+                  key={idx}
+                  block={block}
+                  lang={prefs.secondaryLanguage}
+                  showRubrics={prefs.showRubrics}
+                  readingLayout={prefs.readingLayout}
+                  fallbackIntercessionResponse={secondaryIntercessionResp}
+                />
+              ))}
+            </div>
+          ) : (
+            <p
+              data-testid="bilingual-secondary-unavailable"
+              className="text-xs sm:text-sm italic leading-relaxed py-2"
+              style={{ color: 'var(--v-text-muted)' }}
+            >
+              {secondaryUnavailableNotice}
+            </p>
+          )}
         </div>
       </div>
     );
   }
 
-  // INTERLEAVED bilingual mode: pair block-by-block
+  // INTERLEAVED bilingual mode: pair block-by-block (or show single concise notice if translation unavailable)
+  if (!hasSecondaryContent && secondaryUnavailableNotice) {
+    return (
+      <div className="space-y-2">
+        <div className="space-y-1">
+          {normalizedPrimary.map((block, idx) => (
+            <SingleBlockView
+              key={idx}
+              block={block}
+              lang={prefs.primaryLanguage}
+              showRubrics={prefs.showRubrics}
+              readingLayout={prefs.readingLayout}
+              fallbackIntercessionResponse={primaryIntercessionResp}
+            />
+          ))}
+        </div>
+        <p
+          data-testid="bilingual-secondary-unavailable"
+          className="text-xs italic leading-relaxed pt-1"
+          style={{ color: 'var(--v-text-muted)' }}
+        >
+          {secondaryUnavailableNotice}
+        </p>
+      </div>
+    );
+  }
+
   const maxLen = Math.max(normalizedPrimary.length, normalizedSecondary?.length ?? 0);
   return (
     <div className="space-y-4">

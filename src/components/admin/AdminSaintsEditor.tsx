@@ -14,7 +14,11 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
-import { CANONIZATION_RANK_NAMES, pickLocalized } from '../../lib/i18n';
+import {
+  CANONIZATION_RANK_NAMES,
+  getBranchDisplayName,
+  pickLocalized,
+} from '../../lib/i18n';
 import {
   estimateDataUrlBytes,
   optimizePortraitImageFile,
@@ -971,7 +975,8 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                             className="font-mono tabular-nums font-semibold truncate"
                             style={{ color: isSelected ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
                           >
-                            {dateFormatted} · {saint.branchCode}
+                            {dateFormatted} ·{' '}
+                            {getBranchDisplayName(saint.branchCode, lang, { shortCode: true })}
                           </span>
                           <span
                             className="shrink-0 text-[10px] font-medium"
@@ -1305,7 +1310,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                 >
                   {BRANCH_OPTIONS.map((b) => (
                     <option key={b} value={b}>
-                      {b}
+                      {getBranchDisplayName(b, lang)}
                     </option>
                   ))}
                 </select>

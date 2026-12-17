@@ -316,8 +316,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     provOfficialSite: 'Trang thông tin chính thức',
     // Prayers
     prayersEyebrow: 'Kho Kinh Nguyện Gia Đình Vinh Sơn',
-    prayersHeading: 'Kinh Hằng Ngày, Tuần Cửu Nhật Ảnh Phép Lạ & Nghi Thức Cộng Đoàn',
-    prayersSubtitle: 'Toàn bộ kinh đọc hằng ngày trong Gia đình Vinh Sơn (nguyên văn từ Sổ tay Kinh Hằng Ngày), Tuần Cửu Nhật Ảnh Phép Lạ và nghi thức cộng đoàn. Hỗ trợ đối đáp Chủ sự – Cộng đoàn, chữ đỏ phụng vụ và đọc song ngữ.',
+    prayersHeading: 'Kinh Hằng Ngày & Nghi Thức Cộng Đoàn',
+    prayersSubtitle: 'Toàn bộ kinh đọc hằng ngày trong Gia đình Vinh Sơn (nguyên văn từ Sổ tay Kinh Hằng Ngày) và các nghi thức cộng đoàn. Hỗ trợ đối đáp Chủ sự – Cộng đoàn, chữ đỏ phụng vụ và đọc song ngữ.',
     prayersSearchPlaceholder: 'Tìm bài kinh, lời cầu (vd: Dâng ngày, Giuse, Mân Côi, Thương Xót)...',
     prayersOpenBookletPdf: 'Sổ Tay Kinh Hằng Ngày (PDF gốc)',
     prayersNoResults: 'Không tìm thấy bài kinh nào khớp với từ khóa.',
@@ -479,7 +479,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminVerifiedBadge: 'Đã xác thực Quản trị viên',
     adminUnsavedDrafts: 'Bạn có {n} thay đổi cục bộ chưa xuất bản lên Cloud.',
     brandMotto: 'Evangelizare Pauperibus Misit Me',
-    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    footerSubtitle: 'Ban Truyền Thông Gia Đình Vinh Sơn',
     studioResetDefaults: 'Đặt lại mặc định',
     studioTypographyResetDone: 'Đã đặt lại cỡ chữ (18px) và giãn dòng mặc định',
     fabQuickControls: 'Công cụ đọc kinh nhanh',
@@ -594,8 +594,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     provMinistryHeading: 'Fields of Ministry',
     provOfficialSite: 'Official Website',
     prayersEyebrow: 'Vincentian Family Prayer Treasury',
-    prayersHeading: 'Daily Prayers, Miraculous Medal Novena & Community Rites',
-    prayersSubtitle: 'Complete verbatim Vincentian Family daily prayers booklet, Miraculous Medal Novena, and community rites with Presider/Assembly alternation, rubrics, and bilingual display.',
+    prayersHeading: 'Daily Prayers & Community Rites',
+    prayersSubtitle: 'Complete verbatim Vincentian Family daily prayers booklet and community rites with Presider/Assembly alternation, rubrics, and bilingual display.',
     prayersSearchPlaceholder: 'Search prayers or invocations (e.g. Offering, Joseph, Rosary, Mercy)...',
     prayersOpenBookletPdf: 'Daily Prayers Booklet (Original PDF)',
     prayersNoResults: 'No prayers match your search.',
@@ -756,7 +756,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminVerifiedBadge: 'Verified Administrator',
     adminUnsavedDrafts: 'You have {n} unpublished local change(s) ready to publish to Cloud.',
     brandMotto: 'Evangelizare Pauperibus Misit Me',
-    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    footerSubtitle: 'Vincentian Communications',
     studioResetDefaults: 'Reset to Defaults',
     studioTypographyResetDone: 'Typography restored to default (18px)',
     fabQuickControls: 'Quick reading controls',
@@ -871,8 +871,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     provMinistryHeading: 'Domaines de Mission',
     provOfficialSite: 'Site officiel',
     prayersEyebrow: 'Trésor de Prières Vincentiennes',
-    prayersHeading: 'Prières Quotidiennes, Neuvaine de la Médaille Miraculeuse & Rites',
-    prayersSubtitle: 'Recueil complet des prières quotidiennes de la Famille Vincentienne, Neuvaine et rites communautaires avec rubriques et mode bilingue.',
+    prayersHeading: 'Prières Quotidiennes & Rites Communautaires',
+    prayersSubtitle: 'Recueil complet des prières quotidiennes de la Famille Vincentienne et des rites communautaires avec rubriques et mode bilingue.',
     prayersSearchPlaceholder: 'Rechercher une prière (ex. Offrande, Joseph, Rosaire)...',
     prayersOpenBookletPdf: 'Livret de Prières Quotidiennes (PDF)',
     prayersNoResults: 'Aucune prière trouvée.',
@@ -1033,7 +1033,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminVerifiedBadge: 'Administrateur vérifié',
     adminUnsavedDrafts: '{n} modification(s) locale(s) prête(s) à être publiée(s) sur Cloud.',
     brandMotto: 'Evangelizare Pauperibus Misit Me',
-    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    footerSubtitle: 'Communications Vincentiennes',
     studioResetDefaults: 'Réinitialiser',
     studioTypographyResetDone: 'Typographie restaurée par défaut (18px)',
     fabQuickControls: 'Outils de lecture rapide',
@@ -1148,8 +1148,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     provMinistryHeading: 'Campos de Misión',
     provOfficialSite: 'Sitio oficial',
     prayersEyebrow: 'Oracionario de la Familia Vicenciana',
-    prayersHeading: 'Oraciones Diarias, Novena de la Medalla Milagrosa y Ritos',
-    prayersSubtitle: 'Colección íntegra de oraciones diarias de la Familia Vicenciana, Novena y ritos comunitarios con rúbricas y modo bilingüe.',
+    prayersHeading: 'Oraciones Diarias y Ritos Comunitarios',
+    prayersSubtitle: 'Colección íntegra de oraciones diarias de la Familia Vicenciana y ritos comunitarios con rúbricas y modo bilingüe.',
     prayersSearchPlaceholder: 'Buscar oración (ej. Ofrecimiento, José, Rosario)...',
     prayersOpenBookletPdf: 'Libreto de Oraciones Diarias (PDF)',
     prayersNoResults: 'No se encontraron oraciones.',
@@ -1310,7 +1310,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminVerifiedBadge: 'Administrador verificado',
     adminUnsavedDrafts: 'Tienes {n} cambio(s) local(es) pendiente(s) de publicar en Cloud.',
     brandMotto: 'Evangelizare Pauperibus Misit Me',
-    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    footerSubtitle: 'Comunicaciones Vicencianas',
     studioResetDefaults: 'Restablecer valores',
     studioTypographyResetDone: 'Tipografía restablecida (18px)',
     fabQuickControls: 'Controles rápidos de lectura',
@@ -1425,8 +1425,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     provMinistryHeading: 'Campi di Missione',
     provOfficialSite: 'Sito ufficiale',
     prayersEyebrow: 'Tesoro di Preghiere Vincenziane',
-    prayersHeading: 'Preghiere Quotidiane, Novena della Medaglia Miracolosa e Riti',
-    prayersSubtitle: 'Raccolta integrale delle preghiere quotidiane della Famiglia Vincenziana, Novena e riti comunitari con rubriche e modalità bilingue.',
+    prayersHeading: 'Preghiere Quotidiane e Riti Comunitari',
+    prayersSubtitle: 'Raccolta integrale delle preghiere quotidiane della Famiglia Vincenziana e dei riti comunitari con rubriche e modalità bilingue.',
     prayersSearchPlaceholder: 'Cerca una preghiera (es. Offerta, Giuseppe, Rosario)...',
     prayersOpenBookletPdf: 'Libretto Preghiere Quotidiane (PDF)',
     prayersNoResults: 'Nessuna preghiera trovata.',
@@ -1587,7 +1587,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     adminVerifiedBadge: 'Amministratore verificato',
     adminUnsavedDrafts: 'Hai {n} modifica/he locale/i pronta/e per la pubblicazione su Cloud.',
     brandMotto: 'Evangelizare Pauperibus Misit Me',
-    footerSubtitle: 'Congregatio Missionis · Familia Vincentiana',
+    footerSubtitle: 'Comunicazioni Vincenziane',
     studioResetDefaults: 'Ripristina predefiniti',
     studioTypographyResetDone: 'Tipografia ripristinata (18px)',
     fabQuickControls: 'Controlli rapidi di lettura',
@@ -1802,4 +1802,99 @@ export function localizeLocationText(location: string, lang: string): string {
     .replace(/Đà Lạt/gi, 'Da Lat')
     .replace(/Việt Nam/gi, 'Vietnam');
 }
+
+export const BRANCH_DISPLAY_NAMES: Record<string, Record<SupportedLang, string>> = {
+  CM: {
+    vi: 'Tu Hội Truyền Giáo (CM)',
+    en: 'Congregation of the Mission (CM)',
+    fr: 'Congrégation de la Mission (CM)',
+    es: 'Congregación de la Misión (CM)',
+    it: 'Congregazione della Missione (CM)',
+  },
+  DC: {
+    vi: 'Nữ Tử Bác Ái (DC)',
+    en: 'Daughters of Charity (DC)',
+    fr: 'Filles de la Charité (FdC)',
+    es: 'Hijas de la Caridad (HC)',
+    it: 'Figlie della Carità (FdC)',
+  },
+  SSVP: {
+    vi: 'Hội Bác Ái Thánh Vinh Sơn (SSVP)',
+    en: 'Society of St. Vincent de Paul (SSVP)',
+    fr: 'Société de Saint-Vincent-de-Paul (SSVP)',
+    es: 'Sociedad de San Vicente de Paúl (SSVP)',
+    it: 'Società di San Vincenzo de’ Paoli (SSVP)',
+  },
+  JMV: {
+    vi: 'Giới Trẻ Thánh Mẫu Vinh Sơn (JMV)',
+    en: 'Vincentian Marian Youth (VMY / JMV)',
+    fr: 'Jeunesse Mariale Vincentienne (JMV)',
+    es: 'Juventudes Marianas Vicencianas (JMV)',
+    it: 'Gioventù Mariana Vincenziana (GMV)',
+  },
+  AIC: {
+    vi: 'Hiệp Hội Bác Ái Quốc Tế (AIC)',
+    en: 'International Association of Charities (AIC)',
+    fr: 'Association Internationale des Charités (AIC)',
+    es: 'Asociación Internacional de Caridades (AIC)',
+    it: 'Associazione Internazionale delle Carità (AIC)',
+  },
+  VF: {
+    vi: 'Gia đình Vinh Sơn',
+    en: 'Vincentian Family',
+    fr: 'Famille Vincentienne',
+    es: 'Familia Vicenciana',
+    it: 'Famiglia Vincenziana',
+  },
+  VINCENTIAN_FAMILY: {
+    vi: 'Gia đình Vinh Sơn',
+    en: 'Vincentian Family',
+    fr: 'Famille Vincentienne',
+    es: 'Familia Vicenciana',
+    it: 'Famiglia Vincenziana',
+  },
+  OTHER_VINCENTIAN: {
+    vi: 'Các nhánh Vinh Sơn khác',
+    en: 'Other Vincentian Branches',
+    fr: 'Autres branches vincentiennes',
+    es: 'Otras ramas vicencianas',
+    it: 'Altri rami vincenziani',
+  },
+  DIOCESAN: {
+    vi: 'Giáo dân (Lịch Chung)',
+    en: 'Laity / General Calendar',
+    fr: 'Laïcs (Calendrier Général)',
+    es: 'Laicos (Calendario General)',
+    it: 'Laici (Calendario Generale)',
+  },
+};
+
+/**
+ * Formats any Vincentian branch code (including enum codes like OTHER_VINCENTIAN or VINCENTIAN_FAMILY)
+ * into a human-readable localized label so raw UPPER_SNAKE_CASE enums never appear in the UI.
+ */
+export function getBranchDisplayName(
+  branchCode: string | undefined | null,
+  lang: string = 'vi',
+  options?: { shortCode?: boolean }
+): string {
+  const raw = (branchCode ?? '').trim();
+  if (!raw) return '';
+  const key = raw.toUpperCase();
+  if (options?.shortCode && ['CM', 'DC', 'SSVP', 'JMV', 'AIC'].includes(key)) {
+    return key;
+  }
+  const entry = BRANCH_DISPLAY_NAMES[key];
+  if (entry) {
+    return pickLocalized(entry, lang) ?? entry.vi;
+  }
+  if (/^[A-Z0-9_]+$/.test(raw)) {
+    return raw
+      .split('_')
+      .map((w) => w.charAt(0) + w.slice(1).toLowerCase())
+      .join(' ');
+  }
+  return raw;
+}
+
 

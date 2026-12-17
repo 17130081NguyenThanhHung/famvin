@@ -35,7 +35,7 @@ export const PAGE_BANNER_IDS: readonly PageBannerId[] = ['heritage', 'prayers'] 
 export const DEFAULT_PAGE_BANNERS: Record<PageBannerId, PageBannerDefinition> = {
   heritage: {
     id: 'heritage',
-    defaultImageUrl: '/src/assets/images/st_vincent_heritage_1795740438995.jpg',
+    defaultImageUrl: '/images/st_vincent_heritage_1795740438995.jpg',
     defaultImagePosition: 'top',
     defaultImageAlt: {
       vi: 'Thánh Vinh Sơn Phaolô và Gia đình Vinh Sơn',
@@ -52,7 +52,7 @@ export const DEFAULT_PAGE_BANNERS: Record<PageBannerId, PageBannerDefinition> = 
   },
   prayers: {
     id: 'prayers',
-    defaultImageUrl: '/src/assets/images/miraculous_medal_chapel_1795740438672.jpg',
+    defaultImageUrl: '/images/miraculous_medal_chapel_1795740438672.jpg',
     defaultImagePosition: 'center',
     defaultImageAlt: {
       vi: 'Nhà nguyện Đức Mẹ Ban Ơn — Rue du Bac, Paris',
@@ -145,7 +145,9 @@ export function sanitizePageBannersBundle(raw: unknown): PageBannersBundle {
     const cleanConfig: PageBannerConfig = {};
 
     if (typeof rec.imageUrl === 'string' && rec.imageUrl.trim().length > 0) {
-      cleanConfig.imageUrl = rec.imageUrl.trim();
+      cleanConfig.imageUrl = rec.imageUrl
+        .trim()
+        .replace(/^\/src\/assets\/images\//, '/images/');
     }
 
     if (isValidImagePosition(rec.imagePosition)) {
@@ -217,7 +219,10 @@ export function resolvePageBanner(
   const rawTitle = customTr?.title?.trim() || defaultTitle;
   const rawDescription = customTr?.description?.trim() || defaultDescription;
 
-  const imageUrl = custom?.imageUrl?.trim() || def.defaultImageUrl;
+  const imageUrl = (custom?.imageUrl?.trim() || def.defaultImageUrl).replace(
+    /^\/src\/assets\/images\//,
+    '/images/'
+  );
   const imagePosition = custom?.imagePosition ?? def.defaultImagePosition;
   const imageAlt = normalizedLang === 'vi' ? def.defaultImageAlt.vi : def.defaultImageAlt.en;
 

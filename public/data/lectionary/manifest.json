@@ -1,0 +1,14 @@
+{
+  "$schema": "./schema.json",
+  "schemaVersion": "1.0.0",
+  "sourceAttribution": "Bài Đọc Thánh Lễ — Sách Bài Đọc Phụng Vụ (HĐGMVN)",
+  "packFiles": {
+    "A": "/data/lectionary/sunday-a.json",
+    "B": "/data/lectionary/sunday-b.json",
+    "C": "/data/lectionary/sunday-c.json",
+    "I": "/data/lectionary/weekday-1.json",
+    "II": "/data/lectionary/weekday-2.json",
+    "SANCTORALE": "/data/lectionary/sanctorale.json"
+  },
+  "availablePacks": []
+}

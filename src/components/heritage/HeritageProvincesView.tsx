@@ -4,6 +4,7 @@ import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import {
   CONFERENCE_REGIONS,
+  getBranchDisplayName,
   localizeLocationText,
   pickLocalized,
   PROVINCE_TYPE_NAMES,
@@ -96,7 +97,10 @@ export function HeritageProvincesView() {
       </div>
 
       {/* Continental Conference Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <div
+        data-testid="provinces-conference-filters"
+        className="flex flex-wrap items-center gap-2 pb-1"
+      >
         <button
           type="button"
           onClick={() => setConferenceFilter('ALL')}
@@ -269,7 +273,8 @@ export function HeritageProvincesView() {
                 {selectedProvince.conferenceCode} ·{' '}
                 {pickLocalized(PROVINCE_TYPE_NAMES[selectedProvince.provinceType], lang) ??
                   selectedProvince.provinceType}{' '}
-                · {uiLabel(lang, 'branchPrefix')} {selectedProvince.branchCode}
+                · {uiLabel(lang, 'branchPrefix')}{' '}
+                {getBranchDisplayName(selectedProvince.branchCode, lang)}
               </div>
               <h3 className="text-xl font-semibold leading-snug">{selectedLoc.name}</h3>
             </div>

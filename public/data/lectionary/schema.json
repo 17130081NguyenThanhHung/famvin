@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://famvin.vercel.app/data/lectionary/schema.json",
+  "title": "Vincentian Liturgy — Roman & Vietnam Lectionary Pack Schema",
+  "description": "Standard JSON schema for dropping in licensed Roman/Vietnam Lectionary files (e.g. from kpv.vn / HĐGMVN) keyed by Sunday/Solemnity Cycle (A/B/C), Weekday Cycle (I/II), Fixed Sanctorale (MM-DD), or Celebration Slug. Each entry supports all 6 canonical Mass parts (plus Second Reading on Sundays & Solemnities).",
+  "type": "object",
+  "required": ["packId", "schemaVersion", "cycle", "language", "entries"],
+  "properties": {
+    "packId": {
+      "type": "string",
+      "description": "Unique pack identifier, e.g. 'sunday-a', 'sunday-b', 'sunday-c', 'weekday-1', 'weekday-2', 'sanctorale'."
+    },
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "cycle": {
+      "type": "string",
+      "enum": ["A", "B", "C", "I", "II", "SANCTORALE", "CUSTOM"]
+    },
+    "language": {
+      "type": "string",
+      "default": "vi"
+    },
+    "sourceAttribution": {
+      "type": "string",
+      "description": "Official source attribution displayed beneath the Mass header (e.g. 'Bài Đọc Thánh Lễ — Nhóm Phiên Dịch Các Giờ Kinh Phụng Vụ')."
+    },
+    "entries": {
+      "type": "object",
+      "description": "Map of lookup keys to LectionaryEntry objects. Supported key formats: 'YYYY-MM-DD', celebration slug (e.g. 'nativity-of-the-lord' or 'nativity-of-the-lord::B'), fixed date 'MM-DD', Sunday seasonal key '<SEASON>-W<WEEK>-SUN-<A|B|C>', weekday seasonal key '<SEASON>-W<WEEK>-D<1..6>-<I|II>', or cycle-agnostic '<SEASON>-W<WEEK>-D<0..6>'.",
+      "additionalProperties": {
+        "$ref": "#/$defs/LectionaryEntry"
+      }
+    }
+  },
+  "$defs": {
+    "LectionaryPart": {
+      "type": "object",
+      "required": ["paragraphs"],
+      "properties": {
+        "label": { "type": "string" },
+        "citation": { "type": "string" },
+        "rubricIntro": { "type": "string" },
+        "psalmResponse": { "type": "string" },
+        "acclamationVerse": { "type": "string" },
+        "paragraphs": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "LectionaryEntry": {
+      "type": "object",
+      "required": ["title", "parts"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "sundayCycle": { "type": "string", "enum": ["A", "B", "C"] },
+        "weekdayCycle": { "type": "string", "enum": ["I", "II"] },
+        "sourceLabel": { "type": "string" },
+        "parts": {
+          "type": "object",
+          "properties": {
+            "ENTRANCE_ANTIPHON": { "$ref": "#/$defs/LectionaryPart" },
+            "FIRST_READING": { "$ref": "#/$defs/LectionaryPart" },
+            "RESPONSORIAL_PSALM": { "$ref": "#/$defs/LectionaryPart" },
+            "SECOND_READING": { "$ref": "#/$defs/LectionaryPart" },
+            "GOSPEL_ACCLAMATION": { "$ref": "#/$defs/LectionaryPart" },
+            "GOSPEL": { "$ref": "#/$defs/LectionaryPart" },
+            "COMMUNION_ANTIPHON": { "$ref": "#/$defs/LectionaryPart" }
+          }
+        }
+      }
+    }
+  }
+}

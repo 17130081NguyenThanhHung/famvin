@@ -525,7 +525,7 @@ export function AdminPageBannersEditor({
                 placeholder={
                   currentImageIsDataUrl
                     ? bi('(Đang dùng ảnh tải lên từ máy — dán URL mới để thay)', '(Using uploaded image — paste URL to replace)')
-                    : 'https://... hoặc /src/assets/images/...'
+                    : 'https://... hoặc /images/...'
                 }
                 className="w-full rounded-lg border px-3 py-2 text-xs sm:text-sm"
                 style={{

@@ -219,6 +219,21 @@ function formatSeasonalTitle(
     return { title, subtitle: seasonLabel };
   }
 
+  // Special seasonal labels: January 1 is the Octave Day of the Nativity (NEVER Week II of Christmas)
+  if (seasonal.season === 'CHRISTMAS' && month === 1 && day === 1) {
+    const title =
+      lang === 'vi'
+        ? 'Ngày Bát Nhật Giáng Sinh'
+        : lang === 'fr'
+          ? "Jour Octave de la Nativité du Seigneur"
+          : lang === 'es'
+            ? 'Día Octavo de la Natividad del Señor'
+            : lang === 'it'
+              ? 'Ottava del Natale del Signore'
+              : 'Octave Day of the Nativity of the Lord';
+    return { title, subtitle: seasonLabel };
+  }
+
   // Special seasonal labels: Christmas Time weekdays in January (Before Epiphany vs After Epiphany)
   if (seasonal.season === 'CHRISTMAS' && month === 1 && !seasonal.isSunday) {
     if (seasonal.christmasSubPeriod === 'AFTER_EPIPHANY') {

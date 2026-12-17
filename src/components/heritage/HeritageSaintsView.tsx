@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Calendar, MapPin, Search, X } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { getCanonizationRankLabel, pickLocalized, uiLabel } from '../../lib/i18n';
+import {
+  getBranchDisplayName,
+  getCanonizationRankLabel,
+  pickLocalized,
+  uiLabel,
+} from '../../lib/i18n';
 import {
   findMissalFeastBySaint,
   loadVincentianMissal,
@@ -235,7 +240,8 @@ export function HeritageSaintsView({
               className="text-[11px] font-semibold uppercase tracking-wider"
               style={{ color: 'var(--v-accent)' }}
             >
-              {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
+              {getCanonizationRankLabel(saint.canonizationRank, lang)} ·{' '}
+              {getBranchDisplayName(saint.branchCode, lang, { shortCode: true })}
             </div>
             <h3 className="text-lg font-semibold leading-snug font-editorial">
               {loc.fullName}
@@ -305,7 +311,8 @@ export function HeritageSaintsView({
               className="truncate"
               style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
             >
-              {getCanonizationRankLabel(saint.canonizationRank, lang)} · {saint.branchCode}
+              {getCanonizationRankLabel(saint.canonizationRank, lang)} ·{' '}
+              {getBranchDisplayName(saint.branchCode, lang, { shortCode: true })}
             </span>
             <span
               className="font-mono tabular-nums shrink-0"
@@ -460,7 +467,7 @@ export function HeritageSaintsView({
             </option>
             {distinctBranches.map((b) => (
               <option key={b} value={b}>
-                {uiLabel(lang, 'branchPrefix')} {b}
+                {getBranchDisplayName(b, lang)}
               </option>
             ))}
           </select>
@@ -648,7 +655,8 @@ export function HeritageSaintsView({
                     className="text-xs font-semibold uppercase tracking-wider pt-1"
                     style={{ color: 'var(--v-accent)' }}
                   >
-                    {activeRankLabel} · {uiLabel(lang, 'branchPrefix')} {activeSaint.branchCode}
+                    {activeRankLabel} · {uiLabel(lang, 'branchPrefix')}{' '}
+                    {getBranchDisplayName(activeSaint.branchCode, lang)}
                   </div>
                   <CopyLinkButton
                     compact

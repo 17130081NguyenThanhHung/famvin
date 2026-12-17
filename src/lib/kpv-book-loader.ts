@@ -1924,6 +1924,39 @@ async function loadPsalterBaseHour(
   };
 }
 
+const COMPLINE_SOLEMNITY_RANK_CODES = new Set<string>([
+  'SOLEMNITY_LORD',
+  'SOLEMNITY_GENERAL',
+  'SOLEMNITY_PROPER',
+  'TRIDUUM',
+]);
+
+/**
+ * Canonical GILH #88 Night Prayer (Compline) Day Selector:
+ * 1. Eve of a Sunday or Solemnity (`hasFirstVespersEve`, e.g. Saturday evening,
+ *    Dec 24 eve, Dec 31 eve, Sep 26 eve on CM) -> Saturday Evening Compline ('6': Tv 4, Tv 133, Đnl 6,4-7).
+ * 2. Sunday (`todayDayOfWeek === 0`) OR any Solemnity on any weekday (e.g. Dec 25,
+ *    Jan 1, Mar 19, Sep 27 CM) -> Sunday Compline ('0': Tv 90, Kh 22,4-5).
+ * 3. All other days (including Feasts & Memorials) -> exact weekday Compline ('1'..'5').
+ */
+export function resolveComplineDayKey(
+  resolvedDay: ResolvedLiturgicalDay,
+  todayDayOfWeek: number
+): '0' | '1' | '2' | '3' | '4' | '5' | '6' {
+  if (resolvedDay.hasFirstVespersEve) {
+    return '6';
+  }
+  const todayRankCode =
+    resolvedDay.todayOwnContext?.celebration.rankCode ??
+    resolvedDay.primaryCelebration.rankCode ??
+    '';
+  if (todayDayOfWeek === 0 || COMPLINE_SOLEMNITY_RANK_CODES.has(todayRankCode)) {
+    return '0';
+  }
+  const clamped = Math.min(Math.max(0, todayDayOfWeek), 6);
+  return String(clamped) as '0' | '1' | '2' | '3' | '4' | '5' | '6';
+}
+
 /**
  * Resolves the exact verbatim Vietnamese Liturgy of the Hours sections
  * from the extracted PDF book for the given liturgical day, hour, and active option.
@@ -2058,10 +2091,14 @@ export async function resolveVerbatimPdfHourSections(params: {
             (displayedTitle && displayedSlug !== 'seasonal-default'
               ? displayedTitle
               : adventProper.titleVi);
+          const firstVespersPrefix =
+            activeHour === 'EVENING_PRAYER_1' && !/kinh chiều\s*i\b/i.test(cleanAdventLabel)
+              ? 'Kinh Chiều I · '
+              : '';
           return {
             sections: composed,
             idPrefix: `advent-${adventDayKey}-${effectiveSeasonal.sundayCycle}-${activeHour}`,
-            sourceLabel: `${cleanAdventLabel} (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`,
+            sourceLabel: `${firstVespersPrefix}${cleanAdventLabel} (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`,
           };
         }
       }
@@ -2298,7 +2335,11 @@ export async function resolveVerbatimPdfHourSections(params: {
     }
 
     // Apply proper First Vespers Vigil overlays for Christmas Vigil (24/12 eve) and Pentecost Vigil (Sat before Pentecost)
-    let resolvedLabel = `${cleanEntryLabel} (${seasonData.title}) — Các Giờ Kinh Phụng Vụ`;
+    const firstVespersPrefix =
+      activeHour === 'EVENING_PRAYER_1' && !/kinh chiều\s*i\b/i.test(cleanEntryLabel)
+        ? 'Kinh Chiều I · '
+        : '';
+    let resolvedLabel = `${firstVespersPrefix}${cleanEntryLabel} (${seasonData.title}) — Các Giờ Kinh Phụng Vụ`;
     if (
       activeHour === 'EVENING_PRAYER_1' &&
       (displayedSlug === 'nativity-of-the-lord' ||
@@ -2360,21 +2401,26 @@ export async function resolveVerbatimPdfHourSections(params: {
   };
 
   try {
-    // 1. Night Prayer (Compline) — 7 verbatim days from compline.json
+    // 1. Night Prayer (Compline) — 7 verbatim days from compline.json following GILH #88:
+    //    - Eve of Sunday or Solemnity (hasFirstVespersEve) -> Saturday Evening Compline ('6': Tv 4, Tv 133, Đnl 6,4-7)
+    //    - Sunday OR Solemnity (any day of week: Dec 25, Jan 1, Mar 19, Sep 27 CM, etc.) -> Sunday Compline ('0': Tv 90, Kh 22,4-5)
+    //    - All other days (including Feasts & Memorials) -> Weekday Compline ('1'..'5')
     if (activeHour === 'NIGHT_PRAYER') {
       const compline = await loadCompline();
-      // On Saturday night / Eve of Solemnity (First Vespers active), use Saturday Night Prayer ("Thứ Bảy")
-      const complineDayKey =
-        resolvedDay.isFirstVespersActive && todayDayOfWeek !== 0
-          ? '6'
-          : String(todayDayOfWeek);
+      const complineDayKey = resolveComplineDayKey(resolvedDay, todayDayOfWeek);
       const dayEntry = compline.days[complineDayKey] ?? compline.days['0'];
       if (!dayEntry) return null;
       const cleanName = cleanKpvSourceLabel(`Kinh Tối ${dayEntry.dayName}`);
+      const ritualSuffix =
+        complineDayKey === '0' && todayDayOfWeek !== 0
+          ? ' (Lễ Trọng)'
+          : complineDayKey === '6' && todayDayOfWeek !== 6
+            ? ' (Áp Lễ Trọng)'
+            : '';
       return finalize(
         dayEntry.sections,
         `compline-d${complineDayKey}`,
-        `${cleanName} — Các Giờ Kinh Phụng Vụ`
+        `${cleanName}${ritualSuffix} — Các Giờ Kinh Phụng Vụ`
       );
     }
 

@@ -161,6 +161,16 @@ import {
   type VincentianMissalArchive,
 } from '../../lib/vincentian-missal-loader';
 import {
+  areBilingualBlocksIdentical,
+  getBilingualUnavailableNotice,
+  getStandardBilingualBlocks,
+  localizeLiturgySectionTitle,
+} from '../../lib/liturgy-localization';
+import {
+  resolveLectionaryReadingsForDay,
+  type LectionaryResolutionResult,
+} from '../../lib/lectionary-loader';
+import {
   assembleVincentianMemorialHourSections,
   isVincentianProperCelebration,
 } from '../../services/vincentian-calendar-audit';
@@ -298,6 +308,7 @@ export function LiturgyWorkspace({
     savePresiderRole(role);
   };
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
+  const [lectionaryResult, setLectionaryResult] = useState<LectionaryResolutionResult | null>(null);
   const [showFloatingBar, setShowFloatingBar] = useState(false);
   const [bookmarks, setBookmarks] = useState<LiturgicalBookmark[]>(() =>
     loadLiturgicalBookmarks()
@@ -1465,6 +1476,58 @@ export function LiturgyWorkspace({
     isCurrentCelebrationVincentian &&
     !activeOption?.isCommemoration;
 
+  const rankCodeForMass =
+    typeof displayedCelebration.rankCode === 'string' ? displayedCelebration.rankCode : '';
+  const dayOfWeekForMass = new Date(`${resolvedDay.localDateISO}T12:00:00Z`).getUTCDay();
+  const effectiveHasSecondReading =
+    rankCodeForMass.includes('SOLEMNITY') ||
+    rankCodeForMass.includes('SUNDAY') ||
+    rankCodeForMass === 'TRIDUUM' ||
+    (rankCodeForMass === 'FEAST_LORD' && dayOfWeekForMass === 0);
+
+  // Lectionary-ready lookup: automatically loads full 6-part Mass readings from `/data/lectionary/`
+  // packs keyed by Sunday/Solemnity Cycle (A/B/C) & Weekday Cycle (I/II) whenever installed.
+  useEffect(() => {
+    if (activeSubModule !== 'MASS') return;
+    let active = true;
+    resolveLectionaryReadingsForDay({
+      dateISO: resolvedDay.localDateISO,
+      celebrationSlug: displayedCelebration.slug,
+      season: resolvedDay.season,
+      seasonWeek: resolvedDay.seasonWeek,
+      dayOfWeek: dayOfWeekForMass,
+      sundayCycle: resolvedDay.sundayCycle,
+      weekdayCycle: resolvedDay.weekdayCycle,
+      includeSecondReading: effectiveHasSecondReading,
+      isFeastOrMemorial:
+        displayedCelebration.slug !== 'seasonal-default' &&
+        !rankCodeForMass.includes('WEEKDAY'),
+      lang,
+    })
+      .then((res) => {
+        if (active) setLectionaryResult(res);
+      })
+      .catch(() => {
+        if (active) setLectionaryResult(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [
+    activeSubModule,
+    resolvedDay.localDateISO,
+    resolvedDay.season,
+    resolvedDay.seasonWeek,
+    resolvedDay.sundayCycle,
+    resolvedDay.weekdayCycle,
+    displayedCelebration.slug,
+    dayOfWeekForMass,
+    effectiveHasSecondReading,
+    rankCodeForMass,
+    lang,
+    dataSyncNonce,
+  ]);
+
   const massReadings: MassReadingItem[] = useMemo(() => {
     const useProper = massReadingMode === 'PROPER' && hasProperMassReadings;
     const rawCandidate = useProper
@@ -1504,32 +1567,34 @@ export function LiturgyWorkspace({
             : pdfItem;
         });
       } catch {
-        // Fall through to CMS Mass readings if PDF reading conversion throws unexpectedly
+        // Fall through to CMS / Lectionary Mass readings if PDF reading conversion throws unexpectedly
       }
     }
 
-    const rankCodeText = typeof displayedCelebration.rankCode === 'string' ? displayedCelebration.rankCode : '';
-    const isSundayDate = new Date(`${resolvedDay.localDateISO}T00:00:00Z`).getUTCDay() === 0;
-    const effectiveHasSecondReading =
-      rankCodeText.includes('SOLEMNITY') ||
-      rankCodeText.includes('SUNDAY') ||
-      rankCodeText === 'TRIDUUM' ||
-      (rankCodeText === 'FEAST_LORD' && isSundayDate);
-    return cmsRaw.filter((item) => {
+    const filteredCms = cmsRaw.filter((item) => {
       if (item.partType === 'SECOND_READING') {
         return effectiveHasSecondReading;
       }
       return true;
     });
+    if (filteredCms.length > 0) {
+      return filteredCms;
+    }
+
+    if (lectionaryResult && lectionaryResult.readings.length > 0) {
+      return lectionaryResult.readings;
+    }
+
+    return [];
   }, [
     explicitCelebrationMass,
     explicitDateMass,
-    displayedCelebration.rankCode,
-    resolvedDay.localDateISO,
+    effectiveHasSecondReading,
     hasProperMassReadings,
     massReadingMode,
     useVerbatimMissalMass,
     activeMissalFeast,
+    lectionaryResult,
     prefs.bilingualEnabled,
   ]);
 
@@ -2804,7 +2869,10 @@ export function LiturgyWorkspace({
             <div className="space-y-9">
               {displayedHourSections.map((section, sectionIdx) => {
                 const sectionTitle =
-                  pickLocalized(section.titleByLang, lang) ?? section.id;
+                  section.titleByLang?.[lang] ??
+                  (lang !== 'vi' && section.titleByLang?.vi
+                    ? localizeLiturgySectionTitle(section.titleByLang.vi, lang)
+                    : pickLocalized(section.titleByLang, lang) ?? section.id);
                 const altVariants =
                   Array.isArray(section.alternativeVariants) &&
                   section.alternativeVariants.length > 1
@@ -2821,8 +2889,29 @@ export function LiturgyWorkspace({
                   : section.blocksByLang;
                 const pBlocks =
                   pickLocalized(activeBlocksSource, lang) ?? [];
+                const isBilingualActive =
+                  prefs.bilingualEnabled && prefs.secondaryLanguage !== prefs.primaryLanguage;
+                const rawSecondaryCandidate = isBilingualActive
+                  ? activeBlocksSource?.[prefs.secondaryLanguage] ??
+                    getStandardBilingualBlocks(
+                      section.titleByLang?.vi ?? sectionTitle,
+                      prefs.secondaryLanguage,
+                      pBlocks
+                    ) ??
+                    []
+                  : [];
                 const sBlocks =
-                  pickLocalized(activeBlocksSource, prefs.secondaryLanguage) ?? [];
+                  rawSecondaryCandidate.length > 0 &&
+                  !areBilingualBlocksIdentical(pBlocks, rawSecondaryCandidate)
+                    ? rawSecondaryCandidate
+                    : [];
+                const secondaryUnavailableNotice =
+                  isBilingualActive && sBlocks.length === 0
+                    ? getBilingualUnavailableNotice(
+                        prefs.secondaryLanguage,
+                        prefs.primaryLanguage
+                      )
+                    : undefined;
                 const effectiveSundayCycle =
                   currentHour === 'EVENING_PRAYER_1' && resolvedDay.firstVespersContext
                     ? resolvedDay.firstVespersContext.sundayCycle
@@ -2841,11 +2930,12 @@ export function LiturgyWorkspace({
                         displayedHourSections,
                         sectionIdx,
                         (sec) =>
-                          pickLocalized(sec.titleByLang, prefs.secondaryLanguage) ??
-                          pickLocalized(sec.titleByLang, lang) ??
-                          sec.id,
-                        (sec) =>
-                          pickLocalized(sec.blocksByLang, prefs.secondaryLanguage) ?? [],
+                          sec.titleByLang?.[prefs.secondaryLanguage] ??
+                          localizeLiturgySectionTitle(
+                            sec.titleByLang?.vi ?? sec.id,
+                            prefs.secondaryLanguage
+                          ),
+                        (sec) => sec.blocksByLang?.[prefs.secondaryLanguage] ?? [],
                         (sec) => sec.citation,
                         effectiveSundayCycle
                       )
@@ -2871,7 +2961,10 @@ export function LiturgyWorkspace({
                       id={`hour-section-${section.id}`}
                       className="scroll-mt-24"
                     >
-                      <OurFatherSectionBlock lang={lang} />
+                      <OurFatherSectionBlock
+                        lang={lang}
+                        secondaryLang={isBilingualActive ? prefs.secondaryLanguage : undefined}
+                      />
                     </section>
                   );
                 }
@@ -2885,6 +2978,7 @@ export function LiturgyWorkspace({
                     >
                       <ClosingRiteSectionBlock
                         lang={lang}
+                        secondaryLang={isBilingualActive ? prefs.secondaryLanguage : undefined}
                         presiderRole={presiderRole}
                         onSelectRole={handleSelectPresiderRole}
                       />
@@ -2934,9 +3028,11 @@ export function LiturgyWorkspace({
                       />
                     )}
                     {(() => {
-                      const isReadingSection = isScriptureReadingTitle(sectionTitle);
+                      const isReadingSection = isScriptureReadingTitle(
+                        section.titleByLang?.vi ?? sectionTitle
+                      );
                       const isMagnificatSection =
-                        /thánh\s*ca\s*tin\s*mừng.*linh\s*hồn\s*tôi\s*ngợi\s*khen/i.test(
+                        /thánh\s*ca\s*tin\s*mừng.*linh\s*hồn\s*tôi\s*ngợi\s*khen|magnificat/i.test(
                           sectionTitle
                         );
                       return (
@@ -3092,6 +3188,7 @@ export function LiturgyWorkspace({
                       secondaryClosingAntiphon={secondaryClosingAntiphon}
                       psalmodyClosing={section.psalmodyClosing}
                       sundayCycle={effectiveSundayCycle}
+                      secondaryUnavailableNotice={secondaryUnavailableNotice}
                     />
                   </section>
                 );
@@ -3155,7 +3252,7 @@ export function LiturgyWorkspace({
                   )}
                 </div>
               </div>
-              {useVerbatimMissalMass && activeMissalFeast && (
+              {useVerbatimMissalMass && activeMissalFeast ? (
                 <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
                   {uiLabel(lang, 'missalSourcePrefix')}{' '}
                   <button
@@ -3167,7 +3264,11 @@ export function LiturgyWorkspace({
                     {uiLabel(lang, 'missalSourceBookName')}
                   </button>
                 </p>
-              )}
+              ) : lectionaryResult && massReadings.length > 0 ? (
+                <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
+                  {uiLabel(lang, 'missalSourcePrefix')} {lectionaryResult.sourceLabel}
+                </p>
+              ) : null}
             </header>
 
             <div className="space-y-10">
@@ -3248,8 +3349,23 @@ export function LiturgyWorkspace({
                     : acclamationRaw;
 
                 const pBlocks = pickLocalized(reading.blocksByLang, lang) ?? [];
+                const isMassBilingualActive =
+                  prefs.bilingualEnabled && prefs.secondaryLanguage !== prefs.primaryLanguage;
+                const rawMassSecondary = isMassBilingualActive
+                  ? reading.blocksByLang?.[prefs.secondaryLanguage] ?? []
+                  : [];
                 const sBlocks =
-                  pickLocalized(reading.blocksByLang, prefs.secondaryLanguage) ?? [];
+                  rawMassSecondary.length > 0 &&
+                  !areBilingualBlocksIdentical(pBlocks, rawMassSecondary)
+                    ? rawMassSecondary
+                    : [];
+                const massSecondaryUnavailableNotice =
+                  isMassBilingualActive && sBlocks.length === 0
+                    ? getBilingualUnavailableNotice(
+                        prefs.secondaryLanguage,
+                        prefs.primaryLanguage
+                      )
+                    : undefined;
                 const readingBookmarkId = buildPassageBookmarkId({
                   kind: 'MASS',
                   dateISO: resolvedDay.localDateISO,
@@ -3380,6 +3496,7 @@ export function LiturgyWorkspace({
                       primaryLangLabel={primaryLangLabel}
                       secondaryLangLabel={secondaryLangLabel}
                       enablePsalmodyClosure={false}
+                      secondaryUnavailableNotice={massSecondaryUnavailableNotice}
                     />
                   </section>
                 );

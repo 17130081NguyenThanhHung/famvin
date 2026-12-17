@@ -2,7 +2,7 @@ import type { CanonizationRank, SaintMissalProper, SaintProfile } from '../types
 import { SAINTS_BIOGRAPHIES_PART1 } from './saints-biographies-part1';
 import { SAINTS_BIOGRAPHIES_PART2 } from './saints-biographies-part2';
 
-const HERO_PORTRAIT = '/src/assets/images/st_vincent_heritage_1795740438995.jpg';
+const HERO_PORTRAIT = '/images/st_vincent_heritage_1795740438995.jpg';
 
 const FULL_BIOGRAPHIES = {
   ...SAINTS_BIOGRAPHIES_PART1,

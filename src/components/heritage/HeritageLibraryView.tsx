@@ -386,7 +386,7 @@ export function HeritageLibraryView() {
         </div>
         <div className="md:col-span-4 min-h-[180px] bg-stone-900">
           <img
-            src="/src/assets/images/vincentian_library_manuscript_1795740440175.jpg"
+            src="/images/vincentian_library_manuscript_1795740440175.jpg"
             alt={uiLabel(lang, 'libHeading')}
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover"

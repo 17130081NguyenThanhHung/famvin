@@ -35,9 +35,17 @@ function CadenceText({ text }: { text: string }) {
  * in Morning Prayer (Kinh Sáng) and Evening Prayer (Kinh Chiều).
  * Collapsed by default like a printed breviary, with a clean "Xem toàn văn" toggle.
  */
-export function OurFatherSectionBlock({ lang }: { lang: string }) {
+export function OurFatherSectionBlock({
+  lang,
+  secondaryLang,
+}: {
+  lang: string;
+  secondaryLang?: string;
+}) {
   const [expanded, setExpanded] = useState(false);
   const content = getOurFatherContent(lang);
+  const secondaryContent =
+    secondaryLang && secondaryLang !== lang ? getOurFatherContent(secondaryLang) : null;
 
   return (
     <div
@@ -84,7 +92,9 @@ export function OurFatherSectionBlock({ lang }: { lang: string }) {
       {expanded && (
         <div
           data-testid="our-father-full-text"
-          className="px-4 py-3.5 rounded-lg border border-l-[3px] space-y-3"
+          className={`px-4 py-3.5 rounded-lg border border-l-[3px] ${
+            secondaryContent ? 'grid grid-cols-1 md:grid-cols-2 gap-5' : 'space-y-3'
+          }`}
           style={{
             backgroundColor: 'var(--v-bg-secondary)',
             borderTopColor: 'var(--v-border)',
@@ -93,19 +103,41 @@ export function OurFatherSectionBlock({ lang }: { lang: string }) {
             borderLeftColor: 'var(--v-rubric)',
           }}
         >
-          {content.stanzas.map((lines, stanzaIdx) => (
+          <div className="space-y-3">
+            {content.stanzas.map((lines, stanzaIdx) => (
+              <div
+                key={stanzaIdx}
+                className="font-reader leading-relaxed space-y-0.5"
+                style={{ color: 'var(--v-text-primary)' }}
+              >
+                {lines.map((line, lineIdx) => (
+                  <p key={lineIdx} className="m-0">
+                    {line}
+                  </p>
+                ))}
+              </div>
+            ))}
+          </div>
+          {secondaryContent && (
             <div
-              key={stanzaIdx}
-              className="font-reader leading-relaxed space-y-0.5"
-              style={{ color: 'var(--v-text-primary)' }}
+              className="space-y-3 md:pl-5 md:border-l"
+              style={{ borderColor: 'var(--v-border)' }}
             >
-              {lines.map((line, lineIdx) => (
-                <p key={lineIdx} className="m-0">
-                  {line}
-                </p>
+              {secondaryContent.stanzas.map((lines, stanzaIdx) => (
+                <div
+                  key={stanzaIdx}
+                  className="font-reader leading-relaxed space-y-0.5"
+                  style={{ color: 'var(--v-text-primary)' }}
+                >
+                  {lines.map((line, lineIdx) => (
+                    <p key={lineIdx} className="m-0">
+                      {line}
+                    </p>
+                  ))}
+                </div>
               ))}
             </div>
-          ))}
+          )}
         </div>
       )}
     </div>
@@ -120,15 +152,22 @@ export function OurFatherSectionBlock({ lang }: { lang: string }) {
  */
 export function ClosingRiteSectionBlock({
   lang,
+  secondaryLang,
   presiderRole,
   onSelectRole,
 }: {
   lang: string;
+  secondaryLang?: string;
   presiderRole: PresiderRoleOption;
   onSelectRole: (role: PresiderRoleOption) => void;
 }) {
   const content = getClosingRiteContent(lang);
+  const secondaryContent =
+    secondaryLang && secondaryLang !== lang ? getClosingRiteContent(secondaryLang) : null;
   const activeLines = content.linesByRole[presiderRole] ?? content.linesByRole.ordained;
+  const secondaryLines = secondaryContent
+    ? secondaryContent.linesByRole[presiderRole] ?? secondaryContent.linesByRole.ordained
+    : null;
   const roles: PresiderRoleOption[] = ['ordained', 'lay'];
 
   return (
@@ -203,27 +242,55 @@ export function ClosingRiteSectionBlock({
         role="tabpanel"
         data-testid="closing-rite-dialogue"
         data-presider-role={presiderRole}
-        className="space-y-2.5 pt-0.5"
+        className={secondaryLines ? 'grid grid-cols-1 md:grid-cols-2 gap-6 pt-0.5' : 'space-y-2.5 pt-0.5'}
       >
-        {activeLines.map((line, idx) => (
+        <div className="space-y-2.5">
+          {activeLines.map((line, idx) => (
+            <div
+              key={`${presiderRole}-${idx}`}
+              className="grid grid-cols-[5.75rem_1fr] sm:grid-cols-[6.75rem_1fr] gap-x-3.5 items-baseline"
+            >
+              <span
+                className="font-reader-rubric font-semibold select-none"
+                style={{ color: 'var(--v-rubric)' }}
+              >
+                {line.speakerLabel}
+              </span>
+              <p
+                className="font-reader m-0 leading-relaxed"
+                style={{ color: 'var(--v-text-primary)' }}
+              >
+                <CadenceText text={line.text} />
+              </p>
+            </div>
+          ))}
+        </div>
+        {secondaryLines && (
           <div
-            key={`${presiderRole}-${idx}`}
-            className="grid grid-cols-[5.75rem_1fr] sm:grid-cols-[6.75rem_1fr] gap-x-3.5 items-baseline"
+            className="space-y-2.5 md:pl-6 md:border-l"
+            style={{ borderColor: 'var(--v-border)' }}
           >
-            <span
-              className="font-reader-rubric font-semibold select-none"
-              style={{ color: 'var(--v-rubric)' }}
-            >
-              {line.speakerLabel}
-            </span>
-            <p
-              className="font-reader m-0 leading-relaxed"
-              style={{ color: 'var(--v-text-primary)' }}
-            >
-              <CadenceText text={line.text} />
-            </p>
+            {secondaryLines.map((line, idx) => (
+              <div
+                key={`sec-${presiderRole}-${idx}`}
+                className="grid grid-cols-[5.75rem_1fr] sm:grid-cols-[6.75rem_1fr] gap-x-3.5 items-baseline"
+              >
+                <span
+                  className="font-reader-rubric font-semibold select-none"
+                  style={{ color: 'var(--v-rubric)' }}
+                >
+                  {line.speakerLabel}
+                </span>
+                <p
+                  className="font-reader m-0 leading-relaxed"
+                  style={{ color: 'var(--v-text-primary)' }}
+                >
+                  <CadenceText text={line.text} />
+                </p>
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
     </div>
   );

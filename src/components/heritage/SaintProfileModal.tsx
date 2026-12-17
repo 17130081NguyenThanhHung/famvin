@@ -2,7 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Calendar, MapPin, X } from 'lucide-react';
 import type { SaintProfile } from '../../types/heritage';
 import { useStudio } from '../../context/StudioContext';
-import { CANONIZATION_RANK_NAMES, pickLocalized, uiLabel } from '../../lib/i18n';
+import {
+  CANONIZATION_RANK_NAMES,
+  getBranchDisplayName,
+  pickLocalized,
+  uiLabel,
+} from '../../lib/i18n';
 import {
   findMissalFeastBySaint,
   loadVincentianMissal,
@@ -98,7 +103,8 @@ export function SaintProfileModal({
           }}
         >
           <div className="text-xs font-semibold uppercase tracking-wider truncate" style={{ color: 'var(--v-accent)' }}>
-            {rankLabel} · {uiLabel(lang, 'branchPrefix')} {saint.branchCode}
+            {rankLabel} · {uiLabel(lang, 'branchPrefix')}{' '}
+            {getBranchDisplayName(saint.branchCode, lang)}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <CopyLinkButton

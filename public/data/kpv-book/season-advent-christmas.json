@@ -5179,7 +5179,7 @@
           },
           {
             "id": "advent-1-evening_prayer_2-s2",
-            "title": "Ca vịnh · Tv 109, 15.7",
+            "title": "Ca vịnh · Tv 109 (110), 1-5.7",
             "blocks": [
               {
                 "type": "verse",
@@ -5262,7 +5262,7 @@
                 ]
               }
             ],
-            "citation": "Tv 109, 15.7"
+            "citation": "Tv 109 (110), 1-5.7"
           },
           {
             "id": "advent-1-evening_prayer_2-s3",
@@ -32508,7 +32508,7 @@
           },
           {
             "id": "advent-4-morning_prayer-s5",
-            "title": "Tc Đnl 3,52-57",
+            "title": "Tc Đn 3,52-57",
             "blocks": [
               {
                 "type": "verse",
@@ -32590,7 +32590,7 @@
                 ]
               }
             ],
-            "citation": "Đnl 3,52-57"
+            "citation": "Đn 3,52-57"
           },
           {
             "id": "advent-4-morning_prayer-s6",
@@ -48434,7 +48434,7 @@
           },
           {
             "id": "advent-39-morning_prayer-s5",
-            "title": "Tc Đnl 3,52-57",
+            "title": "Tc Đn 3,52-57",
             "blocks": [
               {
                 "type": "verse",
@@ -48517,7 +48517,7 @@
                 ]
               }
             ],
-            "citation": "Đnl 3,52-57"
+            "citation": "Đn 3,52-57"
           },
           {
             "id": "advent-39-morning_prayer-s6",
@@ -51884,14 +51884,14 @@
           },
           {
             "id": "advent-44-morning_prayer-s8",
-            "title": "Lời Chúa (Dt 1,12)",
+            "title": "Lời Chúa (Dt 1,1-2)",
             "blocks": [
               {
                 "type": "paragraph",
                 "text": "Thuở xưa, nhiều lần nhiều cách, Thiên Chúa đã phán dạy cha ông chúng ta qua các ngôn sứ ; nhưng vào thời sau hết này, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử. Thiên Chúa đã nhờ Người mà dựng nên vũ trụ, đã đặt Người làm Đấng thừa hưởng muôn vật muôn loài."
               }
             ],
-            "citation": "Dt 1,12"
+            "citation": "Dt 1,1-2"
           },
           {
             "id": "advent-44-morning_prayer-s9",
@@ -52372,10 +52372,6 @@
                   "đời đời là Thiên Chúa chúng ta, *",
                   "Người lãnh đạo chúng ta đến muôn thuở."
                 ]
-              },
-              {
-                "type": "paragraph",
-                "text": "Giờ Ba"
               }
             ],
             "citation": "Tv 47"
@@ -52711,10 +52707,6 @@
                   "đời đời là Thiên Chúa chúng ta, *",
                   "Người lãnh đạo chúng ta đến muôn thuở."
                 ]
-              },
-              {
-                "type": "paragraph",
-                "text": "Giờ Ba"
               }
             ],
             "citation": "Tv 47"
@@ -52757,6 +52749,16 @@
               {
                 "type": "paragraph",
                 "text": "X Toàn cõi đất này đã xem thấy, Halêluia. Đ ơn cứu độ của Thiên Chúa chúng ta. Halêluia."
+              }
+            ]
+          },
+          {
+            "id": "advent-44-midday_sext-collect",
+            "title": "Lời nguyện",
+            "blocks": [
+              {
+                "type": "paragraph",
+                "text": "Lạy Chúa, Chúa đã sáng tạo con người cách kỳ diệu, lại còn phục hồi phẩm giá con người cách kỳ diệu hơn nữa ; xin ban cho chúng con được chia sẻ chức vị làm con Chúa với Đức Kitô là Đấng đã chia sẻ kiếp người với chúng con. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa Cha, hiệp nhất với Chúa Thánh Thần đến muôn đời."
               }
             ]
           }
@@ -53080,10 +53082,6 @@
                   "đời đời là Thiên Chúa chúng ta, *",
                   "Người lãnh đạo chúng ta đến muôn thuở."
                 ]
-              },
-              {
-                "type": "paragraph",
-                "text": "Giờ Ba"
               }
             ],
             "citation": "Tv 47"
@@ -53234,7 +53232,7 @@
           },
           {
             "id": "advent-44-evening_prayer_2-s3",
-            "title": "Ca vịnh · Tv 109, 15.7",
+            "title": "Ca vịnh · Tv 109 (110), 1-5.7",
             "blocks": [
               {
                 "type": "antiphon",
@@ -53312,7 +53310,7 @@
                 ]
               }
             ],
-            "citation": "Tv 109, 15.7"
+            "citation": "Tv 109 (110), 1-5.7"
           },
           {
             "id": "advent-44-evening_prayer_2-s4",
@@ -67884,7 +67882,7 @@
           },
           {
             "id": "advent-45-evening_prayer_2-s2",
-            "title": "Ca vịnh · Tv 109, 15.7",
+            "title": "Ca vịnh · Tv 109 (110), 1-5.7",
             "blocks": [
               {
                 "type": "antiphon",
@@ -67962,7 +67960,7 @@
                 ]
               }
             ],
-            "citation": "Tv 109, 15.7"
+            "citation": "Tv 109 (110), 1-5.7"
           },
           {
             "id": "advent-45-evening_prayer_2-s3",
@@ -73770,7 +73768,7 @@
           },
           {
             "id": "advent-46-evening_prayer_2-s3",
-            "title": "Ca vịnh · Tv 109, 15.7",
+            "title": "Ca vịnh · Tv 109 (110), 1-5.7",
             "blocks": [
               {
                 "type": "antiphon",
@@ -73848,7 +73846,7 @@
                 ]
               }
             ],
-            "citation": "Tv 109, 15.7"
+            "citation": "Tv 109 (110), 1-5.7"
           },
           {
             "id": "advent-46-evening_prayer_2-s4",
@@ -78571,7 +78569,7 @@
           },
           {
             "id": "advent-46-evening_prayer_2-s3",
-            "title": "Ca vịnh · Tv 109, 15.7",
+            "title": "Ca vịnh · Tv 109 (110), 1-5.7",
             "blocks": [
               {
                 "type": "antiphon",
@@ -78649,7 +78647,7 @@
                 ]
               }
             ],
-            "citation": "Tv 109, 15.7"
+            "citation": "Tv 109 (110), 1-5.7"
           },
           {
             "id": "advent-46-evening_prayer_2-s4",

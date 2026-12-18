@@ -2058,17 +2058,17 @@ const SECOND_READING_TITLE_RE =
   /^(?:Bài\s+[Đđ]ọc\s+(?:II|2)|Second\s+Reading|Reading\s+(?:II|2)|Lecture\s+(?:II|2)|Lectura\s+(?:II|2)|Lettura\s+(?:II|2))/i;
 
 /**
- * Biblical books that legitimately take a numeric prefix (1/2/3) in Vietnamese & international abbreviations.
+ * Biblical books that legitimately take a numeric prefix (1/2/3) in Vietnamese & international abbreviations / full English names.
  */
 const NUMBERED_BIBLICAL_BOOK_RE =
-  /^(?:Sm|V|Sb|Mcb|Cr|Tx|Tm|Pr|Ga|Cor|Pet|Jn|Jo|Thess|Th|Tim|Kgs|Kg|Sam|Chr|Ch|Macc|Mac|Re|R|P|Pi|Co|Ts)\b/i;
+  /^(?:Sm|V|Sb|Mcb|Cr|Tx|Tm|Pr|Ga|Corinthians|Cor|Peter|Pet|John|Jn|Jo|Thessalonians|Thess|Th|Timothy|Tim|Kings|Kgs|Kg|Samuel|Sam|Chronicles|Chr|Ch|Maccabees|Macc|Mac|Re|R|P|Pi|Co|Ts)\b/i;
 
 /**
  * Matches a standard Scripture citation such as:
- * "Is 7,14b-15", "x. Is 61,10", "x 1Cr 1,7b-9", "1 Pr 5,1-4", "Rm 8,28-30", "Đnl 7,6.8-9", "Gđt 13,18-19", "1 V 8,51-53a", "2Cr 1,3-5", "1Ga 5,20"
+ * "Is 7,14b-15", "x. Is 61,10", "x 1Cr 1,7b-9", "1 Pr 5,1-4", "1 Thessalonians 3:12-13", "1 Corinthians 15:22-23", "Rm 8,28-30", "Đnl 7,6.8-9", "Gđt 13,18-19", "1 V 8,51-53a", "2Cr 1,3-5", "1Ga 5,20"
  */
 const SCRIPTURE_CITATION_VALUE_RE =
-  /^(?:(?:x|cf|xem)\.?\s*)?(?:[1-3]\s*)?[A-ZĐÀ-Ỹ][A-Za-zÀ-ỹĐđ]{0,7}\.?\s*\d{1,3}\s*(?:[,:]\s*\d[\d\s,.\-–—;a-zA-Z]*|[-–—]\s*\d[\d\s,.\-–—;a-zA-Z]*)?$/;
+  /^(?:(?:x|cf|xem)\.?\s*)?(?:[1-3]\s*)?[A-ZĐÀ-Ỹ][A-Za-zÀ-ỹĐđ]{0,16}\.?\s*\d{1,3}\s*(?:[,:]\s*\d[\d\s,.\-–—;a-zA-Z]*|[-–—]\s*\d[\d\s,.\-–—;a-zA-Z]*)?$/;
 
 const PATRISTIC_CITATION_VALUE_RE =
   /^(?:Trích\s+|Thánh\s+|Chân\s+phước\s+|Đức\s+|CĐ\s+|Công\s+đồng\s+|Hiến\s+chế\s+|Sách\s+|Thư\s+|Bài\s+giảng\s+|St\.?\s+|Bl\.?\s+)/i;

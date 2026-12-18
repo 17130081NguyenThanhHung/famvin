@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { X, ZoomIn } from 'lucide-react';
+import { useStudio } from '../../context/StudioContext';
 import { getSaintInitialsMonogram } from '../../services/saints-enrichment';
 
 export interface SaintPortraitFrameProps {
@@ -10,6 +11,42 @@ export interface SaintPortraitFrameProps {
   size?: 'xs' | 'sm' | 'md' | 'lg';
   zoomable?: boolean;
   className?: string;
+  lang?: string;
+}
+
+function getPortraitA11yCopy(lang: string, fullName: string) {
+  switch (lang) {
+    case 'vi':
+      return {
+        enlargeAria: `Phóng to ảnh chân dung ${fullName}`,
+        enlargeTitle: 'Nhấn để phóng to ảnh chân dung',
+        closeAria: 'Đóng xem ảnh',
+      };
+    case 'fr':
+      return {
+        enlargeAria: `Agrandir le portrait de ${fullName}`,
+        enlargeTitle: 'Cliquer pour agrandir le portrait',
+        closeAria: 'Fermer l’aperçu de l’image',
+      };
+    case 'es':
+      return {
+        enlargeAria: `Ampliar el retrato de ${fullName}`,
+        enlargeTitle: 'Haz clic para ampliar el retrato',
+        closeAria: 'Cerrar vista de imagen',
+      };
+    case 'it':
+      return {
+        enlargeAria: `Ingrandisci il ritratto di ${fullName}`,
+        enlargeTitle: 'Fai clic per ingrandire il ritratto',
+        closeAria: 'Chiudi anteprima immagine',
+      };
+    default:
+      return {
+        enlargeAria: `Enlarge portrait of ${fullName}`,
+        enlargeTitle: 'Click to enlarge portrait',
+        closeAria: 'Close image viewer',
+      };
+  }
 }
 
 const SIZE_CLASSES: Record<'xs' | 'sm' | 'md' | 'lg', { box: string; monogram: string; cross: string }> = {
@@ -48,7 +85,11 @@ export function SaintPortraitFrame({
   size = 'md',
   zoomable = false,
   className = '',
+  lang: langProp,
 }: SaintPortraitFrameProps) {
+  const { prefs } = useStudio();
+  const activeLang = langProp ?? prefs.primaryLanguage ?? 'vi';
+  const a11yCopy = getPortraitA11yCopy(activeLang, fullName);
   const [imgFailed, setImgFailed] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -139,8 +180,8 @@ export function SaintPortraitFrame({
           type="button"
           onClick={() => setLightboxOpen(true)}
           data-testid="saint-portrait-zoom-trigger"
-          aria-label={`Phóng to ảnh chân dung ${fullName}`}
-          title="Nhấn để phóng to ảnh chân dung"
+          aria-label={a11yCopy.enlargeAria}
+          title={a11yCopy.enlargeTitle}
           className={`group relative overflow-hidden border-2 shrink-0 p-0 text-left focus:outline-none focus-visible:ring-2 ${dims.box} ${className}`}
           style={frameStyle}
         >
@@ -176,7 +217,7 @@ export function SaintPortraitFrame({
             <button
               type="button"
               onClick={() => setLightboxOpen(false)}
-              aria-label="Đóng xem ảnh"
+              aria-label={a11yCopy.closeAria}
               className="absolute top-3 right-3 z-10 w-10 h-10 rounded-full flex items-center justify-center border shadow-md"
               style={{
                 backgroundColor: 'rgba(20, 16, 12, 0.78)',

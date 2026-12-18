@@ -1,9 +1,17 @@
 import {
+  getEnglishKpvUnavailableNotice,
+  mergeBilingualViAndEnHourSections,
+  resolveEnglishKpvHourSections,
   resolveVerbatimPdfHourSections,
   type KpvSanctoraleEntry,
   type PdfHourSection,
   type VerbatimHourResolution,
 } from '../lib/kpv-book-loader';
+export {
+  getEnglishKpvUnavailableNotice,
+  mergeBilingualViAndEnHourSections,
+  resolveEnglishKpvHourSections,
+};
 import {
   extractAntiphonsFromSections,
   findPsalmodySectionIndices,
@@ -19,6 +27,7 @@ import type {
   ResolvedLiturgicalDay,
   StructuredLiturgyBlock,
 } from '../types/liturgy';
+import { applySeasonalMiddayHymnPriorityToPdfSections } from '../data/hour-supplements';
 
 /**
  * Canonical Liturgical Rank Assembly Mode following the General Instruction of the Liturgy of the Hours (GILH):
@@ -920,6 +929,10 @@ export function composeSaintHourWithPsalterPsalmody(
     }
   }
 
+  if (isMidday && season) {
+    composed = applySeasonalMiddayHymnPriorityToPdfSections(composed, activeHour, season);
+  }
+
   return composed;
 }
 
@@ -984,6 +997,48 @@ export async function assembleLiturgicalHour(
     : option?.rankCode ?? resolvedDay.primaryCelebration.rankCode;
 
   return resolveVerbatimPdfHourSections({
+    resolvedDay,
+    activeHour: hour,
+    displayedSlug,
+    displayedTitle,
+    displayedRankCode,
+    isSeasonalOption,
+    isCommemorationOption: isCommemoration,
+    commemorationTitle: isCommemoration ? option?.title : undefined,
+    commemorationSlug: isCommemoration ? option?.celebrationSlug : undefined,
+    sourceMonth: option?.sourceMonth ?? resolvedDay.sourceMonth,
+    sourceDay: option?.sourceDay ?? resolvedDay.sourceDay,
+  });
+}
+
+/**
+ * Parallel English Liturgy of the Hours assembly entry point reading strictly from
+ * `/data/kpv-book-en/` without touching any Vietnamese (`vi`) cache or dataset.
+ * Returns `null` when the requested hour/season falls outside the English dataset scope
+ * (e.g. Office of Readings, Night Prayer, or Seasonal Propers in Advent/Christmas/Lent/Easter).
+ */
+export async function assembleEnglishLiturgicalHour(
+  resolvedDay: ResolvedLiturgicalDay,
+  hour: LiturgicalHourType,
+  option?: InDayLiturgicalOption | null
+): Promise<VerbatimHourResolution | null> {
+  const isCommemoration = Boolean(option?.isCommemoration);
+  const isSeasonalOption =
+    isCommemoration ||
+    option?.optionType === 'SEASONAL_WEEKDAY' ||
+    (!option && resolvedDay.primaryCelebration.slug === 'seasonal-default');
+
+  const displayedSlug = isCommemoration
+    ? resolvedDay.primaryCelebration.slug
+    : option?.celebrationSlug ?? resolvedDay.primaryCelebration.slug;
+  const displayedTitle = isCommemoration
+    ? resolvedDay.primaryCelebration.title
+    : option?.title ?? resolvedDay.primaryCelebration.title;
+  const displayedRankCode = isCommemoration
+    ? resolvedDay.primaryCelebration.rankCode
+    : option?.rankCode ?? resolvedDay.primaryCelebration.rankCode;
+
+  return resolveEnglishKpvHourSections({
     resolvedDay,
     activeHour: hour,
     displayedSlug,

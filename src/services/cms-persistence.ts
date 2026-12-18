@@ -198,26 +198,27 @@ const OCR_VIET_VOWEL_WITH_DIACRITIC =
 
 // Rule A: bare consonant onset (never a standalone Vietnamese word) + space + accented vowel (+ optional space + coda)
 const OCR_SPLIT_SYLLABLE_RE = new RegExp(
-  `(^|[\\s“"'(–—-])((?:ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđ]))\\s+(${OCR_VIET_VOWEL_WITH_DIACRITIC})(?:\\s+(ng|nh|ch|[nmtcpiuoy]))?(?=$|[\\s.,;:!?…”"')–—-])`,
+  `(^|[\\s“"'(–—>-])((?:ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđ]))\\s+(${OCR_VIET_VOWEL_WITH_DIACRITIC})(?:\\s+(ng|nh|ch|[nmtcpiuoy]))?(?=$|[\\s.,;:!?…”"')–—<-])`,
   'gi'
 );
 
 // Rule B: consonant + medial glide (i/u/o/uy) + space + accented vowel + space + bare coda
 // e.g. "Hi ệ n" -> "Hiện", "Xu ố ng" -> "Xuống", "nguy ệ n" -> "nguyện", "hi ể u" -> "hiểu"
 const OCR_GLIDE_SPLIT_SYLLABLE_RE = new RegExp(
-  `(^|[\\s“"'(–—-])((?:ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđ])(?:uy|i|u|o))\\s+(${OCR_VIET_VOWEL_WITH_DIACRITIC})\\s+(ng|nh|ch|[nmtcpiuoy])(?=$|[\\s.,;:!?…”"')–—-])`,
+  `(^|[\\s“"'(–—>-])((?:ngh|ch|gh|gi|kh|ng|nh|ph|qu|th|tr|[bcdfghklmnpqrstvwxzđ])(?:uy|i|u|o))\\s+(${OCR_VIET_VOWEL_WITH_DIACRITIC})\\s+(ng|nh|ch|[nmtcpiuoy])(?=$|[\\s.,;:!?…”"')–—<-])`,
   'gi'
 );
 
 // Rule C: accented syllable stem + space + bare consonant coda (never a standalone Vietnamese word)
 // e.g. "Hiệ n" -> "Hiện", "Xuố ng" -> "Xuống"
 const OCR_BARE_CODA_RE = new RegExp(
-  `(^|[\\s“"'(–—-])([a-zđà-ỹ]*${OCR_VIET_VOWEL_WITH_DIACRITIC})\\s+(ng|nh|ch|[nmtcp])(?=$|[\\s.,;:!?…”"')–—-])`,
+  `(^|[\\s“"'(–—>-])([a-zđà-ỹ]*${OCR_VIET_VOWEL_WITH_DIACRITIC})\\s+(ng|nh|ch|[nmtcp])(?=$|[\\s.,;:!?…”"')–—<-])`,
   'gi'
 );
 
 /**
  * Repairs common Vietnamese OCR spacing artifacts (e.g. "Noi g ươ ng" -> "Noi gương",
+ * "m ỗ i ng ườ i" -> "mỗi người",
  * "Vào ngày L ễ Hi ệ n Xu ố ng" -> "Vào ngày Lễ Hiện Xuống", "chúng ta,và" -> "chúng ta, và")
  * without altering legitimate Vietnamese words.
  */
@@ -251,6 +252,17 @@ export function cleanVietnameseOcrText(text: string): string {
   return cleaned;
 }
 
+function cleanLocalizedStringMap(
+  map: Record<string, string> | undefined
+): Record<string, string> | undefined {
+  if (!map || typeof map !== 'object') return map;
+  const next: Record<string, string> = {};
+  for (const [k, v] of Object.entries(map)) {
+    next[k] = typeof v === 'string' ? cleanVietnameseOcrText(v) : v;
+  }
+  return next;
+}
+
 function sanitizeSaintProfileForReader(saint: SaintProfile): SaintProfile {
   const nextPortrait = normalizePublicAssetUrl(saint.portraitUrl);
   const nextTranslations: SaintProfile['translations'] = {};
@@ -263,10 +275,26 @@ function sanitizeSaintProfileForReader(saint: SaintProfile): SaintProfile {
       famousQuote: tr.famousQuote ? cleanVietnameseOcrText(tr.famousQuote) : tr.famousQuote,
     };
   }
+  const nextMissal = saint.missal
+    ? {
+        ...saint.missal,
+        entranceAntiphonByLang: cleanLocalizedStringMap(saint.missal.entranceAntiphonByLang),
+        collectByLang: cleanLocalizedStringMap(saint.missal.collectByLang),
+        firstReadingByLang: cleanLocalizedStringMap(saint.missal.firstReadingByLang),
+        responsorialPsalmByLang: cleanLocalizedStringMap(saint.missal.responsorialPsalmByLang),
+        gospelAcclamationByLang: cleanLocalizedStringMap(saint.missal.gospelAcclamationByLang),
+        gospelByLang: cleanLocalizedStringMap(saint.missal.gospelByLang),
+        prayerOverOfferingsByLang: cleanLocalizedStringMap(saint.missal.prayerOverOfferingsByLang),
+        prefaceByLang: cleanLocalizedStringMap(saint.missal.prefaceByLang),
+        communionAntiphonByLang: cleanLocalizedStringMap(saint.missal.communionAntiphonByLang),
+        prayerAfterCommunionByLang: cleanLocalizedStringMap(saint.missal.prayerAfterCommunionByLang),
+      }
+    : saint.missal;
   return {
     ...saint,
     portraitUrl: nextPortrait,
     translations: nextTranslations,
+    ...(nextMissal !== undefined ? { missal: nextMissal } : {}),
   };
 }
 

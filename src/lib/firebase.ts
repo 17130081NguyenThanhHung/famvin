@@ -10,7 +10,6 @@ import {
   getDocs,
   getFirestore,
   increment,
-  initializeFirestore,
   limit,
   orderBy,
   query,
@@ -20,7 +19,6 @@ import {
   where,
   writeBatch,
   type DocumentReference,
-  type Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { cleanForFirestore, withTimeout } from './firestore-sanitize';
@@ -85,25 +83,13 @@ export function resetSessionReadQuotaFlag(): void {
 
 const app = initializeApp(firebaseConfig);
 
-function createFirestoreClient(): Firestore {
-  try {
-    // Force HTTP long-polling so Cloud Firestore connects reliably inside iframe/proxy networks
-    // where streaming WebChannel connections frequently drop with [code=unavailable].
-    return initializeFirestore(
-      app,
-      {
-        experimentalForceLongPolling: true,
-      },
-      firebaseConfig.firestoreDatabaseId
-    );
-  } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-  }
-}
-
-export const db = createFirestoreClient();
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
 
 function isOfflineOrUnavailableError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
@@ -202,7 +188,7 @@ export async function signOutAccount() {
 }
 
 export async function fetchCmsBundle<T>(bundleKey: string): Promise<T | null> {
-  if (sessionReadQuotaExhausted) return null;
+  if (isBrowserOffline() || sessionReadQuotaExhausted) return null;
   const path = `cms_bundles/${bundleKey}`;
   try {
     const snap = await getDoc(doc(db, 'cms_bundles', bundleKey));
@@ -750,7 +736,7 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
 }
 
 export async function fetchAdminRoleDoc(uid: string): Promise<AdminRoleRecord | null> {
-  if (sessionReadQuotaExhausted) return null;
+  if (isBrowserOffline() || sessionReadQuotaExhausted) return null;
   const safeUid = validateAdminUid(uid);
   if (!safeUid || !auth.currentUser) return null;
   const path = `admins/${safeUid}`;
@@ -1377,7 +1363,7 @@ export async function recordGlobalVisitorSessionToCloud(params: {
   isNewDailyVisitor: boolean;
   dateKey?: string;
 }): Promise<boolean> {
-  if (sessionWriteQuotaExhausted) return false;
+  if (isBrowserOffline() || sessionWriteQuotaExhausted) return false;
   const code = normalizeVisitorCode(params.profile.visitorCode);
   if (!code) return false;
   const dateKey = params.dateKey && isValidAnalyticsDateKey(params.dateKey)
@@ -1451,7 +1437,7 @@ export async function sendPresenceHeartbeatToCloud(
   profile: LocalVisitorProfile,
   nowMs: number = Date.now()
 ): Promise<boolean> {
-  if (sessionWriteQuotaExhausted) return false;
+  if (isBrowserOffline() || sessionWriteQuotaExhausted) return false;
   const code = normalizeVisitorCode(profile.visitorCode);
   if (!code) return false;
 
@@ -1491,7 +1477,7 @@ export async function fetchGlobalAnalyticsBundle(
   if (!auth.currentUser) {
     return { summary: null, presence: null, visitors: null };
   }
-  if (sessionReadQuotaExhausted && !options?.force) {
+  if (isBrowserOffline() || (sessionReadQuotaExhausted && !options?.force)) {
     return { summary: null, presence: null, visitors: null };
   }
 

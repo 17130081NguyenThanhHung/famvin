@@ -380,21 +380,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     let currentProfile = sessionInit.profile;
     setLocalVisitorProfile(currentProfile);
 
-    if (sessionInit.shouldSyncSessionToCloud) {
-      void recordGlobalVisitorSessionToCloud({
-        profile: currentProfile,
-        isFirstEverCloudVisit: sessionInit.isFirstEverCloudVisit,
-        isNewDailyVisitor: sessionInit.isNewDailyVisitor,
-      }).then((ok) => {
-        if (ok && active) {
-          currentProfile = markVisitorSessionSyncedToCloud(currentProfile);
-          setLocalVisitorProfile(currentProfile);
-        }
-      });
-    }
-
     let lastHeartbeatSentMs = 0;
+    let cloudReachableForTelemetry = false;
     const sendHeartbeatIfVisible = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return;
+      }
+      if (!cloudReachableForTelemetry) {
+        return;
+      }
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return;
       }
@@ -413,7 +407,25 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       void sendPresenceHeartbeatToCloud(currentProfile, nowMs);
     };
 
-    sendHeartbeatIfVisible();
+    const flushInitialTelemetryIfOnline = () => {
+      if (!active) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      cloudReachableForTelemetry = true;
+      if (sessionInit.shouldSyncSessionToCloud) {
+        void recordGlobalVisitorSessionToCloud({
+          profile: currentProfile,
+          isFirstEverCloudVisit: sessionInit.isFirstEverCloudVisit,
+          isNewDailyVisitor: sessionInit.isNewDailyVisitor,
+        }).then((ok) => {
+          if (ok && active) {
+            currentProfile = markVisitorSessionSyncedToCloud(currentProfile);
+            setLocalVisitorProfile(currentProfile);
+          }
+        });
+      }
+      sendHeartbeatIfVisible();
+    };
+
     const heartbeatTimer = window.setInterval(
       sendHeartbeatIfVisible,
       PRESENCE_HEARTBEAT_INTERVAL_MS
@@ -486,6 +498,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
           forceFullFetch: schemaUpgradeNeeded,
         });
+        if (active && serverResult.status !== 'offline') {
+          flushInitialTelemetryIfOnline();
+        }
         let activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;
         let cloudApplied = false;
 

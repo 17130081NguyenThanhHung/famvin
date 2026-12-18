@@ -28,6 +28,7 @@ import {
   type LiturgicalYearCycle,
   type YearCycleAntiphonKey,
 } from './liturgical-year-abc-antiphons';
+import { ADVENT_MIDDAY_HYMN_STANZAS } from './hour-supplements';
 
 export type AdventWeekdaySlug =
   | 'sunday'
@@ -153,7 +154,10 @@ export const ADVENT_INVITATORY = {
 
 export const ADVENT_HYMNS: Record<
   'EARLY_ADVENT' | 'LATE_ADVENT',
-  Record<'OFFICE_OF_READINGS' | 'MORNING_PRAYER' | 'EVENING_PRAYER', string[][]>
+  Record<
+    'OFFICE_OF_READINGS' | 'MORNING_PRAYER' | 'MIDDAY' | 'EVENING_PRAYER',
+    readonly (readonly string[])[]
+  >
 > = {
   EARLY_ADVENT: {
     OFFICE_OF_READINGS: [
@@ -258,6 +262,7 @@ export const ADVENT_HYMNS: Record<
         'Muôn ngàn thiên sứ đồng thanh hát mừng.',
       ],
     ],
+    MIDDAY: ADVENT_MIDDAY_HYMN_STANZAS,
   },
   LATE_ADVENT: {
     OFFICE_OF_READINGS: [
@@ -380,6 +385,7 @@ export const ADVENT_HYMNS: Record<
         'Xin dâng Chúa lời tụng ca muôn thuở.',
       ],
     ],
+    MIDDAY: ADVENT_MIDDAY_HYMN_STANZAS,
   },
 };
 
@@ -1903,12 +1909,12 @@ const FALLBACK_INVITATORY_PSALM_BLOCKS: StructuredLiturgyBlock[] = [
   },
 ];
 
-function buildHymnBlocks(stanzas: string[][]): StructuredLiturgyBlock[] {
+function buildHymnBlocks(stanzas: readonly (readonly string[])[]): StructuredLiturgyBlock[] {
   return stanzas.map((lines, idx) => ({
     type: 'verse' as const,
     role: idx % 2 === 0 ? ('CHOIR_1' as const) : ('CHOIR_2' as const),
     stanza: idx + 1,
-    lines,
+    lines: [...lines],
   }));
 }
 
@@ -2120,9 +2126,12 @@ export function composeAdventHourWithPsalter(params: {
         : activeHour === 'MIDDAY_SEXT'
           ? proper.midday.sext
           : proper.midday.none;
-    const psalterHymnSections = psalterSections.filter((s) =>
-      HYMN_RE.test((s.title ?? '').trim())
-    );
+    const middayHymnTitle =
+      activeHour === 'MIDDAY_TERCE'
+        ? 'Thánh thi · Giờ Ba'
+        : activeHour === 'MIDDAY_SEXT'
+          ? 'Thánh thi · Giờ Sáu'
+          : 'Thánh thi · Giờ Chín';
     // Replace Ordinary Time Psalter Midday antiphons with the single proper Advent Midday antiphon
     // while preserving the 4-Week Psalter psalm bodies verbatim (GILH §121, §123).
     const singleMiddayAntiphon = ADVENT_SINGLE_MIDDAY_ANTIPHONS[activeHour];
@@ -2147,7 +2156,11 @@ export function composeAdventHourWithPsalter(params: {
       };
     });
     const out: AdventHourSection[] = [
-      ...psalterHymnSections,
+      {
+        id: `${idPrefix}-hymn`,
+        title: middayHymnTitle,
+        blocks: buildHymnBlocks(ADVENT_HYMNS[hymnPhase].MIDDAY),
+      },
       ...composedMiddayPsalms,
       {
         id: `${idPrefix}-reading`,

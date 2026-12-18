@@ -1667,6 +1667,8 @@ export function getBookCategoryLabel(category: BookCategory, lang: string): stri
 
 const CITATION_REPLACEMENTS: Record<Exclude<SupportedLang, 'vi'>, [RegExp, string][]> = {
   en: [
+    [/Kinh\s+Riêng\s+Tu\s+Hội\s+CM\s*&\s*DC/gi, 'CM & DC Proper Office'],
+    [/Kinh\s+Riêng\s+Tu\s+Hội/gi, 'Congregation Proper Office'],
     [/\bTv\b/g, 'Ps'],
     [/\bLc\b/g, 'Lk'],
     [/\bGa\b/g, 'Jn'],
@@ -1689,6 +1691,8 @@ const CITATION_REPLACEMENTS: Record<Exclude<SupportedLang, 'vi'>, [RegExp, strin
     [/\bĐn\b/g, 'Dan'],
   ],
   fr: [
+    [/Kinh\s+Riêng\s+Tu\s+Hội\s+CM\s*&\s*DC/gi, 'Office Propre CM & FdC'],
+    [/Kinh\s+Riêng\s+Tu\s+Hội/gi, 'Office Propre de la Congrégation'],
     [/\bTv\b/g, 'Ps'],
     [/\bGa\b/g, 'Jn'],
     [/\bCv\b/g, 'Ac'],
@@ -1705,6 +1709,8 @@ const CITATION_REPLACEMENTS: Record<Exclude<SupportedLang, 'vi'>, [RegExp, strin
     [/\bĐn\b/g, 'Dn'],
   ],
   es: [
+    [/Kinh\s+Riêng\s+Tu\s+Hội\s+CM\s*&\s*DC/gi, 'Oficio Propio CM y HC'],
+    [/Kinh\s+Riêng\s+Tu\s+Hội/gi, 'Oficio Propio de la Congregación'],
     [/\bTv\b/g, 'Sal'],
     [/\bGa\b/g, 'Jn'],
     [/\bCv\b/g, 'Hch'],
@@ -1721,6 +1727,8 @@ const CITATION_REPLACEMENTS: Record<Exclude<SupportedLang, 'vi'>, [RegExp, strin
     [/\bĐn\b/g, 'Dn'],
   ],
   it: [
+    [/Kinh\s+Riêng\s+Tu\s+Hội\s+CM\s*&\s*DC/gi, 'Ufficio Proprio CM e FdC'],
+    [/Kinh\s+Riêng\s+Tu\s+Hội/gi, 'Ufficio Proprio della Congregazione'],
     [/\bTv\b/g, 'Sal'],
     [/\bGa\b/g, 'Gv'],
     [/\bCv\b/g, 'At'],

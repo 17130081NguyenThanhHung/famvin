@@ -198,9 +198,9 @@ export function SaintProfileModal({
               {uiLabel(lang, 'saintBioHeading')}
             </h3>
 
-            {loc.fullBiography && isRichHtmlContent(loc.fullBiography) ? (
+            {cleanedFullBiography && isRichHtmlContent(cleanedFullBiography) ? (
               <SafeRichTextRenderer
-                html={loc.fullBiography}
+                html={cleanedFullBiography}
                 className="space-y-3.5 font-reader leading-relaxed"
               />
             ) : (

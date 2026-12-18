@@ -11,13 +11,13 @@ const SHORT_READING_TITLE_RE =
   /^(?:Lời\s+Chúa|Bài\s+đọc\s+ngắn|Short\s+Reading|Lecture\s+brève|Lectura\s+breve|Lettura\s+breve)\b/i;
 
 const SHORT_RESPONSORY_TITLE_RE =
-  /^(?:Xướng\s+đáp|Short\s+Responsory|Répons\s+bref|Responsorio\s+breve)\b/i;
+  /^(?:Xướng\s+đáp|(?:Short\s+)?Responsory|Répons\s+bref|Responsorio\s+breve)\b/i;
 
 const GOSPEL_CANTICLE_ANTIPHON_TITLE_RE =
   /^(?:Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng|Tc\s+Tin\s+Mừng(?:\s+ĐC\b.*|\s*$)|Điệp\s+ca\s+(?:Benedictus|Magnificat|Nunc\s+Dimittis)|Gospel\s+Canticle\s+Antiphon)\b/i;
 
 const GOSPEL_CANTICLE_BODY_TITLE_RE =
-  /^(?:Thánh\s+ca\s+Tin\s+Mừng|Benedictus|Magnificat|Nunc\s+Dimittis)\b/i;
+  /^(?:Thánh\s+ca\s+Tin\s+Mừng|Canticle\s+of\s+(?:Zechariah|Mary|Simeon)|Benedictus|Magnificat|Nunc\s+Dimittis)\b/i;
 
 const CONCLUDING_PRAYER_TITLE_RE =
   /^(?:Lời\s+nguyện|Concluding\s+Prayer|Prayer|Collect|Oraison|Oración|Orazione)\b/i;

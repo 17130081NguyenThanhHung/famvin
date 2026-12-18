@@ -374,6 +374,416 @@ export const MIDDAY_HYMNS_BY_HOUR: Record<
 };
 
 /**
+ * Verbatim Advent Midday Hymn (Giờ Ba, Giờ Sáu, Giờ Chín) — Các Giờ Kinh Phụng Vụ (HĐGMVN / kpv.vn).
+ * Certum tenentes ordinem.
+ */
+export const ADVENT_MIDDAY_HYMN_STANZAS: readonly (readonly string[])[] = [
+  [
+    'Vòng luân chuyển thời gian tuyệt mỹ',
+    'Nâng lời thơ hoan hỷ vang vang,',
+    'Giờ đây mừng hát nhịp nhàng',
+    'Ba Ngôi diễm phúc toàn năng thường tồn.',
+  ],
+  [
+    'Xin gìn giữ đoàn con muôn thuở',
+    'Nên đền đài của Chúa Thánh Linh:',
+    'Xưa kia Người đổ ân tình',
+    'Xuống trên toàn thể môn sinh hợp đoàn.',
+  ],
+  [
+    'Đây là lúc thời gian diễn biến',
+    'Hoá Công còn tô điểm thêm tươi,',
+    'Huy hoàng một giải đất trời,',
+    'Ấy là phần thưởng cho đời mai sau.',
+  ],
+  [
+    'Dâng Thánh Phụ tối cao hằng hữu,',
+    'Cùng Chúa Con, Đấng cứu gian trần,',
+    'Thánh Thần, mạch suối hồng ân,',
+    'Muôn lời ca tụng, thần dân chúc mừng.',
+  ],
+];
+
+/**
+ * Verbatim Christmas Season Midday Hymn (Giờ Ba, Giờ Sáu, Giờ Chín) — Các Giờ Kinh Phụng Vụ (HĐGMVN).
+ * A solis ortus cardine (Đông đoài nam bắc trong bốn cõi), used from Christmas Day through Baptism of the Lord.
+ */
+export const CHRISTMAS_MIDDAY_HYMN_STANZAS: readonly (readonly string[])[] = [
+  [
+    'Đông đoài nam bắc trong bốn cõi,',
+    'Lời ca vang dội khắp gần xa:',
+    'Kitô Thiên Tử nay giáng thế,',
+    'Làm con Trinh Nữ Maria.',
+  ],
+  [
+    'Đấng đã tạo thành nên thế giới,',
+    'Đành mang thân phận kẻ tôi đòi,',
+    'Một mai cứu khỏi vòng hư hoại,',
+    'Con người hèn mọn ấy chúng tôi.',
+  ],
+  [
+    'Rộn rã tưng bừng đoàn thiên sứ',
+    'Dâng Chúa lời ca tận thinh không,',
+    'Đây Ngôi Chúa Tể đây Mục Tử,',
+    'Thương tỏ mình ra với mục đồng.',
+  ],
+  [
+    'Muôn tiếng ngợi khen dâng kính Chúa',
+    'Giáng trần sinh bởi Mẹ Đồng Trinh,',
+    'Ngài cùng Thánh Linh và Thánh Phụ',
+    'Thiên thu hiển trị cõi thiên đình.',
+  ],
+];
+
+/**
+ * Verbatim Lent & Triduum Midday Hymn (Giờ Ba, Giờ Sáu, Giờ Chín) — Các Giờ Kinh Phụng Vụ (HĐGMVN).
+ * Qua Christus hora sitiit.
+ */
+export const LENT_MIDDAY_HYMN_STANZAS: readonly (readonly string[])[] = [
+  [
+    'Trưa hôm ấy chịu khổ hình thập tự,',
+    'Chúa kêu rằng "khát nước", thảm sầu thay!',
+    'Xin cho con ca tụng Chúa giờ này,',
+    'Biết khát vọng ơn Ngài công chính hóa.',
+  ],
+  [
+    'Ôi lạy Chúa, con thấy mình đói lả,',
+    'Chỉ có Ngài làm no thỏa được thôi,',
+    'Tội lỗi xưa, con hối hận lắm rồi,',
+    'Chỉ ao ước trở nên người đức hạnh.',
+  ],
+  [
+    'Vừa ngâm ngợi vừa đợi trông ơn thánh,',
+    'Nguồn mạch Thánh Linh đổ xuống tràn trề,',
+    'Cho xác thịt này dịu lửa đam mê,',
+    'Còn tâm trí lạnh lùng mau ấm lại.',
+  ],
+  [
+    'Con phủ phục xin Ba Ngôi từ ái,',
+    'Là Chúa Cha, Thánh Tử với Thánh Thần,',
+    'Tự cõi trời thương mở lượng khoan nhân,',
+    'Ban hồng phúc như lòng con cầu khẩn.',
+  ],
+];
+
+/**
+ * Verbatim Easter Midday Hymn (Giờ Ba, Giờ Sáu, Giờ Chín) — Các Giờ Kinh Phụng Vụ (HĐGMVN).
+ */
+export const EASTER_MIDDAY_HYMN_STANZAS: readonly (readonly string[])[] = [
+  [
+    'Đây giờ phút chói lòa rực rỡ,',
+    'Khiến mây mù thập giá bay tan,',
+    'Tối tăm biến khỏi trần hoàn,',
+    'Vầng ô sáng chói như mang cẩm bào.',
+  ],
+  [
+    'Chính là lúc Chúa vào âm phủ,',
+    'Diệt ma vương phá vỡ ngục tù.',
+    'Vong nhân được trả tự do,',
+    'Hân hoan chỗi dậy đội mồ bước ra.',
+  ],
+  [
+    'Tử thần diệt ắt là thế giới',
+    'Sẽ hoàn toàn đổi mới từ đây,',
+    'Cuộc đời vinh phúc mai ngày',
+    'Đoàn con tin tưởng phút giây không ngừng.',
+  ],
+  [
+    'Muôn lạy Chúa oai phong vĩ đại,',
+    'Đấng lừng danh đánh bại tử thần,',
+    'Ngàn đời hiển trị muôn dân,',
+    'Cùng Ngôi Thánh Phụ Thánh Thần quang vinh.',
+  ],
+];
+
+function stanzasToHymnBlocks(stanzas: readonly (readonly string[])[]): StructuredLiturgyBlock[] {
+  return stanzas.map((lines, idx) => ({
+    type: 'verse',
+    role: idx % 2 === 0 ? 'CHOIR_1' : 'CHOIR_2',
+    stanza: idx + 1,
+    lines: [...lines],
+  }));
+}
+
+const ADVENT_MIDDAY_HYMN_BLOCKS_EN: StructuredLiturgyBlock[] = [
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 1,
+    lines: [
+      'Keeping the appointed order of the hours,',
+      'Let us raise our joyful song of praise,',
+      'Singing in harmony to the Blessed Trinity,',
+      'Almighty and eternal God.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 2,
+    lines: [
+      'Preserve us forever, O Lord,',
+      'As the living temple of the Holy Spirit,',
+      'Who of old poured forth his grace',
+      'Upon the gathered company of the disciples.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 3,
+    lines: [
+      'Now as the course of time unfolds,',
+      'Our Creator renews and adorns all things,',
+      'Filling heaven and earth with splendor,',
+      'The pledge of our eternal reward.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 4,
+    lines: [
+      'Glory be to the Father most high and eternal,',
+      'To the Son, Savior of the world,',
+      'And to the Spirit, fountain of grace,',
+      'Now and through all ages. Amen.',
+    ],
+  },
+];
+
+const CHRISTMAS_MIDDAY_HYMN_BLOCKS_EN: StructuredLiturgyBlock[] = [
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 1,
+    lines: [
+      'From east to west, from shore to shore,',
+      'Let every heart awake and sing',
+      'The holy Child whom Mary bore,',
+      'The Christ, the everlasting King.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 2,
+    lines: [
+      'Behold, the world’s Creator wears',
+      'The form and fashion of a slave;',
+      'Our very flesh our Maker shares,',
+      'His fallen creature, man, to save.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 3,
+    lines: [
+      'The angels sang, the shepherds heard,',
+      'And gladness filled the midnight sky;',
+      'The Shepherd-King, the eternal Word,',
+      'Revealed his glory from on high.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 4,
+    lines: [
+      'All glory for this blessed morn',
+      'To God the Father ever be;',
+      'All praise to you, O Virgin-born,',
+      'All praise, O Holy Ghost, to thee.',
+    ],
+  },
+];
+
+const LENT_MIDDAY_HYMN_BLOCKS_EN: StructuredLiturgyBlock[] = [
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 1,
+    lines: [
+      'At this midday hour upon the Cross,',
+      'Christ cried out in thirst and sorrow;',
+      'Grant us, Lord, as we sing your praise,',
+      'To hunger and thirst for your righteousness.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 2,
+    lines: [
+      'Lord, our souls grow faint with hunger,',
+      'You alone can satisfy our deepest need;',
+      'Repentant of our former sins,',
+      'We long to walk in holiness and grace.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 3,
+    lines: [
+      'Singing your praise, we await your Spirit,',
+      'Fountain of grace poured out abundantly,',
+      'To cool the fever of unruly passion',
+      'And kindle warmth in hearts grown cold.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 4,
+    lines: [
+      'Bowing low before the merciful Trinity,',
+      'Father, Son, and Holy Spirit,',
+      'From heaven pour forth your compassion',
+      'And grant the blessings we implore.',
+    ],
+  },
+];
+
+const EASTER_MIDDAY_HYMN_BLOCKS_EN: StructuredLiturgyBlock[] = [
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 1,
+    lines: [
+      'Behold the radiant, resplendent hour',
+      'That scatters every shadow of the Cross;',
+      'Darkness flees from all the earth,',
+      'And the sun shines forth in royal splendor.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 2,
+    lines: [
+      'This is the hour when Christ descended,',
+      'Conquered the foe, and shattered death’s prison;',
+      'The captives were set free,',
+      'Rising in joy from the tomb.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_1',
+    stanza: 3,
+    lines: [
+      'With death destroyed, all creation',
+      'Is made entirely new from this day forth;',
+      'In the blessed life to come',
+      'We place our unceasing trust.',
+    ],
+  },
+  {
+    type: 'verse',
+    role: 'CHOIR_2',
+    stanza: 4,
+    lines: [
+      'O mighty and glorious Lord,',
+      'Renowned Conqueror of death,',
+      'Reign forever over all peoples',
+      'With the Father and the Holy Spirit.',
+    ],
+  },
+];
+
+const SPECIAL_MIDDAY_HYMN_SEASONS = new Set<string>([
+  'ADVENT',
+  'CHRISTMAS',
+  'LENT',
+  'TRIDUUM',
+  'EASTER',
+]);
+
+const ORDINARY_TIME_MIDDAY_HYMN_RE =
+  /lúc\s+này\s+đây,\s*lạy\s+thần\s+linh\s+cực\s+thánh|ngày\s+tới\s+lúc\s+thật\s+huy\s+hoàng\s+rực\s+rỡ|lạy\s+thiên\s+chúa,\s*đấng\s+thường\s+hằng\s+bất\s+biến/i;
+
+export function isSpecialSeasonForMiddayHymn(season?: LiturgicalSeasonCode | string): boolean {
+  return Boolean(season && SPECIAL_MIDDAY_HYMN_SEASONS.has(String(season).toUpperCase()));
+}
+
+/**
+ * Checks whether a hymn block list contains one of the 3 Ordinary Time default Midday Hymns
+ * (Terce: "Lúc này đây...", Sext: "Ngày tới lúc thật huy hoàng rực rỡ...", None: "Lạy Thiên Chúa, Đấng thường hằng bất biến...").
+ */
+export function isOrdinaryTimeMiddayHymnBlocks(blocks: StructuredLiturgyBlock[]): boolean {
+  if (!Array.isArray(blocks) || blocks.length === 0) return false;
+  const joined = blocks
+    .flatMap((b) => (Array.isArray(b?.lines) ? b.lines : b?.text ? [b.text] : []))
+    .join(' ');
+  return ORDINARY_TIME_MIDDAY_HYMN_RE.test(joined);
+}
+
+/**
+ * Resolves the canonical Midday Hymn for a given hour and liturgical season (GILH Priority Tier 2 & 3):
+ * - Special Seasons (`ADVENT`, `CHRISTMAS`, `LENT`, `TRIDUUM`, `EASTER`) -> Seasonal Midday Hymn.
+ * - Ordinary Time (`ORDINARY_1`, `ORDINARY_2`, or omitted) -> Ordinary Time Midday Hymn by hour.
+ */
+export function resolveMiddayHymnForSeason(
+  activeHour: MiddayHourKey,
+  season?: LiturgicalSeasonCode | string
+): {
+  titleByLang: Record<string, string>;
+  blocksVi: StructuredLiturgyBlock[];
+  blocksEn: StructuredLiturgyBlock[];
+} {
+  const base = MIDDAY_HYMNS_BY_HOUR[activeHour];
+  const normSeason = String(season ?? '').toUpperCase();
+
+  if (normSeason === 'ADVENT') {
+    return {
+      titleByLang: base.titleByLang,
+      blocksVi: stanzasToHymnBlocks(ADVENT_MIDDAY_HYMN_STANZAS),
+      blocksEn: ADVENT_MIDDAY_HYMN_BLOCKS_EN.map((b) => ({
+        ...b,
+        lines: b.lines ? [...b.lines] : undefined,
+      })),
+    };
+  }
+
+  if (normSeason === 'CHRISTMAS') {
+    return {
+      titleByLang: base.titleByLang,
+      blocksVi: stanzasToHymnBlocks(CHRISTMAS_MIDDAY_HYMN_STANZAS),
+      blocksEn: CHRISTMAS_MIDDAY_HYMN_BLOCKS_EN.map((b) => ({
+        ...b,
+        lines: b.lines ? [...b.lines] : undefined,
+      })),
+    };
+  }
+
+  if (normSeason === 'LENT' || normSeason === 'TRIDUUM') {
+    return {
+      titleByLang: base.titleByLang,
+      blocksVi: stanzasToHymnBlocks(LENT_MIDDAY_HYMN_STANZAS),
+      blocksEn: LENT_MIDDAY_HYMN_BLOCKS_EN.map((b) => ({
+        ...b,
+        lines: b.lines ? [...b.lines] : undefined,
+      })),
+    };
+  }
+
+  if (normSeason === 'EASTER') {
+    return {
+      titleByLang: base.titleByLang,
+      blocksVi: stanzasToHymnBlocks(EASTER_MIDDAY_HYMN_STANZAS),
+      blocksEn: EASTER_MIDDAY_HYMN_BLOCKS_EN.map((b) => ({
+        ...b,
+        lines: b.lines ? [...b.lines] : undefined,
+      })),
+    };
+  }
+
+  return base;
+}
+
+/**
  * 100% verbatim Vietnamese Night Prayer (Compline) Hymns from the official
  * 'Các Giờ Kinh Phụng Vụ' PDF archive (compline.json):
  *  - Option 1 & Option 2: Outside Easter Season ("chọn một trong hai bài sau đây")
@@ -1090,10 +1500,83 @@ function isSubstantialHymnBlocks(blocks: StructuredLiturgyBlock[]): boolean {
   return verseBlocks.length >= 2 || totalLines >= 8;
 }
 
+function shouldReplaceMiddayHymnBlocks(
+  blocks: StructuredLiturgyBlock[],
+  season?: LiturgicalSeasonCode | string
+): boolean {
+  // Priority 1: Keep a genuine Proper Solemnity/Feast Midday hymn (substantial >= 3 stanzas AND NOT Ordinary Time default)
+  if (!isSubstantialHymnBlocks(blocks) || blocks.length < 3) {
+    return true;
+  }
+  // Priority 2: In Special Seasons (Advent, Christmas, Lent, Triduum, Easter), ALWAYS replace
+  // any leaked Ordinary Time default Midday hymn with the current season's proper Midday hymn.
+  if (isSpecialSeasonForMiddayHymn(season) && isOrdinaryTimeMiddayHymnBlocks(blocks)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Enforces GILH 3-tier Midday Hymn priority directly on PdfHourSection[] during KPV/Assembler
+ * resolution (without altering Giáo đầu structure for non-Midday callers):
+ *  1. Proper Solemnity/Feast Midday hymn (e.g., Pentecost Terce) -> preserved
+ *  2. Current Special Season Midday hymn (Advent, Christmas, Lent/Triduum, Easter) -> applied
+ *  3. Ordinary Time fallback -> used only in Ordinary Time
+ */
+export function applySeasonalMiddayHymnPriorityToPdfSections<T extends SimplePdfSection>(
+  sections: T[],
+  activeHour: LiturgicalHourType | 'PROPER' | undefined,
+  season?: LiturgicalSeasonCode | string
+): T[] {
+  if (!isMiddayHour(activeHour) || sections.length === 0) {
+    return sections;
+  }
+  if (!isSpecialSeasonForMiddayHymn(season)) {
+    return sections;
+  }
+
+  const hymnDef = resolveMiddayHymnForSeason(activeHour, season);
+  const out = sections.map((sec) => ({ ...sec }));
+  const hymnIdx = out.findIndex(
+    (s, idx) => idx <= 2 && HYMN_TITLE_RE.test((s?.title ?? '').trim())
+  );
+
+  if (hymnIdx < 0) {
+    const insertAt = GIAO_DAU_TITLE_RE.test((out[0]?.title ?? '').trim()) ? 1 : 0;
+    out.splice(insertAt, 0, {
+      id: `seasonal-midday-hymn-${String(season).toLowerCase()}-${activeHour.toLowerCase()}`,
+      title: hymnDef.titleByLang.vi,
+      blocks: hymnDef.blocksVi,
+    } as T);
+    return out;
+  }
+
+  const existing = out[hymnIdx];
+  const existingBlocks = Array.isArray(existing.blocks) ? existing.blocks : [];
+  if (shouldReplaceMiddayHymnBlocks(existingBlocks, season)) {
+    const preservedAntiphons = existingBlocks.filter((b) => b.type === 'antiphon');
+    out[hymnIdx] = {
+      ...existing,
+      title: hymnDef.titleByLang.vi,
+      blocks: hymnDef.blocksVi,
+    };
+    if (preservedAntiphons.length > 0) {
+      out.splice(hymnIdx + 1, 0, {
+        id: `${existing.id}-ant`,
+        title: 'Điệp ca',
+        blocks: preservedAntiphons,
+      } as T);
+    }
+  }
+
+  return out;
+}
+
 /**
  * Ensures Midday Prayer (Giờ Ba / Giờ Sáu / Giờ Chín) always has:
  *  1. Proper verbatim Giáo đầu at the top (removing any misplaced trailing Giáo đầu),
- *  2. Proper verbatim 3-stanza hourly Thánh thi (Giờ Ba / Giờ Sáu / Giờ Chín) right after Giáo đầu,
+ *  2. Proper verbatim Thánh thi right after Giáo đầu following GILH 3-tier priority:
+ *     (a) Proper Solemnity/Feast hymn -> (b) Seasonal Midday hymn (Advent/Christmas/Lent/Easter) -> (c) Ordinary Time fallback,
  *  3. Clean "Lời nguyện" heading & blocks without redundant "Giờ Ba / Giờ Sáu / Giờ Chín" labels.
  */
 export function applyMiddaySupplementsToHourItems(
@@ -1105,7 +1588,7 @@ export function applyMiddaySupplementsToHourItems(
     return sections;
   }
 
-  const hymnDef = MIDDAY_HYMNS_BY_HOUR[activeHour];
+  const hymnDef = resolveMiddayHymnForSeason(activeHour, season);
 
   // 1. Clone, remove misplaced trailing Giáo đầu (e.g., W4 d6), and clean Lời nguyện titles/blocks
   const cleaned: HourSectionItem[] = [];
@@ -1120,12 +1603,13 @@ export function applyMiddaySupplementsToHourItems(
       continue;
     }
     if (PRAYER_TITLE_RE.test(viTitle.trim())) {
-      const nextTitleVi = stripMiddayHourFromPrayerTitle(viTitle);
+      const hasViTitle = Boolean(titleByLang.vi);
+      const nextTitleVi = hasViTitle ? stripMiddayHourFromPrayerTitle(titleByLang.vi!) : undefined;
       cleaned.push({
         ...sec,
         titleByLang: {
           ...titleByLang,
-          vi: nextTitleVi,
+          ...(nextTitleVi !== undefined ? { vi: nextTitleVi } : {}),
         },
         blocksByLang: {
           ...blocksByLang,
@@ -1149,7 +1633,7 @@ export function applyMiddaySupplementsToHourItems(
     });
   }
 
-  // 3. Ensure proper 3-stanza hourly Thánh thi right after Giáo đầu
+  // 3. Ensure proper Thánh thi right after Giáo đầu (GILH priority: Proper > Seasonal > Ordinary Time)
   const hymnIdx = cleaned.findIndex(
     (s, idx) => idx > 0 && idx <= 2 && HYMN_TITLE_RE.test((s?.titleByLang?.vi ?? s?.titleByLang?.en ?? '').trim())
   );
@@ -1172,16 +1656,21 @@ export function applyMiddaySupplementsToHourItems(
     const existing = cleaned[hymnIdx];
     const existingBlocks = existing.blocksByLang ?? {};
     const viBlocks = Array.isArray(existingBlocks.vi) ? existingBlocks.vi : [];
-    // Replace incomplete/merged 2-stanza or antiphon-only Midday hymn with canonical 3-stanza hourly hymn
-    if (!isSubstantialHymnBlocks(viBlocks) || viBlocks.length < 3) {
+    const enBlocks = Array.isArray(existingBlocks.en) ? existingBlocks.en : [];
+    const isEnglishOnlyHymn =
+      viBlocks.length === 0 && enBlocks.length > 0 && !existing.titleByLang?.vi;
+
+    // Preserve verbatim English-only Ordinary Time daytime hymns from kpv-book-en without injecting VI
+    if (!isEnglishOnlyHymn && shouldReplaceMiddayHymnBlocks(viBlocks, season)) {
       const preservedAntiphons = viBlocks.filter((b) => b.type === 'antiphon');
+      const replaceEn = isSpecialSeasonForMiddayHymn(season) || !existingBlocks.en;
       cleaned[hymnIdx] = {
         ...existing,
         titleByLang: { ...hymnDef.titleByLang, ...(existing.titleByLang ?? {}), vi: hymnDef.titleByLang.vi },
         blocksByLang: {
           ...existingBlocks,
           vi: hymnDef.blocksVi,
-          en: existingBlocks.en ?? hymnDef.blocksEn,
+          en: replaceEn ? hymnDef.blocksEn : existingBlocks.en,
         },
       };
       if (preservedAntiphons.length > 0) {
@@ -1192,6 +1681,62 @@ export function applyMiddaySupplementsToHourItems(
         });
       }
     }
+  }
+
+  // 4. Ensure Midday Dismissal ("Kết thúc") is present when omitted in source Psalter (e.g. W4 Sunday)
+  const MIDDAY_DISMISSAL_TITLE_RE =
+    /^(?:kết\s+thúc|dismissal|conclusion|conclusione)(?:\s|$|[:.·•\-–—(])/i;
+  const hasDismissal = cleaned.some((s) =>
+    MIDDAY_DISMISSAL_TITLE_RE.test((s?.titleByLang?.vi ?? s?.titleByLang?.en ?? '').trim())
+  );
+  if (!hasDismissal && cleaned.length > 0) {
+    const isEnglishOnlyHour = cleaned.every(
+      (s) =>
+        (!s?.blocksByLang?.vi || s.blocksByLang.vi.length === 0) &&
+        Array.isArray(s?.blocksByLang?.en) &&
+        s.blocksByLang.en.length > 0
+    );
+    cleaned.push({
+      id: `midday-dismissal-${activeHour.toLowerCase()}`,
+      titleByLang: isEnglishOnlyHour
+        ? { en: 'Dismissal' }
+        : {
+            vi: 'Kết thúc',
+            en: 'Dismissal',
+            fr: 'Conclusion',
+            es: 'Conclusión',
+            it: 'Conclusione',
+          },
+      blocksByLang: isEnglishOnlyHour
+        ? {
+            en: [
+              {
+                type: 'response',
+                role: 'PRESIDER',
+                leader: 'Let us praise the Lord.',
+                people: 'And give him thanks.',
+              },
+            ],
+          }
+        : {
+            vi: [
+              {
+                type: 'response',
+                role: 'PRESIDER',
+                leader: 'Nào ta chúc tụng Chúa.',
+                people: 'Tạ ơn Chúa.',
+              },
+            ],
+            en: [
+              {
+                type: 'response',
+                role: 'PRESIDER',
+                leader: 'Let us praise the Lord.',
+                people: 'And give him thanks.',
+              },
+            ],
+          },
+    });
   }
 
   return cleaned;
@@ -1209,7 +1754,7 @@ export function applyMiddaySupplementsToPdfSections<T extends SimplePdfSection>(
     return sections;
   }
 
-  const hymnDef = MIDDAY_HYMNS_BY_HOUR[activeHour];
+  const hymnDef = resolveMiddayHymnForSeason(activeHour, season);
   const cleaned: T[] = [];
 
   for (let i = 0; i < sections.length; i++) {
@@ -1248,7 +1793,7 @@ export function applyMiddaySupplementsToPdfSections<T extends SimplePdfSection>(
     } as T);
   } else {
     const existing = cleaned[hymnIdx];
-    if (!isSubstantialHymnBlocks(existing.blocks) || existing.blocks.length < 3) {
+    if (shouldReplaceMiddayHymnBlocks(existing.blocks, season)) {
       const preservedAntiphons = existing.blocks.filter((b) => b.type === 'antiphon');
       cleaned[hymnIdx] = {
         ...existing,
@@ -1263,6 +1808,28 @@ export function applyMiddaySupplementsToPdfSections<T extends SimplePdfSection>(
         } as T);
       }
     }
+  }
+
+  if (
+    cleaned.length > 0 &&
+    !cleaned.some((s) =>
+      /^(?:kết\s+thúc|dismissal|conclusion|conclusione)(?:\s|$|[:.·•\-–—(])/i.test(
+        (s.title ?? '').trim()
+      )
+    )
+  ) {
+    cleaned.push({
+      id: `pdf-midday-dismissal-${activeHour.toLowerCase()}`,
+      title: 'Kết thúc',
+      blocks: [
+        {
+          type: 'response',
+          role: 'PRESIDER',
+          leader: 'Nào ta chúc tụng Chúa.',
+          people: 'Tạ ơn Chúa.',
+        },
+      ],
+    } as T);
   }
 
   return cleaned;

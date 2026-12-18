@@ -194,6 +194,8 @@ test('stored sync metadata round-trips and recovers from corrupted storage', () 
 test('isRuntimeLiturgicalCacheName matches legacy and build-ID-versioned runtime caches while preserving font caches', () => {
   assert.equal(isRuntimeLiturgicalCacheName('kpv-book-json-cache'), true);
   assert.equal(isRuntimeLiturgicalCacheName('kpv-book-json-cache-202612180005-abc1234'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('kpv-book-en-json-cache'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('kpv-book-en-json-cache-202612180005-abc1234'), true);
   assert.equal(isRuntimeLiturgicalCacheName('vincentian-missal-json-cache-202612180005'), true);
   assert.equal(isRuntimeLiturgicalCacheName('lectionary-json-cache'), true);
   assert.equal(isRuntimeLiturgicalCacheName('lectionary-json-cache-202612180005'), true);

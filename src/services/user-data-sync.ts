@@ -64,6 +64,7 @@ export interface CloudSyncDecision {
 const SYNC_META_STORAGE_KEY = 'vincentian_user_data_sync_meta_v1';
 export const RUNTIME_LITURGY_CACHE_PREFIXES = [
   'kpv-book-json-cache',
+  'kpv-book-en-json-cache',
   'vincentian-missal-json-cache',
   'lectionary-json-cache',
   'app-bundles-network-first',

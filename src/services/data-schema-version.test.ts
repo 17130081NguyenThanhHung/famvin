@@ -36,7 +36,7 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeIte
 
 test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated schema versions accurately', () => {
 
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.2');
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.5');
   assert.equal(compareDataSchemaVersion(null, DATA_SCHEMA_VERSION), -1);
   assert.equal(compareDataSchemaVersion('2026.12.14.1', '2026.12.17.1'), -1);
   assert.equal(compareDataSchemaVersion('2026.12.17.1', '2026.12.17.1'), 0);
@@ -45,7 +45,7 @@ test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated sc
   assert.equal(needsDataSchemaUpgrade(null), true);
   assert.equal(needsDataSchemaUpgrade('2026.12.14.1'), true);
 
-  assert.equal(needsDataSchemaUpgrade('2026.12.18.2'), false);
+  assert.equal(needsDataSchemaUpgrade('2026.12.18.5'), false);
   assert.equal(needsDataSchemaUpgrade('2027.01.01.0'), false);
 });
 
@@ -136,7 +136,7 @@ test('shouldTriggerControlledSwReload prevents rapid reload loops after SW activ
   assert.equal(shouldTriggerControlledSwReload(80_000, 100_000), true);
 });
 
-test('bumping DATA_SCHEMA_VERSION to 2026.12.18.2 refreshes caches without resetting user branch saved at 2026.12.17.1', () => {
+test('bumping DATA_SCHEMA_VERSION to 2026.12.18.5 refreshes caches without resetting user branch saved at 2026.12.17.1', () => {
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
   assert.equal(needsDataSchemaUpgrade('2026.12.17.1'), true);
 

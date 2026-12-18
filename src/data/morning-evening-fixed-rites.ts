@@ -427,7 +427,7 @@ export function getClosingRiteContent(lang: string): ClosingRiteLocaleContent {
 const CLOSING_SECTION_TITLE_RE =
   /^\*?(?:Kết\s+thúc|Conclusion|Conclusión|Conclusione|Dismissal)\b/i;
 const OUR_FATHER_TITLE_RE =
-  /^(?:Kinh\s+Lạy\s+Cha|Our\s+Father|Notre\s+Père|Padre\s+Nuestro|Padre\s+Nostro)\b/i;
+  /^(?:Kinh\s+Lạy\s+Cha|Our\s+Father|(?:The\s+)?Lord['’]s\s+Prayer|Notre\s+Père|Padre\s+Nuestro|Padre\s+Nostro)\b/i;
 const INTERCESSIONS_TITLE_RE =
   /^(?:Lời\s+cầu|Intercessions|Prière\s+d['’]intercession|Preces|Intercessioni)\b/i;
 const PRIMARY_COLLECT_TITLE_RE =

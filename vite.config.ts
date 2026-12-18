@@ -74,6 +74,7 @@ export default defineConfig(({command}) => {
                 globIgnores: [
                   '**/assets/aistudio/**',
                   '**/data/kpv-book/**',
+                  '**/data/kpv-book-en/**',
                   '**/data/vincentian-missal/**',
                 ],
                 runtimeCaching: [
@@ -97,6 +98,21 @@ export default defineConfig(({command}) => {
                     handler: 'NetworkFirst',
                     options: {
                       cacheName: `kpv-book-json-cache-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 35,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/kpv-book-en\/.*\.json$/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `kpv-book-en-json-cache-${APP_BUILD_ID}`,
                       networkTimeoutSeconds: 4,
                       expiration: {
                         maxEntries: 35,

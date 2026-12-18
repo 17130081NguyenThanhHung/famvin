@@ -29,6 +29,7 @@ import type { CanonizationRank, SaintProfile } from '../../types/heritage';
 import { CompactEditorialBanner } from '../common/CompactEditorialBanner';
 import { CopyLinkButton } from '../common/CopyLinkButton';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
+import { cleanVietnameseOcrText } from '../../services/cms-persistence';
 import { SaintPortraitFrame } from './SaintPortraitFrame';
 
 interface HeritageSaintsViewProps {
@@ -192,11 +193,16 @@ export function HeritageSaintsView({
   const activeRankLabel = activeSaint
     ? getCanonizationRankLabel(activeSaint.canonizationRank, lang)
     : '';
+  const activeCleanedBiography = cleanVietnameseOcrText(activeSaintLoc?.fullBiography ?? '');
   const activeBioParagraphs = useMemo(
-    () => splitBiographyParagraphs(activeSaintLoc?.fullBiography),
-    [activeSaintLoc?.fullBiography]
+    () => splitBiographyParagraphs(activeCleanedBiography),
+    [activeCleanedBiography]
   );
-  const activeCleanQuote = stripOuterQuotes(activeSaintLoc?.famousQuote);
+  const activeCleanQuote = stripOuterQuotes(
+    activeSaintLoc?.famousQuote
+      ? cleanVietnameseOcrText(activeSaintLoc.famousQuote)
+      : activeSaintLoc?.famousQuote
+  );
   const activeHasValidFeast = activeSaint ? hasValidFeastDate(activeSaint) : false;
   const effectiveFeastMonth = activeHasValidFeast
     ? activeSaint!.feastMonth
@@ -250,7 +256,7 @@ export function HeritageSaintsView({
               {loc.religiousTitle}
             </p>
             <p className="text-xs leading-relaxed line-clamp-2 pt-0.5" style={{ color: 'var(--v-text-muted)' }}>
-              {loc.shortBio}
+              {cleanVietnameseOcrText(loc.shortBio)}
             </p>
           </div>
         </div>
@@ -729,9 +735,9 @@ export function HeritageSaintsView({
                 {uiLabel(lang, 'saintBioHeading')}
               </h4>
 
-              {activeSaintLoc?.fullBiography && isRichHtmlContent(activeSaintLoc.fullBiography) ? (
+              {activeCleanedBiography && isRichHtmlContent(activeCleanedBiography) ? (
                 <SafeRichTextRenderer
-                  html={activeSaintLoc.fullBiography}
+                  html={activeCleanedBiography}
                   className="space-y-3.5 font-reader leading-relaxed"
                 />
               ) : (

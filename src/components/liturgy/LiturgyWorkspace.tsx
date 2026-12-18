@@ -150,8 +150,11 @@ import {
 } from '../../services/typography-preferences';
 import {
   ensureUniqueHourSectionIds,
+  getEnglishKpvUnavailableNotice,
+  mergeBilingualViAndEnHourSections,
   mergeCmsProperOverridesIntoBaseSections,
   parseLocalDateParts,
+  resolveEnglishKpvHourSections,
   resolveVerbatimPdfHourSections,
   type VerbatimHourResolution,
 } from '../../lib/kpv-book-loader';
@@ -291,6 +294,12 @@ export function LiturgyWorkspace({
   );
   const [missalArchive, setMissalArchive] = useState<VincentianMissalArchive | null>(null);
   const [verbatimPdfState, setVerbatimPdfState] = useState<{
+    key: string;
+    data: VerbatimHourResolution | null;
+    loading: boolean;
+    error: string | null;
+  }>({ key: '', data: null, loading: false, error: null });
+  const [englishPdfState, setEnglishPdfState] = useState<{
     key: string;
     data: VerbatimHourResolution | null;
     loading: boolean;
@@ -862,6 +871,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
         String(Boolean(activeOption?.isCommemoration)),
         activeOption?.isCommemoration ? activeOption.celebrationSlug : '',
         String(resolvedDay.isFirstVespersActive),
+        prefs.branchCode,
         String(dataSyncNonce),
         String(verbatimRetryNonce),
       ].join('|'),
@@ -876,14 +886,20 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
       activeOption?.optionType,
       activeOption?.isCommemoration,
       activeOption?.celebrationSlug,
+      prefs.branchCode,
       dataSyncNonce,
       verbatimRetryNonce,
     ]
   );
 
+  // Monotonic sequence counters prevent stale async VI/EN responses from overwriting newer language/branch switches
+  const viRequestSeqRef = useRef(0);
+  const enRequestSeqRef = useRef(0);
+
   // Load verbatim Vietnamese Liturgy of the Hours from the KPV JSON book with request-key isolation
   useEffect(() => {
     let active = true;
+    const reqSeq = ++viRequestSeqRef.current;
     const isSeasonalOption = isViewingFirstVespers
       ? displayedCelebration.slug === 'seasonal-default'
       : Boolean(activeOption?.isCommemoration) ||
@@ -914,7 +930,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
       sourceDay: displayedCelebration.sourceDay,
     })
       .then((result) => {
-        if (active) {
+        if (active && viRequestSeqRef.current === reqSeq) {
           setVerbatimPdfState({
             key: verbatimRequestKey,
             data: result,
@@ -924,7 +940,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
         }
       })
       .catch((err) => {
-        if (active) {
+        if (active && viRequestSeqRef.current === reqSeq) {
           setVerbatimPdfState({
             key: verbatimRequestKey,
             data: null,
@@ -953,6 +969,88 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     isViewingFirstVespers,
   ]);
 
+  const needsEnglishKpv =
+    lang === 'en' ||
+    (prefs.bilingualEnabled &&
+      (prefs.primaryLanguage === 'en' || prefs.secondaryLanguage === 'en'));
+
+  // Parallel English Liturgy of the Hours loader from `/data/kpv-book-en/` (separate cache; never alters VI)
+  useEffect(() => {
+    const reqSeq = ++enRequestSeqRef.current;
+    if (!needsEnglishKpv) {
+      return;
+    }
+    let active = true;
+    const isSeasonalOption = isViewingFirstVespers
+      ? displayedCelebration.slug === 'seasonal-default'
+      : Boolean(activeOption?.isCommemoration) ||
+        activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
+        displayedCelebration.slug === 'seasonal-default';
+
+    setEnglishPdfState((prev) =>
+      prev.key === verbatimRequestKey
+        ? { ...prev, loading: true, error: null }
+        : { key: verbatimRequestKey, data: null, loading: true, error: null }
+    );
+
+    resolveEnglishKpvHourSections({
+      resolvedDay,
+      activeHour: currentHour,
+      displayedSlug: displayedCelebration.slug,
+      displayedTitle: displayedCelebration.title,
+      displayedRankCode: displayedCelebration.rankCode,
+      isSeasonalOption,
+      isCommemorationOption: !isViewingFirstVespers && Boolean(activeOption?.isCommemoration),
+      commemorationSlug:
+        !isViewingFirstVespers && activeOption?.isCommemoration
+          ? activeOption.celebrationSlug
+          : undefined,
+      commemorationTitle:
+        !isViewingFirstVespers && activeOption?.isCommemoration ? activeOption.title : undefined,
+      sourceMonth: displayedCelebration.sourceMonth,
+      sourceDay: displayedCelebration.sourceDay,
+    })
+      .then((result) => {
+        if (active && enRequestSeqRef.current === reqSeq) {
+          setEnglishPdfState({
+            key: verbatimRequestKey,
+            data: result,
+            loading: false,
+            error: null,
+          });
+        }
+      })
+      .catch((err) => {
+        if (active && enRequestSeqRef.current === reqSeq) {
+          setEnglishPdfState({
+            key: verbatimRequestKey,
+            data: null,
+            loading: false,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [
+    needsEnglishKpv,
+    verbatimRequestKey,
+    resolvedDay,
+    currentHour,
+    displayedCelebration.slug,
+    displayedCelebration.title,
+    displayedCelebration.rankCode,
+    displayedCelebration.sourceMonth,
+    displayedCelebration.sourceDay,
+    activeOption?.optionType,
+    activeOption?.isCommemoration,
+    activeOption?.celebrationSlug,
+    activeOption?.title,
+    isViewingFirstVespers,
+  ]);
+
   useEffect(() => {
     setSelectedCollectVariants({});
   }, [verbatimRequestKey]);
@@ -964,6 +1062,12 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     verbatimPdfState.key !== verbatimRequestKey || verbatimPdfState.loading;
   const verbatimHourError =
     verbatimPdfState.key === verbatimRequestKey ? verbatimPdfState.error : null;
+
+  const englishPdfHour =
+    needsEnglishKpv && englishPdfState.key === verbatimRequestKey ? englishPdfState.data : null;
+  const isEnglishHourLoading =
+    needsEnglishKpv && (englishPdfState.key !== verbatimRequestKey || englishPdfState.loading);
+  const hasEnglishKpvHour = Boolean(englishPdfHour && englishPdfHour.sections.length > 0);
 
   // Check if an Admin explicitly authored a Psalter Week/Weekday/Season hour override in CMS
   const customPsalterHourSections = useMemo(() => {
@@ -982,27 +1086,45 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     return Array.isArray(candidate) ? candidate : null;
   }, [cms.hoursContent, effectiveDateISOForHour, effectivePsalterWeek, effectiveSeason, currentHour]);
 
-  // Check if CMS has genuine localized sections authored for this specific day/celebration in `lang`
+  // Check if CMS has genuine localized sections authored for this specific day/celebration in `lang`.
+  // Branch isolation: When user selects DIOCESAN / General Roman Calendar, never apply CM & DC
+  // congregation-only proper overrides (e.g. 09-27 St. Vincent de Paul).
   const cmsProperOverrideSections: HourSectionItem[] | undefined = useMemo(() => {
     const properBundle = cms.hoursContent?.[displayedCelebration.slug];
     if (!properBundle) return undefined;
+    if (prefs.branchCode === 'DIOCESAN') {
+      const isCongregationProper =
+        displayedCelebration.slug === 'st-vincent-de-paul' ||
+        Object.values(properBundle).some(
+          (secs) =>
+            Array.isArray(secs) &&
+            secs.some((s) => /Kinh\s+Riêng\s+Tu\s+Hội/i.test(s?.citation ?? ''))
+        );
+      if (isCongregationProper) {
+        return undefined;
+      }
+    }
     const lookupHour: LiturgicalHourType =
       currentHour === 'EVENING_PRAYER_1' && !properBundle[currentHour]
         ? 'EVENING_PRAYER_2'
         : currentHour;
     const candidate = properBundle[lookupHour];
     return Array.isArray(candidate) ? candidate : undefined;
-  }, [cms.hoursContent, displayedCelebration.slug, currentHour]);
+  }, [cms.hoursContent, displayedCelebration.slug, currentHour, prefs.branchCode]);
 
-  const hasDedicatedLocalizedCmsHour = useMemo(() => {
-    const source = customPsalterHourSections ?? cmsProperOverrideSections;
-    if (!source || source.length === 0) return false;
-    return source.some(
+  // Only treat CMS proper overrides as a full standalone hour replacement when >= 4 localized
+  // sections exist; partial 1-section proper snippets (like `svp-mp-1`) must NEVER collapse a
+  // complete English KPV hour from `/data/kpv-book-en/`.
+  const hasFullLocalizedCmsProperOverride = useMemo(() => {
+    if (!cmsProperOverrideSections || cmsProperOverrideSections.length < 4) return false;
+    const localizedCount = cmsProperOverrideSections.filter(
       (sec) => Array.isArray(sec.blocksByLang?.[lang]) && sec.blocksByLang[lang].length > 0
-    );
-  }, [customPsalterHourSections, cmsProperOverrideSections, lang]);
+    ).length;
+    return localizedCount >= 4;
+  }, [cmsProperOverrideSections, lang]);
 
-  // Resolve sections for the selected liturgical hour (Verbatim KPV for Vietnamese & as truthful base
+  // Resolve sections for the selected liturgical hour (Verbatim KPV for Vietnamese,
+  // parallel English Liturgy of the Hours from `/data/kpv-book-en/`, and truthful fallback
   // when non-VI languages do not have genuine localized texts for this day — NEVER swap in fake Psalm 63!)
   const cmsHourSections: HourSectionItem[] = useMemo(() => {
     if (customPsalterHourSections && customPsalterHourSections.length > 0) {
@@ -1016,22 +1138,33 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
 
   const isShowingVietnameseFallbackForNonVi =
     lang !== 'vi' &&
-    !hasDedicatedLocalizedCmsHour &&
+    !(lang === 'en' && (hasEnglishKpvHour || isEnglishHourLoading)) &&
+    !hasFullLocalizedCmsProperOverride &&
+    !customPsalterHourSections?.length &&
     Boolean(verbatimPdfHour && verbatimPdfHour.sections.length > 0);
 
   const showHourLoadingSkeleton =
-    isVerbatimHourLoading &&
-    !verbatimPdfHour &&
+    ((isVerbatimHourLoading && !verbatimPdfHour && !(lang === 'en' && hasEnglishKpvHour)) ||
+      (lang === 'en' && isEnglishHourLoading && !hasEnglishKpvHour && !verbatimPdfHour)) &&
     !customPsalterHourSections?.length &&
-    !hasDedicatedLocalizedCmsHour;
+    !hasFullLocalizedCmsProperOverride;
 
   const hourSections: HourSectionItem[] = useMemo(() => {
     if (customPsalterHourSections && customPsalterHourSections.length > 0) {
       return customPsalterHourSections;
     }
+
+    // Single-language English mode backed by `/data/kpv-book-en/`
+    if (lang === 'en' && !prefs.bilingualEnabled && hasEnglishKpvHour && englishPdfHour) {
+      if (hasFullLocalizedCmsProperOverride && cmsProperOverrideSections?.length) {
+        return cmsProperOverrideSections;
+      }
+      return englishPdfHour.sections;
+    }
+
     if (verbatimPdfHour && verbatimPdfHour.sections.length > 0) {
-      // If user chose non-VI and we actually have dedicated localized CMS sections for this specific feast, prefer those
-      if (lang !== 'vi' && hasDedicatedLocalizedCmsHour && cmsProperOverrideSections?.length) {
+      // If user chose non-VI and we actually have a FULL dedicated localized CMS hour, prefer it
+      if (lang !== 'vi' && hasFullLocalizedCmsProperOverride && cmsProperOverrideSections?.length) {
         if (!prefs.bilingualEnabled) {
           return cmsProperOverrideSections;
         }
@@ -1054,6 +1187,14 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
       if (!prefs.bilingualEnabled) {
         return mergedViBase;
       }
+      // Bilingual VI + EN / EN + VI paired by liturgical slot using `/data/kpv-book-en/`
+      if (
+        hasEnglishKpvHour &&
+        englishPdfHour &&
+        (lang === 'en' || prefs.secondaryLanguage === 'en')
+      ) {
+        return mergeBilingualViAndEnHourSections(mergedViBase, englishPdfHour.sections, lang);
+      }
       return mergedViBase.map((sec, idx) => {
         const pairedCms = cmsHourSections[idx];
         return pairedCms
@@ -1066,6 +1207,11 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
       });
     }
 
+    // Fallback when EN dataset resolved before VI (or if VI failed while EN succeeded)
+    if (needsEnglishKpv && hasEnglishKpvHour && englishPdfHour) {
+      return englishPdfHour.sections;
+    }
+
     if (showHourLoadingSkeleton) {
       return [];
     }
@@ -1074,11 +1220,15 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
   }, [
     lang,
     prefs.bilingualEnabled,
+    prefs.secondaryLanguage,
+    needsEnglishKpv,
+    hasEnglishKpvHour,
+    englishPdfHour,
     verbatimPdfHour,
     cmsHourSections,
     cmsProperOverrideSections,
     customPsalterHourSections,
-    hasDedicatedLocalizedCmsHour,
+    hasFullLocalizedCmsProperOverride,
     showHourLoadingSkeleton,
   ]);
 
@@ -1112,6 +1262,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
       : undefined;
     const isVincentianSelected =
       isFeastDay &&
+      prefs.branchCode !== 'DIOCESAN' &&
       (activeOption?.optionType === 'PROPER_CONGREGATION' ||
         celebrationRecord?.calendarScope === 'VINCENTIAN_FAMILY' ||
         celebrationRecord?.calendarScope === 'BRANCH_SPECIFIC');
@@ -1214,6 +1365,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     activeOption?.optionType,
     currentHour,
     lang,
+    prefs.branchCode,
   ]);
 
   const effectiveInvitatoryPsalm: InvitatoryPsalmId =
@@ -1282,14 +1434,16 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
           : displayedCelebration.linkedSaintIds;
       const targetCelebrationRecord = cms.celebrations.find((c) => c.slug === targetSlug);
       const isTargetVincentianProper =
-        activeOption?.optionType === 'PROPER_CONGREGATION' ||
-        isVincentianProperCelebration(targetCelebrationRecord);
+        prefs.branchCode !== 'DIOCESAN' &&
+        (activeOption?.optionType === 'PROPER_CONGREGATION' ||
+          isVincentianProperCelebration(targetCelebrationRecord));
 
       if (
         currentHour !== 'NIGHT_PRAYER' &&
         targetSlug &&
         targetSlug !== 'seasonal-default' &&
-        (isCommemorationActive || isTargetVincentianProper)
+        (isCommemorationActive || isTargetVincentianProper) &&
+        !(lang === 'en' && !prefs.bilingualEnabled && hasEnglishKpvHour)
       ) {
         const missalFeastForHour = isTargetVincentianProper
           ? findMissalFeastForCelebration(
@@ -1384,6 +1538,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     cms.hoursContent,
     missalArchive,
     lang,
+    hasEnglishKpvHour,
     prefs.bilingualEnabled,
     prefs.secondaryLanguage,
     currentHour,
@@ -2711,7 +2866,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                   )}
                 </div>
               </div>
-              {verbatimPdfHour && (
+              {(verbatimPdfHour || englishPdfHour) && (
                 <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
                   {uiLabel(lang, 'kpvSourcePrefix')}{' '}
                   <button
@@ -2720,7 +2875,14 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                     className="underline underline-offset-2 hover:opacity-80 font-medium"
                     style={{ color: 'var(--v-accent)' }}
                   >
-                    {verbatimPdfHour.sourceLabel}
+                    {lang === 'en' && !prefs.bilingualEnabled && englishPdfHour
+                      ? englishPdfHour.sourceLabel
+                      : prefs.bilingualEnabled &&
+                          englishPdfHour &&
+                          verbatimPdfHour &&
+                          (lang === 'en' || prefs.secondaryLanguage === 'en')
+                        ? `${verbatimPdfHour.sourceLabel} · ${englishPdfHour.sourceLabel}`
+                        : (verbatimPdfHour?.sourceLabel ?? englishPdfHour?.sourceLabel ?? '')}
                   </button>
                 </p>
               )}
@@ -2734,13 +2896,15 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                     color: 'var(--v-text-muted)',
                   }}
                 >
-                  {lang === 'fr'
-                    ? 'Les textes liturgiques de cette heure sont affichés en vietnamien (édition officielle KPV) pendant la préparation de la traduction française.'
-                    : lang === 'es'
-                      ? 'Los textos litúrgicos de esta hora se muestran en vietnamita (edición oficial KPV) mientras se prepara la traducción al español.'
-                      : lang === 'it'
-                        ? 'I testi liturgici di questa ora sono mostrati in vietnamita (edizione ufficiale KPV) mentre è in preparazione la traduzione italiana.'
-                        : 'Liturgical texts for this hour are displayed in Vietnamese (official KPV edition) while multilingual texts for this day are being prepared.'}
+                  {lang === 'en'
+                    ? getEnglishKpvUnavailableNotice(currentHour, effectiveSeason)
+                    : lang === 'fr'
+                      ? 'Les textes liturgiques de cette heure sont affichés en vietnamien (édition officielle KPV) pendant la préparation de la traduction française.'
+                      : lang === 'es'
+                        ? 'Los textos litúrgicos de esta hora se muestran en vietnamita (edición oficial KPV) mientras se prepara la traducción al español.'
+                        : lang === 'it'
+                          ? 'I testi liturgici di questa ora sono mostrati in vietnamita (edizione ufficiale KPV) mentre è in preparazione la traduzione italiana.'
+                          : 'Liturgical texts for this hour are displayed in Vietnamese (official KPV edition) while multilingual texts for this day are being prepared.'}
                 </div>
               )}
               {showHourLoadingSkeleton && (

@@ -83,6 +83,8 @@ import {
   isSaintCelebrationForBioCard,
   resolveRomanSaintBiography,
 } from '../../data/roman-saints-biographies';
+
+import { resolveAdminPathIntent } from '../../services/admin-route-guard';
 import { parseAppPathname } from '../../services/app-router';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
@@ -781,7 +783,10 @@ export function LiturgyWorkspace({
   // and immediately heals stale URLs like `/phung-vu/2026-12-13/kinh-chieu` on midnight/hour rollover).
   useEffect(() => {
     if (typeof window === 'undefined' || !onLiturgyUrlSync) return;
-    if (activeSubModule !== 'HOURS') return;
+
+
+if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
+        if (activeSubModule !== 'HOURS') return;
     const parsed = parseAppPathname(window.location.pathname);
     if (parsed.main !== 'LITURGY') return;
     if (

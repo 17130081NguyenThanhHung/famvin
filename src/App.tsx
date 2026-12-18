@@ -836,7 +836,9 @@ function VincentianShell() {
       missalSaintSlug?: string | null;
       mode?: 'push' | 'replace';
     }) => {
-      if (next.subModule === 'MISSAL') {
+
+      if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
+            if (next.subModule === 'MISSAL') {
         setRouteLiturgyState((prev) => ({
           subModule: 'MISSAL',
           hour: null,
@@ -1097,7 +1099,9 @@ function VincentianShell() {
               />
               <span className="font-medium">{accessDeniedMessage}</span>
             </div>
-            <button
+
+            <div className="flex items-center gap-2 shrink-0"><button type="button" onClick={() => { setAccessDeniedMessage(null); setAdminLoginModalOpen(true); }} className="px-3 py-1 rounded-lg text-xs font-semibold border hover:opacity-90" style={{ borderColor: 'var(--v-rubric)', color: 'var(--v-rubric)' }}>{prefs.primaryLanguage === 'vi' ? 'Đăng nhập' : 'Sign in'}</button>
+                        <button
               type="button"
               onClick={() => setAccessDeniedMessage(null)}
               aria-label={prefs.primaryLanguage === 'vi' ? 'Đóng thông báo' : 'Dismiss notice'}
@@ -1106,7 +1110,9 @@ function VincentianShell() {
             >
               <X className="w-4 h-4" />
             </button>
-          </div>
+
+            </div>
+                      </div>
         )}
 
         {activeRoute === 'LITURGY' && (

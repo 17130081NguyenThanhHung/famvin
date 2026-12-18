@@ -121,11 +121,13 @@ test('2. First Vespers applies strictly to Sundays, all Solemnities (General & V
   // 2026-09-14 (Monday Exaltation of the Holy Cross) -> eve 2026-09-13 (Sunday)
   assert.equal(resolveProd('2026-09-13', '17:00').hasFirstVespersEve, false);
 
-  // Vincentian Proper Solemnity on weekday (2026-05-09 Saturday St. Louise on CM) -> eve 2026-05-08 HAS First Vespers!
-  const eveLouise = resolveProd('2026-05-08', '17:00', 'CM');
+  // Vincentian Proper Solemnity on weekday (2026-05-09 Saturday St. Louise on DC) -> eve 2026-05-08 HAS First Vespers!
+  const eveLouise = resolveProd('2026-05-08', '17:00', 'DC');
   assert.equal(eveLouise.hasFirstVespersEve, true);
   assert.equal(eveLouise.isFirstVespersActive, true);
   assert.equal(eveLouise.primaryCelebration.slug, 'st-louise-de-marillac');
+  // On CM, St. Louise is Memorial (not Solemnity) -> eve 2026-05-08 has NO First Vespers!
+  assert.equal(resolveProd('2026-05-08', '17:00', 'CM').hasFirstVespersEve, false);
 
   // Vincentian Proper FEAST on weekday (2026-07-09 Thu St. Francis Clet FEAST on CM) -> eve 2026-07-08 has NO First Vespers!
   assert.equal(resolveProd('2026-07-08', '17:00', 'CM').hasFirstVespersEve, false);
@@ -161,8 +163,8 @@ test('3A. Feasts of the Lord replace Ordinary Sundays, while Feasts of Saints/Ma
 });
 
 test('3B. Vincentian Proper Solemnities coinciding with Sundays of Advent, Lent, or Easter transfer to the following Monday with clear notices', () => {
-  // Case 1: 2027-05-09 is 7th Sunday of Easter (Ascension in VN) -> St. Louise de Marillac (09/05, SOLEMNITY_PROPER on CM) transfers to Monday 2027-05-10!
-  const sunMay9_2027 = resolveProd('2027-05-09', '08:00', 'CM');
+  // Case 1: 2027-05-09 is 7th Sunday of Easter (Ascension in VN) -> St. Louise de Marillac (09/05, SOLEMNITY_PROPER on DC) transfers to Monday 2027-05-10!
+  const sunMay9_2027 = resolveProd('2027-05-09', '08:00', 'DC');
   assert.equal(sunMay9_2027.primaryCelebration.slug, 'ascension-of-the-lord');
   assert.ok(
     sunMay9_2027.transferredOutCelebrations?.some(
@@ -171,13 +173,13 @@ test('3B. Vincentian Proper Solemnities coinciding with Sundays of Advent, Lent,
     'Sunday 2027-05-09 must inform the user that St. Louise de Marillac was transferred to Monday 2027-05-10'
   );
 
-  const monMay10_2027 = resolveProd('2027-05-10', '08:00', 'CM');
+  const monMay10_2027 = resolveProd('2027-05-10', '08:00', 'DC');
   assert.equal(monMay10_2027.primaryCelebration.slug, 'st-louise-de-marillac');
   assert.equal(monMay10_2027.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
   assert.equal(monMay10_2027.transferredFromISO, '2027-05-09');
 
-  // Case 2: 2022-11-27 is 1st Sunday of Advent -> Our Lady of the Miraculous Medal (27/11, SOLEMNITY_PROPER on CM) transfers to Monday 2022-11-28!
-  const sunNov27_2022 = resolveProd('2022-11-27', '08:00', 'CM');
+  // Case 2: 2022-11-27 is 1st Sunday of Advent -> Our Lady of the Miraculous Medal (27/11, SOLEMNITY_PROPER on JMV) transfers to Monday 2022-11-28!
+  const sunNov27_2022 = resolveProd('2022-11-27', '08:00', 'JMV');
   assert.equal(sunNov27_2022.primaryCelebration.rankCode, 'SUNDAY_ADVENT_LENT_EASTER');
   assert.ok(
     sunNov27_2022.transferredOutCelebrations?.some(
@@ -186,7 +188,7 @@ test('3B. Vincentian Proper Solemnities coinciding with Sundays of Advent, Lent,
     'Sunday 2022-11-27 must surface transferred-out notice for Our Lady of the Miraculous Medal'
   );
 
-  const monNov28_2022 = resolveProd('2022-11-28', '08:00', 'CM');
+  const monNov28_2022 = resolveProd('2022-11-28', '08:00', 'JMV');
   assert.equal(monNov28_2022.primaryCelebration.slug, 'our-lady-miraculous-medal');
   assert.equal(monNov28_2022.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
   assert.equal(monNov28_2022.transferredFromISO, '2022-11-27');

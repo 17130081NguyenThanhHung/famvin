@@ -665,12 +665,28 @@ function evaluateCandidatesForDate(
   });
 
   // Deterministic canonical tie-breaker:
-  // 1. Lower precedenceWeight wins (Solemnity < Feast < Privileged Weekday < Obligatory Memorial < Optional Memorial < Weekday)
-  // 2. On equal weight on Vincentian branches: Congregation Proper > Vietnam Proper > General Roman
-  // 3. On equal weight on Diocesan branch: Vietnam Proper > General Roman
-  // 4. Moveable Easter-cycle celebrations (e.g. Mary Mother of the Church per Decree Ecclesia Mater,
-  //    Immaculate Heart of Mary per Roman Ordo) take priority over coinciding fixed-date General Roman memorials of equal rank.
+  // 1. In non-Vietnamese locales, Vietnam-exclusive local traditional observances sort last.
+  // 2. General Church Calendar (Sunday, Solemnity, Feast, Privileged Weekday, Obligatory/Optional Memorial,
+  //    Seasonal Weekday) and Branch Founder Proper Solemnities (SOLEMNITY_PROPER) ALWAYS sort ahead of
+  //    non-Solemnity Vincentian Proper celebrations, which surface as secondary options in In-Day Option Tabs.
+  // 3. Lower precedenceWeight wins (Solemnity < Feast < Privileged Weekday < Obligatory Memorial < Optional Memorial < Weekday)
+  // 4. On equal weight on Vincentian branches: Congregation Proper > Vietnam Proper > General Roman
+  // 5. On equal weight on Diocesan branch: Vietnam Proper > General Roman
+  // 6. Moveable Easter-cycle celebrations take priority over coinciding fixed-date General Roman memorials of equal rank.
+  const isVietnameseLocaleForSort = lang === 'vi';
   candidates.sort((a, b) => {
+    const aIsDeferredVn = !isVietnameseLocaleForSort && a.isVietnamLocalTraditional;
+    const bIsDeferredVn = !isVietnameseLocaleForSort && b.isVietnamLocalTraditional;
+    if (aIsDeferredVn !== bIsDeferredVn) {
+      return aIsDeferredVn ? 1 : -1;
+    }
+    const aIsSecondaryVincentian =
+      a.isCongregationProper && a.effectiveRank.code !== 'SOLEMNITY_PROPER';
+    const bIsSecondaryVincentian =
+      b.isCongregationProper && b.effectiveRank.code !== 'SOLEMNITY_PROPER';
+    if (aIsSecondaryVincentian !== bIsSecondaryVincentian) {
+      return aIsSecondaryVincentian ? 1 : -1;
+    }
     if (a.effectiveWeight !== b.effectiveWeight) {
       return a.effectiveWeight - b.effectiveWeight;
     }
@@ -929,6 +945,7 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
   const availableOptions: InDayLiturgicalOption[] = [];
   const topWeight = primary.effectiveWeight;
   const isVietnameseLocale = lang === 'vi';
+  const includeVincentianScope = input.branchCode !== 'DIOCESAN';
   const vietnamTraditionalCands = nonSeasonalCands.filter(
     (c) => c.isVietnamLocalTraditional
   );
@@ -944,11 +961,22 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     primary.effectiveRank.code === 'PRIVILEGED_WEEKDAY_HOLY_WEEK' ||
     primary.effectiveRank.code === 'EASTER_OCTAVE';
 
+  const secondaryVincentianCands = nonSeasonalCands.filter(
+    (c) =>
+      c.celebration.id !== primary.celebration.id &&
+      (c.isCongregationProper ||
+        (includeVincentianScope && c.celebration.linkedSaintIds.length > 0))
+  );
+  const hasSecondaryVincentianOnNormalDay =
+    primary.effectiveRank.code !== 'SOLEMNITY_PROPER' &&
+    secondaryVincentianCands.length > 0;
+
   const shouldOfferOptions =
     !isFirstVespersActive &&
     !isStrictNoOverrideDay &&
     nonSeasonalCands.length >= 1 &&
     ((topWeight >= 8 && (topWeight >= 9 || nonSeasonalCands.length >= 2)) ||
+      hasSecondaryVincentianOnNormalDay ||
       (hasVietnamMultiOptionDay && todayCandidates.length >= 2));
 
   if (shouldOfferOptions) {
@@ -1101,16 +1129,25 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
         }
       }
     } else if (primary.celebration.celebrationType === 'WEEKDAY_SEASONAL' && seasonalCand) {
-      // Privileged weekday (Lent / Dec 17-24 / Christmas Octave) wins primary; memorials are secondary commemorations
+      // General Church Sunday or Seasonal/Privileged Weekday wins Option 1; Vincentian saints & optional memorials follow as secondary options
       pushUniqueOption(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
       for (const p of properCands) {
         pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
       }
-      for (const g of generalCands) {
-        pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+      if (topWeight <= 7) {
+        // On Sundays, only surface coinciding Vincentian-linked saints (e.g. St. Vincent de Paul on DC Sunday) as optional secondary tabs
+        for (const g of generalCands) {
+          if (includeVincentianScope && g.celebration.linkedSaintIds.length > 0) {
+            pushUniqueOption(toOption(g, 'PROPER_CONGREGATION', optProperPrefix));
+          }
+        }
+      } else {
+        for (const g of generalCands) {
+          pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        }
       }
     } else if (properCands.length > 0 && primary.isCongregationProper) {
-      // Keep canonical & tested ordering: Proper Congregation -> Seasonal Weekday -> General Roman Memorial(s)
+      // Branch Founder Proper Solemnity wins primary
       for (const p of properCands) {
         pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
       }
@@ -1121,26 +1158,41 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
         pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
       }
     } else {
-      // General Roman Feast or Memorial wins primary: keep primary first, then coinciding Vincentian/General options
-      for (const g of generalCands) {
-        pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
-      }
-      for (const p of properCands) {
-        pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
-      }
-      if (seasonalCand && topWeight >= 10) {
-        pushUniqueOption(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+      // General Roman Solemnity, Feast, or Obligatory Memorial wins Option 1; coinciding Vincentian saints follow as secondary options
+      if (topWeight <= 7) {
+        pushUniqueOption(toOption(primary, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        for (const p of properCands) {
+          pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+        }
+        for (const g of generalCands) {
+          if (
+            g.celebration.id !== primary.celebration.id &&
+            includeVincentianScope &&
+            g.celebration.linkedSaintIds.length > 0
+          ) {
+            pushUniqueOption(toOption(g, 'PROPER_CONGREGATION', optProperPrefix));
+          }
+        }
+      } else {
+        for (const g of generalCands) {
+          pushUniqueOption(toOption(g, 'GENERAL_MEMORIAL', optGeneralPrefix));
+        }
+        for (const p of properCands) {
+          pushUniqueOption(toOption(p, 'PROPER_CONGREGATION', optProperPrefix));
+        }
+        if (seasonalCand && topWeight >= 10) {
+          pushUniqueOption(toOption(seasonalCand, 'SEASONAL_WEEKDAY'));
+        }
       }
     }
   }
 
   // Build coinciding Vincentian commemorations when a higher-precedence day (Solemnity, Sunday,
-  // Ash Wednesday, Holy Week, Easter Octave, All Souls) outranks a Vincentian celebration on the same date
-  // AND no interactive Option Selector already surfaces that Vincentian saint.
+  // Ash Wednesday, Holy Week, Easter Octave, All Souls) outranks a Vincentian celebration on the same date.
   // Example: March 19 (Solemnity of St. Joseph) + Bl. Matilde Téllez Robles;
   //          Feb 18, 2026 (Ash Wednesday) + St. Francis Régis Clet.
   const coincidingCommemorations: InDayLiturgicalOption[] = [];
-  if (!isFirstVespersActive && topWeight <= 7 && availableOptions.length === 0) {
+  if (!isFirstVespersActive && topWeight <= 7) {
     const secondaryVincentian = nonSeasonalCands.filter(
       (c) => c.isCongregationProper && c.celebration.id !== primary.celebration.id
     );

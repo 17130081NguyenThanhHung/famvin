@@ -626,6 +626,7 @@ function VincentianShell() {
     if (
       (initialDeepLink.kind === 'HOUR' || initialDeepLink.kind === 'MASS') &&
       initialDeepLink.branchCode &&
+      (initialDeepLink.branchCode === 'CM' || initialDeepLink.branchCode === 'DC') &&
       cms.branches.some((b) => b.code === initialDeepLink.branchCode)
     ) {
       patch.branchCode = initialDeepLink.branchCode;

@@ -43,7 +43,25 @@ import {
   sanitizePrayerCategories,
 } from './prayer-categories';
 
-export const CURRENT_CATALOG_REVISION = 4;
+export const CURRENT_CATALOG_REVISION = 5;
+
+/**
+ * Legacy CM/DC elevation overrides retired in Catalog Revision 5 when standardizing
+ * branch solemnities strictly to each branch's Founder (St. Vincent 27/09 for CM,
+ * St. Louise 09/05 for DC). Stripped once during < 5 -> 5 migration so future custom
+ * Admin overrides added at catalogRevision >= 5 are preserved.
+ */
+const V5_REMOVED_LEGACY_OVERRIDE_IDS: ReadonlySet<string> = new Set([
+  'ov-cm-paul',
+  'ov-cm-medal',
+  'ov-cm-louise',
+  'ov-cm-clet-jul',
+  'ov-cm-jacobis',
+  'ov-cm-perboyre',
+  'ov-dc-vincent',
+  'ov-dc-medal',
+  'ov-dc-catherine',
+]);
 
 /**
  * Built-in default prayers restored during the one-time Catalog Revision (< 4 -> 4) upgrade so
@@ -110,10 +128,7 @@ const V2_NEW_CATALOG_IDS: ReadonlySet<string> = new Set([
   'cel-alberto-marvelli',
   'cel-giuseppe-toniolo',
   'cel-luigi-guanella',
-  // 5 newly added Branch Overrides
-  'ov-cm-clet-jul',
-  'ov-cm-jacobis',
-  'ov-cm-perboyre',
+  // Newly added Branch Overrides
   'ov-ssvp-louise',
   'ov-vf-louise',
 ]);
@@ -345,12 +360,41 @@ export function removeDeletedIds(existing: string[], idsToRemove: Iterable<strin
   return normalizeDeletedIds(existing).filter((id) => !removeSet.has(id));
 }
 
+const LEGACY_CM_DC_DESCRIPTION_RE =
+  /25\/1|27\/11|Foundation Day|Miraculous Medal|Médaille Miraculeuse|Thánh Vinh Sơn Phaolô \(27\/9\),\s*Thánh nữ Louise/i;
+
 function mergeBranchesRespectingDeletions(
   defaults: VincentianBranch[],
   incoming: VincentianBranch[] | undefined,
   deletedSet: Set<string>,
-  preserveDeletions: boolean
+  preserveDeletions: boolean,
+  refreshLegacyBranchDescriptions = false
 ): VincentianBranch[] {
+  const defaultByCode = new Map(defaults.map((b) => [b.code, b]));
+  const refreshDescriptionsIfLegacy = (branch: VincentianBranch): VincentianBranch => {
+    if (!refreshLegacyBranchDescriptions || (branch.code !== 'CM' && branch.code !== 'DC')) {
+      return branch;
+    }
+    const def = defaultByCode.get(branch.code);
+    if (!def) return branch;
+    const viDesc = branch.translations?.vi?.description ?? '';
+    const enDesc = branch.translations?.en?.description ?? '';
+    if (
+      !viDesc ||
+      LEGACY_CM_DC_DESCRIPTION_RE.test(viDesc) ||
+      LEGACY_CM_DC_DESCRIPTION_RE.test(enDesc)
+    ) {
+      return {
+        ...branch,
+        translations: {
+          ...branch.translations,
+          ...def.translations,
+        },
+      };
+    }
+    return branch;
+  };
+
   if (!Array.isArray(incoming)) {
     return defaults.filter((b) => !deletedSet.has(b.code));
   }
@@ -363,12 +407,14 @@ function mergeBranchesRespectingDeletions(
     const combined = additions.length > 0 ? [...incoming, ...additions] : incoming;
     return combined
       .filter((b) => !deletedSet.has(b.code) && !deletedSet.has(`branch:${b.code}`))
+      .map(refreshDescriptionsIfLegacy)
       .sort((a, b) => a.sortOrder - b.sortOrder);
   }
   const seen = new Set(incoming.map((item) => item.code));
   const additions = defaults.filter((item) => !seen.has(item.code) && !deletedSet.has(item.code));
   return [...incoming, ...additions]
     .filter((b) => !deletedSet.has(b.code))
+    .map(refreshDescriptionsIfLegacy)
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
@@ -652,6 +698,7 @@ export function hydrateCmsSnapshot(
   const shouldUpgradeVincentianCelebrations =
     incomingCatalogRev < 3 || needsSchemaCatalogRefresh;
   const shouldRestoreV4DefaultPrayers = incomingCatalogRev < 4;
+  const shouldApplyV5BranchRankStandardization = incomingCatalogRev < 5;
 
   const deletedIds = shouldRestoreV4DefaultPrayers
     ? rawDeletedIds.filter((id) => !V4_RESTORED_DEFAULT_PRAYER_IDS.has(id))
@@ -670,6 +717,18 @@ export function hydrateCmsSnapshot(
   const hydratedPrayers = sanitizePrayersForWebReader(
     mergePrayersPreservingExisting(defaults.prayers, snap.prayers, deletedSet)
   );
+
+  const rawHydratedOverrides = resolveEntityArray(
+    defaults.overrides,
+    snap.overrides,
+    deletedSet,
+    isInitialized,
+    false,
+    shouldUpgradeV2Catalog
+  );
+  const hydratedOverrides = shouldApplyV5BranchRankStandardization
+    ? rawHydratedOverrides.filter((ov) => !V5_REMOVED_LEGACY_OVERRIDE_IDS.has(ov.id))
+    : rawHydratedOverrides;
 
   return {
     ...defaults,
@@ -692,15 +751,14 @@ export function hydrateCmsSnapshot(
         ? { ...defaults.moduleVisibility, ...snap.moduleVisibility }
         : defaults.moduleVisibility,
     ranks: mergeCanonicalRanks(snap.ranks ?? defaults.ranks),
-    branches: mergeBranchesRespectingDeletions(defaults.branches, snap.branches, deletedSet, isInitialized),
-    overrides: resolveEntityArray(
-      defaults.overrides,
-      snap.overrides,
+    branches: mergeBranchesRespectingDeletions(
+      defaults.branches,
+      snap.branches,
       deletedSet,
       isInitialized,
-      false,
-      shouldUpgradeV2Catalog
+      shouldApplyV5BranchRankStandardization || needsSchemaCatalogRefresh
     ),
+    overrides: hydratedOverrides,
     celebrations: resolveEntityArray(
       defaults.celebrations,
       snap.celebrations,
@@ -713,6 +771,13 @@ export function hydrateCmsSnapshot(
       let nextCel = cel;
       if (nextCel.slug === 'mary-mother-of-the-church' && nextCel.liturgicalColor !== 'WHITE') {
         nextCel = { ...nextCel, liturgicalColor: 'WHITE' };
+      }
+      if (
+        shouldApplyV5BranchRankStandardization &&
+        nextCel.id === 'cel-miraculous-medal' &&
+        nextCel.baseRankCode === 'FEAST'
+      ) {
+        nextCel = { ...nextCel, baseRankCode: 'MEMORIAL_OBLIGATORY' };
       }
       if (!shouldUpgradeVincentianCelebrations) return nextCel;
       const mig = V3_LEGACY_DATE_MIGRATIONS[nextCel.id];

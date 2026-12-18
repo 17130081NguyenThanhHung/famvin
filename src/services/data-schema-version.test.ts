@@ -6,9 +6,11 @@ import {
   BRANCH_MIGRATION_SCHEMA_VERSION,
   DATA_SCHEMA_VERSION,
   DEFAULT_VINCENTIAN_BRANCH_CODE,
+  VISIBLE_VINCENTIAN_BRANCH_CODES,
   compareDataSchemaVersion,
   consumePendingAutoUpdateNotice,
   formatAutoUpdateToastMessage,
+  isVisibleVincentianBranchCode,
   loadStoredAppBuildId,
   loadStoredDataSchemaVersion,
   markPendingAutoUpdateNotice,
@@ -36,7 +38,7 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeIte
 
 test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated schema versions accurately', () => {
 
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.5');
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.6');
   assert.equal(compareDataSchemaVersion(null, DATA_SCHEMA_VERSION), -1);
   assert.equal(compareDataSchemaVersion('2026.12.14.1', '2026.12.17.1'), -1);
   assert.equal(compareDataSchemaVersion('2026.12.17.1', '2026.12.17.1'), 0);
@@ -45,8 +47,34 @@ test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated sc
   assert.equal(needsDataSchemaUpgrade(null), true);
   assert.equal(needsDataSchemaUpgrade('2026.12.14.1'), true);
 
-  assert.equal(needsDataSchemaUpgrade('2026.12.18.5'), false);
+  assert.equal(needsDataSchemaUpgrade('2026.12.18.6'), false);
   assert.equal(needsDataSchemaUpgrade('2027.01.01.0'), false);
+});
+
+test('VISIBLE_VINCENTIAN_BRANCH_CODES restricts UI to CM & DC and auto-migrates hidden legacy localStorage branches to CM', () => {
+  assert.deepEqual([...VISIBLE_VINCENTIAN_BRANCH_CODES], ['CM', 'DC']);
+  assert.equal(isVisibleVincentianBranchCode('CM'), true);
+  assert.equal(isVisibleVincentianBranchCode('DC'), true);
+
+  for (const hiddenCode of ['SSVP', 'JMV', 'OTHER_VINCENTIAN', 'VINCENTIAN_FAMILY', 'DIOCESAN']) {
+    assert.equal(isVisibleVincentianBranchCode(hiddenCode), false);
+    const resolved = resolveEffectiveBranchCode({
+      savedBranchCode: hiddenCode,
+      savedBranchSchemaVersion: DATA_SCHEMA_VERSION,
+      validBranchCodes: VISIBLE_VINCENTIAN_BRANCH_CODES,
+    });
+    assert.equal(resolved.branchCode, DEFAULT_VINCENTIAN_BRANCH_CODE);
+    assert.equal(resolved.migratedToDefault, true);
+  }
+
+  // Existing CM and DC selections remain intact
+  const keptDc = resolveEffectiveBranchCode({
+    savedBranchCode: 'DC',
+    savedBranchSchemaVersion: DATA_SCHEMA_VERSION,
+    validBranchCodes: VISIBLE_VINCENTIAN_BRANCH_CODES,
+  });
+  assert.equal(keptDc.branchCode, 'DC');
+  assert.equal(keptDc.migratedToDefault, false);
 });
 
 test('loadStoredDataSchemaVersion and saveStoredDataSchemaVersion round-trip cleanly', () => {

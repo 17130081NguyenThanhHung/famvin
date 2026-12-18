@@ -317,14 +317,16 @@ test('Branch overlay upgrades St. Vincent (Sept 27, Sunday 2026) to Solemnity fo
   assert.equal(diocesanSept27.primaryCelebration.rankCode, 'SUNDAY_ORDINARY');
   assert.equal(diocesanSept27.primaryCelebration.color, 'GREEN');
 
-  // JMV branch: Our Lady of the Miraculous Medal (Nov 27) = Solemnity Proper, St. Catherine Labouré (Nov 28) = Feast!
+  // JMV branch: Our Lady of the Miraculous Medal (Nov 27) = Solemnity Proper; St. Catherine Labouré (Nov 28) appears as secondary option under General Weekday
   const jmvNov27 = resolveProductionDay('2026-11-27', 'JMV', 'vi');
   assert.equal(jmvNov27.primaryCelebration.slug, 'our-lady-miraculous-medal');
   assert.equal(jmvNov27.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
 
   const jmvNov28 = resolveProductionDay('2026-11-28', 'JMV', 'vi');
-  assert.equal(jmvNov28.primaryCelebration.slug, 'st-catherine-laboure');
-  assert.equal(jmvNov28.primaryCelebration.rankCode, 'FEAST');
+  assert.equal(jmvNov28.primaryCelebration.slug, 'seasonal-default');
+  const catherineOpt = jmvNov28.availableOptions.find((o) => o.celebrationSlug === 'st-catherine-laboure');
+  assert.ok(catherineOpt);
+  assert.equal(catherineOpt.rankCode, 'FEAST');
 
   // On Sept 26 at 17:00, CM gets First Vespers of St. Vincent de Paul
   const sept26Evening = buildInstantForLocalDateTime('2026-09-26', '17:00', 'Asia/Ho_Chi_Minh');
@@ -489,17 +491,44 @@ test('Special Precedence & Branch Overrides: Mar 19 St. Joseph + Bl. Matilde, Ma
     'Mar 19 must surface Bl. Matilde Téllez Robles as coinciding commemoration under St. Joseph'
   );
 
-  // 2. May 9, 2026: St. Louise de Marillac is SOLEMNITY_PROPER for CM, DC, JMV, VINCENTIAN_FAMILY
-  for (const branch of ['CM', 'DC', 'JMV', 'VINCENTIAN_FAMILY']) {
+  // 2. May 9, 2026: St. Louise de Marillac is SOLEMNITY_PROPER for DC, JMV, VINCENTIAN_FAMILY;
+  //    on CM she remains Memorial as a secondary option while General Roman Weekday is Option 1!
+  for (const branch of ['DC', 'JMV', 'VINCENTIAN_FAMILY']) {
     const may9 = resolveProductionDay('2026-05-09', branch, 'vi');
     assert.equal(may9.primaryCelebration.slug, 'st-louise-de-marillac');
     assert.equal(may9.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
   }
+  const may9Cm = resolveProductionDay('2026-05-09', 'CM', 'vi');
+  assert.equal(may9Cm.primaryCelebration.slug, 'seasonal-default');
+  assert.equal(may9Cm.availableOptions[0]?.optionType, 'SEASONAL_WEEKDAY');
+  const louiseCmOpt = may9Cm.availableOptions.find((o) => o.celebrationSlug === 'st-louise-de-marillac');
+  assert.ok(louiseCmOpt);
+  assert.equal(louiseCmOpt.rankCode, 'MEMORIAL_OBLIGATORY');
 
-  // 3. CM Feast overrides: Jul 9 Francis Clet, Jul 30 Justin de Jacobis, Sep 11 John Gabriel Perboyre
-  assert.equal(resolveProductionDay('2026-07-09', 'CM', 'vi').primaryCelebration.rankCode, 'FEAST');
-  assert.equal(resolveProductionDay('2026-07-30', 'CM', 'vi').primaryCelebration.rankCode, 'FEAST');
-  assert.equal(resolveProductionDay('2026-09-11', 'CM', 'vi').primaryCelebration.rankCode, 'FEAST');
+  // 2b. Sep 27, 2026 (26th Sunday Ordinary Time): St. Vincent is SOLEMNITY_PROPER on CM,
+  //     while on DC Sunday wins Option 1 and St. Vincent is offered as a Memorial secondary option!
+  const sep27Dc = resolveProductionDay('2026-09-27', 'DC', 'vi');
+  assert.equal(sep27Dc.primaryCelebration.slug, 'seasonal-default');
+  assert.equal(sep27Dc.primaryCelebration.rankCode, 'SUNDAY_ORDINARY');
+  const vincentDcOpt = sep27Dc.availableOptions.find((o) => o.celebrationSlug === 'st-vincent-de-paul');
+  assert.ok(vincentDcOpt);
+  assert.equal(vincentDcOpt.rankCode, 'MEMORIAL_OBLIGATORY');
+
+  // 3. Other Vincentian Saints on CM & DC (Jul 9 Clet, Jul 30 Jacobis, Sep 11 Perboyre, Nov 27 Miraculous Medal)
+  //    default to General Church Calendar Option 1 with Vincentian Saints as Memorial secondary options
+  for (const [dateISO, expectedSlug] of [
+    ['2026-07-09', 'st-francis-regis-clet-jul'],
+    ['2026-07-30', 'st-justin-de-jacobis'],
+    ['2026-09-11', 'st-john-gabriel-perboyre'],
+    ['2026-11-27', 'our-lady-miraculous-medal'],
+  ] as const) {
+    const dayCm = resolveProductionDay(dateISO, 'CM', 'vi');
+    assert.equal(dayCm.primaryCelebration.slug, 'seasonal-default', `${dateISO} CM must default to General Church`);
+    assert.equal(dayCm.availableOptions[0]?.optionType, 'SEASONAL_WEEKDAY');
+    const opt = dayCm.availableOptions.find((o) => o.celebrationSlug === expectedSlug);
+    assert.ok(opt, `${dateISO} CM must offer ${expectedSlug} as secondary option`);
+    assert.equal(opt.rankCode, 'MEMORIAL_OBLIGATORY');
+  }
 
   // 4. Sep 9, 2026 on SSVP: Bl. Frédéric Ozanam is SOLEMNITY_PROPER & Bl. Maria Euthymia Üffing surfaces as coinciding commemoration
   const sep9Ssvp = resolveProductionDay('2026-09-09', 'SSVP', 'vi');
@@ -679,23 +708,26 @@ test('Catholic Liturgical Default Selection: Optional Memorials default to Seaso
     );
   }
 
-  // 2. Obligatory Memorials, Feasts, and Solemnities MUST keep automatic priority as default
+  // 2. General Church Feasts/Obligatory Memorials and Branch Founder Solemnities keep automatic priority as default,
+  //    while non-Founder Vincentian Saints (e.g. Jan 4 St. Elizabeth Ann Seton, May 9 St. Louise on CM) surface as secondary options
   const jan4 = resolveProductionDay('2027-01-04', 'CM', 'vi');
-  assert.equal(jan4.primaryCelebration.slug, 'st-elizabeth-ann-seton');
-  assert.equal(jan4.primaryCelebration.rankCode, 'MEMORIAL_OBLIGATORY');
-  assert.equal(jan4.availableOptions[0]?.celebrationSlug, 'st-elizabeth-ann-seton');
+  assert.equal(jan4.primaryCelebration.slug, 'seasonal-default');
+  assert.equal(jan4.availableOptions[0]?.optionType, 'SEASONAL_WEEKDAY');
+  const setonOpt = jan4.availableOptions.find((o) => o.celebrationSlug === 'st-elizabeth-ann-seton');
+  assert.ok(setonOpt);
+  assert.equal(setonOpt.rankCode, 'MEMORIAL_OBLIGATORY');
 
   const dec3 = resolveProductionDay('2026-12-03', 'CM', 'vi');
   assert.equal(dec3.primaryCelebration.slug, 'st-francis-xavier');
   assert.equal(dec3.primaryCelebration.rankCode, 'FEAST');
 
-  const may9 = resolveProductionDay('2026-05-09', 'CM', 'vi');
-  assert.equal(may9.primaryCelebration.slug, 'st-louise-de-marillac');
-  assert.equal(may9.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
+  const may9Dc = resolveProductionDay('2026-05-09', 'DC', 'vi');
+  assert.equal(may9Dc.primaryCelebration.slug, 'st-louise-de-marillac');
+  assert.equal(may9Dc.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
 
-  const sep27 = resolveProductionDay('2026-09-27', 'CM', 'vi');
-  assert.equal(sep27.primaryCelebration.slug, 'st-vincent-de-paul');
-  assert.equal(sep27.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
+  const sep27Cm = resolveProductionDay('2026-09-27', 'CM', 'vi');
+  assert.equal(sep27Cm.primaryCelebration.slug, 'st-vincent-de-paul');
+  assert.equal(sep27Cm.primaryCelebration.rankCode, 'SOLEMNITY_PROPER');
 
   const sep9Ssvp = resolveProductionDay('2026-09-09', 'SSVP', 'vi');
   assert.equal(sep9Ssvp.primaryCelebration.slug, 'bl-frederic-ozanam');

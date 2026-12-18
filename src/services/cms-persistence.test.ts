@@ -325,7 +325,7 @@ test('catalogRevision v2 -> v3 upgrade restores missing Vincentian feasts (e.g.,
   };
 
   const hydrated = hydrateCmsSnapshot(defaults, v2Snap, { fromCloud: true });
-  assert.equal(hydrated.catalogRevision, 4);
+  assert.equal(hydrated.catalogRevision, 5);
   assert.equal(
     hydrated.celebrations.some((c) => c.id === 'cel-durando'),
     true,
@@ -379,7 +379,7 @@ test('dataSchemaVersion upgrade & forceCatalogRefresh restores 10/12 Bl. Marc An
     forceCatalogRefresh: true,
   });
 
-  assert.equal(hydrated.dataSchemaVersion, '2026.12.18.5');
+  assert.equal(hydrated.dataSchemaVersion, '2026.12.18.6');
   assert.equal(
     hydrated.celebrations.some((c) => c.id === 'cel-durando'),
     true,
@@ -590,7 +590,7 @@ test('catalogRevision < 4 legacy Cloud snapshot restores all 7 hidden default pr
   };
 
   const hydrated = hydrateCmsSnapshot(defaults, legacyCloudV3, { fromCloud: true });
-  assert.equal(hydrated.catalogRevision, 4);
+  assert.equal(hydrated.catalogRevision, 5);
   for (const id of legacyDeletedSeven) {
     assert.equal(
       hydrated.prayers.some((p) => p.id === id),
@@ -603,7 +603,7 @@ test('catalogRevision < 4 legacy Cloud snapshot restores all 7 hidden default pr
   assert.equal(hydrated.deletedIds.includes('prov-dc-vietnam'), true);
   assert.equal(hydrated.deletedIds.includes('blessed-odile-baumgarten'), true);
 
-  // Subsequent deletion at catalogRevision 4 stays permanently deleted
+  // Subsequent deletion at catalogRevision 5 stays permanently deleted
   const afterAdminDelete = deleteEntityFromCmsState(
     hydrated,
     'prayers',
@@ -617,8 +617,57 @@ test('catalogRevision < 4 legacy Cloud snapshot restores all 7 hidden default pr
   assert.equal(
     reloadedAfterDelete.prayers.some((p) => p.id === 'prayer-booklet-da-pacem'),
     false,
-    'Deletion after catalogRevision 4 must never resurrect'
+    'Deletion after catalogRevision 5 must never resurrect'
   );
+});
+
+test('catalogRevision < 5 migration standardizes CM/DC overrides and descriptions while preserving all saints and future custom Admin overrides', () => {
+  const defaults = createDefaults();
+  const legacyV4: Partial<PersistentCmsState> = {
+    version: 300,
+    catalogRevision: 4,
+    isInitialized: true,
+    deletedIds: [],
+    branches: INITIAL_BRANCHES.map((b) =>
+      b.code === 'CM'
+        ? {
+            ...b,
+            translations: {
+              ...b.translations,
+              vi: {
+                ...b.translations.vi,
+                description:
+                  'Nâng lễ Thánh Vinh Sơn (27/9), Lễ Thành lập Tu Hội (25/1) & Đức Mẹ Ảnh Phép Lạ (27/11) lên Đại Lễ.',
+              },
+            },
+          }
+        : b
+    ),
+    overrides: [
+      ...defaults.overrides,
+      { id: 'ov-cm-louise', branchCode: 'CM', celebrationId: 'cel-louise', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+      { id: 'ov-dc-vincent', branchCode: 'DC', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+      { id: 'ov-custom-admin-dc', branchCode: 'DC', celebrationId: 'cel-catherine-laboure', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+    ],
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, legacyV4, { fromCloud: true });
+  assert.equal(hydrated.catalogRevision, 5);
+  assert.equal(hydrated.overrides.some((o) => o.id === 'ov-cm-vincent'), true);
+  assert.equal(hydrated.overrides.some((o) => o.id === 'ov-dc-louise'), true);
+  assert.equal(hydrated.overrides.some((o) => o.id === 'ov-cm-louise'), false);
+  assert.equal(hydrated.overrides.some((o) => o.id === 'ov-dc-vincent'), false);
+  assert.equal(
+    hydrated.overrides.some((o) => o.id === 'ov-custom-admin-dc'),
+    true,
+    'Custom Admin overrides must be preserved'
+  );
+  // All 7 branches and all Vincentian Saint records stay 100% intact in storage
+  assert.equal(hydrated.branches.length, INITIAL_BRANCHES.length);
+  assert.equal(hydrated.saints.length, defaults.saints.length);
+  const cmBranch = hydrated.branches.find((b) => b.code === 'CM');
+  assert.match(cmBranch?.translations.vi?.description ?? '', /Thánh Vinh Sơn Phaolô \(27\/09\)/);
+  assert.doesNotMatch(cmBranch?.translations.vi?.description ?? '', /25\/1|27\/11/);
 });
 
 

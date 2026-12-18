@@ -3,6 +3,8 @@ import { Check, X } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { useAppData } from '../../context/AppDataContext';
 import { pickLocalized, uiLabel } from '../../lib/i18n';
+import { INITIAL_BRANCHES } from '../../data/liturgy-seed';
+import { VISIBLE_VINCENTIAN_BRANCH_CODES } from '../../services/data-schema-version';
 
 export function BranchSelectorModal() {
   const { prefs, updatePrefs, isBranchModalOpen, setBranchModalOpen } = useStudio();
@@ -23,9 +25,11 @@ export function BranchSelectorModal() {
   if (!isBranchModalOpen) return null;
 
   const lang = prefs.primaryLanguage;
-  const activeBranches = cms.branches
-    .filter((b) => b.isActive)
-    .sort((a, b) => a.sortOrder - b.sortOrder);
+  const activeBranches = VISIBLE_VINCENTIAN_BRANCH_CODES.map(
+    (code) =>
+      cms.branches.find((b) => b.code === code) ??
+      INITIAL_BRANCHES.find((b) => b.code === code)
+  ).filter((b): b is NonNullable<typeof b> => Boolean(b));
 
   return (
     <div

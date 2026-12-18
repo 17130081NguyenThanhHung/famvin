@@ -8,7 +8,7 @@
  * Firestore Cloud edits, and ensure the Vincentian CM branch default is active.
  */
 
-export const DATA_SCHEMA_VERSION = '2026.12.18.5';
+export const DATA_SCHEMA_VERSION = '2026.12.18.6';
 export const BRANCH_MIGRATION_SCHEMA_VERSION = '2026.12.17.1';
 declare const __APP_BUILD_ID__: string | undefined;
 export const APP_BUILD_ID: string =
@@ -18,6 +18,14 @@ export const APP_BUILD_ID: string =
 export const APP_BUILD_ID_STORAGE_KEY = 'vincentian_app_build_id_v1';
 export const DATA_VERSION = DATA_SCHEMA_VERSION;
 export const DEFAULT_VINCENTIAN_BRANCH_CODE = 'CM';
+export const VISIBLE_VINCENTIAN_BRANCH_CODES = ['CM', 'DC'] as const;
+export type VisibleVincentianBranchCode = (typeof VISIBLE_VINCENTIAN_BRANCH_CODES)[number];
+
+export function isVisibleVincentianBranchCode(
+  code: string | null | undefined
+): code is VisibleVincentianBranchCode {
+  return typeof code === 'string' && (VISIBLE_VINCENTIAN_BRANCH_CODES as readonly string[]).includes(code);
+}
 
 export const DATA_SCHEMA_STORAGE_KEY = 'vincentian_data_schema_version_v1';
 export const PENDING_AUTO_UPDATE_TOAST_KEY = 'vincentian_pending_auto_update_toast_v1';

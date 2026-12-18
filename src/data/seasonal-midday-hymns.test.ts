@@ -86,8 +86,8 @@ function installLocalKpvFetchMock(): () => void {
   };
 }
 
-test('DATA_SCHEMA_VERSION is bumped to 2026.12.18.5', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.5');
+test('DATA_SCHEMA_VERSION is bumped to 2026.12.18.6', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.6');
 });
 
 test('Advent Midday (2026-12-18, 2026-12-20, 2026-12-24, Early Advent) uses verbatim Advent Hymn for Terce, Sext, and None with zero Ordinary Time leakage', async () => {

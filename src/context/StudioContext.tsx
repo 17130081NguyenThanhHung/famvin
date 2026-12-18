@@ -19,6 +19,7 @@ import {
 import {
   DATA_SCHEMA_VERSION,
   DEFAULT_VINCENTIAN_BRANCH_CODE,
+  VISIBLE_VINCENTIAN_BRANCH_CODES,
   resolveEffectiveBranchCode,
 } from '../services/data-schema-version';
 
@@ -154,7 +155,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const { cms } = useAppData();
   const [prefs, setPrefs] = useState<StudioPreferences>(() => {
     const urlLang = resolveInitialLanguageFromLocation();
-    const validBranchCodes = cms.branches.map((b) => b.code);
+    const validBranchCodes = VISIBLE_VINCENTIAN_BRANCH_CODES;
     try {
       const saved = localStorage.getItem('vincentian_studio_prefs_v2');
       if (saved) {

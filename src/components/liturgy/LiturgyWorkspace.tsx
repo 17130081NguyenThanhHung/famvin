@@ -2055,31 +2055,33 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                   </p>
                 )}
 
-              {resolvedDay.seasonTransitionNote && !activeOption && (
-                <p
-                  data-testid="season-transition-note"
-                  className="text-xs italic"
-                  style={{ color: 'var(--v-rubric)' }}
-                >
-                  {resolvedDay.seasonTransitionNote}
-                </p>
-              )}
+              {resolvedDay.seasonTransitionNote &&
+                (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id) && (
+                  <p
+                    data-testid="season-transition-note"
+                    className="text-xs italic"
+                    style={{ color: 'var(--v-rubric)' }}
+                  >
+                    {resolvedDay.seasonTransitionNote}
+                  </p>
+                )}
 
-              {resolvedDay.transferredFromISO && !activeOption && (
-                <p
-                  data-testid="transferred-solemnity-notice"
-                  className="text-xs italic"
-                  style={{ color: 'var(--v-rubric)' }}
-                >
-                  {lang === 'vi'
-                    ? `Lễ Trọng được dời từ ngày ${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)} sang ngày ${resolvedDay.localDateISO.slice(8, 10)}/${resolvedDay.localDateISO.slice(5, 7)} theo Quy chế Năm Phụng Vụ (GNLYC)`
-                    : `Solemnity canonically transferred from ${resolvedDay.transferredFromISO} to ${resolvedDay.localDateISO} per GNLYC`}
-                </p>
-              )}
+              {resolvedDay.transferredFromISO &&
+                (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id) && (
+                  <p
+                    data-testid="transferred-solemnity-notice"
+                    className="text-xs italic"
+                    style={{ color: 'var(--v-rubric)' }}
+                  >
+                    {lang === 'vi'
+                      ? `Lễ Trọng được dời từ ngày ${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)} sang ngày ${resolvedDay.localDateISO.slice(8, 10)}/${resolvedDay.localDateISO.slice(5, 7)} theo Quy chế Năm Phụng Vụ (GNLYC)`
+                      : `Solemnity canonically transferred from ${resolvedDay.transferredFromISO} to ${resolvedDay.localDateISO} per GNLYC`}
+                  </p>
+                )}
 
               {resolvedDay.transferredOutCelebrations &&
                 resolvedDay.transferredOutCelebrations.length > 0 &&
-                !activeOption && (
+                (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id) && (
                   <div
                     data-testid="transferred-out-notice"
                     className="rounded-xl border px-3.5 py-2 text-xs space-y-1"
@@ -2102,6 +2104,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
 
               {resolvedDay.coincidingCommemorations &&
                 resolvedDay.coincidingCommemorations.length > 0 &&
+                resolvedDay.availableOptions.length <= 1 &&
                 !activeOption && (
                   <div
                     data-testid="coinciding-commemorations-notice"

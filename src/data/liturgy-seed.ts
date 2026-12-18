@@ -229,17 +229,27 @@ export const INITIAL_BRANCHES: VincentianBranch[] = [
       vi: {
         name: 'Tu Hội Truyền Giáo (CM)',
         shortName: 'Tu Hội CM',
-        description: 'Nâng lễ Thánh Vinh Sơn (27/9), Lễ Thành lập Tu Hội (25/1) & Đức Mẹ Ảnh Phép Lạ (27/11) lên Đại Lễ.',
+        description: 'Nâng lễ Thánh Vinh Sơn Phaolô (27/09) lên Đại Lễ (Lễ Trọng). Các Thánh và Chân phước Gia Đình Vinh Sơn khác là Lễ Nhớ / Lễ Nhớ không buộc (tùy chọn phụ).',
       },
       en: {
         name: 'Congregation of the Mission (CM)',
         shortName: 'CM',
-        description: 'Elevates St. Vincent de Paul (Sep 27) & Foundation Day (Jan 25) to Proper Solemnities.',
+        description: 'Elevates St. Vincent de Paul (Sep 27) to Proper Solemnity. Other Vincentian Family Saints & Blesseds appear as Memorial / Optional Memorial (secondary option).',
       },
       fr: {
         name: 'Congrégation de la Mission (CM)',
         shortName: 'CM',
-        description: 'Élève saint Vincent de Paul (27 sept.) au rang de Solennité propre.',
+        description: 'Élève saint Vincent de Paul (27 sept.) au rang de Solennité propre. Les autres saints et bienheureux de la Famille Vincentienne sont proposés en Mémoire (option secondaire).',
+      },
+      es: {
+        name: 'Congregación de la Misión (CM)',
+        shortName: 'CM',
+        description: 'Eleva a San Vicente de Paúl (27 sept.) a Solemnidad propia. Los demás Santos y Beatos de la Familia Vicenciana figuran como Memoria (opción secundaria).',
+      },
+      it: {
+        name: 'Congregazione della Missione (CM)',
+        shortName: 'CM',
+        description: 'Eleva San Vincenzo de’ Paoli (27 sett.) a Solennità propria. Gli altri Santi e Beati della Famiglia Vincenziana sono proposti come Memoria (opzione secondaria).',
       },
     },
   },
@@ -252,17 +262,27 @@ export const INITIAL_BRANCHES: VincentianBranch[] = [
       vi: {
         name: 'Tu Hội Nữ Tử Bác Ái (DC)',
         shortName: 'Nữ Tử Bác Ái',
-        description: 'Nâng lễ Thánh Vinh Sơn Phaolô (27/9), Thánh nữ Louise de Marillac (9/5) & Đức Mẹ Ban Ơn (27/11) lên Đại Lễ.',
+        description: 'Nâng lễ Thánh Nữ Louise de Marillac (09/05) lên Đại Lễ (Lễ Trọng). Các Thánh và Chân phước Gia Đình Vinh Sơn khác là Lễ Nhớ / Lễ Nhớ không buộc (tùy chọn phụ).',
       },
       en: {
         name: 'Daughters of Charity (DC)',
         shortName: 'DC',
-        description: 'Elevates St. Vincent (Sep 27), St. Louise de Marillac (May 9) & Miraculous Medal (Nov 27) to Solemnity.',
+        description: 'Elevates St. Louise de Marillac (May 9) to Proper Solemnity. Other Vincentian Family Saints & Blesseds appear as Memorial / Optional Memorial (secondary option).',
       },
       fr: {
         name: 'Filles de la Charité (FdC)',
         shortName: 'FdC',
-        description: 'Solennités propres de saint Vincent, sainte Louise de Marillac et la Médaille Miraculeuse.',
+        description: 'Élève sainte Louise de Marillac (9 mai) au rang de Solennité propre. Les autres saints et bienheureux de la Famille Vincentienne sont proposés en Mémoire (option secondaire).',
+      },
+      es: {
+        name: 'Hijas de la Caridad (HC)',
+        shortName: 'HC',
+        description: 'Eleva a Santa Luisa de Marillac (9 mayo) a Solemnidad propia. Los demás Santos y Beatos de la Familia Vicenciana figuran como Memoria (opción secundaria).',
+      },
+      it: {
+        name: 'Figlie della Carità (FdC)',
+        shortName: 'FdC',
+        description: 'Eleva Santa Luisa de Marillac (9 mag.) a Solennità propria. Gli altri Santi e Beati della Famiglia Vincenziana sono proposti come Memoria (opzione secondaria).',
       },
     },
   },
@@ -595,7 +615,7 @@ export const INITIAL_CELEBRATIONS: CelebrationRecord[] = [
     celebrationType: 'FIXED_DATE',
     fixedMonth: 11,
     fixedDay: 27,
-    baseRankCode: 'FEAST',
+    baseRankCode: 'MEMORIAL_OBLIGATORY',
     liturgicalColor: 'WHITE',
     linkedSaintIds: ['saint-catherine-laboure'],
     translations: {
@@ -1424,17 +1444,11 @@ export const INITIAL_CELEBRATIONS: CelebrationRecord[] = [
 ];
 
 export const INITIAL_OVERRIDES: BranchOverrideRecord[] = [
+  // CM (Tu Hội Truyền Giáo): ONLY St. Vincent de Paul (27/09) is elevated to Proper Solemnity
   { id: 'ov-cm-vincent', branchCode: 'CM', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-cm-paul', branchCode: 'CM', celebrationId: 'cel-conversion-paul', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-cm-medal', branchCode: 'CM', celebrationId: 'cel-miraculous-medal', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-cm-louise', branchCode: 'CM', celebrationId: 'cel-louise', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-cm-clet-jul', branchCode: 'CM', celebrationId: 'cel-francis-clet-jul', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-cm-jacobis', branchCode: 'CM', celebrationId: 'cel-justin-jacobis', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-cm-perboyre', branchCode: 'CM', celebrationId: 'cel-perboyre', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-dc-vincent', branchCode: 'DC', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+  // DC (Tu Hội Nữ Tử Bác Ái): ONLY St. Louise de Marillac (09/05) is elevated to Proper Solemnity
   { id: 'ov-dc-louise', branchCode: 'DC', celebrationId: 'cel-louise', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-dc-medal', branchCode: 'DC', celebrationId: 'cel-miraculous-medal', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
-  { id: 'ov-dc-catherine', branchCode: 'DC', celebrationId: 'cel-catherine-laboure', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
+  // Preserved branch overrides for hidden/future Vincentian branches (SSVP, JMV, VINCENTIAN_FAMILY)
   { id: 'ov-ssvp-vincent', branchCode: 'SSVP', celebrationId: 'cel-vincent', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-ssvp-ozanam', branchCode: 'SSVP', celebrationId: 'cel-ozanam', overrideRankCode: 'SOLEMNITY_PROPER', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },
   { id: 'ov-ssvp-louise', branchCode: 'SSVP', celebrationId: 'cel-louise', overrideRankCode: 'FEAST', isObligatory: true, isSuppressed: false, customPrecedenceBoost: 0 },

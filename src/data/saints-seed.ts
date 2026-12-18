@@ -1,6 +1,7 @@
 import type { CanonizationRank, SaintMissalProper, SaintProfile } from '../types/heritage';
 import { SAINTS_BIOGRAPHIES_PART1 } from './saints-biographies-part1';
 import { SAINTS_BIOGRAPHIES_PART2 } from './saints-biographies-part2';
+import { SPANISH_CIVIL_WAR_MARTYRS_APPENDIX_EN } from './vincentian-propers-en';
 
 const HERO_PORTRAIT = '/images/st_vincent_heritage_1795740438995.jpg';
 
@@ -1863,6 +1864,7 @@ export const SAINT_PROPER_MISSAL_SEEDS: Record<string, SaintMissalProper> = {
     },
     collectByLang: {
       vi: '<p>Lạy Chúa, thánh nữ Ê-li-za-bét An-na đã tha thiết ước ao tìm thấy Chúa, nên Chúa đã ban cho thánh nữ ánh sáng huy hoàng của Chúa. Xin cho chúng con biết theo gương thánh nữ mà đáp lại tiếng gọi của Tin Mừng, và sống kiên vững trong đức tin, nhiệt thành trong đức mến.</p><p><em style="color: #991B1B">Chúng con cầu xin nhờ Đức Giêsu Kitô...</em></p>',
+      en: '<p>O God, who crowned with the gift of true faith Saint Elizabeth Ann Seton’s burning zeal to find you, grant by her intercession and example that we may always seek you with diligent love and find you in daily service with sincere faith.</p><p>Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, one God for ever and ever.</p>',
     },
     firstReadingCitation: 'Gr 20, 7; 8b-9',
     firstReadingIntroByLang: {
@@ -1940,7 +1942,10 @@ export const INITIAL_SAINTS: SaintProfile[] = RAW_52_SAINTS.map((item) => {
         countryName: item.enCountry,
         famousQuote: item.enQuote,
         shortBio: item.enBio,
-        fullBiography: enriched?.en ?? `${item.enBio}\n\n${item.enTitle}.`,
+        fullBiography:
+          item.id === 'blessed-fortunato-velasco' || item.id === 'blessed-jose-maria-fernandez'
+            ? `${enriched?.en ?? `${item.enBio}\n\n${item.enTitle}.`}\n\n${SPANISH_CIVIL_WAR_MARTYRS_APPENDIX_EN}`
+            : enriched?.en ?? `${item.enBio}\n\n${item.enTitle}.`,
       },
     },
   };

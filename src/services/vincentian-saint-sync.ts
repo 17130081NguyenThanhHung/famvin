@@ -29,6 +29,7 @@ import {
 } from './liturgical-slot-inheritance';
 import { getSaintRouteSlug, toSlug } from '../lib/slug';
 import { isRichHtmlContent, richHtmlToPlainText, sanitizeRichTextHtml } from '../lib/rich-text-sanitizer';
+import { getVincentianProperEnBySaintId } from '../data/vincentian-propers-en';
 import { pickLocalized } from '../lib/i18n';
 import type { PersistentCmsState } from './cms-persistence';
 import {
@@ -772,12 +773,20 @@ export function buildUnifiedVincentianMissalEntries(options: {
     }
 
     // 3. Lời nguyện nhập lễ
+    const properEnCollect =
+      lang === 'en'
+        ? custom?.collectByLang?.en?.trim() ||
+          getVincentianProperEnBySaintId(saint.id)?.concludingPrayerEn
+        : undefined;
     pushIfPresent(
       makePartFromCustomOrFallback({
         id: `${saint.id}-collect`,
         partType: 'COLLECT',
         label: lang === 'vi' ? 'Lời nguyện nhập lễ' : 'Collect',
-        customValue: pickLangValue(custom?.collectByLang, lang),
+        customValue:
+          lang === 'en'
+            ? properEnCollect || pickLangValue(custom?.collectByLang, lang)
+            : pickLangValue(custom?.collectByLang, lang),
         bookPart: findBookPart('COLLECT'),
         commonText: interpolateSaintName(commonTpl.collect, viTitle),
       })

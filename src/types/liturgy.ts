@@ -121,6 +121,7 @@ export interface ResolvedLiturgicalDay {
   localDateISO: string;
   localTimeDisplay: string;
   ianaTimezone: string;
+  branchCode?: string;
   activeHour: LiturgicalHourType;
   isFirstVespersActive: boolean;
   /** True on every Saturday and every Eve of a Solemnity (whenever tomorrow has First Vespers and outranks/equals today), regardless of current time of day. */

@@ -322,5 +322,5 @@ test('Canonical live URL path in Asia/Ho_Chi_Minh, Saint bio eligibility, and sa
   assert.equal(removed, 2);
   assert.equal(store.get('vincentian_bookmarks_v1'), 'KEEP_BOOKMARKS');
   assert.equal(store.get('vincentian_studio_prefs_v1'), 'KEEP_PREFS');
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.6');
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.7');
 });

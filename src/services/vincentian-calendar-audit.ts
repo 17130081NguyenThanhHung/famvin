@@ -19,6 +19,7 @@ import {
 } from './liturgical-slot-inheritance';
 import { richHtmlToPlainText } from '../lib/rich-text-sanitizer';
 import { splitBiographyParagraphs } from './saints-enrichment';
+import { getVincentianProperEnBySlug } from '../data/vincentian-propers-en';
 
 export interface ParsedDayMonth {
   month: number;
@@ -277,11 +278,24 @@ export function assembleVincentianMemorialHourSections(
       ? missalCollectParas.map((text) => ({ type: 'paragraph', text }))
       : null;
 
+  const vincentianProperEn = lang === 'en' ? getVincentianProperEnBySlug(celebrationSlug) : undefined;
+  const enProperCollectBlocks: StructuredLiturgyBlock[] | null =
+    vincentianProperEn?.concludingPrayerEn
+      ? vincentianProperEn.concludingPrayerEn
+          .split(/\n{2,}/)
+          .map((p) => p.trim())
+          .filter(Boolean)
+          .map((text) => ({ type: 'paragraph' as const, text }))
+      : null;
+
   let collectBlocks: StructuredLiturgyBlock[] | null = null;
   let collectSource: VincentianMemorialAssemblyResult['collectSource'];
 
   const slotCollect = slotTextToBlocks(slotHour?.slot_prayer, lang);
-  const cmsHourCollect = cmsPrayerSec?.blocksByLang?.[lang] ?? cmsPrayerSec?.blocksByLang?.vi ?? null;
+  const cmsHourCollect =
+    lang === 'en'
+      ? cmsPrayerSec?.blocksByLang?.en ?? null
+      : cmsPrayerSec?.blocksByLang?.[lang] ?? cmsPrayerSec?.blocksByLang?.vi ?? null;
 
   if (slotCollect && slotCollect.length > 0) {
     collectBlocks = slotCollect;
@@ -289,6 +303,9 @@ export function assembleVincentianMemorialHourSections(
   } else if (cmsHourCollect && cmsHourCollect.length > 0) {
     collectBlocks = cmsHourCollect;
     collectSource = 'CMS_HOUR';
+  } else if (enProperCollectBlocks && enProperCollectBlocks.length > 0) {
+    collectBlocks = enProperCollectBlocks;
+    collectSource = 'MISSAL';
   } else if (missalCollectBlocks && missalCollectBlocks.length > 0) {
     collectBlocks = missalCollectBlocks;
     collectSource = 'MISSAL';
@@ -301,7 +318,10 @@ export function assembleVincentianMemorialHourSections(
 
   if (activeHour === 'OFFICE_OF_READINGS') {
     const slotR2 = slotTextToBlocks(oorSlots?.slot_reading_2, lang);
-    const cmsHourR2 = cmsReading2Sec?.blocksByLang?.[lang] ?? cmsReading2Sec?.blocksByLang?.vi ?? null;
+    const cmsHourR2 =
+      lang === 'en'
+        ? cmsReading2Sec?.blocksByLang?.en ?? null
+        : cmsReading2Sec?.blocksByLang?.[lang] ?? cmsReading2Sec?.blocksByLang?.vi ?? null;
 
     if (slotR2 && slotR2.length > 0) {
       reading2Blocks = slotR2;
@@ -310,6 +330,13 @@ export function assembleVincentianMemorialHourSections(
       reading2Blocks = cmsHourR2;
       reading2Citation = cmsReading2Sec?.citation;
       reading2Source = 'CMS_HOUR';
+    } else if (lang === 'en' && vincentianProperEn?.biographyEn) {
+      const enBioParas = splitBiographyParagraphs(vincentianProperEn.biographyEn);
+      if (enBioParas.length > 0) {
+        reading2Blocks = enBioParas.map((text) => ({ type: 'paragraph', text }));
+        reading2Citation = 'Propers of the Liturgy of the Hours (CM & DC)';
+        reading2Source = 'SAINT_BIO';
+      }
     } else if (
       missalFeast &&
       Array.isArray(missalFeast.biographyParagraphs) &&

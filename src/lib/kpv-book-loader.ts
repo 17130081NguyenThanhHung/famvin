@@ -40,6 +40,12 @@ import {
   resolveLiturgicalAssemblyMode,
 } from '../engine/liturgical-hour-assembler';
 import { applySeasonalMiddayHymnPriorityToPdfSections } from '../data/hour-supplements';
+import {
+  getVincentianProperEnBySlug,
+  type VincentianEnFullHour,
+  type VincentianEnHymn,
+  type VincentianProperEnRecord,
+} from '../data/vincentian-propers-en';
 
 export const KPV_SOURCE_PDF_PATH =
   '/assets/aistudio/catholicinart.com_Ca_c_Gio___Kinh_Phu_ng_Vu__9ef88538.pdf';
@@ -3940,6 +3946,412 @@ const EN_SEASONAL_FEAST_SLUGS = new Set<string>([
   'pentecost-sunday',
 ]);
 
+const EN_DOXOLOGY_TEXT =
+  'Glory to the Father, and to the Son, and to the Holy Spirit: as it was in the beginning, is now, and will be for ever. Amen.';
+
+function splitEnParagraphs(text: string): StructuredLiturgyBlock[] {
+  return text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => ({ type: 'paragraph' as const, text: p }));
+}
+
+function buildVincentianEnHymnBlocks(hymn: VincentianEnHymn): StructuredLiturgyBlock[] {
+  const blocks: StructuredLiturgyBlock[] = hymn.stanzas.map((lines, idx) => ({
+    type: 'verse',
+    role: 'ALL',
+    stanza: idx + 1,
+    lines: [...lines],
+  }));
+  if (hymn.credit) {
+    blocks.push({ type: 'rubric', text: hymn.credit });
+  }
+  return blocks;
+}
+
+/**
+ * Builds complete English Liturgy of the Hours sections for CM & DC Full Offices
+ * (St. Louise de Marillac, St. Vincent de Paul, Translation of Relics of St. Vincent,
+ * and Our Lady of the Miraculous Medal).
+ */
+export function buildVincentianEnFullHourSections(params: {
+  proper: VincentianProperEnRecord;
+  officeRecord: VincentianProperEnRecord;
+  hourData: VincentianEnFullHour;
+  activeHour: LiturgicalHourType;
+  ordinaryRites: KpvEnOrdinaryRitesData | null;
+  sundayW1Sections: PdfHourSection[];
+  pastorsEp1Sections: PdfHourSection[];
+}): PdfHourSection[] {
+  const {
+    proper,
+    officeRecord,
+    hourData,
+    activeHour,
+    ordinaryRites,
+    sundayW1Sections,
+    pastorsEp1Sections,
+  } = params;
+
+  const sections: PdfHourSection[] = [];
+  const isMorning = activeHour === 'MORNING_PRAYER';
+
+  // 1. Introduction
+  const introBlocks: StructuredLiturgyBlock[] =
+    isMorning && ordinaryRites?.morningIntro?.length
+      ? ordinaryRites.morningIntro.map((b) => ({ ...b }))
+      : !isMorning && ordinaryRites?.hourIntro?.length
+        ? ordinaryRites.hourIntro.map((b) => ({ ...b }))
+        : isMorning
+          ? [
+              {
+                type: 'response',
+                role: 'ALL',
+                leader: 'Lord, open my lips.',
+                people: 'And my mouth shall proclaim your praise.',
+              },
+              {
+                type: 'response',
+                role: 'ALL',
+                leader: 'Glory to the Father, and to the Son, and to the Holy Spirit:',
+                people: 'as it was in the beginning, is now, and will be for ever. Amen.',
+              },
+            ]
+          : [
+              {
+                type: 'response',
+                role: 'ALL',
+                leader: 'God, come to my assistance.',
+                people: 'Lord, make haste to help me.',
+              },
+              {
+                type: 'response',
+                role: 'ALL',
+                leader: 'Glory to the Father, and to the Son, and to the Holy Spirit:',
+                people: 'as it was in the beginning, is now, and will be for ever. Amen. Alleluia.',
+              },
+            ];
+
+  sections.push({
+    id: 'vf-en-intro',
+    title: 'Introduction',
+    blocks: introBlocks,
+  });
+
+  // 2. Invitatory (Morning Prayer)
+  if (isMorning && officeRecord.invitatoryAntiphonEn) {
+    const invAnt = officeRecord.invitatoryAntiphonEn;
+    const invTemplate = ordinaryRites?.invitatoryPsalms?.PSALM_95;
+    const invBlocks: StructuredLiturgyBlock[] = [
+      { type: 'antiphon', role: 'ALL', label: 'Ant.', text: invAnt },
+    ];
+    if (invTemplate?.blocks?.length) {
+      let seenDoxology = false;
+      for (const blk of invTemplate.blocks) {
+        if (blk.type === 'doxology') {
+          seenDoxology = true;
+          invBlocks.push({ ...blk });
+          continue;
+        }
+        // Skip trailing duplicate Glory to the Father response block in PSALM_95 template
+        if (seenDoxology && blk.type === 'response') {
+          continue;
+        }
+        if (blk.type === 'antiphon' && /Repeat\s+Invitatory\s+Antiphon/i.test(blk.text ?? '')) {
+          invBlocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: invAnt });
+          continue;
+        }
+        invBlocks.push({
+          ...blk,
+          ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+        });
+      }
+    }
+    sections.push({
+      id: 'vf-en-invitatory',
+      title: 'Invitatory · Psalm 95',
+      citation: 'Psalm 95',
+      blocks: invBlocks,
+    });
+  }
+
+  // 3. Hymn (+ optional alternative hymn from the CM & DC Propers booklet)
+  const primaryHymnBlocks = buildVincentianEnHymnBlocks(hourData.hymn);
+  const alternativeBlocks = hourData.alternativeHymn
+    ? [
+        {
+          label: hourData.hymn.title ?? 'Primary Hymn',
+          blocks: primaryHymnBlocks,
+        },
+        {
+          label: hourData.alternativeHymn.title ?? 'Alternative Hymn',
+          blocks: buildVincentianEnHymnBlocks(hourData.alternativeHymn),
+        },
+      ]
+    : undefined;
+
+  sections.push({
+    id: 'vf-en-hymn',
+    title: 'Hymn',
+    blocks: primaryHymnBlocks,
+    ...(alternativeBlocks ? { alternativeBlocks } : {}),
+  });
+
+  // 4. Psalmody (Inline or Hydrated from Sunday Week I / Common of Pastors EP1)
+  if (hourData.psalmodySource === 'INLINE' && hourData.inlinePsalms?.length) {
+    hourData.inlinePsalms.forEach((psalm, idx) => {
+      const pBlocks: StructuredLiturgyBlock[] = [
+        { type: 'antiphon', role: 'ALL', label: psalm.antiphonLabel, text: psalm.antiphon },
+        ...psalm.stanzas.map((lines, sIdx) => ({
+          type: 'verse' as const,
+          role: 'ALL' as const,
+          stanza: sIdx + 1,
+          lines: [...lines],
+        })),
+      ];
+      if (psalm.includeDoxology !== false) {
+        pBlocks.push({ type: 'doxology', role: 'ALL', text: EN_DOXOLOGY_TEXT });
+      }
+      pBlocks.push({
+        type: 'antiphon',
+        role: 'ALL',
+        label: psalm.antiphonLabel,
+        text: psalm.antiphon,
+      });
+      sections.push({
+        id: `vf-en-psalm-${idx + 1}`,
+        title: psalm.title,
+        citation: psalm.citation,
+        blocks: pBlocks,
+      });
+    });
+  } else {
+    const sourcePool =
+      hourData.psalmodySource === 'COMMON_PASTORS_EP1' ? pastorsEp1Sections : sundayW1Sections;
+    const hydratedBodies = clonePdfSections(sourcePool.filter(isEnglishPsalmodyBodySection));
+    const antiphons = hourData.antiphons ?? ['', '', ''];
+    hydratedBodies.forEach((psalmSec, idx) => {
+      const ant = antiphons[idx]?.trim();
+      const cleanedBlocks = psalmSec.blocks.filter((b) => b.type !== 'antiphon');
+      if (ant) {
+        cleanedBlocks.unshift({
+          type: 'antiphon',
+          role: 'ALL',
+          label: `Ant. ${idx + 1}`,
+          text: ant,
+        });
+        cleanedBlocks.push({
+          type: 'antiphon',
+          role: 'ALL',
+          label: `Ant. ${idx + 1}`,
+          text: ant,
+        });
+      }
+      sections.push({
+        ...psalmSec,
+        id: `vf-en-psalm-${idx + 1}`,
+        blocks: cleanedBlocks,
+      });
+    });
+  }
+
+  // 5. Short Reading
+  sections.push({
+    id: 'vf-en-short-reading',
+    title: 'Short Reading',
+    citation: hourData.shortReading.citation,
+    blocks: splitEnParagraphs(hourData.shortReading.text),
+  });
+
+  // 6. Responsory
+  sections.push({
+    id: 'vf-en-responsory',
+    title: 'Responsory',
+    citation: hourData.responsory.citation,
+    blocks: [
+      {
+        type: 'response',
+        role: 'ALL',
+        leader: hourData.responsory.v1,
+        people: hourData.responsory.r1,
+      },
+      {
+        type: 'response',
+        role: 'ALL',
+        leader: hourData.responsory.v2,
+        people: hourData.responsory.r2,
+      },
+      {
+        type: 'response',
+        role: 'ALL',
+        leader: 'Glory to the Father, and to the Son, and to the Holy Spirit.',
+        people: hourData.responsory.gloryResponse,
+      },
+    ],
+  });
+
+  // 7. Gospel Canticle (Benedictus / Magnificat)
+  const isBenedictus = hourData.gospelCanticle.kind === 'BENEDICTUS';
+  const canticleTemplate = isBenedictus ? ordinaryRites?.benedictus : ordinaryRites?.magnificat;
+  const canticleBlocks: StructuredLiturgyBlock[] = [
+    { type: 'antiphon', role: 'ALL', label: 'Ant.', text: hourData.gospelCanticle.antiphon },
+  ];
+  if (canticleTemplate?.blocks?.length) {
+    let hasDoxology = false;
+    for (const blk of canticleTemplate.blocks) {
+      if (blk.type === 'doxology') {
+        hasDoxology = true;
+        canticleBlocks.push({ ...blk });
+        continue;
+      }
+      if (blk.type === 'verse' && Array.isArray(blk.lines)) {
+        const cleanedLines = blk.lines.map((ln) => ln.replace(/\s*Glory\s+to[….]+$/i, '').trim());
+        canticleBlocks.push({ ...blk, lines: cleanedLines });
+        continue;
+      }
+      canticleBlocks.push({
+        ...blk,
+        ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+      });
+    }
+    if (!hasDoxology) {
+      canticleBlocks.push({ type: 'doxology', role: 'ALL', text: EN_DOXOLOGY_TEXT });
+    }
+  }
+  canticleBlocks.push({
+    type: 'antiphon',
+    role: 'ALL',
+    label: 'Ant.',
+    text: hourData.gospelCanticle.antiphon,
+  });
+
+  sections.push({
+    id: 'vf-en-gospel-canticle',
+    title:
+      canticleTemplate?.title ??
+      (isBenedictus ? 'Canticle of Zechariah (Benedictus)' : 'Canticle of Mary (Magnificat)'),
+    citation: canticleTemplate?.citation ?? (isBenedictus ? 'Luke 1:68-79' : 'Luke 1:46-55'),
+    blocks: canticleBlocks,
+  });
+
+  // 8. Intercessions
+  sections.push({
+    id: 'vf-en-intercessions',
+    title: 'Intercessions',
+    blocks: [
+      { type: 'paragraph', text: hourData.intercessions.intro },
+      { type: 'rubric', text: hourData.intercessions.response },
+      ...hourData.intercessions.petitions.map((p) => ({
+        type: 'response' as const,
+        role: 'ALL' as const,
+        leader: p.intention,
+        people: p.response,
+      })),
+    ],
+  });
+
+  // 9. The Lord's Prayer
+  sections.push({
+    id: 'vf-en-lords-prayer',
+    title: "The Lord's Prayer",
+    blocks: [
+      {
+        type: 'paragraph',
+        text:
+          ordinaryRites?.ourFather ??
+          'Our Father, Who art in Heaven, hallowed be Thy name; Thy Kingdom come, Thy will be done on earth as it is in Heaven. Give us this day our daily bread; and forgive us our trespasses as we forgive those who trespass against us; and lead us not into temptation, but deliver us from evil. Amen.',
+      },
+    ],
+  });
+
+  // 10. Concluding Prayer (uses `proper.concludingPrayerEn` so inherited offices like April 26 use their own Prayer)
+  sections.push({
+    id: 'vf-en-concluding-prayer',
+    title: 'Concluding Prayer',
+    blocks: splitEnParagraphs(proper.concludingPrayerEn || hourData.concludingPrayer),
+  });
+
+  // 11. Dismissal
+  if (ordinaryRites?.dismissal?.length) {
+    sections.push({
+      id: 'vf-en-dismissal',
+      title: 'Dismissal',
+      blocks: ordinaryRites.dismissal.map((b) => ({ ...b })),
+    });
+  }
+
+  return sections;
+}
+
+/**
+ * Overlays CM & DC English Proper Gospel Canticle Antiphons (when present) and Proper
+ * Concluding Prayer onto an English Psalter or General Roman base hour.
+ */
+export function applyVincentianEnMemorialOverlays(
+  sections: PdfHourSection[],
+  activeHour: LiturgicalHourType,
+  proper: VincentianProperEnRecord
+): PdfHourSection[] {
+  const next = clonePdfSections(sections);
+  const canticleAntiphon =
+    activeHour === 'MORNING_PRAYER'
+      ? proper.benedictusAntiphonEn
+      : activeHour === 'EVENING_PRAYER_1' || activeHour === 'EVENING_PRAYER_2'
+        ? proper.magnificatAntiphonEn
+        : undefined;
+
+  let replacedCollect = false;
+  const collectBlocks = splitEnParagraphs(proper.concludingPrayerEn);
+
+  const updated = next.map((sec): PdfHourSection => {
+    const title = (sec.title ?? '').trim();
+
+    if (canticleAntiphon && EN_GOSPEL_CANTICLE_RE.test(title)) {
+      const bodyBlocks = sec.blocks.filter(
+        (b) =>
+          b.type !== 'antiphon' &&
+          !(b.type === 'rubric' && EN_PROPER_SUNDAY_ANT_PLACEHOLDER_RE.test(b.text ?? ''))
+      );
+      return {
+        ...sec,
+        blocks: [
+          { type: 'antiphon', role: 'ALL', label: 'Ant.', text: canticleAntiphon },
+          ...bodyBlocks,
+          { type: 'antiphon', role: 'ALL', label: 'Ant.', text: canticleAntiphon },
+        ],
+      };
+    }
+
+    if (collectBlocks.length > 0 && EN_CONCLUDING_PRAYER_RE.test(title)) {
+      replacedCollect = true;
+      return {
+        ...sec,
+        title: 'Concluding Prayer',
+        blocks: collectBlocks,
+      };
+    }
+
+    return sec;
+  });
+
+  if (collectBlocks.length > 0 && !replacedCollect) {
+    const collectSec: PdfHourSection = {
+      id: `vf-en-collect-${proper.slug}`,
+      title: 'Concluding Prayer',
+      blocks: collectBlocks,
+    };
+    const dismissalIdx = updated.findIndex((s) => EN_DISMISSAL_RE.test((s.title ?? '').trim()));
+    if (dismissalIdx >= 0) {
+      updated.splice(dismissalIdx, 0, collectSec);
+    } else {
+      updated.push(collectSec);
+    }
+  }
+
+  return updated;
+}
+
 /**
  * Resolves verbatim English Liturgy of the Hours sections from /data/kpv-book-en/
  * for supported hours (EVENING_PRAYER_1, MORNING_PRAYER, MIDDAY_TERCE/SEXT/NONE, EVENING_PRAYER_2).
@@ -3951,6 +4363,7 @@ const EN_SEASONAL_FEAST_SLUGS = new Set<string>([
 export async function resolveEnglishKpvHourSections(params: {
   resolvedDay: ResolvedLiturgicalDay;
   activeHour: LiturgicalHourType;
+  branchCode?: string;
   displayedSlug?: string;
   displayedTitle?: string;
   displayedRankCode?: string;
@@ -4083,6 +4496,100 @@ export async function resolveEnglishKpvHourSections(params: {
       return null;
     }
 
+    // 2b. Vincentian Family (CM & DC) English Propers (22 celebrations from Propers_Final.pdf)
+    // Strictly gated to Vincentian branches so DIOCESAN retains the General Roman Calendar.
+    const effectiveBranchCode = params.branchCode ?? resolvedDay.branchCode;
+    const isVincentianBranch = effectiveBranchCode !== 'DIOCESAN';
+    const vincentianProper =
+      isVincentianBranch && !isSeasonalDay
+        ? getVincentianProperEnBySlug(displayedSlug)
+        : undefined;
+
+    if (vincentianProper && vincentianProper.kind !== 'GENERAL_ROMAN_COLLECT_OVERLAY') {
+      if (
+        vincentianProper.kind === 'FULL_OFFICE' ||
+        vincentianProper.kind === 'INHERIT_FULL_OFFICE'
+      ) {
+        const officeRecord = vincentianProper.inheritsFromSlug
+          ? getVincentianProperEnBySlug(vincentianProper.inheritsFromSlug) ?? vincentianProper
+          : vincentianProper;
+        const properHourData =
+          officeRecord.hours?.[activeHour as 'EVENING_PRAYER_1' | 'MORNING_PRAYER' | 'EVENING_PRAYER_2'] ??
+          (activeHour === 'EVENING_PRAYER_1' ? officeRecord.hours?.EVENING_PRAYER_2 : undefined);
+
+        if (
+          properHourData &&
+          (activeHour === 'EVENING_PRAYER_1' ||
+            activeHour === 'MORNING_PRAYER' ||
+            activeHour === 'EVENING_PRAYER_2')
+        ) {
+          const needsSundayW1 = properHourData.psalmodySource === 'SUNDAY_WEEK_1';
+          const needsPastorsEp1 = properHourData.psalmodySource === 'COMMON_PASTORS_EP1';
+          const [ordinaryRites, sundayW1, commonsData] = await Promise.all([
+            loadEnOrdinaryRites().catch(() => null),
+            needsSundayW1
+              ? loadEnPsalterBase(1, 0, 'MORNING_PRAYER')
+              : Promise.resolve({ sections: [] as PdfHourSection[], label: '' }),
+            needsPastorsEp1 ? loadEnCommons().catch(() => null) : Promise.resolve(null),
+          ]);
+          const pastorsEp1Sections =
+            commonsData?.items?.THANH_MUC_TU?.hours?.EVENING_PRAYER_1 ?? [];
+
+          const fullSections = buildVincentianEnFullHourSections({
+            proper: vincentianProper,
+            officeRecord,
+            hourData: properHourData,
+            activeHour,
+            ordinaryRites,
+            sundayW1Sections: sundayW1.sections,
+            pastorsEp1Sections,
+          });
+          if (fullSections.length > 0) {
+            return finalizeEn(
+              fullSections,
+              `en-vf-proper-${vincentianProper.slug}-${activeHour}`,
+              `${vincentianProper.titleEn} (CM & DC Proper · ${vincentianProper.bookletRankEn}) — Liturgy of the Hours (English)`
+            );
+          }
+        }
+
+        // Midday hours (Terce / Sext / None) for FULL_OFFICE / INHERIT_FULL_OFFICE:
+        // Use the English Psalter Midday base + Proper Concluding Prayer.
+        const psalterBase = await loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour);
+        if (psalterBase.sections.length > 0) {
+          const composed = applyVincentianEnMemorialOverlays(
+            psalterBase.sections,
+            activeHour,
+            vincentianProper
+          );
+          return finalizeEn(
+            composed,
+            `en-vf-midday-${vincentianProper.slug}-${activeHour}`,
+            `${vincentianProper.titleEn} (CM & DC Proper · ${psalterBase.label}) — Liturgy of the Hours (English)`
+          );
+        }
+      }
+
+      if (vincentianProper.kind === 'MEMORIAL_PROPER') {
+        const psalterBase = await loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour);
+        if (psalterBase.sections.length > 0) {
+          const composed = applyVincentianEnMemorialOverlays(
+            psalterBase.sections,
+            activeHour,
+            vincentianProper
+          );
+          const commonPrefix = vincentianProper.commonNoteEn
+            ? `${vincentianProper.commonNoteEn} · `
+            : '';
+          return finalizeEn(
+            composed,
+            `en-vf-memorial-${vincentianProper.slug}-${activeHour}`,
+            `${vincentianProper.titleEn} (${commonPrefix}CM & DC Proper · ${psalterBase.label}) — Liturgy of the Hours (English)`
+          );
+        }
+      }
+    }
+
     // 3. Sanctorale (97 exact MM-DD dates across sanctorale-01..12.json)
     if (!isSeasonalDay) {
       const enIndex = await loadKpvEnIndex();
@@ -4175,15 +4682,26 @@ export async function resolveEnglishKpvHourSections(params: {
               });
 
               if (merged.length > 0) {
+                const isCmCollectOverlay =
+                  vincentianProper?.kind === 'GENERAL_ROMAN_COLLECT_OVERLAY';
+                const finalMerged = isCmCollectOverlay
+                  ? applyVincentianEnMemorialOverlays(merged, activeHour, vincentianProper)
+                  : merged;
                 const suffix = hasFullHourInEntry
                   ? `${picked.day}/${picked.month}`
                   : isMemorialRank
                     ? psalterBase.label
                     : commonItem?.title ?? psalterBase.label;
+                const labelTitle = isCmCollectOverlay
+                  ? `${vincentianProper.titleEn}${vincentianProper.subtitleEn ? ` — ${vincentianProper.subtitleEn}` : ''}`
+                  : picked.title;
+                const labelSuffix = isCmCollectOverlay
+                  ? `${suffix} · CM & DC Proper`
+                  : suffix;
                 return finalizeEn(
-                  merged,
-                  `en-sanc-${picked.id}-${lookupHour}`,
-                  `${picked.title} (${suffix}) — Liturgy of the Hours (English)`
+                  finalMerged,
+                  `en-sanc-${picked.id}-${lookupHour}${isCmCollectOverlay ? '-cm' : ''}`,
+                  `${labelTitle} (${labelSuffix}) — Liturgy of the Hours (English)`
                 );
               }
             }

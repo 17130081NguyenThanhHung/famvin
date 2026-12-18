@@ -1232,6 +1232,7 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     localDateISO: finalClock.localDateISO,
     localTimeDisplay: finalClock.localTimeDisplay,
     ianaTimezone: finalClock.ianaTimezone,
+    branchCode: input.branchCode,
     activeHour: finalClock.detectedHour,
     isFirstVespersActive,
     hasFirstVespersEve,

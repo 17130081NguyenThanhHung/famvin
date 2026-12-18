@@ -264,13 +264,36 @@ export function mergeSaintsWithEnrichedDefaults(
       }
 
       const upgradeFull = shouldUpgradeBiographyField(incLoc.fullBiography, defLoc.fullBiography);
+      const shouldAppendSpanishAppendixEn =
+        upgradeNewCatalogEntries &&
+        langCode === 'en' &&
+        Boolean(defLoc.fullBiography?.includes('I. MARTYRS BEATIFIED 13 OCTOBER 2013')) &&
+        Boolean(incLoc.fullBiography?.trim()) &&
+        !incLoc.fullBiography.includes('I. MARTYRS BEATIFIED 13 OCTOBER 2013');
       const upgradeShort = !incLoc.shortBio?.trim() && Boolean(defLoc.shortBio?.trim());
       const upgradeQuote = !incLoc.famousQuote?.trim() && Boolean(defLoc.famousQuote?.trim());
 
-      if (upgradeFull || upgradeShort || upgradeQuote) {
+      if (upgradeFull || shouldAppendSpanishAppendixEn || upgradeShort || upgradeQuote) {
+        let nextFullBio = incLoc.fullBiography;
+        if (upgradeFull) {
+          nextFullBio = defLoc.fullBiography;
+        } else if (shouldAppendSpanishAppendixEn) {
+          const fullListIdx = defLoc.fullBiography.indexOf(
+            'Full List of the Martyrs of the Vincentian Family'
+          );
+          const appendixIdx =
+            fullListIdx >= 0
+              ? fullListIdx
+              : defLoc.fullBiography.indexOf('I. MARTYRS BEATIFIED 13 OCTOBER 2013');
+          const appendixSlice =
+            appendixIdx >= 0 ? defLoc.fullBiography.slice(appendixIdx).trim() : '';
+          nextFullBio = appendixSlice
+            ? `${incLoc.fullBiography.trim()}\n\n${appendixSlice}`
+            : defLoc.fullBiography;
+        }
         mergedTranslations[langCode] = {
           ...incLoc,
-          fullBiography: upgradeFull ? defLoc.fullBiography : incLoc.fullBiography,
+          fullBiography: nextFullBio,
           shortBio: upgradeShort ? defLoc.shortBio : incLoc.shortBio,
           famousQuote: upgradeQuote ? defLoc.famousQuote : incLoc.famousQuote,
         };
@@ -283,7 +306,14 @@ export function mergeSaintsWithEnrichedDefaults(
       hasPopulatedSaintMissal(def.missal) &&
       !hasPopulatedSaintMissal(item.missal);
 
-    if (!translationsChanged && !shouldHydrateMissal) {
+    const shouldHydrateMissalCollectEn =
+      !shouldHydrateMissal &&
+      upgradeNewCatalogEntries &&
+      Boolean(def.missal?.collectByLang?.en?.trim()) &&
+      Boolean(item.missal) &&
+      !item.missal?.collectByLang?.en?.trim();
+
+    if (!translationsChanged && !shouldHydrateMissal && !shouldHydrateMissalCollectEn) {
       return item;
     }
 
@@ -297,7 +327,17 @@ export function mergeSaintsWithEnrichedDefaults(
               commonFallback: item.missal?.commonFallback ?? def.missal.commonFallback,
             },
           }
-        : {}),
+        : shouldHydrateMissalCollectEn && item.missal && def.missal?.collectByLang?.en
+          ? {
+              missal: {
+                ...item.missal,
+                collectByLang: {
+                  ...(item.missal.collectByLang ?? {}),
+                  en: def.missal.collectByLang.en,
+                },
+              },
+            }
+          : {}),
     };
   });
 

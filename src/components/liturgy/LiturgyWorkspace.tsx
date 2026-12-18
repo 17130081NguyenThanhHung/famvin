@@ -996,6 +996,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     resolveEnglishKpvHourSections({
       resolvedDay,
       activeHour: currentHour,
+      branchCode: prefs.branchCode,
       displayedSlug: displayedCelebration.slug,
       displayedTitle: displayedCelebration.title,
       displayedRankCode: displayedCelebration.rankCode,

@@ -6,7 +6,14 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(({command}) => {
+  const rawCommit = (process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || '').slice(0, 7);
+  const buildStamp = new Date().toISOString().replace(/[-:T.Z]/g, '').slice(0, 12);
+  const APP_BUILD_ID = rawCommit ? `${buildStamp}-${rawCommit}` : buildStamp;
+
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(APP_BUILD_ID),
+    },
     plugins: [
       react(),
       tailwindcss(),
@@ -14,120 +21,122 @@ export default defineConfig(({command}) => {
         ? [
             VitePWA({
               registerType: 'autoUpdate',
-        includeAssets: ['sw-notifications.js'],
-        manifest: {
-          id: '/',
-          lang: 'vi',
-          name: 'Phụng Vụ Vinh Sơn',
-          short_name: 'Phụng Vụ VS',
-          description:
-            'Phụng Vụ Vinh Sơn — Giờ Kinh Phụng Vụ, Các Bài Đọc Thánh Lễ và Kho Di sản hỗ trợ đa ngôn ngữ và đọc ngoại tuyến.',
-          theme_color: '#FBF9F5',
-          background_color: '#FBF9F5',
-          display: 'standalone',
-          start_url: '/',
-          scope: '/',
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-            {
-              src: '/assets/aistudio/Logo_CM_081c2e08.png',
-              sizes: '1313x1313',
-              type: 'image/png',
-              purpose: 'any',
-            },
-          ],
-        },
-        workbox: {
-          importScripts: ['/sw-notifications.js'],
-          cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
-          navigateFallback: null,
-          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          globPatterns: ['**/*.{ico,png,svg,jpg,woff,woff2}'],
-          globIgnores: [
-            '**/assets/aistudio/**',
-            '**/data/kpv-book/**',
-            '**/data/vincentian-missal/**',
-          ],
-          runtimeCaching: [
-            {
-              urlPattern: /\/assets\/.*\.(?:js|css)$/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'app-bundles-network-first',
-                networkTimeoutSeconds: 4,
-                expiration: {
-                  maxEntries: 80,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
+              injectRegister: null,
+              includeAssets: ['sw-notifications.js'],
+              manifest: {
+                id: '/',
+                lang: 'vi',
+                name: 'Phụng Vụ Vinh Sơn',
+                short_name: 'Phụng Vụ VS',
+                description:
+                  'Phụng Vụ Vinh Sơn — Giờ Kinh Phụng Vụ, Các Bài Đọc Thánh Lễ và Kho Di sản hỗ trợ đa ngôn ngữ và đọc ngoại tuyến.',
+                theme_color: '#FBF9F5',
+                background_color: '#FBF9F5',
+                display: 'standalone',
+                start_url: '/',
+                scope: '/',
+                icons: [
+                  {
+                    src: '/pwa-192x192.png',
+                    sizes: '192x192',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: '/pwa-512x512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: '/pwa-maskable-512x512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'maskable',
+                  },
+                  {
+                    src: '/assets/aistudio/Logo_CM_081c2e08.png',
+                    sizes: '1313x1313',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                ],
               },
-            },
-            {
-              urlPattern: /\/data\/kpv-book\/.*\.json$/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'kpv-book-json-cache',
-                networkTimeoutSeconds: 4,
-                expiration: {
-                  maxEntries: 35,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /\/data\/vincentian-missal\/.*\.json$/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'vincentian-missal-json-cache',
-                networkTimeoutSeconds: 4,
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /\/data\/lectionary\/.*\.json$/i,
-              handler: 'NetworkFirst',
-              options: {
-                cacheName: 'lectionary-json-cache',
-                networkTimeoutSeconds: 4,
-                expiration: {
-                  maxEntries: 20,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
+              workbox: {
+                cacheId: `famvin-${APP_BUILD_ID}`,
+                importScripts: ['/sw-notifications.js'],
+                cleanupOutdatedCaches: true,
+                skipWaiting: true,
+                clientsClaim: true,
+                navigateFallback: null,
+                maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+                globPatterns: ['**/*.{ico,png,svg,jpg,woff,woff2}'],
+                globIgnores: [
+                  '**/assets/aistudio/**',
+                  '**/data/kpv-book/**',
+                  '**/data/vincentian-missal/**',
+                ],
+                runtimeCaching: [
+                  {
+                    urlPattern: /\/assets\/.*\.(?:js|css)$/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `app-bundles-network-first-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 80,
+                        maxAgeSeconds: 60 * 60 * 24 * 30,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/kpv-book\/.*\.json$/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `kpv-book-json-cache-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 35,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/vincentian-missal\/.*\.json$/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `vincentian-missal-json-cache-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 10,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/lectionary\/.*\.json$/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `lectionary-json-cache-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 20,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

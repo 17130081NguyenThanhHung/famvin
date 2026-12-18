@@ -1,8 +1,8 @@
 import { emitAutoUpdateNotice, markPendingAutoUpdateNotice } from './data-schema-version';
 
-const SW_RELOAD_GUARD_KEY = 'vincentian_sw_reloaded_at_ms';
-const MIN_RELOAD_INTERVAL_MS = 15_000;
-const MIN_UPDATE_CHECK_INTERVAL_MS = 60_000;
+export const SW_RELOAD_GUARD_KEY = 'vincentian_sw_reload_ts';
+export const MIN_RELOAD_INTERVAL_MS = 15_000;
+const MIN_UPDATE_CHECK_INTERVAL_MS = 20_000;
 
 /**
  * Pure guard to prevent accidental reload loops when a new Service Worker activates.
@@ -114,9 +114,17 @@ export function initPwaAutoUpdater(): () => void {
     void checkForSwUpdates(false);
   };
 
+  const onPageShow = (event: PageTransitionEvent) => {
+    if (event.persisted) {
+      void checkForSwUpdates(false);
+    }
+  };
+
   navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
   window.addEventListener('online', onVisibilityOrOnline);
   document.addEventListener('visibilitychange', onVisibilityOrOnline);
+  window.addEventListener('focus', onVisibilityOrOnline);
+  window.addEventListener('pageshow', onPageShow);
 
   // Initial check shortly after mount so first paint stays snappy
   const bootTimer = window.setTimeout(() => {
@@ -129,5 +137,7 @@ export function initPwaAutoUpdater(): () => void {
     navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
     window.removeEventListener('online', onVisibilityOrOnline);
     document.removeEventListener('visibilitychange', onVisibilityOrOnline);
+    window.removeEventListener('focus', onVisibilityOrOnline);
+    window.removeEventListener('pageshow', onPageShow);
   };
 }

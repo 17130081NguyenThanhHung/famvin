@@ -100,6 +100,7 @@ import {
 } from '../engine/timezone-clock';
 import { clearKpvBookMemoryCache } from '../lib/kpv-book-loader';
 import { clearVincentianMissalMemoryCache } from '../lib/vincentian-missal-loader';
+import { clearLectionaryCache } from '../lib/lectionary-loader';
 import {
   applyPendingPwaAppUpdate,
   checkPwaServiceWorkerUpdate,
@@ -131,12 +132,15 @@ import {
   rehydrateMediaShardsIntoPayload,
 } from '../services/cms-media-sharding';
 import {
+  APP_BUILD_ID,
   clearStaleLocalStorageLiturgicalCaches,
   DATA_SCHEMA_VERSION,
   DEFAULT_VINCENTIAN_BRANCH_CODE,
   emitAutoUpdateNotice,
+  loadStoredAppBuildId,
   loadStoredDataSchemaVersion,
   needsDataSchemaUpgrade,
+  saveStoredAppBuildId,
   saveStoredDataSchemaVersion,
 } from '../services/data-schema-version';
 
@@ -436,6 +440,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const storedSchemaFromStorage = loadStoredDataSchemaVersion();
+        const savedBuildId = loadStoredAppBuildId();
         const localRecord = await loadLocalCmsSnapshotRecord<Partial<CmsDataState>>('core_state');
         const localSnap = localRecord?.payload ?? null;
         const localRecordSchema =
@@ -445,17 +450,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           needsDataSchemaUpgrade(storedSchemaFromStorage);
         const hasOlderIndexedDbSchema =
           Boolean(localRecord) && needsDataSchemaUpgrade(localRecordSchema);
+        const hasNewBuild = Boolean(savedBuildId) && savedBuildId !== APP_BUILD_ID;
         const isFirstInstall = !localRecord && !storedSchemaFromStorage;
         const schemaUpgradeNeeded =
-          isFirstInstall || hasOlderStorageSchema || hasOlderIndexedDbSchema;
+          isFirstInstall || hasOlderStorageSchema || hasOlderIndexedDbSchema || hasNewBuild;
         const isReturningUserUpgrade =
-          hasOlderStorageSchema || hasOlderIndexedDbSchema;
+          hasOlderStorageSchema || hasOlderIndexedDbSchema || hasNewBuild;
         const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
 
         if (schemaUpgradeNeeded) {
           clearStaleLocalStorageLiturgicalCaches();
           clearKpvBookMemoryCache();
           clearVincentianMissalMemoryCache();
+          clearLectionaryCache();
           if (isOnline) {
             await clearLocalLiturgicalCaches();
             await clearRuntimeLiturgicalCaches();
@@ -541,6 +548,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
         if (active && (schemaUpgradeNeeded || !storedSchemaFromStorage)) {
           saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
+        }
+        if (active && (schemaUpgradeNeeded || !savedBuildId)) {
+          saveStoredAppBuildId(APP_BUILD_ID);
         }
 
         if (active && isReturningUserUpgrade) {
@@ -1010,6 +1020,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         await clearRuntimeLiturgicalCaches();
         clearKpvBookMemoryCache();
         clearVincentianMissalMemoryCache();
+        clearLectionaryCache();
       }
 
       let serverResult: Awaited<ReturnType<typeof fetchChunkedCmsFromServer<Partial<CmsDataState>>>>;
@@ -1079,6 +1090,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         }
 
         saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
+        saveStoredAppBuildId(APP_BUILD_ID);
 
         if (!silent || decision.status === 'updated' || hadSchemaUpgrade) {
           setDataSyncNonce((n) => n + 1);

@@ -8,7 +8,14 @@
  * Firestore Cloud edits, and ensure the Vincentian CM branch default is active.
  */
 
-export const DATA_SCHEMA_VERSION = '2026.12.17.1';
+export const DATA_SCHEMA_VERSION = '2026.12.18.2';
+export const BRANCH_MIGRATION_SCHEMA_VERSION = '2026.12.17.1';
+declare const __APP_BUILD_ID__: string | undefined;
+export const APP_BUILD_ID: string =
+  typeof __APP_BUILD_ID__ === 'string' && __APP_BUILD_ID__.length > 0
+    ? __APP_BUILD_ID__
+    : DATA_SCHEMA_VERSION;
+export const APP_BUILD_ID_STORAGE_KEY = 'vincentian_app_build_id_v1';
 export const DATA_VERSION = DATA_SCHEMA_VERSION;
 export const DEFAULT_VINCENTIAN_BRANCH_CODE = 'CM';
 
@@ -102,6 +109,42 @@ export function saveStoredDataSchemaVersion(
   }
 }
 
+export function loadStoredAppBuildId(
+  storage?: Pick<Storage, 'getItem'> | null
+): string | null {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return null;
+  try {
+    const raw = target.getItem(APP_BUILD_ID_STORAGE_KEY)?.trim();
+    return raw || null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStoredAppBuildId(
+  buildId: string = APP_BUILD_ID,
+  storage?: Pick<Storage, 'setItem'> | null
+): void {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return;
+  try {
+    target.setItem(APP_BUILD_ID_STORAGE_KEY, buildId);
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
+}
+
 const STALE_LITURGICAL_CACHE_KEY_RE =
   /^(?:vincentian_liturgy_cache|liturgy_hour_cache|kpv_book_cache|vincentian_day_cache)/i;
 
@@ -152,7 +195,7 @@ export function resolveEffectiveBranchCode(input: {
   validBranchCodes?: readonly string[];
   targetSchemaVersion?: string;
 }): { branchCode: string; migratedToDefault: boolean } {
-  const targetSchema = input.targetSchemaVersion ?? DATA_SCHEMA_VERSION;
+  const targetSchema = input.targetSchemaVersion ?? BRANCH_MIGRATION_SCHEMA_VERSION;
   const rawCode = typeof input.savedBranchCode === 'string' ? input.savedBranchCode.trim() : '';
 
   if (!rawCode) {

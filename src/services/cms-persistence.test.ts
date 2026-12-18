@@ -379,7 +379,7 @@ test('dataSchemaVersion upgrade & forceCatalogRefresh restores 10/12 Bl. Marc An
     forceCatalogRefresh: true,
   });
 
-  assert.equal(hydrated.dataSchemaVersion, '2026.12.17.1');
+  assert.equal(hydrated.dataSchemaVersion, '2026.12.18.2');
   assert.equal(
     hydrated.celebrations.some((c) => c.id === 'cel-durando'),
     true,
@@ -440,13 +440,19 @@ test('auto-merges missing default prayers and categories from old CMS snapshots 
       {
         id: 'DAILY_PRAYER',
         slug: 'kinh-hang-ngay',
-        nameByLang: { vi: 'Kinh Hằng Ngày', en: 'Daily Prayers' },
+        translations: {
+          vi: { name: 'Kinh Hằng Ngày' },
+          en: { name: 'Daily Prayers' },
+        },
         sortOrder: 1,
       },
       {
         id: 'COMMUNITY_RITE',
         slug: 'nghi-thuc-cong-doan',
-        nameByLang: { vi: 'Nghi Thức Cộng Đoàn', en: 'Community Rites' },
+        translations: {
+          vi: { name: 'Nghi Thức Cộng Đoàn' },
+          en: { name: 'Community Rites' },
+        },
         sortOrder: 4,
       },
     ],

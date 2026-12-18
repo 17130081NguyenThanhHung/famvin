@@ -62,12 +62,19 @@ export interface CloudSyncDecision {
 }
 
 const SYNC_META_STORAGE_KEY = 'vincentian_user_data_sync_meta_v1';
-const RUNTIME_LITURGY_CACHE_NAMES = [
+export const RUNTIME_LITURGY_CACHE_PREFIXES = [
   'kpv-book-json-cache',
   'vincentian-missal-json-cache',
+  'lectionary-json-cache',
   'app-bundles-network-first',
-  'vincentian-html-network-first-v2',
-];
+  'vincentian-html-network-first',
+] as const;
+
+export function isRuntimeLiturgicalCacheName(cacheName: string): boolean {
+  return RUNTIME_LITURGY_CACHE_PREFIXES.some(
+    (prefix) => cacheName === prefix || cacheName.startsWith(`${prefix}-`)
+  );
+}
 
 /**
  * Pure decision function determining whether a freshly fetched Cloud CMS bundle
@@ -343,9 +350,9 @@ export async function clearRuntimeLiturgicalCaches(): Promise<boolean> {
     return false;
   }
   try {
-    await Promise.all(
-      RUNTIME_LITURGY_CACHE_NAMES.map((cacheName) => caches.delete(cacheName))
-    );
+    const keys = await caches.keys();
+    const targets = keys.filter(isRuntimeLiturgicalCacheName);
+    await Promise.all(targets.map((cacheName) => caches.delete(cacheName)));
     return true;
   } catch {
     return false;

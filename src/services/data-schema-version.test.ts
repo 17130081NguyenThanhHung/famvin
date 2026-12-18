@@ -1,15 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  APP_BUILD_ID,
+  APP_BUILD_ID_STORAGE_KEY,
+  BRANCH_MIGRATION_SCHEMA_VERSION,
   DATA_SCHEMA_VERSION,
   DEFAULT_VINCENTIAN_BRANCH_CODE,
   compareDataSchemaVersion,
   consumePendingAutoUpdateNotice,
   formatAutoUpdateToastMessage,
+  loadStoredAppBuildId,
   loadStoredDataSchemaVersion,
   markPendingAutoUpdateNotice,
   needsDataSchemaUpgrade,
   resolveEffectiveBranchCode,
+  saveStoredAppBuildId,
   saveStoredDataSchemaVersion,
 } from './data-schema-version';
 import { shouldTriggerControlledSwReload } from './pwa-auto-update';
@@ -30,7 +35,8 @@ function createMemoryStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeIte
 }
 
 test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated schema versions accurately', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.17.1');
+
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.18.2');
   assert.equal(compareDataSchemaVersion(null, DATA_SCHEMA_VERSION), -1);
   assert.equal(compareDataSchemaVersion('2026.12.14.1', '2026.12.17.1'), -1);
   assert.equal(compareDataSchemaVersion('2026.12.17.1', '2026.12.17.1'), 0);
@@ -38,7 +44,8 @@ test('compareDataSchemaVersion and needsDataSchemaUpgrade order dot-separated sc
 
   assert.equal(needsDataSchemaUpgrade(null), true);
   assert.equal(needsDataSchemaUpgrade('2026.12.14.1'), true);
-  assert.equal(needsDataSchemaUpgrade('2026.12.17.1'), false);
+
+  assert.equal(needsDataSchemaUpgrade('2026.12.18.2'), false);
   assert.equal(needsDataSchemaUpgrade('2027.01.01.0'), false);
 });
 
@@ -127,4 +134,35 @@ test('shouldTriggerControlledSwReload prevents rapid reload loops after SW activ
   assert.equal(shouldTriggerControlledSwReload(null, 100_000), true);
   assert.equal(shouldTriggerControlledSwReload(95_000, 100_000), false);
   assert.equal(shouldTriggerControlledSwReload(80_000, 100_000), true);
+});
+
+test('bumping DATA_SCHEMA_VERSION to 2026.12.18.2 refreshes caches without resetting user branch saved at 2026.12.17.1', () => {
+  assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
+  assert.equal(needsDataSchemaUpgrade('2026.12.17.1'), true);
+
+  const preservedLaity = resolveEffectiveBranchCode({
+    savedBranchCode: 'DIOCESAN',
+    savedBranchSchemaVersion: '2026.12.17.1',
+    validBranchCodes: ['CM', 'DC', 'SSVP', 'JMV', 'DIOCESAN'],
+  });
+  assert.equal(preservedLaity.branchCode, 'DIOCESAN');
+  assert.equal(preservedLaity.migratedToDefault, false);
+
+  const preservedDc = resolveEffectiveBranchCode({
+    savedBranchCode: 'DC',
+    savedBranchSchemaVersion: '2026.12.17.1',
+    validBranchCodes: ['CM', 'DC', 'SSVP', 'JMV', 'DIOCESAN'],
+  });
+  assert.equal(preservedDc.branchCode, 'DC');
+  assert.equal(preservedDc.migratedToDefault, false);
+});
+
+test('APP_BUILD_ID falls back to DATA_SCHEMA_VERSION in non-bundled test runtime and round-trips in storage', () => {
+  assert.equal(APP_BUILD_ID, DATA_SCHEMA_VERSION);
+  assert.equal(APP_BUILD_ID_STORAGE_KEY, 'vincentian_app_build_id_v1');
+
+  const storage = createMemoryStorage();
+  assert.equal(loadStoredAppBuildId(storage), null);
+  saveStoredAppBuildId('202612180005-abc1234', storage);
+  assert.equal(loadStoredAppBuildId(storage), '202612180005-abc1234');
 });

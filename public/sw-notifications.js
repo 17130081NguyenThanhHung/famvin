@@ -1,7 +1,13 @@
 /* Service Worker extension: Immediate Auto-Update (skipWaiting + clientsClaim),
  * Network-First HTML navigation with offline fallback, and Daily Liturgical Push Notifications */
 
-const HTML_SHELL_CACHE = 'vincentian-html-network-first-v2';
+const HTML_SHELL_CACHE = 'vincentian-html-network-first-v3';
+const LEGACY_UNVERSIONED_CACHES = [
+  'app-bundles-network-first',
+  'kpv-book-json-cache',
+  'vincentian-missal-json-cache',
+  'lectionary-json-cache',
+];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -26,7 +32,11 @@ self.addEventListener('activate', (event) => {
         .then((keys) =>
           Promise.all(
             keys
-              .filter((key) => key.startsWith('vincentian-html-') && key !== HTML_SHELL_CACHE)
+              .filter(
+                (key) =>
+                  (key.startsWith('vincentian-html-') && key !== HTML_SHELL_CACHE) ||
+                  LEGACY_UNVERSIONED_CACHES.includes(key)
+              )
               .map((key) => caches.delete(key))
           )
         )
@@ -45,9 +55,12 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (/^\/(api|assets|data|src\/assets)\//.test(url.pathname)) return;
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 4500);
   event.respondWith(
-    fetch(req, { cache: 'no-cache' })
+    fetch(req, { cache: 'no-cache', signal: controller.signal })
       .then((networkRes) => {
+        clearTimeout(timeoutId);
         if (networkRes && networkRes.ok && networkRes.type === 'basic') {
           const cloneForRoute = networkRes.clone();
           const cloneForShell = networkRes.clone();
@@ -59,6 +72,7 @@ self.addEventListener('fetch', (event) => {
         return networkRes;
       })
       .catch(async () => {
+        clearTimeout(timeoutId);
         const cache = await caches.open(HTML_SHELL_CACHE);
         return (
           (await cache.match(req)) ||

@@ -4,6 +4,7 @@ import {
   evaluateCloudSyncDecision,
   formatLastSyncedTime,
   formatUserSyncMessage,
+  isRuntimeLiturgicalCacheName,
   loadStoredSyncMeta,
   saveStoredSyncMeta,
   type UserDataSyncResult,
@@ -188,4 +189,20 @@ test('stored sync metadata round-trips and recovers from corrupted storage', () 
   assert.equal(loadStoredSyncMeta(mockStorage).lastSyncedAtIso, null);
   assert.match(formatLastSyncedTime(null, 'vi'), /Chưa đồng bộ/i);
   assert.match(formatLastSyncedTime(null, 'en'), /Not synced/i);
+});
+
+test('isRuntimeLiturgicalCacheName matches legacy and build-ID-versioned runtime caches while preserving font caches', () => {
+  assert.equal(isRuntimeLiturgicalCacheName('kpv-book-json-cache'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('kpv-book-json-cache-202612180005-abc1234'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('vincentian-missal-json-cache-202612180005'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('lectionary-json-cache'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('lectionary-json-cache-202612180005'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('app-bundles-network-first'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('app-bundles-network-first-202612180005'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('vincentian-html-network-first-v2'), true);
+  assert.equal(isRuntimeLiturgicalCacheName('vincentian-html-network-first-v3'), true);
+
+  // Font caches must never be purged by runtime liturgical cache cleanup
+  assert.equal(isRuntimeLiturgicalCacheName('google-fonts-cache'), false);
+  assert.equal(isRuntimeLiturgicalCacheName('gstatic-fonts-cache'), false);
 });

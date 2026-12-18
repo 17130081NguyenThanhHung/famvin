@@ -34,7 +34,7 @@ test('VINCENTIAN_BOOKLET_PRAYERS includes all key verbatim prayers from KINH HAN
   }
 });
 
-test('All 15 maxims of St. Vincent de Paul are preserved verbatim', () => {
+test('All 15 maxims of St. Vincent de Paul are preserved verbatim in VI and accurately translated in EN', () => {
   const maxims = VINCENTIAN_BOOKLET_PRAYERS.find(
     (p) => p.id === 'prayer-booklet-st-vincent-maxims'
   );
@@ -44,6 +44,43 @@ test('All 15 maxims of St. Vincent de Paul are preserved verbatim', () => {
   assert.match(viBlocks[0].text ?? '', /Tình yêu sáng tạo đến vô tận/);
   assert.match(viBlocks[13].text ?? '', /Mục đích của Tu Hội Truyền Giáo/);
   assert.match(viBlocks[14].text ?? '', /Phải có đời sống nội tâm/);
+
+  const enTrans = maxims.translations.en;
+  assert.ok(enTrans);
+  assert.equal(enTrans.title, 'Maxims of Our Holy Founder Saint Vincent de Paul');
+  assert.equal(enTrans.blocks.length, 15);
+  assert.match(enTrans.blocks[0].text ?? '', /Love is inventive to infinity.*SV XI, 145-146/);
+  assert.match(enTrans.blocks[13].text ?? '', /Congregation of the Mission.*\(C 1\)/);
+  assert.match(enTrans.blocks[14].text ?? '', /interior life.*SV XII, 131/);
+  assert.doesNotMatch(JSON.stringify(enTrans), /Tình yêu sáng tạo|Gia nghiệp của chúng ta/);
+});
+
+test('Evening Thanksgiving has solemn Vietnamese translation while preserving English original verbatim', () => {
+  const tg = VINCENTIAN_BOOKLET_PRAYERS.find(
+    (p) => p.id === 'prayer-booklet-evening-thanksgiving'
+  );
+  assert.ok(tg);
+  assert.equal(tg.translations.vi.title, 'Kinh Tạ Ơn Buổi Tối');
+  assert.match(tg.translations.vi.blocks[0]?.text ?? '', /Lạy Thiên Chúa của con, con tôn thờ Chúa/);
+  assert.doesNotMatch(tg.translations.vi.blocks[0]?.text ?? '', /I adore you, my God/);
+  assert.equal(tg.translations.en?.title, 'Act Of Thanksgiving (Evening)');
+  assert.match(
+    tg.translations.en?.blocks[0]?.text ?? '',
+    /^I adore you, my God, and thank you for having created me/
+  );
+});
+
+test('Divine Mercy prayer already includes both Vietnamese pleas (1) and (2) verbatim', () => {
+  const mercy = VINCENTIAN_BOOKLET_PRAYERS.find(
+    (p) => p.id === 'prayer-booklet-divine-mercy'
+  );
+  assert.ok(mercy);
+  const viSerialized = JSON.stringify(mercy.translations.vi);
+  assert.match(viSerialized, /KINH CẦU XIN LÒNG THƯƠNG XÓT CHÚA \(1\)/);
+  assert.match(viSerialized, /Ôi Thiên Chúa, Đấng đầy lòng trắc ẩn/);
+  assert.match(viSerialized, /KINH CẦU XIN LÒNG THƯƠNG XÓT CHÚA \(2\)/);
+  assert.match(viSerialized, /Lạy Cha,\/ Đấng đầy lòng trắc ẩn/);
+  assert.match(viSerialized, /Chúa là Thiên Đàng,\/ là Đấng cứu rỗi/);
 });
 
 test('INITIAL_PRAYERS merges booklet prayers with existing seed prayers and contains zero choir voice labels', () => {

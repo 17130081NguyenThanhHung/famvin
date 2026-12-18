@@ -43,7 +43,22 @@ import {
   sanitizePrayerCategories,
 } from './prayer-categories';
 
-export const CURRENT_CATALOG_REVISION = 3;
+export const CURRENT_CATALOG_REVISION = 4;
+
+/**
+ * Built-in default prayers restored during the one-time Catalog Revision (< 4 -> 4) upgrade so
+ * existing Firestore/IndexedDB snapshots recover all 7 hidden default prayers without overwriting
+ * any existing CMS prayer. Any deletion performed at catalogRevision >= 4 remains permanently deleted.
+ */
+const V4_RESTORED_DEFAULT_PRAYER_IDS: ReadonlySet<string> = new Set([
+  'prayer-booklet-evening-thanksgiving',
+  'prayer-booklet-da-pacem',
+  'prayer-booklet-office-chants',
+  'prayer-vocation-daily',
+  'prayer-miraculous-medal-novena',
+  'prayer-litany-vincentian',
+  'prayer-community-examen',
+]);
 
 /**
  * Exact IDs newly introduced in Catalog Revision 2 (complete 51-milestone Vincentian Family calendar).
@@ -476,6 +491,88 @@ function applyMassDeletions(
   return cleaned;
 }
 
+const UNTRANSLATED_EVENING_THANKSGIVING_VI_RE = /I adore you,\s*my God/i;
+const UNTRANSLATED_ST_VINCENT_MAXIMS_EN_RE =
+  /Tình yêu sáng tạo đến vô tận|Gia nghiệp của chúng ta là người nghèo|Vietnamese Original/i;
+
+function backfillMissingPrayerLanguageSide(
+  existing: VincentianPrayerItem,
+  defaultPrayer: VincentianPrayerItem | undefined
+): VincentianPrayerItem {
+  if (!defaultPrayer) return existing;
+
+  if (existing.id === 'prayer-booklet-evening-thanksgiving') {
+    const existingVi = existing.translations?.vi;
+    const viBlocksText = (existingVi?.blocks ?? [])
+      .map((b) => [b.text, b.leader, b.people].filter(Boolean).join(' '))
+      .join(' ');
+    const needsViBackfill =
+      !existingVi ||
+      !Array.isArray(existingVi.blocks) ||
+      existingVi.blocks.length === 0 ||
+      UNTRANSLATED_EVENING_THANKSGIVING_VI_RE.test(viBlocksText);
+
+    if (needsViBackfill && defaultPrayer.translations?.vi) {
+      return {
+        ...existing,
+        translations: {
+          ...existing.translations,
+          vi: defaultPrayer.translations.vi,
+        },
+      };
+    }
+  }
+
+  if (existing.id === 'prayer-booklet-st-vincent-maxims') {
+    const existingEn = existing.translations?.en;
+    const enCombined = [
+      existingEn?.title ?? '',
+      ...(existingEn?.blocks ?? []).map((b) => [b.text, b.leader, b.people].filter(Boolean).join(' ')),
+    ].join(' ');
+    const needsEnBackfill =
+      !existingEn ||
+      !Array.isArray(existingEn.blocks) ||
+      existingEn.blocks.length === 0 ||
+      UNTRANSLATED_ST_VINCENT_MAXIMS_EN_RE.test(enCombined);
+
+    if (needsEnBackfill && defaultPrayer.translations?.en) {
+      return {
+        ...existing,
+        translations: {
+          ...existing.translations,
+          en: defaultPrayer.translations.en,
+        },
+      };
+    }
+  }
+
+  return existing;
+}
+
+function mergePrayersPreservingExisting(
+  defaults: VincentianPrayerItem[],
+  incoming: VincentianPrayerItem[] | undefined,
+  deletedSet: Set<string>
+): VincentianPrayerItem[] {
+  if (!Array.isArray(incoming)) {
+    return defaults.filter((item) => !deletedSet.has(item.id));
+  }
+
+  const defaultsById = new Map(defaults.map((item) => [item.id, item]));
+  const preservedIncoming = incoming
+    .filter((item) => item && typeof item.id === 'string' && !deletedSet.has(item.id))
+    .map((item) => backfillMissingPrayerLanguageSide(item, defaultsById.get(item.id)));
+
+  const seenIds = new Set(preservedIncoming.map((item) => item.id));
+  const missingDefaults = defaults.filter(
+    (item) => !seenIds.has(item.id) && !deletedSet.has(item.id)
+  );
+
+  return missingDefaults.length > 0
+    ? [...preservedIncoming, ...missingDefaults]
+    : preservedIncoming;
+}
+
 /**
  * Hydrates a CMS snapshot (from IndexedDB or Firestore Cloud) against built-in defaults
  * WITHOUT ever resurrecting items that Admin deleted.
@@ -483,7 +580,8 @@ function applyMassDeletions(
  * Enforces BOTH mechanisms:
  * 1. `deletedIds`: every tombstoned ID (entity ID, `hour:slug::hourType`, `mass:slug`) is stripped unconditionally.
  * 2. `isInitialized`: once initialized (any published Cloud doc or saved Admin state), missing default
- *    entries from code are NEVER merged back in.
+ *    entries from code are NEVER merged back in (except built-in prayers not in `deletedIds`, which are
+ *    safely appended without overwriting any existing CMS prayer).
  */
 export function hydrateCmsSnapshot(
   defaults: PersistentCmsState,
@@ -501,8 +599,7 @@ export function hydrateCmsSnapshot(
     };
   }
 
-  const deletedIds = normalizeDeletedIds(snap.deletedIds);
-  const deletedSet = new Set(deletedIds);
+  const rawDeletedIds = normalizeDeletedIds(snap.deletedIds);
 
   // Treat any published Firestore Cloud bundle, any snapshot explicitly marked isInitialized,
   // or any snapshot that already carries deletedIds or version > 1 as initialized so F5 never
@@ -510,12 +607,12 @@ export function hydrateCmsSnapshot(
   const isInitialized =
     Boolean(snap.isInitialized) ||
     Boolean(options?.fromCloud) ||
-    deletedIds.length > 0 ||
+    rawDeletedIds.length > 0 ||
     (typeof snap.version === 'number' && snap.version > 1);
 
-  // Detect one-time catalog schema upgrade (e.g. upgrading from v1 to v2/v3 or newer DATA_SCHEMA_VERSION)
+  // Detect one-time catalog schema upgrade (e.g. upgrading from v1 to v2/v3/v4 or newer DATA_SCHEMA_VERSION)
   // so existing initialized users always get newly shipped saints/celebrations/overrides UNLESS tombstoned in deletedIds.
-  // Never runs on prayers/books/superiors/provinces and never resurrects any deleted ID.
+  // Never runs on books/superiors/provinces and never resurrects any deleted ID (except the one-time v4 prayer restoration).
   const incomingCatalogRev =
     typeof snap.catalogRevision === 'number' && Number.isFinite(snap.catalogRevision)
       ? Math.floor(snap.catalogRevision)
@@ -525,7 +622,13 @@ export function hydrateCmsSnapshot(
     (typeof snap.dataSchemaVersion === 'string' && needsDataSchemaUpgrade(snap.dataSchemaVersion));
   const shouldUpgradeV2Catalog = incomingCatalogRev < 2 || needsSchemaCatalogRefresh;
   const shouldUpgradeVincentianCelebrations =
-    incomingCatalogRev < CURRENT_CATALOG_REVISION || needsSchemaCatalogRefresh;
+    incomingCatalogRev < 3 || needsSchemaCatalogRefresh;
+  const shouldRestoreV4DefaultPrayers = incomingCatalogRev < 4;
+
+  const deletedIds = shouldRestoreV4DefaultPrayers
+    ? rawDeletedIds.filter((id) => !V4_RESTORED_DEFAULT_PRAYER_IDS.has(id))
+    : rawDeletedIds;
+  const deletedSet = new Set(deletedIds);
 
   const hydratedSuperiors = mergeSuperiorsWithEnrichedDefaults(
     defaults.superiors,
@@ -537,7 +640,7 @@ export function hydrateCmsSnapshot(
   );
 
   const hydratedPrayers = sanitizePrayersForWebReader(
-    resolveEntityArray(defaults.prayers, snap.prayers, deletedSet, isInitialized, true, false)
+    mergePrayersPreservingExisting(defaults.prayers, snap.prayers, deletedSet)
   );
 
   return {
@@ -635,10 +738,20 @@ export function hydrateCmsSnapshot(
       const sanitizedIncoming = sanitizePrayerCategories(snap.prayerCategories, []).filter(
         (c) => !isTombstoned(c.id)
       );
-      if (isInitialized) {
-        return sanitizedIncoming;
-      }
       const seen = new Set(sanitizedIncoming.map((c) => c.id));
+      if (isInitialized) {
+        const referencedCatIds = new Set(
+          hydratedPrayers
+            .map((p) => p.categoryId ?? p.category)
+            .filter((cat): cat is string => typeof cat === 'string' && cat.trim().length > 0)
+        );
+        const referencedAdditions = defaultCats.filter(
+          (c) => !seen.has(c.id) && !isTombstoned(c.id) && referencedCatIds.has(c.id)
+        );
+        return referencedAdditions.length > 0
+          ? sanitizePrayerCategories([...sanitizedIncoming, ...referencedAdditions], [])
+          : sanitizedIncoming;
+      }
       const additions = defaultCats.filter((c) => !seen.has(c.id) && !isTombstoned(c.id));
       return sanitizePrayerCategories([...sanitizedIncoming, ...additions], []);
     })(),
@@ -709,6 +822,7 @@ export function deleteEntityFromCmsState(
   const currentList = prev[collection] as Array<{ id: string }>;
   return {
     ...prev,
+    catalogRevision: CURRENT_CATALOG_REVISION,
     isInitialized: true,
     deletedIds: addDeletedIds(prev.deletedIds, [safeId]),
     [collection]: currentList.filter((item) => item.id !== safeId),

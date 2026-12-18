@@ -106,7 +106,8 @@ test('isInitialized / fromCloud prevents resurrection even when deletedIds is em
 
   const hydrated = hydrateCmsSnapshot(defaults, cloudPayload, { fromCloud: true });
   assert.equal(hydrated.isInitialized, true);
-  assert.equal(hydrated.prayers.length, remainingPrayers.length);
+  // Missing non-deleted default prayers are auto-appended while preserving all existing CMS prayers
+  assert.equal(hydrated.prayers.length, defaults.prayers.length);
   assert.equal(hydrated.saints.length, remainingSaints.length);
   assert.equal(hydrated.superiors.length, remainingSuperiors.length);
   assert.equal(hydrated.overrides.length, remainingOverrides.length);
@@ -324,7 +325,7 @@ test('catalogRevision v2 -> v3 upgrade restores missing Vincentian feasts (e.g.,
   };
 
   const hydrated = hydrateCmsSnapshot(defaults, v2Snap, { fromCloud: true });
-  assert.equal(hydrated.catalogRevision, 3);
+  assert.equal(hydrated.catalogRevision, 4);
   assert.equal(
     hydrated.celebrations.some((c) => c.id === 'cel-durando'),
     true,
@@ -394,6 +395,223 @@ test('dataSchemaVersion upgrade & forceCatalogRefresh restores 10/12 Bl. Marc An
     hydrated.celebrations.some((c) => c.id === tombstonedId),
     false,
     'Deleted IDs must never resurrect during schema upgrade'
+  );
+});
+
+test('auto-merges missing default prayers and categories from old CMS snapshots without overwriting existing CMS content or resurrecting deletedIds', () => {
+  const defaults = createDefaults();
+  const hiddenIds = new Set([
+    'prayer-booklet-evening-thanksgiving',
+    'prayer-booklet-da-pacem',
+    'prayer-booklet-office-chants',
+    'prayer-vocation-daily',
+    'prayer-miraculous-medal-novena',
+    'prayer-litany-vincentian',
+    'prayer-community-examen',
+  ]);
+  const explicitlyDeletedId = 'prayer-booklet-da-pacem';
+
+  // Existing CMS prayers: keep subset + customize one existing prayer's text to verify zero overwrite
+  const existingCmsPrayers = defaults.prayers
+    .filter((p) => !hiddenIds.has(p.id))
+    .map((p) =>
+      p.id === 'prayer-booklet-daily-offering'
+        ? {
+            ...p,
+            translations: {
+              ...p.translations,
+              vi: {
+                ...p.translations.vi,
+                title: 'Kinh Dâng Ngày (Bản Tùy Chỉnh Cộng Đoàn)',
+              },
+            },
+          }
+        : p
+    );
+
+  const oldSnapshot: Partial<PersistentCmsState> = {
+    version: 10,
+    catalogRevision: 4,
+    isInitialized: true,
+    deletedIds: [explicitlyDeletedId],
+    prayers: existingCmsPrayers,
+    // Simulate legacy snapshot missing MIRACULOUS_MEDAL_NOVENA and LITANY categories
+    prayerCategories: [
+      {
+        id: 'DAILY_PRAYER',
+        slug: 'kinh-hang-ngay',
+        nameByLang: { vi: 'Kinh Hằng Ngày', en: 'Daily Prayers' },
+        sortOrder: 1,
+      },
+      {
+        id: 'COMMUNITY_RITE',
+        slug: 'nghi-thuc-cong-doan',
+        nameByLang: { vi: 'Nghi Thức Cộng Đoàn', en: 'Community Rites' },
+        sortOrder: 4,
+      },
+    ],
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, oldSnapshot, { fromCloud: true });
+
+  // 1. Existing customized CMS prayer is 100% preserved
+  const dailyOffering = hydrated.prayers.find((p) => p.id === 'prayer-booklet-daily-offering');
+  assert.equal(dailyOffering?.translations.vi?.title, 'Kinh Dâng Ngày (Bản Tùy Chỉnh Cộng Đoàn)');
+
+  // 2. All 6 non-deleted missing default prayers are appended
+  for (const id of hiddenIds) {
+    if (id === explicitlyDeletedId) {
+      assert.equal(
+        hydrated.prayers.some((p) => p.id === id),
+        false,
+        `Explicitly deleted prayer ${id} must remain deleted`
+      );
+    } else {
+      assert.equal(
+        hydrated.prayers.some((p) => p.id === id),
+        true,
+        `Missing default prayer ${id} must be auto-appended`
+      );
+    }
+  }
+
+  // 3. Missing non-tombstoned default categories referenced by appended prayers are restored
+  const catIds = new Set((hydrated.prayerCategories ?? []).map((c) => c.id));
+  assert.equal(catIds.has('DAILY_PRAYER'), true);
+  assert.equal(catIds.has('MIRACULOUS_MEDAL_NOVENA'), true);
+  assert.equal(catIds.has('LITANY'), true);
+  assert.equal(catIds.has('COMMUNITY_RITE'), true);
+});
+
+test('backfills only the missing language side for evening thanksgiving (vi) and St. Vincent maxims (en) while preserving existing side', () => {
+  const defaults = createDefaults();
+  const baseThanksgiving = defaults.prayers.find(
+    (p) => p.id === 'prayer-booklet-evening-thanksgiving'
+  )!;
+  const baseMaxims = defaults.prayers.find(
+    (p) => p.id === 'prayer-booklet-st-vincent-maxims'
+  )!;
+
+  const legacySnapshot: Partial<PersistentCmsState> = {
+    version: 14,
+    isInitialized: true,
+    deletedIds: [],
+    prayers: [
+      {
+        ...baseThanksgiving,
+        translations: {
+          vi: {
+            title: 'Act Of Thanksgiving (Evening) — Kinh Tạ Ơn Buổi Tối',
+            blocks: [
+              {
+                type: 'paragraph',
+                text: 'I adore you, my God, and thank you for having created me...',
+              },
+            ],
+          },
+          en: {
+            title: 'Act Of Thanksgiving (Evening) — Custom EN Keep',
+            blocks: [
+              {
+                type: 'paragraph',
+                text: 'Custom English text preserved 100%.',
+              },
+            ],
+          },
+        },
+      },
+      {
+        ...baseMaxims,
+        translations: {
+          vi: {
+            title: 'Những Lời Nhắn Nhủ (Giữ Nguyên Bản Việt)',
+            blocks: [
+              {
+                type: 'paragraph',
+                text: '1. “Tình yêu sáng tạo đến vô tận” (SV XI, 145-146)',
+              },
+            ],
+          },
+          en: {
+            title: 'Maxims of Our Holy Founder Saint Vincent de Paul (Vietnamese Original)',
+            blocks: [
+              {
+                type: 'paragraph',
+                text: '1. “Tình yêu sáng tạo đến vô tận” (SV XI, 145-146)',
+              },
+            ],
+          },
+        },
+      },
+    ],
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, legacySnapshot, { fromCloud: true });
+
+  const tg = hydrated.prayers.find((p) => p.id === 'prayer-booklet-evening-thanksgiving')!;
+  assert.equal(tg.translations.en?.title, 'Act Of Thanksgiving (Evening) — Custom EN Keep');
+  assert.equal(tg.translations.en?.blocks[0]?.text, 'Custom English text preserved 100%.');
+  assert.match(tg.translations.vi?.blocks[0]?.text ?? '', /Lạy Thiên Chúa của con/);
+
+  const mx = hydrated.prayers.find((p) => p.id === 'prayer-booklet-st-vincent-maxims')!;
+  assert.equal(mx.translations.vi?.title, 'Những Lời Nhắn Nhủ (Giữ Nguyên Bản Việt)');
+  assert.equal(mx.translations.vi?.blocks.length, 1);
+  assert.equal(mx.translations.en?.title, 'Maxims of Our Holy Founder Saint Vincent de Paul');
+  assert.equal(mx.translations.en?.blocks.length, 15);
+  assert.match(mx.translations.en?.blocks[0]?.text ?? '', /Love is inventive to infinity/);
+  assert.doesNotMatch(mx.translations.en?.blocks[0]?.text ?? '', /Tình yêu sáng tạo/);
+});
+
+test('catalogRevision < 4 legacy Cloud snapshot restores all 7 hidden default prayers while keeping unrelated deletedIds tombstoned', () => {
+  const defaults = createDefaults();
+  const legacyDeletedSeven = [
+    'prayer-booklet-evening-thanksgiving',
+    'prayer-community-examen',
+    'prayer-litany-vincentian',
+    'prayer-miraculous-medal-novena',
+    'prayer-vocation-daily',
+    'prayer-booklet-office-chants',
+    'prayer-booklet-da-pacem',
+  ];
+  const hiddenSet = new Set(legacyDeletedSeven);
+
+  const legacyCloudV3: Partial<PersistentCmsState> = {
+    version: 272,
+    catalogRevision: 3,
+    isInitialized: true,
+    deletedIds: [...legacyDeletedSeven, 'prov-dc-vietnam', 'blessed-odile-baumgarten'],
+    prayers: defaults.prayers.filter((p) => !hiddenSet.has(p.id)),
+  };
+
+  const hydrated = hydrateCmsSnapshot(defaults, legacyCloudV3, { fromCloud: true });
+  assert.equal(hydrated.catalogRevision, 4);
+  for (const id of legacyDeletedSeven) {
+    assert.equal(
+      hydrated.prayers.some((p) => p.id === id),
+      true,
+      `Legacy v3 hidden default prayer ${id} must be restored on v4 upgrade`
+    );
+    assert.equal(hydrated.deletedIds.includes(id), false);
+  }
+  // Non-prayer tombstones remain strictly intact
+  assert.equal(hydrated.deletedIds.includes('prov-dc-vietnam'), true);
+  assert.equal(hydrated.deletedIds.includes('blessed-odile-baumgarten'), true);
+
+  // Subsequent deletion at catalogRevision 4 stays permanently deleted
+  const afterAdminDelete = deleteEntityFromCmsState(
+    hydrated,
+    'prayers',
+    'prayer-booklet-da-pacem'
+  );
+  const reloadedAfterDelete = hydrateCmsSnapshot(
+    defaults,
+    serializeCmsPayload({ ...afterAdminDelete, version: 273 }) as Partial<PersistentCmsState>,
+    { fromCloud: true }
+  );
+  assert.equal(
+    reloadedAfterDelete.prayers.some((p) => p.id === 'prayer-booklet-da-pacem'),
+    false,
+    'Deletion after catalogRevision 4 must never resurrect'
   );
 });
 

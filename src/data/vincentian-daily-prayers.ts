@@ -197,12 +197,12 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
     branchCode: 'CM',
     translations: {
       vi: {
-        title: 'Act Of Thanksgiving (Evening) — Kinh Tạ Ơn Buổi Tối',
-        rubricInstruction: 'Nguyên văn tiếng Anh trong Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
+        title: 'Kinh Tạ Ơn Buổi Tối',
+        rubricInstruction: 'Sổ tay Kinh Hằng Ngày Gia đình Vinh Sơn.',
         blocks: [
           {
             type: 'paragraph',
-            text: 'I adore you, my God, and thank you for having created me, for having made me a Christian and preserved me this day. I love you with all my heart and I am sorry for having sinned against you, because you are infinite Love and infinite Goodness. Protect me during my rest and may your love be always with me. Amen',
+            text: 'Lạy Thiên Chúa của con, con tôn thờ Chúa và cảm tạ Chúa đã dựng nên con, đã cho con làm Kitô hữu và gìn giữ con trong suốt ngày hôm nay. Con yêu mến Chúa hết lòng và hết dạ ăn năn vì đã phạm tội mất lòng Chúa, bởi vì Chúa là Tình Yêu vô biên và Đấng trọn hảo vô cùng. Xin Chúa che chở con trong giấc ngủ đêm nay, và xin cho tình yêu Chúa luôn ở cùng con mãi mãi. Amen.',
           },
         ],
       },
@@ -469,68 +469,68 @@ export const VINCENTIAN_BOOKLET_PRAYERS: VincentianPrayerItem[] = [
         ],
       },
       en: {
-        title: 'Maxims of Our Holy Founder Saint Vincent de Paul (Vietnamese Original)',
-        rubricInstruction: '15 sayings of St. Vincent de Paul from the Vincentian Daily Prayers Booklet.',
+        title: 'Maxims of Our Holy Founder Saint Vincent de Paul',
+        rubricInstruction: '15 sayings of St. Vincent de Paul from the Coste Collection (SV) and Constitutions (C 1).',
         blocks: [
           {
             type: 'paragraph',
-            text: '1. “Tình yêu sáng tạo đến vô tận” (SV XI, 145-146)',
+            text: '1. “Love is inventive to infinity.” (SV XI, 145-146)',
           },
           {
             type: 'paragraph',
-            text: '2. “Gia nghiệp của chúng ta là người nghèo” (SV XII, 4)',
+            text: '2. “The poor are our heritage.” (SV XII, 4)',
           },
           {
             type: 'paragraph',
-            text: '3. “Luật Bác ái trội vượt hơn mọi luật” (SV VI, 47)',
+            text: '3. “The law of charity is above all laws.” (SV VI, 47)',
           },
           {
             type: 'paragraph',
-            text: '4. “Phục vụ người nghèo phải được ưu tiên hơn mọi thứ” (SV IX, 215)',
+            text: '4. “Service of the poor must be preferred to everything else.” (SV IX, 215)',
           },
           {
             type: 'paragraph',
-            text: '5. “Này anh em, chúng ta hãy ra đi, và hãy dùng một tình yêu mới để phục vụ người nghèo” (SV XI, 393)',
+            text: '5. “Let us go, my brothers, and serve the poor with a new love.” (SV XI, 393)',
           },
           {
             type: 'paragraph',
-            text: '6. “Thật nguy hiểm nếu sống trong tình trạng ở không, ở bình diện thể lý, cũng như ở bình diện tinh thần” (SV XI, 33)',
+            text: '6. “It is very dangerous to live in idleness, both physically and spiritually.” (SV XI, 33)',
           },
           {
             type: 'paragraph',
-            text: '7. “Đối với Thiên Chúa cũng như đối với tha nhân, cần phải đối xử cách đơn sơ” (SV XII, 302)',
+            text: '7. “We must deal with simplicity both toward God and toward our neighbor.” (SV XII, 302)',
           },
           {
             type: 'paragraph',
-            text: '8. “Người thừa sai cần nâng đỡ kẻ khác qua biểu hiện bên ngoài” (SV XL, 305)',
+            text: '8. “A missionary must edify others by his outward conduct.” (SV XL, 305)',
           },
           {
             type: 'paragraph',
-            text: '9. “Lòng nhiệt thành là sức mạnh của nhà truyền giáo, nó nhắm mục đích mở mang Nước Chúa” (SV XII, 307)',
+            text: '9. “Zeal is the strength of the missionary; its aim is to extend the Kingdom of God.” (SV XII, 307)',
           },
           {
             type: 'paragraph',
-            text: '10. “Hãy cho tôi một con người cầu nguyện, người đó có thể làm được tất cả” (SV XI, 83)',
+            text: '10. “Give me a person of prayer, and that person will be capable of everything.” (SV XI, 83)',
           },
           {
             type: 'paragraph',
-            text: '11. “Thiên Chúa yêu thương những người nghèo, vì thế Người cũng yêu thương những ai yêu thương những người nghèo” (SV XI, 392)',
+            text: '11. “God loves the poor; consequently, He also loves those who love the poor.” (SV XI, 392)',
           },
           {
             type: 'paragraph',
-            text: '12. “Tôi có xứng đáng dùng thức ăn mà tôi sắp dùng hay không” (SV XI, 201)',
+            text: '12. “Am I worthy to eat the bread I am about to take?” (SV XI, 201)',
           },
           {
             type: 'paragraph',
-            text: '13. “Khi xảy ra phải làm một việc tốt lành nào đó, thì hãy nói với con Thiên Chúa: ‘lạy Chúa, nếu Chúa ở địa vị của con, thì trong trường hợp này, Chúa sẽ hành động như thế nào?’” (SV XI, 348)',
+            text: '13. “When an occasion arises to do some good work, say to the Son of God: ‘Lord, if You were in my place, how would You act on this occasion?’” (SV XI, 348)',
           },
           {
             type: 'paragraph',
-            text: '14. “Mục đích của Tu Hội Truyền Giáo là bước theo Đức Kitô, Đấng rao giảng Tin Mừng cho người nghèo khó” (HP 1)',
+            text: '14. “The purpose of the Congregation of the Mission is to follow Christ evangelizing the poor.” (C 1)',
           },
           {
             type: 'paragraph',
-            text: '15. “Phải có đời sống nội tâm, phải cố gắng đạt tới đó bằng được, nếu chúng ta không có đời sống nội tâm, chúng ta chẳng có gì cả” (SV XII, 131)',
+            text: '15. “We must have an interior life; we must strive for it at all costs. If we do not have an interior life, we have nothing at all.” (SV XII, 131)',
           },
         ],
       },

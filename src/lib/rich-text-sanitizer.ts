@@ -608,8 +608,8 @@ function pruneAstNodes(nodes: RichTextAstNode[]): RichTextAstNode[] {
       });
       continue;
     }
-    // Drop empty ul/ol
-    if ((node.tag === 'ul' || node.tag === 'ol') && prunedChildren.length === 0) {
+    // Drop empty block wrappers (e.g. empty <p></p>, <div></div>, <ul></ul>, <ol></ol>, <li></li>, <blockquote></blockquote>)
+    if (BLOCK_TAGS.has(node.tag) && prunedChildren.length === 0) {
       continue;
     }
     out.push({
@@ -772,4 +772,237 @@ export function clearHtmlFormatting(rawHtml: string): string {
     .filter(Boolean)
     .map((p) => `<p>${escapeHtmlText(p).replace(/\n/g, '<br>')}</p>`)
     .join('');
+}
+
+const BIO_STRUCTURED_LINE_START_RE =
+  /^\s*(?:[-•*−–—]\s|\d+[.)]\s|[IVX]+\.\s|From\s+the\s+|Martyred\b|Lời\s+nguyện:|Prayer:)/;
+
+function astNodeHasVisibleText(node: RichTextAstNode): boolean {
+  if (node.type === 'text') {
+    return node.value.replace(/[\s\u00a0]+/g, '').length > 0;
+  }
+  if (node.tag === 'br') {
+    return false;
+  }
+  return node.children.some(astNodeHasVisibleText);
+}
+
+function getAstNodeTextPreview(node: RichTextAstNode): string {
+  if (node.type === 'text') return node.value;
+  if (node.tag === 'br') return '\n';
+  return node.children.map(getAstNodeTextPreview).join('');
+}
+
+function trimEdgeWhitespaceInAst(nodes: RichTextAstNode[], edge: 'start' | 'end'): RichTextAstNode[] {
+  const copy = [...nodes];
+  if (edge === 'start') {
+    while (copy.length > 0) {
+      const first = copy[0];
+      if (first.type === 'element' && first.tag === 'br') {
+        copy.shift();
+        continue;
+      }
+      if (first.type === 'text') {
+        const trimmed = first.value.replace(/^[\s\u00a0]+/, '');
+        if (!trimmed) {
+          copy.shift();
+          continue;
+        }
+        copy[0] = { type: 'text', value: trimmed };
+        break;
+      }
+      const trimmedChildren = trimEdgeWhitespaceInAst(first.children, 'start');
+      if (trimmedChildren.length === 0) {
+        copy.shift();
+        continue;
+      }
+      copy[0] = { ...first, children: trimmedChildren };
+      break;
+    }
+  } else {
+    while (copy.length > 0) {
+      const lastIdx = copy.length - 1;
+      const last = copy[lastIdx];
+      if (last.type === 'element' && last.tag === 'br') {
+        copy.pop();
+        continue;
+      }
+      if (last.type === 'text') {
+        const trimmed = last.value.replace(/[\s\u00a0]+$/, '');
+        if (!trimmed) {
+          copy.pop();
+          continue;
+        }
+        copy[lastIdx] = { type: 'text', value: trimmed };
+        break;
+      }
+      const trimmedChildren = trimEdgeWhitespaceInAst(last.children, 'end');
+      if (trimmedChildren.length === 0) {
+        copy.pop();
+        continue;
+      }
+      copy[lastIdx] = { ...last, children: trimmedChildren };
+      break;
+    }
+  }
+  return copy;
+}
+
+function cleanBiographyAstNodes(nodes: RichTextAstNode[], inBlock = false): RichTextAstNode[] {
+  const mapped: RichTextAstNode[] = [];
+
+  for (let i = 0; i < nodes.length; i += 1) {
+    const node = nodes[i];
+    if (node.type === 'text') {
+      // Collapse stray newlines, tabs, NBSPs, and multi-spaces inside paragraphs into single spaces
+      const normalizedText = node.value.replace(/[\r\n\t\u00a0 ]+/g, ' ');
+      if (!normalizedText) continue;
+      const prev = mapped[mapped.length - 1];
+      if (prev && prev.type === 'text') {
+        prev.value = `${prev.value}${normalizedText}`.replace(/ {2,}/g, ' ');
+      } else {
+        mapped.push({ type: 'text', value: normalizedText });
+      }
+      continue;
+    }
+
+    if (node.tag === 'br') {
+      if (!inBlock) continue;
+      // Convert mid-sentence hard <br> wraps into single spaces while preserving bullet/structured breaks
+      const nextNode = nodes[i + 1];
+      const nextText = nextNode ? getAstNodeTextPreview(nextNode).trimStart() : '';
+      const isStructuredNext = BIO_STRUCTURED_LINE_START_RE.test(nextText);
+      if (isStructuredNext) {
+        const prev = mapped[mapped.length - 1];
+        if (!(prev && prev.type === 'element' && prev.tag === 'br')) {
+          mapped.push(node);
+        }
+      } else {
+        const prev = mapped[mapped.length - 1];
+        if (prev && prev.type === 'text') {
+          if (!prev.value.endsWith(' ')) prev.value += ' ';
+        } else if (mapped.length > 0) {
+          mapped.push({ type: 'text', value: ' ' });
+        }
+      }
+      continue;
+    }
+
+    const isBlock = BLOCK_TAGS.has(node.tag);
+    let cleanedChildren = cleanBiographyAstNodes(node.children, isBlock || inBlock);
+
+    if (isBlock) {
+      cleanedChildren = trimEdgeWhitespaceInAst(cleanedChildren, 'start');
+      cleanedChildren = trimEdgeWhitespaceInAst(cleanedChildren, 'end');
+    }
+
+    // Drop completely empty or whitespace-only blocks (<p></p>, <p>&nbsp;</p>, <p><br></p>, <p><em> </em></p>)
+    if (isBlock && !cleanedChildren.some(astNodeHasVisibleText)) {
+      continue;
+    }
+
+    // Unwrap whitespace-only inline tags (e.g. <em> </em>) to a single space so adjacent words don't merge
+    if (!isBlock && !cleanedChildren.some(astNodeHasVisibleText)) {
+      const hasSpace = cleanedChildren.some((c) => c.type === 'text' && c.value.length > 0);
+      if (hasSpace) {
+        const prev = mapped[mapped.length - 1];
+        if (prev && prev.type === 'text') {
+          if (!prev.value.endsWith(' ')) prev.value += ' ';
+        } else {
+          mapped.push({ type: 'text', value: ' ' });
+        }
+      }
+      continue;
+    }
+
+    mapped.push({
+      ...node,
+      children: cleanedChildren,
+    });
+  }
+
+  // Merge adjacent text nodes cleanly and strip stray whitespace-only text nodes between top-level blocks
+  const merged: RichTextAstNode[] = [];
+  for (const node of mapped) {
+    if (node.type === 'text') {
+      if (!inBlock && !node.value.trim()) {
+        continue;
+      }
+      const prev = merged[merged.length - 1];
+      if (prev && prev.type === 'text') {
+        prev.value = `${prev.value}${node.value}`.replace(/ {2,}/g, ' ');
+      } else {
+        merged.push(node);
+      }
+    } else {
+      merged.push(node);
+    }
+  }
+
+  return merged;
+}
+
+/**
+ * Cleans and normalizes a Saint biography (either HTML saved from Admin CMS / Word or plain text)
+ * for safe, fluid reading:
+ * - Removes empty <p></p>, <p>&nbsp;</p>, <p><br></p> tags at start, middle, and end.
+ * - Collapses stray line breaks (\r\n / \n) and mid-sentence <br> inside paragraphs into single spaces
+ *   so text flows naturally across the full container width without choppy 2-3 word line wraps.
+ * - Enforces the strict sanitizer allowlist (strips scripts, event handlers, junk inline styles).
+ * - Preserves legitimate formatting (<em>, <strong>, <ul>/<li>, text-align: justify) and plain-text paragraphs.
+ */
+export function cleanSaintBioHtml(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const normalized = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+  if (!normalized) return '';
+
+  if (isRichHtmlContent(normalized)) {
+    const ast = parseSanitizedHtmlToAst(normalized);
+    const cleanedAst = cleanBiographyAstNodes(ast, false);
+    if (cleanedAst.length === 0) return '';
+    return serializeRichTextAst(cleanedAst).trim();
+  }
+
+  // Plain-text biography: preserve blank-line paragraphs and structured list lines,
+  // while joining accidental mid-sentence single newlines into smooth flowing prose.
+  const paragraphs = normalized.split(/\n{2,}/);
+  const cleanedParagraphs = paragraphs
+    .map((para) => {
+      const rawLines = para
+        .split('\n')
+        .map((line) => line.replace(/[\t\u00a0 ]+/g, ' ').trim())
+        .filter(Boolean);
+      if (rawLines.length === 0) return '';
+
+      const outLines: string[] = [rawLines[0]];
+      for (let i = 1; i < rawLines.length; i += 1) {
+        const line = rawLines[i];
+        const prev = outLines[outLines.length - 1];
+        if (
+          BIO_STRUCTURED_LINE_START_RE.test(line) ||
+          BIO_STRUCTURED_LINE_START_RE.test(prev) ||
+          prev.endsWith(':')
+        ) {
+          outLines.push(line);
+        } else {
+          outLines[outLines.length - 1] = `${prev} ${line}`.replace(/ {2,}/g, ' ');
+        }
+      }
+      return outLines.join('\n');
+    })
+    .filter(Boolean);
+
+  return cleanedParagraphs.join('\n\n');
+}
+
+/**
+ * Extracts crisp, single-flow plain text for compact Saint biography previews (e.g. shortBio cards),
+ * stripping any stray HTML tags and collapsing broken line breaks.
+ */
+export function cleanSaintBioPlainText(raw?: string | null): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const cleaned = cleanSaintBioHtml(raw);
+  if (!cleaned) return '';
+  const plain = isRichHtmlContent(cleaned) ? richHtmlToPlainText(cleaned) : cleaned;
+  return plain.replace(/[\r\n\t\u00a0 ]+/g, ' ').trim();
 }

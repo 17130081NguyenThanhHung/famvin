@@ -23,6 +23,7 @@ import type {
 import { mergeCanonicalRanks } from '../data/roman-vietnam-sanctorale';
 import { mergeUiTranslationsWithBrandMigration } from '../lib/brand-title';
 import { sanitizePrayersForWebReader } from '../lib/prayer-text-cleaner';
+import { cleanSaintBioHtml, cleanSaintBioPlainText } from '../lib/rich-text-sanitizer';
 import { mergeSuperiorsWithEnrichedDefaults } from './superiors-profile';
 import { mergeSaintsWithEnrichedDefaults } from './saints-enrichment';
 import {
@@ -285,9 +286,11 @@ function sanitizeSaintProfileForReader(saint: SaintProfile): SaintProfile {
     if (!tr) continue;
     nextTranslations[langCode] = {
       ...tr,
-      shortBio: cleanVietnameseOcrText(tr.shortBio),
-      fullBiography: cleanVietnameseOcrText(tr.fullBiography),
-      famousQuote: tr.famousQuote ? cleanVietnameseOcrText(tr.famousQuote) : tr.famousQuote,
+      shortBio: cleanSaintBioPlainText(cleanVietnameseOcrText(tr.shortBio)),
+      fullBiography: cleanSaintBioHtml(cleanVietnameseOcrText(tr.fullBiography)),
+      famousQuote: tr.famousQuote
+        ? cleanSaintBioPlainText(cleanVietnameseOcrText(tr.famousQuote))
+        : tr.famousQuote,
     };
   }
   const nextMissal = saint.missal

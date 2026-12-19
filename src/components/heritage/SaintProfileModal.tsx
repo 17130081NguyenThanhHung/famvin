@@ -13,7 +13,7 @@ import {
   loadVincentianMissal,
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
-import { isRichHtmlContent } from '../../lib/rich-text-sanitizer';
+import { cleanSaintBioHtml, isRichHtmlContent } from '../../lib/rich-text-sanitizer';
 import { getSaintRouteSlug } from '../../lib/slug';
 import { buildHeritagePath } from '../../services/app-router';
 import { cleanVietnameseOcrText } from '../../services/cms-persistence';
@@ -71,7 +71,7 @@ export function SaintProfileModal({
   const rankLabel =
     pickLocalized(CANONIZATION_RANK_NAMES[saint.canonizationRank], lang) ?? saint.canonizationRank;
 
-  const cleanedFullBiography = cleanVietnameseOcrText(loc.fullBiography);
+  const cleanedFullBiography = cleanSaintBioHtml(cleanVietnameseOcrText(loc.fullBiography));
   const bioParagraphs = splitBiographyParagraphs(cleanedFullBiography);
   const cleanQuote = stripOuterQuotes(
     loc.famousQuote ? cleanVietnameseOcrText(loc.famousQuote) : loc.famousQuote

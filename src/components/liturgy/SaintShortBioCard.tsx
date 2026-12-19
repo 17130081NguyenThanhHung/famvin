@@ -1,8 +1,15 @@
 import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
+import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 import { pickLocalized } from '../../lib/i18n';
-import { stripOuterQuotes } from '../../services/saints-enrichment';
+import {
+  cleanSaintBioHtml,
+  cleanSaintBioPlainText,
+  isRichHtmlContent,
+} from '../../lib/rich-text-sanitizer';
+import { cleanVietnameseOcrText } from '../../services/cms-persistence';
+import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
 import type { SaintProfile } from '../../types/heritage';
 import type { RomanSaintBioEntry } from '../../data/roman-saints-biographies';
 
@@ -95,121 +102,152 @@ export function SaintShortBioCard({
               saint.birthYear || saint.deathYear
                 ? `${saint.birthYear ?? '?'} – ${saint.deathYear ?? '?'}`
                 : null;
-            const fullBioText = (tr?.fullBiography ?? '').trim();
-            const fullBioParagraphs: string[] = fullBioText
-              ? fullBioText.split(/\n+/).map((p: string) => p.trim()).filter(Boolean)
-              : [];
-            const canExpand = fullBioParagraphs.length > 0;
+            const cleanedShortBio = cleanSaintBioPlainText(
+              cleanVietnameseOcrText(tr?.shortBio ?? '')
+            );
+            const cleanedFullBio = cleanSaintBioHtml(
+              cleanVietnameseOcrText(tr?.fullBiography ?? '')
+            );
+            const fullBioIsHtml = isRichHtmlContent(cleanedFullBio);
+            const fullBioParagraphs = fullBioIsHtml
+              ? []
+              : splitBiographyParagraphs(cleanedFullBio);
+            const canExpand = Boolean(cleanedFullBio);
+            const cleanedQuote = tr?.famousQuote
+              ? stripOuterQuotes(cleanSaintBioPlainText(cleanVietnameseOcrText(tr.famousQuote)))
+              : '';
 
             return (
               <div
                 key={saint.id}
-                className="rounded-lg border p-3.5 sm:p-4 flex items-start gap-3.5 sm:gap-4"
+                className="rounded-lg border p-3.5 sm:p-4 space-y-3"
                 style={{
                   borderColor: 'var(--v-border)',
                   backgroundColor: 'var(--v-bg-elevated)',
                 }}
               >
-                <SaintPortraitFrame
-                  portraitUrl={saint.portraitUrl}
-                  fullName={tr?.fullName ?? saint.id}
-                  subtitle={tr?.religiousTitle}
-                  lifeSpan={lifeSpan}
-                  size="md"
-                  zoomable
-                />
-                <div className="space-y-2 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
-                      style={{
-                        backgroundColor: 'var(--v-accent-soft)',
-                        color: 'var(--v-accent)',
-                      }}
-                    >
-                      {rankText}
-                    </span>
-                    <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
-                      {tr?.fullName ?? saint.id}
-                    </h3>
-                    {lifeSpan && (
-                      <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                        ({lifeSpan})
+                <div className="flex items-start gap-3.5 sm:gap-4">
+                  <SaintPortraitFrame
+                    portraitUrl={saint.portraitUrl}
+                    fullName={tr?.fullName ?? saint.id}
+                    subtitle={tr?.religiousTitle}
+                    lifeSpan={lifeSpan}
+                    size="md"
+                    zoomable
+                  />
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
+                        style={{
+                          backgroundColor: 'var(--v-accent-soft)',
+                          color: 'var(--v-accent)',
+                        }}
+                      >
+                        {rankText}
                       </span>
+                      <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
+                        {tr?.fullName ?? saint.id}
+                      </h3>
+                      {lifeSpan && (
+                        <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                          ({lifeSpan})
+                        </span>
+                      )}
+                    </div>
+                    {tr?.religiousTitle && (
+                      <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--v-text-muted)' }}>
+                        {tr.religiousTitle}
+                        {tr.countryName ? ` · ${tr.countryName}` : ''}
+                      </p>
+                    )}
+                    {cleanedShortBio && (
+                      <p className="hidden sm:block text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
+                        {cleanedShortBio}
+                      </p>
                     )}
                   </div>
-                  {tr?.religiousTitle && (
-                    <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--v-text-muted)' }}>
-                      {tr.religiousTitle}
-                      {tr.countryName ? ` · ${tr.countryName}` : ''}
-                    </p>
-                  )}
-                  {tr?.shortBio && (
-                    <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
-                      {tr.shortBio}
-                    </p>
-                  )}
-                  {expanded && canExpand && (
-                    <div
-                      data-testid="saint-bio-expanded-content"
-                      className="space-y-2 pt-1.5 border-t text-sm leading-relaxed"
+                </div>
+
+                {cleanedShortBio && (
+                  <p className="sm:hidden text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
+                    {cleanedShortBio}
+                  </p>
+                )}
+
+                {expanded && canExpand && (
+                  <div
+                    data-testid="saint-bio-expanded-content"
+                    className="pt-2.5 border-t text-sm sm:text-[15px] leading-relaxed"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    {fullBioIsHtml ? (
+                      <SafeRichTextRenderer
+                        html={cleanedFullBio}
+                        className="space-y-2.5"
+                      />
+                    ) : (
+                      <div className="space-y-2.5">
+                        {fullBioParagraphs.map((para, idx) => (
+                          <p key={idx} className="leading-relaxed">
+                            {para}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {cleanedQuote && (
+                  <p className="text-xs sm:text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
+                    “{cleanedQuote}”
+                  </p>
+                )}
+
+                <div className="pt-0.5 flex flex-wrap items-center gap-2">
+                  {canExpand && (
+                    <button
+                      type="button"
+                      data-testid="saint-bio-toggle-btn"
+                      aria-expanded={expanded}
+                      onClick={() => setExpanded((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[38px] transition-colors hover:opacity-85"
                       style={{
                         borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-secondary)',
                         color: 'var(--v-text-primary)',
                       }}
                     >
-                      {fullBioParagraphs.map((para, idx) => (
-                        <p key={idx}>{para}</p>
-                      ))}
-                    </div>
-                  )}
-                  {tr?.famousQuote && (
-                    <p className="text-xs sm:text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
-                      “{stripOuterQuotes(tr.famousQuote)}”
-                    </p>
-                  )}
-                  <div className="pt-1 flex flex-wrap items-center gap-2">
-                    {canExpand && (
-                      <button
-                        type="button"
-                        data-testid="saint-bio-toggle-btn"
-                        aria-expanded={expanded}
-                        onClick={() => setExpanded((prev) => !prev)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[38px] transition-colors hover:opacity-85"
-                        style={{
-                          borderColor: 'var(--v-border)',
-                          backgroundColor: 'var(--v-bg-secondary)',
-                          color: 'var(--v-text-primary)',
-                        }}
-                      >
-                        <span>{toggleLabel}</span>
-                        {expanded ? (
-                          <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        )}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      data-testid="open-saint-in-heritage-btn"
-                      onClick={() =>
-                        onOpenSaintInHeritage
-                          ? onOpenSaintInHeritage(saint.id)
-                          : onOpenSaintProfile(saint.id)
-                      }
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold min-h-[38px] transition-opacity hover:opacity-90"
-                      style={{
-                        backgroundColor: 'var(--v-accent)',
-                        color: 'var(--v-accent-contrast)',
-                      }}
-                    >
-                      <span>
-                        {isVi ? 'Xem hồ sơ trong Di Sản' : 'View in Heritage'}
-                      </span>
-                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span>{toggleLabel}</span>
+                      {expanded ? (
+                        <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      )}
                     </button>
-                  </div>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="open-saint-in-heritage-btn"
+                    onClick={() =>
+                      onOpenSaintInHeritage
+                        ? onOpenSaintInHeritage(saint.id)
+                        : onOpenSaintProfile(saint.id)
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold min-h-[38px] transition-opacity hover:opacity-90"
+                    style={{
+                      backgroundColor: 'var(--v-accent)',
+                      color: 'var(--v-accent-contrast)',
+                    }}
+                  >
+                    <span>
+                      {isVi ? 'Xem hồ sơ trong Di Sản' : 'View in Heritage'}
+                    </span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
             );

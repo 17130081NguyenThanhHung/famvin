@@ -47,9 +47,16 @@ function renderAstNode(
       }
     : undefined;
 
-  const children = node.children.map((child, idx) =>
-    renderAstNode(child, `${key}-${idx}`, hideRubrics)
-  );
+  const children = node.children
+    .map((child, idx) => renderAstNode(child, `${key}-${idx}`, hideRubrics))
+    .filter((child) => child !== null && child !== undefined && child !== '');
+
+  if (
+    (node.tag === 'p' || node.tag === 'div' || node.tag === 'blockquote' || node.tag === 'li') &&
+    children.length === 0
+  ) {
+    return null;
+  }
 
   switch (node.tag) {
     case 'strong':

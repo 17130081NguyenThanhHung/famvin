@@ -13,7 +13,11 @@ import {
   loadVincentianMissal,
   type VincentianMissalFeast,
 } from '../../lib/vincentian-missal-loader';
-import { isRichHtmlContent } from '../../lib/rich-text-sanitizer';
+import {
+  cleanSaintBioHtml,
+  cleanSaintBioPlainText,
+  isRichHtmlContent,
+} from '../../lib/rich-text-sanitizer';
 import { findSaintBySlug, getSaintRouteSlug } from '../../lib/slug';
 import { buildHeritagePath } from '../../services/app-router';
 import {
@@ -193,7 +197,9 @@ export function HeritageSaintsView({
   const activeRankLabel = activeSaint
     ? getCanonizationRankLabel(activeSaint.canonizationRank, lang)
     : '';
-  const activeCleanedBiography = cleanVietnameseOcrText(activeSaintLoc?.fullBiography ?? '');
+  const activeCleanedBiography = cleanSaintBioHtml(
+    cleanVietnameseOcrText(activeSaintLoc?.fullBiography ?? '')
+  );
   const activeBioParagraphs = useMemo(
     () => splitBiographyParagraphs(activeCleanedBiography),
     [activeCleanedBiography]
@@ -256,7 +262,7 @@ export function HeritageSaintsView({
               {loc.religiousTitle}
             </p>
             <p className="text-xs leading-relaxed line-clamp-2 pt-0.5" style={{ color: 'var(--v-text-muted)' }}>
-              {cleanVietnameseOcrText(loc.shortBio)}
+              {cleanSaintBioPlainText(cleanVietnameseOcrText(loc.shortBio))}
             </p>
           </div>
         </div>

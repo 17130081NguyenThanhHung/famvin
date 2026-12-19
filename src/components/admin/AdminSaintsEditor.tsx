@@ -46,7 +46,12 @@ import {
   inferLiturgicalRankForSaint,
   upsertUnifiedVincentianSaintInCms,
 } from '../../services/vincentian-saint-sync';
-import { isRichHtmlContent, sanitizeRichTextHtml } from '../../lib/rich-text-sanitizer';
+import {
+  cleanSaintBioHtml,
+  cleanSaintBioPlainText,
+  isRichHtmlContent,
+  sanitizeRichTextHtml,
+} from '../../lib/rich-text-sanitizer';
 import type {
   CanonizationRank,
   SaintLiturgyHoursProper,
@@ -568,10 +573,8 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
             religiousTitle: religiousTitle.trim(),
             countryName: countryName.trim(),
             famousQuote: famousQuote.trim(),
-            shortBio: shortBio.trim(),
-            fullBiography: isRichHtmlContent(fullBiography)
-              ? sanitizeRichTextHtml(fullBiography)
-              : fullBiography.trim(),
+            shortBio: cleanSaintBioPlainText(shortBio),
+            fullBiography: cleanSaintBioHtml(fullBiography),
           },
         },
       };

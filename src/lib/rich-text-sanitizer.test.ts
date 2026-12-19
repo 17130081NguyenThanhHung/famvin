@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  cleanSaintBioHtml,
+  cleanSaintBioPlainText,
   clearHtmlFormatting,
   isRichHtmlContent,
   parseSanitizedHtmlToAst,
@@ -10,6 +12,7 @@ import {
   sanitizeRichTextHtml,
   sanitizeTextAlign,
 } from './rich-text-sanitizer';
+import { INITIAL_SAINTS } from '../data/saints-seed';
 
 test('sanitizeRichTextHtml strips dangerous XSS payloads completely', () => {
   const malicious =
@@ -133,6 +136,100 @@ test('parseSanitizedHtmlToAst auto-closes nested <p> inside <p> so valid HTML is
   const wrapperNested = '<p><p style="text-align: justify">Chỉ một đoạn</p></p>';
   const safeWrapper = sanitizeRichTextHtml(wrapperNested);
   assert.ok(!/<p[^>]*>\s*<p\b/.test(safeWrapper), `must not emit nested <p>: ${safeWrapper}`);
-  assert.ok(safeWrapper.includes('Chỉ một đoạn'));
+  assert.equal(safeWrapper, '<p style="text-align: justify">Chỉ một đoạn</p>');
+});
+
+test('cleanSaintBioHtml removes empty <p> tags, joins choppy mid-sentence newlines/<br>, and preserves safe formatting', () => {
+  const dirtyCmsBio =
+    '<p></p>' +
+    '<p>&nbsp;</p>' +
+    '<p style="text-align: justify">Chân phước\nGiulia\nNemesia\r\nValle\n' +
+    'sinh ngày 26/06/1847<br>tại Aosta (Ý),<br>đã phục vụ trong tinh thần\n' +
+    '<em>khiêm nhu\nvà bác ái</em>.</p>' +
+    '<p><br></p>' +
+    '<p style="text-align: justify; font-family: Arial; mso-line-height-rule: exactly">' +
+    'Ngài đào tạo\nhơn 500 tập sinh\ntại Tortona và Borgaro.</p>' +
+    '<p></p>';
+
+  const cleaned = cleanSaintBioHtml(dirtyCmsBio);
+
+  assert.ok(!cleaned.includes('<p></p>'), `must drop empty <p></p>: ${cleaned}`);
+  assert.ok(!cleaned.includes('&nbsp;'), `must drop nbsp-only paragraphs: ${cleaned}`);
+  assert.ok(!cleaned.includes('\n'), `must collapse stray newlines inside HTML paragraphs: ${cleaned}`);
+  assert.ok(!cleaned.includes('<br>'), `must collapse mid-sentence <br> wraps: ${cleaned}`);
+  assert.ok(!cleaned.includes('Arial'), `must strip junk inline font styles: ${cleaned}`);
+  assert.ok(!cleaned.includes('mso-'), `must strip MS Word styles: ${cleaned}`);
+  assert.equal(
+    cleaned,
+    '<p style="text-align: justify">Chân phước Giulia Nemesia Valle sinh ngày 26/06/1847 tại Aosta (Ý), đã phục vụ trong tinh thần <em>khiêm nhu và bác ái</em>.</p>' +
+      '<p style="text-align: justify">Ngài đào tạo hơn 500 tập sinh tại Tortona và Borgaro.</p>'
+  );
+});
+
+test('cleanSaintBioHtml strips XSS payloads completely while preserving readable biography text', () => {
+  const hostile =
+    '<p></p><p style="text-align: justify">Tiểu sử ' +
+    '<script>window.pwn=1</script>' +
+    '<img src="x" onerror="alert(1)">' +
+    '<iframe src="javascript:alert(2)"></iframe>' +
+    '<a href="javascript:void(0)" onclick="evil()"><strong>Thánh Vinh Sơn</strong></a>' +
+    '</p><p></p>';
+
+  const cleaned = cleanSaintBioHtml(hostile);
+  assert.ok(!cleaned.includes('<script'));
+  assert.ok(!cleaned.includes('window.pwn'));
+  assert.ok(!cleaned.includes('<img'));
+  assert.ok(!cleaned.includes('onerror'));
+  assert.ok(!cleaned.includes('<iframe'));
+  assert.ok(!cleaned.includes('javascript:'));
+  assert.ok(!cleaned.includes('onclick'));
+  assert.equal(cleaned, '<p style="text-align: justify">Tiểu sử <strong>Thánh Vinh Sơn</strong></p>');
+});
+
+test('cleanSaintBioHtml normalizes plain-text stray newlines while preserving paragraphs and structured bullet lists', () => {
+  const plainWithChoppyLines =
+    'Chân phước Giulia\nNemesia Valle sinh\ntại Aosta.\n\n' +
+    'I. MARTYRS BEATIFIED 13 OCTOBER 2013\n' +
+    'From the Community of Leganés\n' +
+    'Martyred, 12 August 1936\n' +
+    '- Sister Melchora Adoración Cortés Bueno.\n' +
+    '- Sister María Severina Díaz-Pardo Gauna.';
+
+  const cleaned = cleanSaintBioHtml(plainWithChoppyLines);
+  assert.equal(isRichHtmlContent(cleaned), false);
+  assert.ok(cleaned.startsWith('Chân phước Giulia Nemesia Valle sinh tại Aosta.\n\n'));
+  assert.ok(cleaned.includes('I. MARTYRS BEATIFIED 13 OCTOBER 2013\nFrom the Community of Leganés'));
+  assert.ok(cleaned.includes('- Sister Melchora Adoración Cortés Bueno.\n- Sister María Severina Díaz-Pardo Gauna.'));
+});
+
+test('cleanSaintBioPlainText strips all HTML tags and line breaks for compact shortBio previews', () => {
+  const dirtyShort =
+    '<p></p><p style="text-align: justify">Giáo viên và\n<em>Giám tập</em>\nDòng Nữ Tử Bác Ái.</p><p></p>';
+  assert.equal(
+    cleanSaintBioPlainText(dirtyShort),
+    'Giáo viên và Giám tập Dòng Nữ Tử Bác Ái.'
+  );
+});
+
+test('all INITIAL_SAINTS biographies remain clean and leak zero raw HTML tags after cleaning', () => {
+  assert.ok(INITIAL_SAINTS.length >= 70);
+  for (const saint of INITIAL_SAINTS) {
+    for (const [lang, tr] of Object.entries(saint.translations)) {
+      const cleanedShort = cleanSaintBioPlainText(tr.shortBio);
+      assert.equal(
+        /<\/?[a-z][^>]*>/i.test(cleanedShort),
+        false,
+        `shortBio must not contain raw HTML tags (${saint.id}/${lang})`
+      );
+      const cleanedFull = cleanSaintBioHtml(tr.fullBiography);
+      if (!isRichHtmlContent(cleanedFull)) {
+        assert.equal(
+          /<\/?[a-z][^>]*>/i.test(cleanedFull),
+          false,
+          `plain fullBiography must not contain raw HTML tags (${saint.id}/${lang})`
+        );
+      }
+    }
+  }
 });
 

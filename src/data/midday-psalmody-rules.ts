@@ -97,16 +97,16 @@ const SEASONAL_SINGLE_MIDDAY_ANTIPHONS = {
   },
   CHRISTMAS_GENERAL: {
     MIDDAY_TERCE: {
-      vi: 'Ngôi Lời đã trở nên người phàm và cư ngụ giữa chúng ta. Ha-lê-lui-a.',
-      en: 'The Word was made flesh and dwelt among us, alleluia.',
+      vi: 'Cha mẹ Hài Nhi rất đỗi ngạc nhiên vì những điều thiên hạ nói về Người.',
+      en: 'The child’s father and mother marveled at what was said about him.',
     },
     MIDDAY_SEXT: {
-      vi: 'Hôm nay, Đấng Cứu Độ đã sinh ra cho anh em trong thành vua Đa-vít. Ha-lê-lui-a.',
-      en: 'Today in the city of David a Savior has been born for you, alleluia.',
+      vi: 'Tất cả những điều ấy, Đức Ma-ri-a hằng ghi nhớ và suy niệm trong lòng.',
+      en: 'Mary kept all these things, reflecting on them in her heart.',
     },
     MIDDAY_NONE: {
-      vi: 'Khắp cùng bờ cõi trái đất đều nhìn thấy ơn cứu độ của Thiên Chúa chúng ta. Ha-lê-lui-a.',
-      en: 'All the ends of the earth have seen the salvation of our God, alleluia.',
+      vi: 'Chính mắt con được thấy ơn cứu độ Chúa đã dành sẵn cho muôn dân.',
+      en: 'My own eyes have seen the salvation which you have prepared in the sight of all peoples.',
     },
   },
   CHRISTMAS_HOLY_FAMILY: {
@@ -119,22 +119,22 @@ const SEASONAL_SINGLE_MIDDAY_ANTIPHONS = {
       en: 'Mary kept all these things, reflecting on them in her heart.',
     },
     MIDDAY_NONE: {
-      vi: 'Chính mắt con đã thấy ơn cứu độ Chúa đã dành sẵn cho muôn dân.',
+      vi: 'Chính mắt con được thấy ơn cứu độ Chúa đã dành sẵn cho muôn dân.',
       en: 'My own eyes have seen the salvation which you have prepared in the sight of all peoples.',
     },
   },
   CHRISTMAS_EPIPHANY: {
     MIDDAY_TERCE: {
-      vi: 'Các nhà chiêm tinh mở bảo tráp lấy vàng, nhũ hương và mộc dược mà dâng tiến Chúa. Ha-lê-lui-a.',
-      en: 'Opening their treasures, the magi offered the Lord gold, frankincense, and myrrh, alleluia.',
+      vi: 'Mầu nhiệm được giấu kín từ bao đời, nay Thiên Chúa đã mặc khải cho các dân ngoại. Ha-lê-lui-a.',
+      en: 'The mystery hidden from ages past has now been revealed by God to the nations, alleluia.',
     },
     MIDDAY_SEXT: {
-      vi: 'Tất cả các nước thuộc phương Đông đều mang lễ vật đến thờ lạy Chúa. Ha-lê-lui-a.',
-      en: 'All the nations of the East come bearing gifts to adore the Lord, alleluia.',
+      vi: 'Đức Ki-tô đã đến loan tin mừng hoà bình cho anh em là những kẻ ở xa, cũng như cho những kẻ ở gần. Ha-lê-lui-a.',
+      en: 'Christ came to proclaim the good news of peace to you who were far off and to those who were near, alleluia.',
     },
     MIDDAY_NONE: {
-      vi: 'Ngôi sao dẫn đường cho các nhà chiêm tinh đến tận nơi Hài Nhi ở, và khi gặp Người, họ liền sấp mình bái lạy. Ha-lê-lui-a.',
-      en: 'The star guided the magi to the place where the Child was, and falling down they paid him homage, alleluia.',
+      vi: 'Ta đã đặt ngươi làm ánh sáng muôn dân, để ngươi đem ơn cứu độ của Ta đến tận cùng cõi đất. Ha-lê-lui-a.',
+      en: 'I have made you a light to the nations, that my salvation may reach to the ends of the earth, alleluia.',
     },
   },
   CHRISTMAS_BAPTISM: {
@@ -208,6 +208,19 @@ const SEASONAL_SINGLE_MIDDAY_ANTIPHONS = {
     },
   },
 } as const;
+
+export type SeasonalSingleMiddayAntiphonGroup = keyof typeof SEASONAL_SINGLE_MIDDAY_ANTIPHONS;
+
+/**
+ * Direct lookup for a Vietnamese canonical single Midday antiphon by seasonal group & hour.
+ */
+export function getMiddaySeasonalAntiphon(
+  group: SeasonalSingleMiddayAntiphonGroup,
+  activeHour: MiddayHourType,
+  lang: 'vi' | 'en' = 'vi'
+): string {
+  return SEASONAL_SINGLE_MIDDAY_ANTIPHONS[group][activeHour][lang];
+}
 
 /**
  * Returns the canonical single Midday antiphon for Special Seasons (Advent, Christmas, Lent, Triduum, Easter).

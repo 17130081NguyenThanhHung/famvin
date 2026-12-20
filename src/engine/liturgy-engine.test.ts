@@ -757,8 +757,8 @@ test('Catholic Liturgical Default Selection: Optional Memorials default to Seaso
   }
 });
 
-test('Canonical Christmas 2-week cycle (Octave Week 1 / post-Jan 1 Week 2) and Triduum Psalter Week 2 stay synchronized', () => {
-  // Christmas Octave: Dec 25–31 -> Christmas Week 1, Psalter Week 1
+test('Canonical Christmas 2-week cycle (Octave + Before Epiphany Week 1 / After Epiphany Week 2) and Triduum Psalter Week 2 stay synchronized', () => {
+  // Christmas Octave (Dec 25–Jan 1) & Before Epiphany (Jan 2–Epiphany) -> Christmas Week 1, Psalter Week 1
   const dec25 = computeSeasonalContext('2026-12-25');
   assert.equal(dec25.season, 'CHRISTMAS');
   assert.equal(dec25.seasonWeek, 1);
@@ -769,11 +769,21 @@ test('Canonical Christmas 2-week cycle (Octave Week 1 / post-Jan 1 Week 2) and T
   assert.equal(dec31.seasonWeek, 1);
   assert.equal(dec31.psalterWeek, 1);
 
-  // Jan 1 through Baptism of the Lord (Jan 11 in 2026) -> Christmas Week 2, Psalter Week 2
   const jan1 = computeSeasonalContext('2026-01-01');
   assert.equal(jan1.season, 'CHRISTMAS');
-  assert.equal(jan1.seasonWeek, 2);
-  assert.equal(jan1.psalterWeek, 2);
+  assert.equal(jan1.seasonWeek, 1);
+  assert.equal(jan1.psalterWeek, 1);
+
+  const jan2_2027 = computeSeasonalContext('2027-01-02');
+  assert.equal(jan2_2027.season, 'CHRISTMAS');
+  assert.equal(jan2_2027.seasonWeek, 1);
+  assert.equal(jan2_2027.psalterWeek, 1);
+
+  // After Epiphany through Baptism of the Lord (Jan 5–11 in 2026) -> Christmas Week 2, Psalter Week 2
+  const jan5 = computeSeasonalContext('2026-01-05');
+  assert.equal(jan5.season, 'CHRISTMAS');
+  assert.equal(jan5.seasonWeek, 2);
+  assert.equal(jan5.psalterWeek, 2);
 
   const jan11 = computeSeasonalContext('2026-01-11');
   assert.equal(jan11.season, 'CHRISTMAS');

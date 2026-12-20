@@ -92,7 +92,8 @@ export function ComplineHymnSelector({
                   className="text-[11px] uppercase tracking-widest select-none"
                   style={{ color: 'var(--v-text-muted)', opacity: 0.65 }}
                 >
-                  {orLabel}
+                  {' '}
+                  {orLabel}{' '}
                 </span>
               )}
               <button

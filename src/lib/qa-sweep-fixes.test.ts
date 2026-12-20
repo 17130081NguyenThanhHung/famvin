@@ -62,7 +62,7 @@ function collectText(sections: HourSectionItem[], lang: 'vi' | 'en'): string {
     .join('\n');
 }
 
-test('QA Fix 1: 2026-12-25 Christmas Sext uses Christmas Midday Hymn and NEVER Advent Hymn', async () => {
+test('QA Fix 1: 2026-12-25 Christmas Midday uses standard KPV Midday Hymns and NEVER Advent Hymn', async () => {
   const restore = installLocalKpvAllFetchMock();
   try {
     const christmasDay = resolveLiturgicalDay({
@@ -76,6 +76,12 @@ test('QA Fix 1: 2026-12-25 Christmas Sext uses Christmas Midday Hymn and NEVER A
     });
     assert.equal(christmasDay.season, 'CHRISTMAS');
 
+    const expectedByHour = {
+      MIDDAY_TERCE: 'Lúc này đây, lạy Thần Linh cực thánh,',
+      MIDDAY_SEXT: 'Ngày tới lúc thật huy hoàng rực rỡ,',
+      MIDDAY_NONE: 'Lạy Thiên Chúa, Đấng thường hằng bất biến,',
+    } as const;
+
     for (const hour of ['MIDDAY_TERCE', 'MIDDAY_SEXT', 'MIDDAY_NONE'] as const) {
       const resolved = await resolveVerbatimPdfHourSections({
         resolvedDay: christmasDay,
@@ -86,19 +92,25 @@ test('QA Fix 1: 2026-12-25 Christmas Sext uses Christmas Midday Hymn and NEVER A
       const supplemented = applyMiddaySupplementsToHourItems(
         resolved.sections,
         hour,
-        christmasDay.season
+        christmasDay.season,
+        '2026-12-25'
       );
       const hymnSec = supplemented.find((s) => /^thánh thi/i.test(s.titleByLang?.vi ?? ''));
       assert.ok(hymnSec, `Christmas ${hour} must have a Thánh thi section`);
       const text = collectText([hymnSec], 'vi');
       assert.ok(
-        text.includes(CHRISTMAS_MIDDAY_HYMN_STANZAS[0][0]),
-        `Christmas ${hour} must use Christmas Midday Hymn`
+        text.includes(expectedByHour[hour]),
+        `Christmas ${hour} must use standard KPV Midday Hymn "${expectedByHour[hour]}"`
       );
       assert.equal(
         text.includes(ADVENT_MIDDAY_HYMN_STANZAS[0][0]),
         false,
         `Christmas ${hour} must NEVER display Advent Midday Hymn`
+      );
+      assert.equal(
+        text.includes(CHRISTMAS_MIDDAY_HYMN_STANZAS[0][0]),
+        false,
+        `Christmas ${hour} must NEVER display non-KPV "Đông đoài nam bắc" hymn`
       );
     }
   } finally {

@@ -1396,7 +1396,8 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
       const withMidday = applyMiddaySupplementsToHourItems(
         slotInheritanceResult.sections,
         currentHour,
-        effectiveSeason
+        effectiveSeason,
+        effectiveDateISOForHour
       );
       const withInvitatory = applyInvitatoryPsalmSelectionToHourItems(
         withMidday,

@@ -86,22 +86,21 @@ function installLocalKpvFetchMock(): () => void {
   };
 }
 
-test('DATA_SCHEMA_VERSION is bumped to 2026.12.20.1', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.20.1');
+test('DATA_SCHEMA_VERSION is bumped to 2026.12.20.2', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.20.2');
 });
 
-test('Advent Midday (2026-12-18, 2026-12-20, 2026-12-24, Early Advent) uses verbatim Advent Hymn for Terce, Sext, and None with zero Ordinary Time leakage', async () => {
+test('Late Advent Midday (17/12–24/12) uses verbatim Advent Hymn while Early Advent (<17/12) uses standard KPV Midday Hymns', async () => {
   const restoreFetch = installLocalKpvFetchMock();
   try {
-    const adventDates = [
+    const lateAdventDates = [
+      { dateISO: '2026-12-17', label: 'Thursday 17/12/2026 (Late Advent)' },
       { dateISO: '2026-12-18', label: 'Friday 18/12/2026 (Late Advent)' },
       { dateISO: '2026-12-20', label: 'Sunday IV of Advent 20/12/2026' },
       { dateISO: '2026-12-24', label: 'Thursday 24/12/2026 (Late Advent)' },
-      { dateISO: '2026-12-03', label: 'Thursday Week I of Advent 03/12/2026' },
-      { dateISO: '2026-12-06', label: 'Sunday II of Advent 06/12/2026' },
     ];
 
-    for (const { dateISO, label } of adventDates) {
+    for (const { dateISO, label } of lateAdventDates) {
       for (const hour of MIDDAY_HOURS) {
         const resolvedDay = resolveLiturgicalDay({
           instant: new Date(`${dateISO}T12:00:00+07:00`),
@@ -124,7 +123,8 @@ test('Advent Midday (2026-12-18, 2026-12-20, 2026-12-24, Early Advent) uses verb
         const supplemented = applyMiddaySupplementsToHourItems(
           pdfRes.sections,
           hour,
-          resolvedDay.season
+          resolvedDay.season,
+          dateISO
         );
         const hymnSection = findHymnSection(supplemented);
         assert.ok(hymnSection, `${label} ${hour} must include a Thánh thi section`);
@@ -146,35 +146,120 @@ test('Advent Midday (2026-12-18, 2026-12-20, 2026-12-24, Early Advent) uses verb
         }
       }
     }
+
+    const expectedStandardByHour: Record<MiddayHourKey, string> = {
+      MIDDAY_TERCE: 'Lúc này đây, lạy Thần Linh cực thánh,',
+      MIDDAY_SEXT: 'Ngày tới lúc thật huy hoàng rực rỡ,',
+      MIDDAY_NONE: 'Lạy Thiên Chúa, Đấng thường hằng bất biến,',
+    };
+
+    for (const { dateISO, label } of [
+      { dateISO: '2026-12-06', label: 'Sunday II of Advent 06/12/2026' },
+      { dateISO: '2026-12-13', label: 'Sunday III of Advent 13/12/2026' },
+      { dateISO: '2026-12-15', label: 'Tuesday Week III of Advent 15/12/2026' },
+    ]) {
+      for (const hour of MIDDAY_HOURS) {
+        const resolvedDay = resolveLiturgicalDay({
+          instant: new Date(`${dateISO}T12:00:00+07:00`),
+          ianaTimezone: 'Asia/Ho_Chi_Minh',
+          branchCode: 'CM',
+          celebrations: [],
+          branchOverrides: [],
+          ranks: {},
+          languageCode: 'vi',
+        });
+        const pdfRes = await resolveVerbatimPdfHourSections({
+          resolvedDay,
+          activeHour: hour,
+          isSeasonalOption: true,
+        });
+        assert.ok(pdfRes && pdfRes.sections.length > 0);
+        const supplemented = applyMiddaySupplementsToHourItems(
+          pdfRes.sections,
+          hour,
+          resolvedDay.season,
+          dateISO
+        );
+        const hymnSection = findHymnSection(supplemented);
+        assert.ok(hymnSection);
+        const hymnText = (hymnSection.blocksByLang.vi ?? [])
+          .flatMap((b) => b.lines ?? [b.text ?? ''])
+          .join('\n');
+        assert.ok(
+          hymnText.includes(expectedStandardByHour[hour]),
+          `${label} ${hour} must use standard KPV Midday hymn`
+        );
+        assert.equal(
+          hymnText.includes(ADVENT_MIDDAY_HYMN_STANZAS[0][0]),
+          false,
+          `${label} ${hour} (Early Advent) must NOT use Late Advent hymn`
+        );
+      }
+    }
   } finally {
     restoreFetch();
   }
 });
 
-test('Christmas, Lent, and Easter Midday hours enforce seasonal hymns and never leak Ordinary Time hymns', async () => {
+test('Christmas uses standard KPV Midday hymns while Lent and Easter enforce seasonal hymns', async () => {
   const restoreFetch = installLocalKpvFetchMock();
   try {
+    const expectedStandardByHour: Record<MiddayHourKey, string> = {
+      MIDDAY_TERCE: 'Lúc này đây, lạy Thần Linh cực thánh,',
+      MIDDAY_SEXT: 'Ngày tới lúc thật huy hoàng rực rỡ,',
+      MIDDAY_NONE: 'Lạy Thiên Chúa, Đấng thường hằng bất biến,',
+    };
+
+    for (const { dateISO, label } of [
+      { dateISO: '2026-12-25', label: 'Christmas Day 25/12/2026' },
+      { dateISO: '2026-12-29', label: 'Christmas Octave 29/12/2026' },
+      { dateISO: '2027-01-01', label: 'Mary Mother of God 01/01/2027' },
+      { dateISO: '2027-01-03', label: 'Epiphany 03/01/2027' },
+    ]) {
+      for (const hour of MIDDAY_HOURS) {
+        const resolvedDay = resolveLiturgicalDay({
+          instant: new Date(`${dateISO}T12:00:00+07:00`),
+          ianaTimezone: 'Asia/Ho_Chi_Minh',
+          branchCode: 'CM',
+          celebrations: [],
+          branchOverrides: [],
+          ranks: {},
+          languageCode: 'vi',
+        });
+        assert.equal(resolvedDay.season, 'CHRISTMAS');
+        const pdfRes = await resolveVerbatimPdfHourSections({
+          resolvedDay,
+          activeHour: hour,
+          isSeasonalOption: true,
+        });
+        assert.ok(pdfRes && pdfRes.sections.length > 0);
+        const supplemented = applyMiddaySupplementsToHourItems(
+          pdfRes.sections,
+          hour,
+          resolvedDay.season,
+          dateISO
+        );
+        const hymnSection = findHymnSection(supplemented);
+        assert.ok(hymnSection, `${label} ${hour} must have a Thánh thi section`);
+        const hymnText = (hymnSection.blocksByLang.vi ?? [])
+          .flatMap((b) => b.lines ?? [b.text ?? ''])
+          .join('\n');
+        assert.ok(
+          hymnText.includes(expectedStandardByHour[hour]),
+          `${label} ${hour} must use standard KPV Midday hymn`
+        );
+        assert.equal(hymnText.includes(ADVENT_MIDDAY_HYMN_STANZAS[0][0]), false);
+        assert.equal(hymnText.includes(CHRISTMAS_MIDDAY_HYMN_STANZAS[0][0]), false);
+      }
+    }
+
     const seasonalCases: Array<{
       dateISO: string;
-      expectedSeason: 'CHRISTMAS' | 'LENT' | 'EASTER';
+      expectedSeason: 'LENT' | 'EASTER';
       expectedOpening: string;
       expectedEnding: string;
       label: string;
     }> = [
-      {
-        dateISO: '2026-12-25',
-        expectedSeason: 'CHRISTMAS',
-        expectedOpening: CHRISTMAS_MIDDAY_HYMN_STANZAS[0][0],
-        expectedEnding: CHRISTMAS_MIDDAY_HYMN_STANZAS[3][3],
-        label: 'Christmas Day 25/12/2026',
-      },
-      {
-        dateISO: '2026-12-29',
-        expectedSeason: 'CHRISTMAS',
-        expectedOpening: CHRISTMAS_MIDDAY_HYMN_STANZAS[0][0],
-        expectedEnding: CHRISTMAS_MIDDAY_HYMN_STANZAS[3][3],
-        label: 'Christmas Octave 29/12/2026',
-      },
       {
         dateISO: '2026-02-18',
         expectedSeason: 'LENT',
@@ -228,7 +313,8 @@ test('Christmas, Lent, and Easter Midday hours enforce seasonal hymns and never 
         const supplemented = applyMiddaySupplementsToHourItems(
           pdfRes.sections,
           hour,
-          resolvedDay.season
+          resolvedDay.season,
+          tc.dateISO
         );
         const hymnSection = findHymnSection(supplemented);
         assert.ok(hymnSection, `${tc.label} ${hour} must have a Thánh thi section`);
@@ -244,14 +330,6 @@ test('Christmas, Lent, and Easter Midday hours enforce seasonal hymns and never 
           hymnText.includes(tc.expectedEnding),
           `${tc.label} ${hour} must include seasonal ending "${tc.expectedEnding}"`
         );
-
-        if (tc.expectedSeason === 'CHRISTMAS') {
-          assert.equal(
-            hymnText.includes(ADVENT_MIDDAY_HYMN_STANZAS[0][0]),
-            false,
-            `${tc.label} ${hour} must NEVER display the Advent Midday hymn`
-          );
-        }
 
         const fullText = extractSectionViText(supplemented);
         for (const ordinaryOpening of ORDINARY_MIDDAY_OPENINGS) {
@@ -390,7 +468,7 @@ test('GILH 3-Tier Midday Hymn Priority preserves Priority 1 proper Solemnity hym
     'Priority 1 proper Solemnity hymn must be preserved in HourSectionItem pipeline'
   );
 
-  // Priority 2: Leaked Ordinary Time Sext hymn during ADVENT must be replaced by Advent seasonal hymn
+  // Priority 2: Leaked Ordinary Time Sext hymn during Late ADVENT (17/12–24/12) must be replaced by Advent seasonal hymn
   const leakedOrdinarySext = resolveMiddayHymnForSeason('MIDDAY_SEXT', 'ORDINARY_2');
   const upgradedPdf = applySeasonalMiddayHymnPriorityToPdfSections(
     [
@@ -401,12 +479,13 @@ test('GILH 3-Tier Midday Hymn Priority preserves Priority 1 proper Solemnity hym
       },
     ],
     'MIDDAY_SEXT',
-    'ADVENT'
+    'ADVENT',
+    '2026-12-18'
   );
   assert.equal(
     upgradedPdf[0].blocks[0].lines?.[0],
     'Vòng luân chuyển thời gian tuyệt mỹ',
-    'Priority 2 must replace leaked Ordinary Time Sext hymn with Advent seasonal hymn'
+    'Priority 2 must replace leaked Ordinary Time Sext hymn with Late Advent seasonal hymn'
   );
 
   // Priority 2: Corrupt antiphon-only hymn block during LENT must be replaced by Lent seasonal hymn

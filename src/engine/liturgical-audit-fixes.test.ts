@@ -482,14 +482,14 @@ test('Late Advent Dec 17-18, 2026: Friday Morning Tv 99 gets Antiphon 3 + Weekda
       );
     }
 
-    // 3. Office of Readings dynamic OOR_RESP_BY_DOW by actual dayOfWeek (Thu 2026-12-17 & Fri 2026-12-18)
+    // 3. Office of Readings Dec 17-24 resolves OOR responsory strictly by calendar date (per kpv.vn)
     const dec17Oor = await resolveVerbatimPdfHourSections({
       resolvedDay: resolveDay('2026-12-17', '04:30:00', 'CM'),
       activeHour: 'OFFICE_OF_READINGS',
     });
     assert.ok(dec17Oor);
     const dec17OorText = flattenSectionsText(dec17Oor.sections);
-    assert.match(dec17OorText, /Muôn dân hỡi, lắng nghe Lời Chúa/);
+    assert.match(dec17OorText, /Chúa bày tỏ lời Người cho nhà Gia-cóp/);
 
     const dec18Oor = await resolveVerbatimPdfHourSections({
       resolvedDay: resolveDay('2026-12-18', '04:30:00', 'CM'),
@@ -497,7 +497,6 @@ test('Late Advent Dec 17-18, 2026: Friday Morning Tv 99 gets Antiphon 3 + Weekda
     });
     assert.ok(dec18Oor);
     const dec18OorText = flattenSectionsText(dec18Oor.sections);
-    assert.match(dec18OorText, /Lạy Chúa, xin cho chúng con được hưởng tình thương Chúa/);
-    assert.doesNotMatch(dec18OorText, /Hãy đứng thẳng và ngẩng đầu lên/);
+    assert.match(dec18OorText, /Hãy đứng thẳng và ngẩng đầu lên/);
   });
 });

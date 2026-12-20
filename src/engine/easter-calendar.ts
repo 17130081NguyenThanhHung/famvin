@@ -269,11 +269,12 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     seasonColor = seasonWeek === 3 && isSunday ? 'ROSE' : 'VIOLET';
   } else if (date >= christmasThisYear || date <= baptismOfLord) {
     season = 'CHRISTMAS';
-    // Canonical 2-week Christmas cycle matching KPV & Roman Liturgy of the Hours:
-    // Week 1 (Psalter I): Christmas Octave (Dec 25–31)
-    // Week 2 (Psalter II): Jan 1 through Baptism of the Lord (incl. Epiphany & days after)
-    seasonWeek = date >= christmasThisYear ? 1 : 2;
-    psalterWeek = seasonWeek === 1 ? 1 : 2;
+    // Canonical KPV & Roman Liturgy of the Hours Christmas cycle:
+    // - Christmas Octave (Dec 25–Jan 1) & Weekdays before Epiphany (Jan 2–Epiphany): Psalter Week I
+    // - Weekdays after Epiphany through Baptism of the Lord: Psalter Week II
+    const isAfterEpiphany = date <= baptismOfLord && date > epiphany;
+    seasonWeek = isAfterEpiphany ? 2 : 1;
+    psalterWeek = isAfterEpiphany ? 2 : 1;
     seasonColor = 'WHITE';
   } else if (date > baptismOfLord && date < ashWednesday) {
     season = 'ORDINARY_1';

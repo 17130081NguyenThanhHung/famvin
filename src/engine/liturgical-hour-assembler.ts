@@ -647,6 +647,46 @@ export interface ComposeSaintHourParams {
   saintTitle: string;
   saintIdPrefix: string;
   season?: LiturgicalSeasonCode | string;
+  dateISO?: string;
+}
+
+const SAINT_PLACEHOLDER_RE = /\b(Thánh|thánh|Chân\s+phước|chân\s+phước)\s*(?:(?:\.\s*){2,}|…+)/g;
+const OOR_HYMN_LIKE_MORNING_RE = /Thánh\s+thi\s+như\s+Kinh\s+Sáng/i;
+
+function extractShortVietnameseSaintName(saintTitle: string): string {
+  const cleaned = (saintTitle ?? '')
+    .replace(/\([^)]*\)/g, ' ')
+    .split(',')[0]
+    .replace(/^(?:Lễ\s+(?:trọng|kính|nhớ)?\s*)/i, '')
+    .replace(/^(?:Các\s+)?(?:Thánh|Chân\s+phước)\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || saintTitle.trim();
+}
+
+function substituteSaintPlaceholdersInSections(
+  sections: PdfHourSection[],
+  saintTitle: string
+): PdfHourSection[] {
+  const shortName = extractShortVietnameseSaintName(saintTitle);
+  if (!shortName) return sections;
+
+  const replaceText = (text: string): string => {
+    if (!SAINT_PLACEHOLDER_RE.test(text)) return text;
+    SAINT_PLACEHOLDER_RE.lastIndex = 0;
+    return text.replace(SAINT_PLACEHOLDER_RE, (_match, prefix: string) => `${prefix} ${shortName}`);
+  };
+
+  return sections.map((sec) => ({
+    ...sec,
+    blocks: (sec.blocks ?? []).map((blk) => {
+      if (blk.type !== 'antiphon' && blk.type !== 'paragraph') return blk;
+      return {
+        ...blk,
+        ...(typeof blk.text === 'string' ? { text: replaceText(blk.text) } : {}),
+      };
+    }),
+  }));
 }
 
 /**
@@ -673,6 +713,7 @@ export function composeSaintHourWithPsalterPsalmody(
     saintTitle,
     saintIdPrefix,
     season,
+    dateISO,
   } = params;
 
   const isMidday =
@@ -742,10 +783,37 @@ export function composeSaintHourWithPsalterPsalmody(
       }
     }
 
-    // Rename generic "Giờ Kinh" hymn heading in THANH_TIEN_SI / THANH_NAM OOR to "Thánh thi" for clean UI labeling
-    composed = composed.map((s) =>
-      /^giờ\s*kinh$/i.test((s?.title ?? '').trim()) ? { ...s, title: 'Thánh thi' } : s
+    // Rename generic "Giờ Kinh" hymn heading in THANH_TIEN_SI / THANH_NAM OOR to "Thánh thi" for clean UI labeling,
+    // and replace "Thánh thi như Kinh Sáng" cross-reference stubs with the actual Common Morning Prayer Hymn.
+    const commonMorningHymn = commonMorningSections.find(
+      (s) =>
+        HYMN_TITLE_RE.test((s?.title ?? '').trim()) &&
+        Array.isArray(s.blocks) &&
+        s.blocks.some((b) => b?.type === 'verse')
     );
+    composed = composed.map((s) => {
+      const trimmedTitle = (s?.title ?? '').trim();
+      const normalizedSec = /^giờ\s*kinh$/i.test(trimmedTitle) ? { ...s, title: 'Thánh thi' } : s;
+      const isOorHymnStub =
+        HYMN_TITLE_RE.test((normalizedSec?.title ?? '').trim()) &&
+        Array.isArray(normalizedSec.blocks) &&
+        !normalizedSec.blocks.some((b) => b?.type === 'verse') &&
+        normalizedSec.blocks.some(
+          (b) => typeof b?.text === 'string' && OOR_HYMN_LIKE_MORNING_RE.test(b.text)
+        );
+      if (isOorHymnStub && commonMorningHymn) {
+        return {
+          ...commonMorningHymn,
+          id: `${saintIdPrefix}-oor-hymn`,
+          title: 'Thánh thi',
+          blocks: commonMorningHymn.blocks.map((b) => ({
+            ...b,
+            ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+          })),
+        };
+      }
+      return normalizedSec;
+    });
 
     const hasReading1 = composed.some((s) => READING_1_TITLE_RE.test((s?.title ?? '').trim()));
     if (!hasReading1 && psalterSections.length > 0) {
@@ -930,8 +998,10 @@ export function composeSaintHourWithPsalterPsalmody(
   }
 
   if (isMidday && season) {
-    composed = applySeasonalMiddayHymnPriorityToPdfSections(composed, activeHour, season);
+    composed = applySeasonalMiddayHymnPriorityToPdfSections(composed, activeHour, season, dateISO);
   }
+
+  composed = substituteSaintPlaceholdersInSections(composed, saintTitle);
 
   return composed;
 }

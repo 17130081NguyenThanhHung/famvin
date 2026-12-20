@@ -37,9 +37,24 @@ import {
   cleanKpvOcrText,
   composeSaintHourWithPsalterPsalmody,
   extractCleanCommonCollect,
+  extractHourPsalmodySections,
   resolveLiturgicalAssemblyMode,
 } from '../engine/liturgical-hour-assembler';
-import { applySeasonalMiddayHymnPriorityToPdfSections } from '../data/hour-supplements';
+import {
+  applyComplineHymnSelectionToPdfSections,
+  applySeasonalMiddayHymnPriorityToPdfSections,
+} from '../data/hour-supplements';
+import {
+  buildBeforeEpiphanyMiddaySections,
+  buildChristmasDayHourSections,
+  buildChristmasFirstVespersSections,
+  buildChristmasOctaveDaySections,
+  buildEpiphanyDaySections,
+  buildEpiphanyFirstVespersSections,
+  buildHolyFamilyDaySections,
+  buildHolyFamilyFirstVespersSections,
+  buildMaryMotherOfGodHourSections,
+} from '../data/christmas-liturgy-proper';
 import {
   getVincentianProperEnBySlug,
   type VincentianEnFullHour,
@@ -666,7 +681,8 @@ function buildCanonicalOpeningSection(
 export function polishKpvPdfSections(
   sections: PdfHourSection[],
   activeHour: LiturgicalHourType,
-  season?: string
+  season?: string,
+  dateISO?: string
 ): PdfHourSection[] {
   if (sections.length === 0) return sections;
 
@@ -741,12 +757,37 @@ export function polishKpvPdfSections(
     }
 
     // Clean noisy rubric/antiphon text baked into titles
+    const gluedDcMatch = title.match(/^(tv\s+\d+(?:\s*\(\d+\))?)\s*đc\s*:\s*(.+)$/i);
     if (/^tc\s+kh\s+19,1-2\.5-7\s*\/\s*mùa\s+chay/i.test(title)) {
       title = 'Tc Kh 19,1-2.5-7';
     } else if (/^tc\s+tin\s+mừng\s+đc\s+thay\s+đổi/i.test(title)) {
       title = 'Điệp ca Thánh ca Tin Mừng';
-    } else if (/^tv\s+\d+(?:\s*\(\d+\))?đc:/i.test(title)) {
-      title = title.replace(/đc:.*$/i, '').trim();
+    } else if (gluedDcMatch) {
+      title = gluedDcMatch[1].trim();
+      const antPrefix = gluedDcMatch[2].trim();
+      const firstBlk = blocks[0];
+      const hasExistingAntiphon = blocks.some((b) => b.type === 'antiphon');
+      if (!hasExistingAntiphon && antPrefix) {
+        if (firstBlk?.type === 'paragraph' && firstBlk.text?.trim()) {
+          const continuation = firstBlk.text.trim().replace(/,([^\s])/g, ', $1');
+          blocks[0] = {
+            type: 'antiphon',
+            role: 'ALL',
+            label: 'ĐC:',
+            text: `${antPrefix} ${continuation}`.replace(/\s+/g, ' ').trim(),
+          };
+        } else {
+          blocks = [
+            {
+              type: 'antiphon',
+              role: 'ALL',
+              label: 'ĐC:',
+              text: antPrefix,
+            },
+            ...blocks,
+          ];
+        }
+      }
     } else if (/^ca\s+vịnh\s*·\s*tv\s+103\s*\(104\)ca\s+tụng/i.test(title)) {
       title = 'Ca vịnh · Tv 103 (104)';
     }
@@ -909,7 +950,8 @@ export function polishKpvPdfSections(
   const withSeasonalMiddayHymn = applySeasonalMiddayHymnPriorityToPdfSections(
     cleaned,
     activeHour,
-    season
+    season,
+    dateISO
   );
 
   const withSeasonalCanticleAndRubrics = applySeasonalCanticleAndRubrics(
@@ -2172,12 +2214,19 @@ const COMPLINE_SOLEMNITY_RANK_CODES = new Set<string>([
   'TRIDUUM',
 ]);
 
+function isChristmasOctaveDate(localDateISO?: string): boolean {
+  if (!localDateISO) return false;
+  const { month, day } = parseLocalDateParts(localDateISO);
+  return (month === 12 && day >= 25 && day <= 31) || (month === 1 && day === 1);
+}
+
 /**
  * Canonical GILH #88 Night Prayer (Compline) Day Selector:
  * 1. Eve of a Sunday or Solemnity (`hasFirstVespersEve`, e.g. Saturday evening,
  *    Dec 24 eve, Dec 31 eve, Sep 26 eve on CM) -> Saturday Evening Compline ('6': Tv 4, Tv 133, Đnl 6,4-7).
- * 2. Sunday (`todayDayOfWeek === 0`) OR any Solemnity on any weekday (e.g. Dec 25,
- *    Jan 1, Mar 19, Sep 27 CM) -> Sunday Compline ('0': Tv 90, Kh 22,4-5).
+ * 2. Sunday (`todayDayOfWeek === 0`), any Solemnity on any weekday (e.g. Dec 25,
+ *    Jan 1, Mar 19, Sep 27 CM), OR any day within the Octave of Christmas (Dec 25–Jan 1)
+ *    -> Sunday Compline ('0': Tv 90, Kh 22,4-5).
  * 3. All other days (including Feasts & Memorials) -> exact weekday Compline ('1'..'5').
  */
 export function resolveComplineDayKey(
@@ -2191,7 +2240,11 @@ export function resolveComplineDayKey(
     resolvedDay.todayOwnContext?.celebration.rankCode ??
     resolvedDay.primaryCelebration.rankCode ??
     '';
-  if (todayDayOfWeek === 0 || COMPLINE_SOLEMNITY_RANK_CODES.has(todayRankCode)) {
+  if (
+    todayDayOfWeek === 0 ||
+    COMPLINE_SOLEMNITY_RANK_CODES.has(todayRankCode) ||
+    isChristmasOctaveDate(resolvedDay.localDateISO)
+  ) {
     return '0';
   }
   const clamped = Math.min(Math.max(0, todayDayOfWeek), 6);
@@ -2282,11 +2335,266 @@ export async function resolveVerbatimPdfHourSections(params: {
     sourceLabel: string
   ): VerbatimHourResolution => ({
     sections: pdfSectionsToHourItems(
-      polishKpvPdfSections(rawSections, activeHour, effectiveSeason),
+      polishKpvPdfSections(rawSections, activeHour, effectiveSeason, effectiveDateISO),
       idPrefix
     ),
     sourceLabel,
   });
+
+  // Authoritative Christmas, Christmas Octave (Dec 24–Jan 1), Holy Family,
+  // Mary Mother of God (Jan 1), Epiphany (Jan 2–3), and Before-Epiphany Midday resolver.
+  const resolveChristmasAndEpiphanyProper = async (): Promise<{
+    sections: PdfHourSection[];
+    sourceLabel: string;
+    idPrefix: string;
+  } | null> => {
+    const previewSlug = resolvedDay.firstVespersContext?.celebration?.slug ?? '';
+    const isHolyFamilyDay =
+      displayedSlug === 'holy-family' ||
+      (month === 12 && day >= 26 && day <= 31 && dayOfWeek === 0) ||
+      (month === 12 && day === 30 && dayOfWeek === 5); // Dec 30 when Dec 25 is Sunday (no Sunday in Octave)
+    const isEpiphanyDay =
+      displayedSlug === 'epiphany-of-the-lord' ||
+      displayedSlug === 'epiphany' ||
+      (effectiveSeason === 'CHRISTMAS' && month === 1 && day >= 2 && day <= 8 && dayOfWeek === 0);
+
+    // A. First Vespers (EVENING_PRAYER_1) for Christmas (24/12), Holy Family (26/12), Mary Mother of God (31/12), Epiphany (02/01)
+    if (activeHour === 'EVENING_PRAYER_1') {
+      if (
+        (month === 12 && day === 25) ||
+        previewSlug === 'nativity-of-the-lord' ||
+        previewSlug === 'christmas-day'
+      ) {
+        const [seasonData, janData, psalterW1] = await Promise.all([
+          loadSeason('ADVENT'),
+          loadSanctoraleMonth(1),
+          loadPsalterWeek(1),
+        ]);
+        const advent44 = seasonData.entries.find((e) => e.id === 'advent-44');
+        const sanc0101 = janData.entriesByDate['01-01']?.[0];
+        if (advent44 && sanc0101) {
+          return {
+            sections: buildChristmasFirstVespersSections({ advent44, sanc0101, psalterW1 }),
+            idPrefix: 'xmas-ep1-proper',
+            sourceLabel: 'Kinh Chiều I · Vọng Lễ Chúa Giáng Sinh — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+
+      if (previewSlug === 'holy-family' || isHolyFamilyDay) {
+        const [seasonData, janData] = await Promise.all([
+          loadSeason('ADVENT'),
+          loadSanctoraleMonth(1),
+        ]);
+        const advent45 = seasonData.entries.find((e) => e.id === 'advent-45');
+        const sanc0101 = janData.entriesByDate['01-01']?.[0];
+        if (advent45 && sanc0101) {
+          return {
+            sections: buildHolyFamilyFirstVespersSections({
+              advent45,
+              sanc0101,
+              sundayCycle: effectiveSeasonal.sundayCycle,
+            }),
+            idPrefix: `holy-family-ep1-${effectiveSeasonal.sundayCycle}`,
+            sourceLabel: 'Kinh Chiều I · Lễ Thánh Gia Thất — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+
+      if (month === 1 && day === 1) {
+        const janData = await loadSanctoraleMonth(1);
+        const sanc0101 = janData.entriesByDate['01-01']?.[0];
+        const ep1 = sanc0101?.hours.EVENING_PRAYER_1;
+        if (sanc0101 && ep1 && ep1.length > 0) {
+          return {
+            sections: ep1,
+            idPrefix: 'sanc-01-01-ep1-proper',
+            sourceLabel: 'Kinh Chiều I · Lễ Đức Maria, Mẹ Thiên Chúa (01/01) — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+
+      if (
+        previewSlug === 'epiphany-of-the-lord' ||
+        previewSlug === 'epiphany' ||
+        isEpiphanyDay
+      ) {
+        const seasonData = await loadSeason('ADVENT');
+        const advent46 = seasonData.entries.find((e) => e.id === 'advent-46');
+        if (advent46) {
+          const sections = buildEpiphanyFirstVespersSections({ advent46 });
+          if (sections) {
+            return {
+              sections,
+              idPrefix: 'epiphany-ep1-proper',
+              sourceLabel: 'Kinh Chiều I · Lễ Chúa Hiển Linh — Các Giờ Kinh Phụng Vụ',
+            };
+          }
+        }
+      }
+      return null;
+    }
+
+    // B. Christmas Day (25/12) — Morning Prayer normalization & clean Midday split
+    if (month === 12 && day === 25) {
+      const seasonData = await loadSeason('ADVENT');
+      const advent44 = seasonData.entries.find((e) => e.id === 'advent-44');
+      if (advent44) {
+        const sections = buildChristmasDayHourSections({ advent44, activeHour });
+        if (sections) {
+          return {
+            sections,
+            idPrefix: `xmas-day-${activeHour}`,
+            sourceLabel: 'Lễ Chúa Giáng Sinh (25/12) — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+      return null;
+    }
+
+    // C. Holy Family (Sunday within Christmas Octave, or Dec 30 when Dec 25 is Sunday)
+    if (isHolyFamilyDay) {
+      const [seasonData, psalterW1] = await Promise.all([
+        loadSeason('ADVENT'),
+        loadPsalterWeek(1),
+      ]);
+      const advent45 = seasonData.entries.find((e) => e.id === 'advent-45');
+      if (advent45) {
+        const sections = buildHolyFamilyDaySections({
+          advent45,
+          psalterW1,
+          activeHour,
+          sundayCycle: effectiveSeasonal.sundayCycle,
+        });
+        if (sections) {
+          return {
+            sections,
+            idPrefix: `holy-family-${effectiveSeasonal.sundayCycle}-${activeHour}`,
+            sourceLabel: 'Lễ Thánh Gia Thất — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+      return null;
+    }
+
+    // D. Christmas Octave Days (Dec 26 St. Stephen, Dec 27 St. John, Dec 28 Holy Innocents, Dec 29–31 Octave)
+    if (month === 12 && day >= 26 && day <= 31) {
+      const seasonData = await loadSeason('ADVENT');
+      const advent45 = seasonData.entries.find((e) => e.id === 'advent-45');
+      if (advent45) {
+        let todayPsalterMiddayPsalms: PdfHourSection[] = [];
+        if (isMidday) {
+          const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+          todayPsalterMiddayPsalms = extractHourPsalmodySections(psalterBase.sections, activeHour);
+        }
+        const sections = buildChristmasOctaveDaySections({
+          day,
+          advent45,
+          activeHour,
+          todayPsalterMiddayPsalms,
+        });
+        if (sections) {
+          const octaveLabelByDay: Record<number, string> = {
+            26: 'Thánh Têphanô, tử đạo tiên khởi (26/12)',
+            27: 'Thánh Gioan, Tông đồ, tác giả sách Tin Mừng (27/12)',
+            28: 'Các Thánh Anh Hài, tử đạo (28/12)',
+            29: 'Ngày thứ năm trong Tuần Bát Nhật Giáng Sinh (29/12)',
+            30: 'Ngày thứ sáu trong Tuần Bát Nhật Giáng Sinh (30/12)',
+            31: 'Ngày thứ bảy trong Tuần Bát Nhật Giáng Sinh (31/12)',
+          };
+          return {
+            sections,
+            idPrefix: `xmas-octave-${day}-${activeHour}`,
+            sourceLabel: `${octaveLabelByDay[day] ?? displayedTitle} — Các Giờ Kinh Phụng Vụ`,
+          };
+        }
+      }
+      return null;
+    }
+
+    // E. Mary, Mother of God (01/01) — OOR Collect, MP Ca vịnh normalization, clean Gradual-Psalm Midday
+    if (month === 1 && day === 1) {
+      const [janData, commons] = await Promise.all([loadSanctoraleMonth(1), loadCommons()]);
+      const sanc0101 = janData.entriesByDate['01-01']?.[0];
+      const ducMariaCommon = commons.items.DUC_MARIA;
+      if (sanc0101 && ducMariaCommon) {
+        const sections = buildMaryMotherOfGodHourSections({
+          sanc0101,
+          ducMariaCommon,
+          activeHour,
+        });
+        if (sections) {
+          return {
+            sections,
+            idPrefix: `sanc-01-01-proper-${activeHour}`,
+            sourceLabel: 'Lễ Đức Maria, Mẹ Thiên Chúa (01/01) — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+      return null;
+    }
+
+    // F. Epiphany of the Lord (03/01 in 2027 or Epiphany Sunday)
+    if (isEpiphanyDay) {
+      const [seasonData, psalterW1, psalterW3] = await Promise.all([
+        loadSeason('ADVENT'),
+        loadPsalterWeek(1),
+        loadPsalterWeek(3),
+      ]);
+      const advent46 = seasonData.entries.find((e) => e.id === 'advent-46');
+      if (advent46) {
+        const sections = buildEpiphanyDaySections({
+          advent46,
+          psalterW1,
+          psalterW3,
+          activeHour,
+        });
+        if (sections) {
+          return {
+            sections,
+            idPrefix: `epiphany-day-${activeHour}`,
+            sourceLabel: 'Lễ Chúa Hiển Linh — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+      return null;
+    }
+
+    // G. Christmas Time weekdays before Epiphany (Jan 2–7) — Midday Prayer
+    if (
+      effectiveSeason === 'CHRISTMAS' &&
+      effectiveSeasonal.christmasSubPeriod === 'BEFORE_EPIPHANY' &&
+      isMidday &&
+      month === 1 &&
+      day >= 2 &&
+      day <= 7
+    ) {
+      const [seasonData, psalterBase] = await Promise.all([
+        loadSeason('ADVENT'),
+        loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour),
+      ]);
+      const advent45 = seasonData.entries.find((e) => e.id === 'advent-45');
+      if (advent45) {
+        const todayPsalterMiddayPsalms = extractHourPsalmodySections(
+          psalterBase.sections,
+          activeHour
+        );
+        const sections = buildBeforeEpiphanyMiddaySections({
+          day,
+          advent45,
+          activeHour: activeHour as 'MIDDAY_TERCE' | 'MIDDAY_SEXT' | 'MIDDAY_NONE',
+          todayPsalterMiddayPsalms,
+        });
+        return {
+          sections,
+          idPrefix: `before-epiphany-${day}-${activeHour}`,
+          sourceLabel: `Mùa Giáng Sinh · Ngày ${day}/1 (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`,
+        };
+      }
+    }
+
+    return null;
+  };
 
   // Helper to resolve a seasonal proper hour for a given date/season (also used as base for Advent/Lent/Easter memorials)
   const resolveSeasonalEntrySections = async (
@@ -2296,6 +2604,10 @@ export async function resolveVerbatimPdfHourSections(params: {
     sourceLabel: string;
     idPrefix: string;
   } | null> => {
+    const xmasEpiphanyProper = await resolveChristmasAndEpiphanyProper();
+    if (xmasEpiphanyProper) {
+      return xmasEpiphanyProper;
+    }
     // Authoritative Advent Day-Key resolution (Weeks I–III, Sundays I–IV, and Dec 17–24):
     // Always inherits exact 4-Week Psalter psalmody (Ca vịnh) while overlaying each day's
     // distinct official Vietnamese Các Giờ Kinh Phụng Vụ (HĐGMVN) Invitatory, Advent Hymns,
@@ -2652,17 +2964,39 @@ export async function resolveVerbatimPdfHourSections(params: {
       const dayEntry = compline.days[complineDayKey] ?? compline.days['0'];
       if (!dayEntry) return null;
       const cleanName = cleanKpvSourceLabel(`Kinh Tối ${dayEntry.dayName}`);
+      const defaultComplineHymnId = effectiveSeason === 'EASTER' ? 'easter' : '1';
+      const { sections: filteredComplineSections } = applyComplineHymnSelectionToPdfSections(
+        dayEntry.sections,
+        defaultComplineHymnId,
+        true
+      );
+      const todayRankCode =
+        resolvedDay.todayOwnContext?.celebration.rankCode ??
+        resolvedDay.primaryCelebration.rankCode ??
+        '';
       const ritualSuffix =
         complineDayKey === '0' && todayDayOfWeek !== 0
-          ? ' (Lễ Trọng)'
+          ? COMPLINE_SOLEMNITY_RANK_CODES.has(todayRankCode)
+            ? ' (Lễ Trọng)'
+            : ' (Tuần Bát Nhật Giáng Sinh)'
           : complineDayKey === '6' && todayDayOfWeek !== 6
             ? ' (Áp Lễ Trọng)'
             : '';
       return finalize(
-        dayEntry.sections,
+        filteredComplineSections,
         `compline-d${complineDayKey}`,
         `${cleanName}${ritualSuffix} — Các Giờ Kinh Phụng Vụ`
       );
+    }
+
+    // 1.5 Authoritative Christmas, Christmas Octave (Dec 24–Jan 1), Holy Family,
+    //     Mary Mother of God (Jan 1), and Epiphany (Jan 2–3) Proper Dispatch.
+    //     (Skip when user explicitly chose Commemoration mode on Dec 29/31 so Step 2.5 appends the saint's Collect!)
+    if (!isCommemorationOption) {
+      const xmasProper = await resolveChristmasAndEpiphanyProper();
+      if (xmasProper) {
+        return finalize(xmasProper.sections, xmasProper.idPrefix, xmasProper.sourceLabel);
+      }
     }
 
     // 2. Moveable Solemnities of the Lord / Mary / All Souls
@@ -3001,6 +3335,23 @@ export async function resolveVerbatimPdfHourSections(params: {
               ? computedAssemblyMode
               : 'MEMORIAL_FULL';
 
+          // Strong-season Memorial rubric (Advent & Christmas Time): Midday Hours (Terce/Sext/None)
+          // follow the seasonal weekday (reading, responsory, and seasonal collect) rather than Common of Saints.
+          if (
+            isMidday &&
+            effectiveSaintMode === 'MEMORIAL_FULL' &&
+            (effectiveSeason === 'ADVENT' || effectiveSeason === 'CHRISTMAS')
+          ) {
+            const seasonalMidday = await resolveSeasonalEntrySections();
+            if (seasonalMidday) {
+              return finalize(
+                seasonalMidday.sections,
+                seasonalMidday.idPrefix,
+                seasonalMidday.sourceLabel
+              );
+            }
+          }
+
           const commonSlug =
             resolveCommonSlugFromRef(entry.commonRef || entry.rankNote) ??
             resolveCommonSlugFromRef(entry.title) ??
@@ -3052,6 +3403,7 @@ export async function resolveVerbatimPdfHourSections(params: {
             saintTitle: displayEntryName,
             saintIdPrefix: `sanc-${entry.id}-${lookupHour}`,
             season: effectiveSeason,
+            dateISO: effectiveDateISO,
           });
 
           if (composed.length > 0) {
@@ -3086,6 +3438,21 @@ export async function resolveVerbatimPdfHourSections(params: {
           computedAssemblyMode === 'MEMORIAL_FULL'
             ? computedAssemblyMode
             : 'MEMORIAL_FULL';
+
+        if (
+          isMidday &&
+          effectiveSaintMode === 'MEMORIAL_FULL' &&
+          (effectiveSeason === 'ADVENT' || effectiveSeason === 'CHRISTMAS')
+        ) {
+          const seasonalMidday = await resolveSeasonalEntrySections();
+          if (seasonalMidday) {
+            return finalize(
+              seasonalMidday.sections,
+              seasonalMidday.idPrefix,
+              seasonalMidday.sourceLabel
+            );
+          }
+        }
 
         const inferredCommon = inferCommonSlugForCelebration({
           title: displayedTitle,
@@ -3150,6 +3517,7 @@ export async function resolveVerbatimPdfHourSections(params: {
           saintTitle: displayedTitle ?? displayedSlug,
           saintIdPrefix: `vf-${displayedSlug}-${activeHour}`,
           season: effectiveSeason,
+          dateISO: effectiveDateISO,
         });
 
         if (composed.length > 0) {

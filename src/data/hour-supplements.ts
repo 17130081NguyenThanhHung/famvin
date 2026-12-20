@@ -695,7 +695,6 @@ const EASTER_MIDDAY_HYMN_BLOCKS_EN: StructuredLiturgyBlock[] = [
 
 const SPECIAL_MIDDAY_HYMN_SEASONS = new Set<string>([
   'ADVENT',
-  'CHRISTMAS',
   'LENT',
   'TRIDUUM',
   'EASTER',
@@ -704,8 +703,34 @@ const SPECIAL_MIDDAY_HYMN_SEASONS = new Set<string>([
 const ORDINARY_TIME_MIDDAY_HYMN_RE =
   /lúc\s+này\s+đây,\s*lạy\s+thần\s+linh\s+cực\s+thánh|ngày\s+tới\s+lúc\s+thật\s+huy\s+hoàng\s+rực\s+rỡ|lạy\s+thiên\s+chúa,\s*đấng\s+thường\s+hằng\s+bất\s+biến/i;
 
-export function isSpecialSeasonForMiddayHymn(season?: LiturgicalSeasonCode | string): boolean {
-  return Boolean(season && SPECIAL_MIDDAY_HYMN_SEASONS.has(String(season).toUpperCase()));
+const MISPLACED_SEASONAL_MIDDAY_HYMN_RE =
+  /vòng\s+luân\s+chuyển\s+thời\s+gian\s+tuyệt\s+mỹ|đông\s+đoài\s+nam\s+bắc\s+trong\s+bốn\s+cõi/i;
+
+/**
+ * Per canonical HĐGMVN Các Giờ Kinh Phụng Vụ (kpv.vn):
+ * - Advent uses the special Midday hymn ("Vòng luân chuyển thời gian tuyệt mỹ...")
+ *   ONLY during Dec 17–24 (Tuần Bát Nhật Chuẩn Bị Lễ Giáng Sinh).
+ * - Early Advent (before Dec 17) AND the entire Christmas Season (Dec 25 through
+ *   Baptism of the Lord) use the 3 standard Midday hymns (Giờ Ba / Giờ Sáu / Giờ Chín).
+ */
+export function isLateAdventMiddayDate(dateISO?: string): boolean {
+  if (!dateISO) return true;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateISO.trim());
+  if (!match) return true;
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  return month === 12 && day >= 17 && day <= 24;
+}
+
+export function isSpecialSeasonForMiddayHymn(
+  season?: LiturgicalSeasonCode | string,
+  dateISO?: string
+): boolean {
+  if (!season) return false;
+  const norm = String(season).toUpperCase();
+  if (norm === 'CHRISTMAS') return false;
+  if (norm === 'ADVENT') return isLateAdventMiddayDate(dateISO);
+  return SPECIAL_MIDDAY_HYMN_SEASONS.has(norm);
 }
 
 /**
@@ -720,14 +745,25 @@ export function isOrdinaryTimeMiddayHymnBlocks(blocks: StructuredLiturgyBlock[])
   return ORDINARY_TIME_MIDDAY_HYMN_RE.test(joined);
 }
 
+function isMisplacedSeasonalMiddayHymnBlocks(blocks: StructuredLiturgyBlock[]): boolean {
+  if (!Array.isArray(blocks) || blocks.length === 0) return false;
+  const joined = blocks
+    .flatMap((b) => (Array.isArray(b?.lines) ? b.lines : b?.text ? [b.text] : []))
+    .join(' ');
+  return MISPLACED_SEASONAL_MIDDAY_HYMN_RE.test(joined);
+}
+
 /**
- * Resolves the canonical Midday Hymn for a given hour and liturgical season (GILH Priority Tier 2 & 3):
- * - Special Seasons (`ADVENT`, `CHRISTMAS`, `LENT`, `TRIDUUM`, `EASTER`) -> Seasonal Midday Hymn.
- * - Ordinary Time (`ORDINARY_1`, `ORDINARY_2`, or omitted) -> Ordinary Time Midday Hymn by hour.
+ * Resolves the canonical Midday Hymn for a given hour, liturgical season, and date (KPV / HĐGMVN):
+ * - Late Advent (`ADVENT` on Dec 17–24) -> "Vòng luân chuyển thời gian tuyệt mỹ..."
+ * - Early Advent (`ADVENT` before Dec 17) & entire Christmas Season (`CHRISTMAS`) -> Standard Midday hymns by hour
+ * - `LENT`, `TRIDUUM`, `EASTER` -> Seasonal Midday Hymn
+ * - Ordinary Time (`ORDINARY_1`, `ORDINARY_2`, or omitted) -> Standard Midday hymn by hour.
  */
 export function resolveMiddayHymnForSeason(
   activeHour: MiddayHourKey,
-  season?: LiturgicalSeasonCode | string
+  season?: LiturgicalSeasonCode | string,
+  dateISO?: string
 ): {
   titleByLang: Record<string, string>;
   blocksVi: StructuredLiturgyBlock[];
@@ -736,22 +772,11 @@ export function resolveMiddayHymnForSeason(
   const base = MIDDAY_HYMNS_BY_HOUR[activeHour];
   const normSeason = String(season ?? '').toUpperCase();
 
-  if (normSeason === 'ADVENT') {
+  if (normSeason === 'ADVENT' && isLateAdventMiddayDate(dateISO)) {
     return {
       titleByLang: base.titleByLang,
       blocksVi: stanzasToHymnBlocks(ADVENT_MIDDAY_HYMN_STANZAS),
       blocksEn: ADVENT_MIDDAY_HYMN_BLOCKS_EN.map((b) => ({
-        ...b,
-        lines: b.lines ? [...b.lines] : undefined,
-      })),
-    };
-  }
-
-  if (normSeason === 'CHRISTMAS') {
-    return {
-      titleByLang: base.titleByLang,
-      blocksVi: stanzasToHymnBlocks(CHRISTMAS_MIDDAY_HYMN_STANZAS),
-      blocksEn: CHRISTMAS_MIDDAY_HYMN_BLOCKS_EN.map((b) => ({
         ...b,
         lines: b.lines ? [...b.lines] : undefined,
       })),
@@ -1502,15 +1527,23 @@ function isSubstantialHymnBlocks(blocks: StructuredLiturgyBlock[]): boolean {
 
 function shouldReplaceMiddayHymnBlocks(
   blocks: StructuredLiturgyBlock[],
-  season?: LiturgicalSeasonCode | string
+  season?: LiturgicalSeasonCode | string,
+  dateISO?: string
 ): boolean {
   // Priority 1: Keep a genuine Proper Solemnity/Feast Midday hymn (substantial >= 3 stanzas AND NOT Ordinary Time default)
   if (!isSubstantialHymnBlocks(blocks) || blocks.length < 3) {
     return true;
   }
-  // Priority 2: In Special Seasons (Advent, Christmas, Lent, Triduum, Easter), ALWAYS replace
+  const special = isSpecialSeasonForMiddayHymn(season, dateISO);
+  // Priority 2: In Special Seasons (Late Advent Dec 17-24, Lent, Triduum, Easter), ALWAYS replace
   // any leaked Ordinary Time default Midday hymn with the current season's proper Midday hymn.
-  if (isSpecialSeasonForMiddayHymn(season) && isOrdinaryTimeMiddayHymnBlocks(blocks)) {
+  if (special && isOrdinaryTimeMiddayHymnBlocks(blocks)) {
+    return true;
+  }
+  // Priority 3: Outside special midday hymn windows (e.g., Early Advent before Dec 17, or Christmas Season),
+  // replace any mistakenly injected Late-Advent ("Vòng luân chuyển...") or Christmas Morning ("Đông đoài nam bắc...") hymn
+  // with the canonical standard Midday hymn for that hour.
+  if (!special && isMisplacedSeasonalMiddayHymnBlocks(blocks)) {
     return true;
   }
   return false;
@@ -1520,28 +1553,28 @@ function shouldReplaceMiddayHymnBlocks(
  * Enforces GILH 3-tier Midday Hymn priority directly on PdfHourSection[] during KPV/Assembler
  * resolution (without altering Giáo đầu structure for non-Midday callers):
  *  1. Proper Solemnity/Feast Midday hymn (e.g., Pentecost Terce) -> preserved
- *  2. Current Special Season Midday hymn (Advent, Christmas, Lent/Triduum, Easter) -> applied
- *  3. Ordinary Time fallback -> used only in Ordinary Time
+ *  2. Current Special Season Midday hymn (Late Advent Dec 17-24, Lent/Triduum, Easter) -> applied
+ *  3. Standard Midday hymns by hour -> used in Ordinary Time, Early Advent (< Dec 17), and Christmas Season
  */
 export function applySeasonalMiddayHymnPriorityToPdfSections<T extends SimplePdfSection>(
   sections: T[],
   activeHour: LiturgicalHourType | 'PROPER' | undefined,
-  season?: LiturgicalSeasonCode | string
+  season?: LiturgicalSeasonCode | string,
+  dateISO?: string
 ): T[] {
   if (!isMiddayHour(activeHour) || sections.length === 0) {
     return sections;
   }
-  if (!isSpecialSeasonForMiddayHymn(season)) {
-    return sections;
-  }
 
-  const hymnDef = resolveMiddayHymnForSeason(activeHour, season);
+  const special = isSpecialSeasonForMiddayHymn(season, dateISO);
+  const hymnDef = resolveMiddayHymnForSeason(activeHour, season, dateISO);
   const out = sections.map((sec) => ({ ...sec }));
   const hymnIdx = out.findIndex(
     (s, idx) => idx <= 2 && HYMN_TITLE_RE.test((s?.title ?? '').trim())
   );
 
   if (hymnIdx < 0) {
+    if (!special) return sections;
     const insertAt = GIAO_DAU_TITLE_RE.test((out[0]?.title ?? '').trim()) ? 1 : 0;
     out.splice(insertAt, 0, {
       id: `seasonal-midday-hymn-${String(season).toLowerCase()}-${activeHour.toLowerCase()}`,
@@ -1553,7 +1586,7 @@ export function applySeasonalMiddayHymnPriorityToPdfSections<T extends SimplePdf
 
   const existing = out[hymnIdx];
   const existingBlocks = Array.isArray(existing.blocks) ? existing.blocks : [];
-  if (shouldReplaceMiddayHymnBlocks(existingBlocks, season)) {
+  if (shouldReplaceMiddayHymnBlocks(existingBlocks, season, dateISO)) {
     const preservedAntiphons = existingBlocks.filter((b) => b.type === 'antiphon');
     out[hymnIdx] = {
       ...existing,
@@ -1576,19 +1609,20 @@ export function applySeasonalMiddayHymnPriorityToPdfSections<T extends SimplePdf
  * Ensures Midday Prayer (Giờ Ba / Giờ Sáu / Giờ Chín) always has:
  *  1. Proper verbatim Giáo đầu at the top (removing any misplaced trailing Giáo đầu),
  *  2. Proper verbatim Thánh thi right after Giáo đầu following GILH 3-tier priority:
- *     (a) Proper Solemnity/Feast hymn -> (b) Seasonal Midday hymn (Advent/Christmas/Lent/Easter) -> (c) Ordinary Time fallback,
+ *     (a) Proper Solemnity/Feast hymn -> (b) Seasonal Midday hymn (Late Advent Dec 17-24 / Lent / Easter) -> (c) Standard Midday hymn by hour (Ordinary Time, Early Advent, Christmas Season),
  *  3. Clean "Lời nguyện" heading & blocks without redundant "Giờ Ba / Giờ Sáu / Giờ Chín" labels.
  */
 export function applyMiddaySupplementsToHourItems(
   sections: HourSectionItem[],
   activeHour: LiturgicalHourType,
-  season?: LiturgicalSeasonCode
+  season?: LiturgicalSeasonCode,
+  dateISO?: string
 ): HourSectionItem[] {
   if (!isMiddayHour(activeHour) || sections.length === 0) {
     return sections;
   }
 
-  const hymnDef = resolveMiddayHymnForSeason(activeHour, season);
+  const hymnDef = resolveMiddayHymnForSeason(activeHour, season, dateISO);
 
   // 1. Clone, remove misplaced trailing Giáo đầu (e.g., W4 d6), and clean Lời nguyện titles/blocks
   const cleaned: HourSectionItem[] = [];
@@ -1661,9 +1695,9 @@ export function applyMiddaySupplementsToHourItems(
       viBlocks.length === 0 && enBlocks.length > 0 && !existing.titleByLang?.vi;
 
     // Preserve verbatim English-only Ordinary Time daytime hymns from kpv-book-en without injecting VI
-    if (!isEnglishOnlyHymn && shouldReplaceMiddayHymnBlocks(viBlocks, season)) {
+    if (!isEnglishOnlyHymn && shouldReplaceMiddayHymnBlocks(viBlocks, season, dateISO)) {
       const preservedAntiphons = viBlocks.filter((b) => b.type === 'antiphon');
-      const replaceEn = isSpecialSeasonForMiddayHymn(season) || !existingBlocks.en;
+      const replaceEn = isSpecialSeasonForMiddayHymn(season, dateISO) || !existingBlocks.en;
       cleaned[hymnIdx] = {
         ...existing,
         titleByLang: { ...hymnDef.titleByLang, ...(existing.titleByLang ?? {}), vi: hymnDef.titleByLang.vi },
@@ -1748,13 +1782,14 @@ export function applyMiddaySupplementsToHourItems(
 export function applyMiddaySupplementsToPdfSections<T extends SimplePdfSection>(
   sections: T[],
   activeHour: LiturgicalHourType | 'PROPER' | undefined,
-  season?: LiturgicalSeasonCode
+  season?: LiturgicalSeasonCode,
+  dateISO?: string
 ): T[] {
   if (!isMiddayHour(activeHour) || sections.length === 0) {
     return sections;
   }
 
-  const hymnDef = resolveMiddayHymnForSeason(activeHour, season);
+  const hymnDef = resolveMiddayHymnForSeason(activeHour, season, dateISO);
   const cleaned: T[] = [];
 
   for (let i = 0; i < sections.length; i++) {
@@ -1793,7 +1828,7 @@ export function applyMiddaySupplementsToPdfSections<T extends SimplePdfSection>(
     } as T);
   } else {
     const existing = cleaned[hymnIdx];
-    if (shouldReplaceMiddayHymnBlocks(existing.blocks, season)) {
+    if (shouldReplaceMiddayHymnBlocks(existing.blocks, season, dateISO)) {
       const preservedAntiphons = existing.blocks.filter((b) => b.type === 'antiphon');
       cleaned[hymnIdx] = {
         ...existing,

@@ -11,6 +11,10 @@ import {
 } from './advent-liturgy-proper';
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import { resolveVerbatimPdfHourSections } from '../lib/kpv-book-loader';
+import {
+  enrichPsalmCanticleClosingBlocks,
+  normalizeDisplayBlocks,
+} from '../lib/liturgy-block-format';
 
 test('getAdventDayKey distinguishes Weeks I–III weekdays, Sundays I–IV, and Dec 17–24 accurately', () => {
   // Week I of Advent 2026 (Nov 29 – Dec 5)
@@ -522,8 +526,8 @@ test('Decoupled Psalmody & Antiphons: All 4 Advent Sundays Morning Prayer (incl.
         dateISO: '2026-12-20',
         expectedAnts: [
           'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.',
-          'Này Đấng muôn dân mong đợi sẽ ngự đến, và đền thờ Chúa sẽ tràn đầy vinh quang. Ha-lê-lui-a.',
-          'Những con đường quanh co sẽ được uốn thẳng, và những lối gồ ghề sẽ được san bằng; lạy Chúa, xin ngự đến và đừng trì hoãn. Ha-lê-lui-a.',
+          'Chúa đã gần ngự đến, hãy ra nghênh giá mà tâu lạy rằng: Vương quốc Ngài sẽ lan rộng bao la, triều đại Ngài sẽ vô cùng vô tận. Ngài chính là Thiên Chúa toàn năng, Đấng nắm quyền thống trị, Vua đem lại hoà bình. Ha-lê-lui-a.',
+          'Lạy Chúa, Con Chúa là Ngôi Lời toàn năng, sẽ rời bỏ ngai vàng thiên cung mà ngự đến. Ha-lê-lui-a.',
         ],
       },
     ];
@@ -824,5 +828,122 @@ test('All 4 Advent Sundays Benedictus (Morning Prayer) & Magnificat (Evening Pra
     globalThis.fetch = originalFetch;
   }
 });
+
+test('4th Sunday of Advent Morning Prayer (2026-12-20) pairs canonical kpv.vn ĐC 1–3 with Tv 117, Tc Đn 3,52-57, Tv 150 (opening & closing) with zero weekday leakage', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const relPath = urlStr.replace(/^https?:\/\/[^/]+/, '').replace(/^\//, '');
+    const filePath = path.join(process.cwd(), 'public', relPath);
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    return new Response(raw, {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+  }) as typeof fetch;
+
+  const expectedAnt1 =
+    'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.';
+  const expectedAnt2 =
+    'Chúa đã gần ngự đến, hãy ra nghênh giá mà tâu lạy rằng: Vương quốc Ngài sẽ lan rộng bao la, triều đại Ngài sẽ vô cùng vô tận. Ngài chính là Thiên Chúa toàn năng, Đấng nắm quyền thống trị, Vua đem lại hoà bình. Ha-lê-lui-a.';
+  const expectedAnt3 =
+    'Lạy Chúa, Con Chúa là Ngôi Lời toàn năng, sẽ rời bỏ ngai vàng thiên cung mà ngự đến. Ha-lê-lui-a.';
+
+  try {
+    const sun4Day = resolveLiturgicalDay({
+      instant: new Date('2026-12-20T06:30:00+07:00'),
+      ianaTimezone: 'Asia/Ho_Chi_Minh',
+      branchCode: 'CM',
+      celebrations: [],
+      branchOverrides: [],
+      ranks: {},
+      languageCode: 'vi',
+    });
+
+    const mp = await resolveVerbatimPdfHourSections({
+      resolvedDay: sun4Day,
+      activeHour: 'MORNING_PRAYER',
+      isSeasonalOption: true,
+    });
+    assert.ok(mp, 'Expected Morning Prayer resolution for 2026-12-20');
+
+    const tv117Sec = mp.sections.find((s) => /Tv\s*117/i.test(s.titleByLang.vi));
+    const dn3Sec = mp.sections.find((s) => /Tc\s*Đn\s*3,\s*52-57/i.test(s.titleByLang.vi));
+    const tv150Sec = mp.sections.find((s) => /Tv\s*150/i.test(s.titleByLang.vi));
+    assert.ok(tv117Sec, '2026-12-20 Morning Prayer must include Tv 117');
+    assert.ok(dn3Sec, '2026-12-20 Morning Prayer must include Tc Đn 3,52-57');
+    assert.ok(tv150Sec, '2026-12-20 Morning Prayer must include Tv 150');
+
+    // Verify exact opening antiphon AND closing repeated antiphon for each of the 3 psalmody units
+    const checkOpeningAndClosing = (
+      sec: NonNullable<typeof tv117Sec>,
+      expectedAnt: string,
+      label: string
+    ) => {
+      const openingAnts = sec.blocksByLang.vi.filter((b) => b.type === 'antiphon');
+      assert.equal(openingAnts.length, 1, `${label} must have 1 opening antiphon before rendering`);
+      assert.equal(openingAnts[0].text, expectedAnt, `${label} opening antiphon mismatch`);
+
+      const normalized = normalizeDisplayBlocks(sec.blocksByLang.vi, sec.titleByLang.vi, {
+        sundayCycle: sun4Day.sundayCycle,
+      });
+      const enriched = enrichPsalmCanticleClosingBlocks(normalized, {
+        sectionTitle: sec.titleByLang.vi,
+        sectionCitation: sec.citation,
+        lang: 'vi',
+      });
+      const renderedAnts = enriched.filter((b) => b.type === 'antiphon');
+      assert.equal(renderedAnts.length, 2, `${label} must render both opening and closing repeated antiphon`);
+      assert.equal(renderedAnts[0].text, expectedAnt, `${label} rendered opening antiphon mismatch`);
+      assert.equal(renderedAnts[1].text, expectedAnt, `${label} rendered closing antiphon mismatch`);
+    };
+
+    checkOpeningAndClosing(tv117Sec, expectedAnt1, 'ĐC 1 (Tv 117)');
+    checkOpeningAndClosing(dn3Sec, expectedAnt2, 'ĐC 2 (Tc Đn 3,52-57)');
+    checkOpeningAndClosing(tv150Sec, expectedAnt3, 'ĐC 3 (Tv 150)');
+
+    // Confirm zero leakage of old wrong antiphons or Dec 20 weekday antiphons
+    const fullText = mp.sections
+      .flatMap((s) => s.blocksByLang.vi.map((b) => b.text ?? b.lines?.join(' ') ?? ''))
+      .join('\n');
+    assert.equal(
+      fullText.includes('Này Đấng muôn dân mong đợi'),
+      false,
+      '2026-12-20 Morning Prayer must NOT contain "Này Đấng muôn dân mong đợi"'
+    );
+    assert.equal(
+      fullText.includes('Những con đường quanh co sẽ được uốn thẳng'),
+      false,
+      '2026-12-20 Morning Prayer must NOT contain old wrong ĐC 3'
+    );
+    assert.equal(
+      fullText.includes('Tâm hồn con, lạy Chúa, nguyện xin hướng lên Ngài'),
+      false,
+      '2026-12-20 Sunday IV Advent Morning Prayer must NOT leak advent_12_20 weekday antiphon'
+    );
+
+    // Regression: Friday 2026-12-18 Late Advent weekday Morning Prayer keeps its own antiphons & Tv 99
+    const dec18Day = resolveLiturgicalDay({
+      instant: new Date('2026-12-18T06:30:00+07:00'),
+      ianaTimezone: 'Asia/Ho_Chi_Minh',
+      branchCode: 'CM',
+      celebrations: [],
+      branchOverrides: [],
+      ranks: {},
+      languageCode: 'vi',
+    });
+    const dec18Mp = await resolveVerbatimPdfHourSections({
+      resolvedDay: dec18Day,
+      activeHour: 'MORNING_PRAYER',
+      isSeasonalOption: true,
+    });
+    assert.ok(dec18Mp, 'Expected Morning Prayer resolution for 2026-12-18');
+    const dec18Tv99 = dec18Mp.sections.find((s) => /Tv\s*99/i.test(s.titleByLang.vi));
+    assert.ok(dec18Tv99, '2026-12-18 Friday Advent Morning Prayer must keep Tv 99');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 
 

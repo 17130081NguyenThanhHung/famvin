@@ -1423,8 +1423,8 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     oddWeek: false,
     morningPsalmAntiphons: [
       'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.',
-      'Này Đấng muôn dân mong đợi sẽ ngự đến, và đền thờ Chúa sẽ tràn đầy vinh quang. Ha-lê-lui-a.',
-      'Những con đường quanh co sẽ được uốn thẳng, và những lối gồ ghề sẽ được san bằng; lạy Chúa, xin ngự đến và đừng trì hoãn. Ha-lê-lui-a.',
+      'Chúa đã gần ngự đến, hãy ra nghênh giá mà tâu lạy rằng: Vương quốc Ngài sẽ lan rộng bao la, triều đại Ngài sẽ vô cùng vô tận. Ngài chính là Thiên Chúa toàn năng, Đấng nắm quyền thống trị, Vua đem lại hoà bình. Ha-lê-lui-a.',
+      'Lạy Chúa, Con Chúa là Ngôi Lời toàn năng, sẽ rời bỏ ngai vàng thiên cung mà ngự đến. Ha-lê-lui-a.',
     ],
     benedictusAntiphon:
       'Kính chào Bà, Bà đầy ân sủng, Đức Chúa ở cùng Bà, Bà được chúc phúc giữa các người phụ nữ. Ha-lê-lui-a.',
@@ -1669,11 +1669,10 @@ export function getAdventDayKey(params: {
 
   // Late Advent: December 17–24
   if (month === 12 && day >= 17 && day <= 24) {
-    if (dayOfWeek === 0 && seasonWeek === 4) {
-      return 'advent_week_4_sunday';
-    }
-    if (dayOfWeek === 0 && seasonWeek === 3) {
-      return 'advent_week_3_sunday';
+    if (dayOfWeek === 0) {
+      return day === 17 || seasonWeek === 3
+        ? 'advent_week_3_sunday'
+        : 'advent_week_4_sunday';
     }
     return `advent_12_${day}` as AdventDayKey;
   }

@@ -4074,7 +4074,9 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
   };
 
   // Case A: Full proper English hour (Solemnity / major Feast like 03-19, 08-06, 08-10, 08-15, 09-14, 09-29, 11-01)
-  if (isFullEnglishHour(properHour)) {
+  // Memorials (isMemorial === true) ALWAYS preserve weekday/seasonal Psalmody via Case B even when they
+  // provide proper Short Reading, Responsory, Benedictus, Intercessions, and Concluding Prayer (e.g., 01-02 Sts. Basil & Gregory).
+  if (!isMemorial && isFullEnglishHour(properHour)) {
     let resolved = clonePdfSections(properHour);
 
     const ep2Sections = Array.isArray(entry.hours?.EVENING_PRAYER_2)
@@ -4272,12 +4274,45 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
     if (!title || !Array.isArray(sec.blocks) || sec.blocks.length === 0) continue;
 
     if (EN_GOSPEL_CANTICLE_RE.test(title)) {
-      base = replaceSectionMatching(
-        base,
-        EN_GOSPEL_CANTICLE_RE,
-        { ...sec, blocks: [...sec.blocks] },
-        EN_INTERCESSIONS_RE
-      );
+      const cleanedCanticle = cleanEnglishGospelCanticleSection({
+        ...sec,
+        blocks: [...sec.blocks],
+      });
+      const hasCanticleVerses = cleanedCanticle.blocks.some((b) => b.type === 'verse');
+      if (hasCanticleVerses) {
+        base = replaceSectionMatching(
+          base,
+          EN_GOSPEL_CANTICLE_RE,
+          cleanedCanticle,
+          EN_INTERCESSIONS_RE
+        );
+      } else {
+        const properAnts = extractAntiphonFromStubBlocks(cleanedCanticle.blocks);
+        const cantIdx = base.findIndex((s) => EN_GOSPEL_CANTICLE_RE.test((s.title ?? '').trim()));
+        if (properAnts.length > 0 && cantIdx >= 0) {
+          const existing = base[cantIdx];
+          const nonAnt = existing.blocks.filter(
+            (b) =>
+              b.type !== 'antiphon' &&
+              !(b.type === 'rubric' && EN_PROPER_SUNDAY_ANT_PLACEHOLDER_RE.test(b.text ?? ''))
+          );
+          base[cantIdx] = {
+            ...existing,
+            blocks: [
+              { type: 'antiphon', role: 'ALL', label: 'Ant.', text: properAnts[0] },
+              ...nonAnt,
+              { type: 'antiphon', role: 'ALL', label: 'Ant.', text: properAnts[0] },
+            ],
+          };
+        } else {
+          base = replaceSectionMatching(
+            base,
+            EN_GOSPEL_CANTICLE_RE,
+            cleanedCanticle,
+            EN_INTERCESSIONS_RE
+          );
+        }
+      }
       continue;
     }
 
@@ -4311,15 +4346,30 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
       continue;
     }
     if (EN_SHORT_READING_RE.test(title)) {
-      base = replaceSectionMatching(base, EN_SHORT_READING_RE, { ...sec, blocks: [...sec.blocks] });
+      base = replaceSectionMatching(
+        base,
+        EN_SHORT_READING_RE,
+        { ...sec, blocks: [...sec.blocks] },
+        EN_RESPONSORY_RE
+      );
       continue;
     }
     if (EN_RESPONSORY_RE.test(title)) {
-      base = replaceSectionMatching(base, EN_RESPONSORY_RE, { ...sec, blocks: [...sec.blocks] });
+      base = replaceSectionMatching(
+        base,
+        EN_RESPONSORY_RE,
+        { ...sec, blocks: [...sec.blocks] },
+        EN_GOSPEL_CANTICLE_RE
+      );
       continue;
     }
     if (EN_INTERCESSIONS_RE.test(title)) {
-      base = replaceSectionMatching(base, EN_INTERCESSIONS_RE, { ...sec, blocks: [...sec.blocks] });
+      base = replaceSectionMatching(
+        base,
+        EN_INTERCESSIONS_RE,
+        { ...sec, blocks: [...sec.blocks] },
+        EN_LORDS_PRAYER_RE
+      );
       continue;
     }
     if (EN_CONCLUDING_PRAYER_RE.test(title)) {
@@ -4781,8 +4831,11 @@ const EN_CANTICLE_STUB_ANTIPHON_RE =
 const EN_CANTICLE_PREFIX_RE =
   /^(?:\(Canticle\s+of\s+(?:Mary|Zechariah|Simeon)\)\s*)+(?:Ant(?:iphon)?\.?\s*:\s*)?/i;
 const EN_DEC_O_ANT_RUBRIC_RE = /^December\s+1[789]\s*:|^December\s+2[0-3]\s*:/i;
+const EN_CANTICLE_DAY_ANT_RUBRIC_RE =
+  /The\s+(?:Magnificat(?:\s+O-)?|Benedictus\s+)?antiphon\s+is\s+taken\s+from\s+the\s+(?:office\s+of\s+the\s+)?day/i;
 const EN_MIDDAY_COLLECT_SPILLOVER_RE =
   /^(?:At\s+one\s+of\s+the\s+hours\b|PSALMODY\b|Psalm\s+\d+\b|Antiphon\s+1\b)/i;
+const EN_RUBRIC_ANTIPHON_INLINE_RE = /^Antiphon(?:\s+on\s+Psalms)?(?:\s*[:.]\s*|\s+)(.+)$/is;
 
 function cleanEnglishAntiphonText(raw: string): string {
   const trimmed = raw.trim();
@@ -4828,12 +4881,13 @@ function cleanEnglishGospelCanticleSection(sec: PdfHourSection): PdfHourSection 
   return { ...sec, blocks: cleanedBlocks };
 }
 
-function extractEnglishOAntiphonFromEntry(entry: KpvEnSeasonEntry | undefined): string | null {
-  const ep2 = entry?.hours?.EVENING_PRAYER_2;
-  if (!Array.isArray(ep2)) return null;
-  const mag = ep2.find((s) => EN_GOSPEL_CANTICLE_RE.test((s.title ?? '').trim()));
-  if (!mag) return null;
-  for (const blk of mag.blocks) {
+function extractEnglishCanticleAntiphonFromHour(
+  hourSections: PdfHourSection[] | undefined
+): string | null {
+  if (!Array.isArray(hourSections)) return null;
+  const canticle = hourSections.find((s) => EN_GOSPEL_CANTICLE_RE.test((s.title ?? '').trim()));
+  if (!canticle) return null;
+  for (const blk of canticle.blocks) {
     if (blk.type === 'antiphon') {
       const cleaned = cleanEnglishAntiphonText(blk.text ?? '');
       if (cleaned) return cleaned;
@@ -4842,28 +4896,147 @@ function extractEnglishOAntiphonFromEntry(entry: KpvEnSeasonEntry | undefined): 
   return null;
 }
 
-function injectEnglishOAntiphonIntoMagnificat(
+function extractEnglishOAntiphonFromEntry(entry: KpvEnSeasonEntry | undefined): string | null {
+  return extractEnglishCanticleAntiphonFromHour(entry?.hours?.EVENING_PRAYER_2);
+}
+
+function extractEnglishBenedictusAntiphonFromEntry(
+  entry: KpvEnSeasonEntry | undefined
+): string | null {
+  return extractEnglishCanticleAntiphonFromHour(entry?.hours?.MORNING_PRAYER);
+}
+
+function injectEnglishCanticleAntiphon(
   sections: PdfHourSection[],
-  oAntiphonText: string
+  antiphonText: string
 ): PdfHourSection[] {
   return clonePdfSections(sections).map((sec) => {
     if (!EN_GOSPEL_CANTICLE_RE.test((sec.title ?? '').trim())) return sec;
     const bodyBlocks = sec.blocks.filter((blk) => {
       if (blk.type === 'antiphon') return false;
-      if (blk.type === 'rubric' && EN_DEC_O_ANT_RUBRIC_RE.test((blk.text ?? '').trim())) {
-        return false;
+      if (blk.type === 'rubric') {
+        const txt = (blk.text ?? '').trim();
+        if (EN_DEC_O_ANT_RUBRIC_RE.test(txt) || EN_CANTICLE_DAY_ANT_RUBRIC_RE.test(txt)) {
+          return false;
+        }
       }
       return true;
     });
     return {
       ...sec,
       blocks: [
-        { type: 'antiphon', role: 'ALL', label: 'Ant.', text: oAntiphonText },
+        { type: 'antiphon', role: 'ALL', label: 'Ant.', text: antiphonText },
         ...bodyBlocks,
-        { type: 'antiphon', role: 'ALL', label: 'Ant.', text: oAntiphonText },
+        { type: 'antiphon', role: 'ALL', label: 'Ant.', text: antiphonText },
       ],
     };
   });
+}
+
+function stripAllAntiphonBlocksFromPsalm(blocks: StructuredLiturgyBlock[]): StructuredLiturgyBlock[] {
+  return blocks.filter((b) => {
+    if (b.type === 'antiphon') return false;
+    if (b.type === 'rubric' && EN_RUBRIC_ANTIPHON_INLINE_RE.test((b.text ?? '').trim())) {
+      return false;
+    }
+    if (isPseudoAntiphonVerseBlock(b)) return false;
+    return true;
+  });
+}
+
+function applySeasonalAntiphonsToDaytimePsalms(
+  psalmSections: PdfHourSection[],
+  seasonalAntiphons: string[]
+): PdfHourSection[] {
+  if (psalmSections.length === 0 || seasonalAntiphons.length === 0) return psalmSections;
+  const out = clonePdfSections(psalmSections);
+  if (seasonalAntiphons.length === 1) {
+    const singleAnt = seasonalAntiphons[0];
+    for (let i = 0; i < out.length; i++) {
+      const blocks = stripAllAntiphonBlocksFromPsalm(out[i].blocks);
+      if (i === 0) {
+        blocks.unshift({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: singleAnt });
+      }
+      if (i === out.length - 1) {
+        blocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: singleAnt });
+      }
+      out[i] = { ...out[i], blocks };
+    }
+    return out;
+  }
+
+  for (let i = 0; i < out.length; i++) {
+    const ant = seasonalAntiphons[i] ?? seasonalAntiphons[0];
+    if (!ant) continue;
+    const blocks = stripAllAntiphonBlocksFromPsalm(out[i].blocks);
+    blocks.unshift({
+      type: 'antiphon',
+      role: 'ALL',
+      label: `Ant. ${i + 1}`,
+      text: ant,
+    });
+    blocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: ant });
+    out[i] = { ...out[i], blocks };
+  }
+  return out;
+}
+
+function normalizeEmbeddedDaytimePsalmAntiphons(sections: PdfHourSection[]): PdfHourSection[] {
+  const psalmIndices: number[] = [];
+  for (let i = 0; i < sections.length; i++) {
+    if (isEnglishPsalmodyBodySection(sections[i])) {
+      psalmIndices.push(i);
+    }
+  }
+  if (psalmIndices.length === 0) return sections;
+
+  let firstPromotedAnt: string | null = null;
+  let anyAntiphonFound = false;
+
+  for (const idx of psalmIndices) {
+    const sec = sections[idx];
+    const nextBlocks: StructuredLiturgyBlock[] = sec.blocks.map((blk) => {
+      if (blk.type === 'antiphon' && blk.text?.trim()) {
+        anyAntiphonFound = true;
+        return blk;
+      }
+      if (blk.type === 'rubric' && blk.text) {
+        const m = blk.text.trim().match(EN_RUBRIC_ANTIPHON_INLINE_RE);
+        if (m && m[1]?.trim()) {
+          anyAntiphonFound = true;
+          const antText = m[1].trim();
+          if (!firstPromotedAnt) firstPromotedAnt = antText;
+          return {
+            type: 'antiphon' as const,
+            role: 'ALL' as const,
+            label: 'Ant.',
+            text: antText,
+          };
+        }
+      }
+      return blk;
+    });
+    sections[idx] = { ...sec, blocks: nextBlocks };
+  }
+
+  // If a single rubric antiphon was promoted on the first embedded psalm (e.g., Jan 1 Sext/None),
+  // also append the closing antiphon to the last psalm if it does not already end with one.
+  if (firstPromotedAnt && anyAntiphonFound) {
+    const lastIdx = psalmIndices[psalmIndices.length - 1];
+    const lastBlocks = sections[lastIdx].blocks;
+    const lastBlk = lastBlocks[lastBlocks.length - 1];
+    if (!lastBlk || lastBlk.type !== 'antiphon') {
+      sections[lastIdx] = {
+        ...sections[lastIdx],
+        blocks: [
+          ...lastBlocks,
+          { type: 'antiphon', role: 'ALL', label: 'Ant.', text: firstPromotedAnt },
+        ],
+      };
+    }
+  }
+
+  return sections;
 }
 
 function hydrateEnglishSeasonalMiddaySections(params: {
@@ -4916,53 +5089,54 @@ function hydrateEnglishSeasonalMiddaySections(params: {
     }
   }
 
-  // 3. Hydrate full English Daytime Psalms (and frame them with seasonal Psalmody Antiphon if present)
-  if (!next.some(isEnglishPsalmodyBodySection)) {
-    const antSecIdx = next.findIndex((s) => /^Psalmody\s+Antiphon$/i.test((s.title ?? '').trim()));
-    let seasonalAntiphons: string[] = [];
-    if (antSecIdx >= 0) {
-      seasonalAntiphons = extractAntiphonFromStubBlocks(next[antSecIdx].blocks);
-      next.splice(antSecIdx, 1);
-    }
+  // 3. Extract any seasonal "Psalmody Antiphon" stub section before checking embedded vs. Psalter psalms
+  const antSecIdx = next.findIndex((s) => /^Psalmody\s+Antiphon$/i.test((s.title ?? '').trim()));
+  let seasonalAntiphons: string[] = [];
+  if (antSecIdx >= 0) {
+    seasonalAntiphons = extractAntiphonFromStubBlocks(next[antSecIdx].blocks);
+    next.splice(antSecIdx, 1);
+  }
 
-    const commonBodies = fallbackCommonSections.filter(isEnglishPsalmodyBodySection);
-    const psalterBodies = psalterMiddaySections.filter(isEnglishPsalmodyBodySection);
-    const chosenBodies = clonePdfSections(commonBodies.length > 0 ? commonBodies : psalterBodies);
-
-    if (chosenBodies.length > 0) {
-      if (seasonalAntiphons.length === 1) {
-        const singleAnt = seasonalAntiphons[0];
-        for (let i = 0; i < chosenBodies.length; i++) {
-          const blocks = chosenBodies[i].blocks.filter((b) => b.type !== 'antiphon');
-          if (i === 0) {
-            blocks.unshift({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: singleAnt });
-          }
-          if (i === chosenBodies.length - 1) {
-            blocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: singleAnt });
-          }
-          chosenBodies[i] = { ...chosenBodies[i], blocks };
-        }
-      } else if (seasonalAntiphons.length > 1) {
-        for (let i = 0; i < chosenBodies.length; i++) {
-          const ant = seasonalAntiphons[i] ?? seasonalAntiphons[0];
-          if (!ant) continue;
-          const blocks = chosenBodies[i].blocks.filter((b) => b.type !== 'antiphon');
-          blocks.unshift({
-            type: 'antiphon',
-            role: 'ALL',
-            label: `Ant. ${i + 1}`,
-            text: ant,
-          });
-          blocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: ant });
-          chosenBodies[i] = { ...chosenBodies[i], blocks };
+  // 4. Honor embedded proper Daytime Psalms directly when present (e.g., Christmas Sext Ps 19B/47/48,
+  //    Jan 1 Terce/Sext/None, Epiphany Sext Ps 47/86/98, Holy Family Sext Ps 118, Advent IV Sext Ps 23/76)
+  if (next.some(isEnglishPsalmodyBodySection)) {
+    normalizeEmbeddedDaytimePsalmAntiphons(next);
+    if (seasonalAntiphons.length > 0) {
+      const embeddedIndices: number[] = [];
+      const embeddedSections: PdfHourSection[] = [];
+      for (let i = 0; i < next.length; i++) {
+        if (isEnglishPsalmodyBodySection(next[i])) {
+          embeddedIndices.push(i);
+          embeddedSections.push(next[i]);
         }
       }
-
-      const hymnIdx = next.findIndex((s) => EN_HYMN_RE.test((s.title ?? '').trim()));
-      const introIdx = next.findIndex((s) => EN_INTRO_RE.test((s.title ?? '').trim()));
-      const insertAt = hymnIdx >= 0 ? hymnIdx + 1 : introIdx >= 0 ? introIdx + 1 : 0;
-      next.splice(insertAt, 0, ...chosenBodies);
+      const updatedEmbedded = applySeasonalAntiphonsToDaytimePsalms(
+        embeddedSections,
+        seasonalAntiphons
+      );
+      for (let k = 0; k < embeddedIndices.length; k++) {
+        next[embeddedIndices[k]] = updatedEmbedded[k];
+      }
     }
+    return next;
+  }
+
+  // 5. Hydrate full English Daytime Psalms from Psalter (or Common fallback) and ALWAYS override
+  //    all Psalter antiphons with the seasonal Psalmody Antiphon whenever present
+  const commonBodies = fallbackCommonSections.filter(isEnglishPsalmodyBodySection);
+  const psalterBodies = psalterMiddaySections.filter(isEnglishPsalmodyBodySection);
+  const rawChosen = clonePdfSections(commonBodies.length > 0 ? commonBodies : psalterBodies);
+
+  if (rawChosen.length > 0) {
+    const chosenBodies =
+      seasonalAntiphons.length > 0
+        ? applySeasonalAntiphonsToDaytimePsalms(rawChosen, seasonalAntiphons)
+        : rawChosen;
+
+    const hymnIdx = next.findIndex((s) => EN_HYMN_RE.test((s.title ?? '').trim()));
+    const introIdx = next.findIndex((s) => EN_INTRO_RE.test((s.title ?? '').trim()));
+    const insertAt = hymnIdx >= 0 ? hymnIdx + 1 : introIdx >= 0 ? introIdx + 1 : 0;
+    next.splice(insertAt, 0, ...chosenBodies);
   }
 
   return next;
@@ -5203,6 +5377,7 @@ export async function resolveEnglishKpvHourSections(params: {
     let entryId: string | null = null;
     let targetHour: LiturgicalHourType = activeHour;
     let oAntiphonDay: number | null = null;
+    let benedictusAntiphonDay: number | null = null;
 
     // Dec 24 Evening Prayer is Christmas First Vespers (EVENING_PRAYER_1 of christmas-12-25)
     if (
@@ -5247,6 +5422,8 @@ export async function resolveEnglishKpvHourSections(params: {
           oAntiphonDay = todayDay;
         } else if (activeHour === 'EVENING_PRAYER_2' && month === 12 && day >= 17 && day <= 23) {
           oAntiphonDay = day;
+        } else if (activeHour === 'MORNING_PRAYER' && month === 12 && day >= 17 && day <= 24) {
+          benedictusAntiphonDay = day;
         }
       } else if (month === 12 && day >= 17 && day <= 24) {
         entryId = `advent-12-${day}`;
@@ -5286,10 +5463,13 @@ export async function resolveEnglishKpvHourSections(params: {
         ordinaryRites,
       });
     } else if (isMidday) {
-      const [psalterMidday, commonsData] = await Promise.all([
-        loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, lookupHour),
-        entryId === 'christmas-01-01' ? loadEnCommons().catch(() => null) : Promise.resolve(null),
-      ]);
+      const hasEmbeddedMiddayPsalms = rawHourSections.some(isEnglishPsalmodyBodySection);
+      const [psalterMidday, commonsData] = hasEmbeddedMiddayPsalms
+        ? [{ sections: [] as PdfHourSection[], label: '' }, null]
+        : await Promise.all([
+            loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, lookupHour),
+            entryId === 'christmas-01-01' ? loadEnCommons().catch(() => null) : Promise.resolve(null),
+          ]);
       const ducMariaMidday = commonsData?.items?.DUC_MARIA?.hours?.[lookupHour] ?? [];
       resolved = hydrateEnglishSeasonalMiddaySections({
         sections: rawHourSections,
@@ -5308,7 +5488,13 @@ export async function resolveEnglishKpvHourSections(params: {
         const oEntry = seasonData.entriesById[`advent-12-${oAntiphonDay}`];
         const oAntiphon = extractEnglishOAntiphonFromEntry(oEntry);
         if (oAntiphon) {
-          resolved = injectEnglishOAntiphonIntoMagnificat(resolved, oAntiphon);
+          resolved = injectEnglishCanticleAntiphon(resolved, oAntiphon);
+        }
+      } else if (entryId === 'advent-w4-d0' && benedictusAntiphonDay !== null) {
+        const dayEntry = seasonData.entriesById[`advent-12-${benedictusAntiphonDay}`];
+        const benedictusAntiphon = extractEnglishBenedictusAntiphonFromEntry(dayEntry);
+        if (benedictusAntiphon) {
+          resolved = injectEnglishCanticleAntiphon(resolved, benedictusAntiphon);
         }
       }
 
@@ -5552,7 +5738,7 @@ export async function resolveEnglishKpvHourSections(params: {
               activeHour === 'EVENING_PRAYER_1' && !picked.hours[activeHour]
                 ? 'EVENING_PRAYER_2'
                 : activeHour;
-            const hasFullHourInEntry = isFullEnglishHour(picked.hours?.[lookupHour]);
+            const hasFullHourInEntry = !isMemorialRank && isFullEnglishHour(picked.hours?.[lookupHour]);
 
             if (isOrdinaryTime || isAdventOrChristmas || hasFullHourInEntry || !isMemorialRank) {
               const commonSlug =

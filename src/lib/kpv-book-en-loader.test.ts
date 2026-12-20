@@ -485,7 +485,7 @@ test('Expanded EN Compline + Bilingual VI/EN Night Prayer alignment works cleanl
   }
 });
 
-test('Expanded EN Advent IV Sunday (2026-12-20) resolves Morning, Midday Sext (full psalms + Collect), Evening II (O Key of David), and Night Prayer', async () => {
+test('Expanded EN Advent IV Sunday (2026-12-20) injects Dec 20 Benedictus & O-Antiphon, keeps Dan 3, honors Sext Ps 23 & 76, and overrides Terce/None Psalter antiphons', async () => {
   const { restore } = installFsFetchForKpvViAndEn();
   try {
     const seasonData = await loadEnAdventChristmas();
@@ -495,37 +495,81 @@ test('Expanded EN Advent IV Sunday (2026-12-20) resolves Morning, Midday Sext (f
     const day = resolveDay('2026-12-20', '08:00');
     assert.equal(day.season, 'ADVENT');
 
+    // Morning Prayer: Dec 20 Benedictus antiphon injected (placeholder rubric stripped) + Daniel 3:52-57 canticle
     const morning = await assembleEnglishLiturgicalHour(day, 'MORNING_PRAYER');
     assert.ok(morning && morning.sections.length >= 8);
-    assert.match(flattenEnText(morning.sections), /Blessed be the Lord|Canticle of Zechariah/i);
+    const morningText = flattenEnText(morning.sections);
+    assert.match(morningText, /Daniel 3:52-57/i, 'Expected Daniel 3:52-57 canticle on Advent IV Morning Prayer');
+    assert.match(
+      morningText,
+      /The angel Gabriel was sent to the Virgin Mary/i,
+      'Expected Dec 20 Benedictus antiphon injected into Advent IV Morning Prayer'
+    );
+    assert.equal(
+      /The Benedictus antiphon is taken from the office of the day/i.test(morningText),
+      false,
+      'Benedictus placeholder rubric must be stripped'
+    );
 
+    // Midday Terce: seasonal Psalmody Antiphon overrides Corpus Christi Ps 23 antiphons
+    const terce = await assembleEnglishLiturgicalHour(day, 'MIDDAY_TERCE');
+    assert.ok(terce && terce.sections.length >= 5);
+    const terceText = flattenEnText(terce.sections);
+    assert.match(terceText, /This is the good news the prophets foretold/i);
+    assert.equal(/He who eats this bread will live forever/i.test(terceText), false, 'Corpus Christi antiphon must be overridden in Terce');
+    assert.equal(/Psalmody Antiphon/i.test(terceText), false);
+
+    // Midday Sext: honors embedded proper Psalms 23 & 76 directly
     const sext = await assembleEnglishLiturgicalHour(day, 'MIDDAY_SEXT');
     assert.ok(sext && sext.sections.length >= 5);
     const sextText = flattenEnText(sext.sections);
-    assert.match(sextText, /Psalm\s+\d+/i, 'Expected full English daytime psalms in Advent IV Sext');
+    assert.match(sextText, /Psalm 23/i, 'Expected embedded proper Psalm 23 in Advent IV Sext');
+    assert.match(sextText, /Psalm 76/i, 'Expected embedded proper Psalm 76 in Advent IV Sext');
+    assert.match(sextText, /The angel Gabriel said to Mary in greeting/i);
     assert.match(sextText, /Concluding Prayer/i, 'Expected Concluding Prayer in Advent IV Sext');
     assert.equal(/Psalmody Antiphon/i.test(sextText), false, 'Placeholder stub must be hydrated');
+    assert.equal(/He who eats this bread will live forever/i.test(sextText), false);
 
+    // Midday None: seasonal Psalmody Antiphon overrides Corpus Christi Ps 23 antiphons
+    const none = await assembleEnglishLiturgicalHour(day, 'MIDDAY_NONE');
+    assert.ok(none && none.sections.length >= 5);
+    const noneText = flattenEnText(none.sections);
+    assert.match(noneText, /Mary said: My soul is deeply troubled/i);
+    assert.equal(/He who eats this bread will live forever/i.test(noneText), false, 'Corpus Christi antiphon must be overridden in None');
+    assert.equal(/Pay your vows and bring offerings/i.test(noneText), false, 'Psalter Week IV Sunday antiphon must be overridden in None');
+
+    // Evening Prayer II: Dec 20 O-Antiphon (O Key of David) injected and placeholder rubric stripped
     const evening2 = await assembleEnglishLiturgicalHour(day, 'EVENING_PRAYER_2');
     assert.ok(evening2 && evening2.sections.length >= 8);
     const ev2Text = flattenEnText(evening2.sections);
     assert.match(ev2Text, /O Key of David/i, 'Expected Dec 20 O-Antiphon (O Key of David) in Advent IV Evening Prayer II');
     assert.equal(
-      /December 17:/i.test(ev2Text),
+      /December 17:|Magnificat O-Antiphon is taken from the day/i.test(ev2Text),
       false,
-      '7-day O-Antiphon rubric list must be stripped and replaced by exact date O-Antiphon'
+      'O-Antiphon placeholder rubric must be stripped and replaced by exact date O-Antiphon'
     );
     assert.equal(
       /\(Canticle of Mary\)\s*Antiphon:/i.test(ev2Text),
       false,
       'Raw (Canticle of Mary) Antiphon: stub must be cleaned'
     );
+
+    // Vietnamese Advent IV Morning Prayer remains completely untouched
+    const viMorning = await resolveVerbatimPdfHourSections({
+      resolvedDay: day,
+      activeHour: 'MORNING_PRAYER',
+      displayedSlug: day.primaryCelebration.slug,
+      displayedTitle: day.primaryCelebration.title,
+      displayedRankCode: day.primaryCelebration.rankCode,
+      isSeasonalOption: true,
+    });
+    assert.ok(viMorning && viMorning.sections.length >= 6);
   } finally {
     restore();
   }
 });
 
-test('Expanded EN Late Advent weekday (2026-12-18) merges Psalter psalms + post-Dec-17 Advent hymn + Dec 18 O-Antiphon & proper prayer', async () => {
+test('Expanded EN Late Advent weekday (2026-12-18) merges Psalter psalms + post-Dec-17 Advent hymn + Dec 18 O-Antiphon and overrides Ps 22 Passiontide antiphons in None', async () => {
   const { restore } = installFsFetchForKpvViAndEn();
   try {
     const day = resolveDay('2026-12-18', '08:00');
@@ -547,14 +591,70 @@ test('Expanded EN Late Advent weekday (2026-12-18) merges Psalter psalms + post-
     const sext = await assembleEnglishLiturgicalHour(day, 'MIDDAY_SEXT', seasonalOpt);
     assert.ok(sext && sext.sections.length >= 5);
     assert.match(flattenEnText(sext.sections), /Psalm\s+\d+/i);
+
+    // Midday None: seasonal antiphon MUST override Passiontide Ps 22 antiphons
+    const none = await assembleEnglishLiturgicalHour(day, 'MIDDAY_NONE', seasonalOpt);
+    assert.ok(none && none.sections.length >= 5);
+    const noneText = flattenEnText(none.sections);
+    assert.match(noneText, /Psalm 22/i);
+    assert.match(noneText, /Mary said: My soul is deeply troubled/i);
+    assert.equal(
+      /We saw him despised and rejected|garments of Jesus they divided/i.test(noneText),
+      false,
+      'Passiontide antiphons from Ps 22 must be completely overridden by the Advent Dec 18 seasonal antiphon'
+    );
   } finally {
     restore();
   }
 });
 
-test('Expanded EN Christmas (2026-12-25), Mary Mother of God (2027-01-01), and Epiphany (2027-01-03) have full hours and clean Midday Concluding Prayers', async () => {
+test('Expanded EN Christmas (2026-12-25), Mary Mother of God (2027-01-01), and Epiphany (2027-01-03) honor embedded proper Daytime Psalms & full hours', async () => {
   const { restore } = installFsFetchForKpvViAndEn();
   try {
+    // 2026-12-25 Christmas Day: Sext embedded proper Ps 19B, 47, 48 & EP2 Short Reading (1 John 1:1-3)
+    const christmasDay = resolveDay('2026-12-25', '08:00');
+    const christmasSext = await assembleEnglishLiturgicalHour(christmasDay, 'MIDDAY_SEXT');
+    assert.ok(christmasSext && christmasSext.sections.length >= 6);
+    const christmasSextText = flattenEnText(christmasSext.sections);
+    assert.match(christmasSextText, /Psalm 19B/i);
+    assert.match(christmasSextText, /Psalm 47/i);
+    assert.match(christmasSextText, /Psalm 48/i);
+    assert.match(christmasSextText, /Mary treasured all these words/i);
+
+    const christmasEp2 = await assembleEnglishLiturgicalHour(christmasDay, 'EVENING_PRAYER_2');
+    assert.ok(christmasEp2 && christmasEp2.sections.length >= 10);
+    assert.match(flattenEnText(christmasEp2.sections), /1 John 1:1-3/i);
+
+    // 2027-01-01 Mary, Mother of God: embedded proper Terce (120/121/129), Sext (123/124/125), None (126/131/128)
+    const jan1Day = resolveDay('2027-01-01', '08:00');
+    const jan1Terce = await assembleEnglishLiturgicalHour(jan1Day, 'MIDDAY_TERCE');
+    const jan1Sext = await assembleEnglishLiturgicalHour(jan1Day, 'MIDDAY_SEXT');
+    const jan1None = await assembleEnglishLiturgicalHour(jan1Day, 'MIDDAY_NONE');
+    assert.ok(jan1Terce && jan1Sext && jan1None);
+    assert.match(flattenEnText(jan1Terce.sections), /Psalm 120[\s\S]*Psalm 121[\s\S]*Psalm 129/i);
+    assert.match(flattenEnText(jan1Sext.sections), /Psalm 123[\s\S]*Psalm 124[\s\S]*Psalm 125/i);
+    assert.match(flattenEnText(jan1None.sections), /Psalm 126[\s\S]*Psalm 131[\s\S]*Psalm 128/i);
+    // Rubric-formatted leading antiphons on Jan 1 Sext/None are promoted to real antiphon blocks
+    const ps123Sec = jan1Sext.sections.find((s) => /Psalm 123/i.test(s.titleByLang?.en ?? ''));
+    assert.ok(ps123Sec?.blocksByLang?.en?.some((b) => b.type === 'antiphon' && /Mary treasured/i.test(b.text ?? '')));
+    const ps126Sec = jan1None.sections.find((s) => /Psalm 126/i.test(s.titleByLang?.en ?? ''));
+    assert.ok(ps126Sec?.blocksByLang?.en?.some((b) => b.type === 'antiphon' && /My own eyes have seen/i.test(b.text ?? '')));
+
+    // 2027-01-03 Epiphany: embedded proper Sext Ps 47, 86:1-10, 98 + complete MP & EP2
+    const epiphanyDay = resolveDay('2027-01-03', '08:00');
+    const epiphanySext = await assembleEnglishLiturgicalHour(epiphanyDay, 'MIDDAY_SEXT');
+    assert.ok(epiphanySext && epiphanySext.sections.length >= 6);
+    const epiphanySextText = flattenEnText(epiphanySext.sections);
+    assert.match(epiphanySextText, /Psalm 47/i);
+    assert.match(epiphanySextText, /Psalm 86:1-10/i);
+    assert.match(epiphanySextText, /Psalm 98/i);
+    const epiphanyMp = await assembleEnglishLiturgicalHour(epiphanyDay, 'MORNING_PRAYER');
+    const epiphanyEp2 = await assembleEnglishLiturgicalHour(epiphanyDay, 'EVENING_PRAYER_2');
+    assert.ok(epiphanyMp && epiphanyMp.sections.length >= 10);
+    assert.ok(epiphanyEp2 && epiphanyEp2.sections.length >= 10);
+    assert.match(flattenEnText(epiphanyMp.sections), /Today the Bridegroom claims his bride/i);
+    assert.match(flattenEnText(epiphanyEp2.sections), /Three mysteries mark this holy day/i);
+
     for (const dateISO of ['2026-12-25', '2027-01-01', '2027-01-03'] as const) {
       const day = resolveDay(dateISO, '08:00');
       for (const hour of ['MORNING_PRAYER', 'MIDDAY_SEXT', 'MIDDAY_NONE', 'EVENING_PRAYER_2'] as const) {
@@ -581,6 +681,67 @@ test('Expanded EN Christmas (2026-12-25), Mary Mother of God (2027-01-01), and E
       isSeasonalOption: true,
     });
     assert.ok(viChristmasMorning && viChristmasMorning.sections.length >= 6);
+  } finally {
+    restore();
+  }
+});
+
+test('EN Memorial overlay on Christmas Weekday (2027-01-02 Sts. Basil & Gregory) replaces MP Short Reading, Responsory, Benedictus, Intercessions & Collect while preserving weekday Psalms (Ps 119, Ex 15, Ps 117)', async () => {
+  const { restore } = installFsFetchForKpvViAndEn();
+  try {
+    const day = resolveDay('2027-01-02', '08:00');
+    const morning = await assembleEnglishLiturgicalHour(day, 'MORNING_PRAYER');
+    assert.ok(morning && morning.sections.length >= 11, `Expected complete merged MP on 2027-01-02, got ${morning?.sections.length}`);
+
+    const titles = morning.sections.map((s) => s.titleByLang?.en ?? '');
+    const fullText = flattenEnText(morning.sections);
+
+    // Weekday Christmas Saturday psalms & structure MUST be preserved
+    assert.ok(titles.some((t) => /^Introduction/i.test(t)), 'Expected weekday Introduction');
+    assert.ok(titles.some((t) => /^Invitatory/i.test(t)), 'Expected weekday Invitatory');
+    assert.ok(titles.some((t) => /Psalm 119/i.test(t)), 'Expected weekday Psalm 119');
+    assert.ok(titles.some((t) => /Exodus 15/i.test(t)), 'Expected weekday Canticle Exodus 15');
+    assert.ok(titles.some((t) => /Psalm 117/i.test(t)), 'Expected weekday Psalm 117');
+    assert.ok(titles.some((t) => /Lord['’]s Prayer/i.test(t)), 'Expected The Lord\'s Prayer');
+    assert.ok(titles.some((t) => /^Dismissal/i.test(t)), 'Expected Dismissal');
+
+    // Memorial sections from sanc-en-01-02-1 MUST replace the weekday's corresponding sections
+    assert.ok(titles.some((t) => /Short Reading \(Wisdom 7:13-14\)/i.test(t)), 'Expected Memorial Short Reading (Wisdom 7:13-14)');
+    assert.match(fullText, /Those who are learned will be as radiant as the sky/i, 'Expected Memorial Benedictus antiphon');
+    assert.match(fullText, /Basil and Gregory/i, 'Expected Memorial Concluding Prayer for Sts. Basil & Gregory');
+    assert.equal(
+      titles.filter((t) => /^Short Reading/i.test(t)).length,
+      1,
+      'Short Reading must be cleanly replaced (no duplicate)'
+    );
+    assert.equal(
+      titles.filter((t) => /^Responsory/i.test(t)).length,
+      1,
+      'Responsory must be cleanly replaced (no duplicate)'
+    );
+    assert.equal(
+      titles.filter((t) => /^Intercessions/i.test(t)).length,
+      1,
+      'Intercessions must be cleanly replaced (no duplicate)'
+    );
+    assert.equal(
+      titles.filter((t) => /^Concluding Prayer/i.test(t)).length,
+      1,
+      'Concluding Prayer must be cleanly replaced (no duplicate)'
+    );
+
+    // Vietnamese 2027-01-02 Morning Prayer remains intact
+    const viMorning = await resolveVerbatimPdfHourSections({
+      resolvedDay: day,
+      activeHour: 'MORNING_PRAYER',
+      displayedSlug: day.primaryCelebration.slug,
+      displayedTitle: day.primaryCelebration.title,
+      displayedRankCode: day.primaryCelebration.rankCode,
+      isSeasonalOption: false,
+      sourceMonth: 1,
+      sourceDay: 2,
+    });
+    assert.ok(viMorning && viMorning.sections.length >= 6);
   } finally {
     restore();
   }

@@ -379,7 +379,7 @@ test('dataSchemaVersion upgrade & forceCatalogRefresh restores 10/12 Bl. Marc An
     forceCatalogRefresh: true,
   });
 
-  assert.equal(hydrated.dataSchemaVersion, '2026.12.20.2');
+  assert.equal(hydrated.dataSchemaVersion, '2026.12.20.3');
   assert.equal(
     hydrated.celebrations.some((c) => c.id === 'cel-durando'),
     true,

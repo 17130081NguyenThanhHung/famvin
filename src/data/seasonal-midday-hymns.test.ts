@@ -86,8 +86,8 @@ function installLocalKpvFetchMock(): () => void {
   };
 }
 
-test('DATA_SCHEMA_VERSION is bumped to 2026.12.20.2', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.20.2');
+test('DATA_SCHEMA_VERSION is bumped to 2026.12.20.3', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.20.3');
 });
 
 test('Late Advent Midday (17/12–24/12) uses verbatim Advent Hymn while Early Advent (<17/12) uses standard KPV Midday Hymns', async () => {

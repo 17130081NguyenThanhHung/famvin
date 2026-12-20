@@ -211,7 +211,35 @@ export interface KpvEnBookIndex {
   >;
   solemnities: string[];
   commons: string[];
-  seasons: Record<string, unknown>;
+  seasons: Record<string, string | Record<string, unknown>>;
+  copyrightNotice?: string;
+}
+
+export interface KpvEnSeasonEntry {
+  id: string;
+  title: string;
+  season: 'ADVENT' | 'CHRISTMAS';
+  week?: number;
+  dayOfWeek?: number;
+  mmdd?: string;
+  isPartialWeekdayProper?: boolean;
+  hours: Partial<Record<LiturgicalHourType, PdfHourSection[]>>;
+}
+
+export interface KpvEnSeasonAdventChristmasData {
+  season: string;
+  title: string;
+  adventHymns?: {
+    beforeDec17?: {
+      morning?: StructuredLiturgyBlock[];
+      evening?: StructuredLiturgyBlock[];
+    };
+    afterDec17?: {
+      morning?: StructuredLiturgyBlock[];
+      evening?: StructuredLiturgyBlock[];
+    };
+  };
+  entriesById: Record<string, KpvEnSeasonEntry>;
 }
 
 export interface KpvEnOrdinarySundayEntry {
@@ -452,6 +480,21 @@ export function loadEnOrdinaryRites(): Promise<KpvEnOrdinaryRitesData> {
   return fetchCachedEnJson<KpvEnOrdinaryRitesData>(
     'ordinary-rites.json',
     (d): d is KpvEnOrdinaryRitesData => isPlainObject(d)
+  );
+}
+
+export function loadEnCompline(): Promise<KpvComplineData> {
+  return fetchCachedEnJson<KpvComplineData>(
+    'compline.json',
+    (d): d is KpvComplineData => isPlainObject(d) && isPlainObject(d.days)
+  );
+}
+
+export function loadEnAdventChristmas(): Promise<KpvEnSeasonAdventChristmasData> {
+  return fetchCachedEnJson<KpvEnSeasonAdventChristmasData>(
+    'season-advent-christmas.json',
+    (d): d is KpvEnSeasonAdventChristmasData =>
+      isPlainObject(d) && isPlainObject(d.entriesById)
   );
 }
 
@@ -3565,14 +3608,16 @@ export const KPV_EN_SUPPORTED_HOURS: ReadonlySet<LiturgicalHourType> = new Set<L
   'MIDDAY_SEXT',
   'MIDDAY_NONE',
   'EVENING_PRAYER_2',
+  'NIGHT_PRAYER',
 ]);
 
 export function isEnglishKpvSupportedHour(hour: LiturgicalHourType): boolean {
   return KPV_EN_SUPPORTED_HOURS.has(hour);
 }
 
-const EN_PSALM_SECTION_RE = /^(?:Psalmody|Psalm\s+\d+|Canticle\s*[–—\-])/i;
-const EN_GOSPEL_CANTICLE_RE = /^Canticle\s+of\s+(?:Zechariah|Mary)\b|^(?:Benedictus|Magnificat)\b/i;
+const EN_PSALM_SECTION_RE = /^(?:Psalmody|Psalm\s+\d+|Canticle\s*[–—\-]|Canticle\s+(?:[1-3]\s+)?[A-Z])/i;
+const EN_GOSPEL_CANTICLE_RE =
+  /^Canticle\s+of\s+(?:Zechariah|Mary|Simeon)\b|^(?:Benedictus|Magnificat|Nunc\s+Dimittis)\b/i;
 const EN_CONCLUDING_PRAYER_RE = /^(?:Concluding\s+Prayer|Prayer|Collect)\b/i;
 const EN_HYMN_RE = /^Hymn\b/i;
 const EN_INTRO_RE = /^Introduction\b/i;
@@ -3581,7 +3626,7 @@ const EN_SHORT_READING_RE = /^Short\s+Reading\b/i;
 const EN_RESPONSORY_RE = /^(?:Short\s+)?Responsory\b/i;
 const EN_INTERCESSIONS_RE = /^Intercessions\b/i;
 const EN_LORDS_PRAYER_RE = /^(?:The\s+)?(?:Lord['’]s\s+Prayer|Our\s+Father)\b/i;
-const EN_DISMISSAL_RE = /^(?:Dismissal|Conclusion)\b/i;
+const EN_DISMISSAL_RE = /^(?:Dismissal|Conclusion|Concluding\s+Blessing)\b/i;
 const EN_PROPER_SUNDAY_ANT_PLACEHOLDER_RE = /Proper\s+Sunday\s+Canticle\s+Antiphon/i;
 const EN_PROPER_SUNDAY_COLLECT_PLACEHOLDER_RE = /Proper\s+Sunday\s+Concluding\s+Prayer/i;
 
@@ -3980,6 +4025,7 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
   basePsalterSections: PdfHourSection[];
   sundayW1Sections: PdfHourSection[];
   commonSections: PdfHourSection[];
+  commonCollectSection?: PdfHourSection;
   entry: KpvSanctoraleEntry;
   activeHour: LiturgicalHourType;
   isMemorial: boolean;
@@ -3989,6 +4035,7 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
     basePsalterSections,
     sundayW1Sections,
     commonSections,
+    commonCollectSection,
     entry,
     activeHour,
     isMemorial,
@@ -4000,9 +4047,18 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
       ? 'EVENING_PRAYER_2'
       : activeHour;
   const properHour = entry.hours?.[lookupHour];
-  const properCollect = (entry.properSections ?? []).find((s) =>
-    EN_CONCLUDING_PRAYER_RE.test((s?.title ?? '').trim())
-  );
+  const properCollect =
+    (entry.properSections ?? []).find((s) =>
+      EN_CONCLUDING_PRAYER_RE.test((s?.title ?? '').trim())
+    ) ??
+    (commonCollectSection && commonCollectSection.blocks?.length
+      ? {
+          ...commonCollectSection,
+          blocks: commonCollectSection.blocks[0]
+            ? [{ ...commonCollectSection.blocks[0] }]
+            : [...commonCollectSection.blocks],
+        }
+      : undefined);
 
   const isRealEnglishIntercessions = (sec: PdfHourSection | undefined): boolean => {
     if (!sec || !EN_INTERCESSIONS_RE.test((sec.title ?? '').trim())) return false;
@@ -4720,12 +4776,279 @@ export function applyVincentianEnMemorialOverlays(
   return updated;
 }
 
+const EN_CANTICLE_STUB_ANTIPHON_RE =
+  /^(?:\(Canticle\s+of\s+(?:Mary|Zechariah|Simeon)\)\s*)?(?:Ant(?:iphon)?\.?\s*:?|The\s+antiphon\s+is\s+taken\s+from\s+the\s+office\s+of\s+the\s+day[^]*)$/i;
+const EN_CANTICLE_PREFIX_RE =
+  /^(?:\(Canticle\s+of\s+(?:Mary|Zechariah|Simeon)\)\s*)+(?:Ant(?:iphon)?\.?\s*:\s*)?/i;
+const EN_DEC_O_ANT_RUBRIC_RE = /^December\s+1[789]\s*:|^December\s+2[0-3]\s*:/i;
+const EN_MIDDAY_COLLECT_SPILLOVER_RE =
+  /^(?:At\s+one\s+of\s+the\s+hours\b|PSALMODY\b|Psalm\s+\d+\b|Antiphon\s+1\b)/i;
+
+function cleanEnglishAntiphonText(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed || EN_CANTICLE_STUB_ANTIPHON_RE.test(trimmed)) return '';
+  return trimmed.replace(EN_CANTICLE_PREFIX_RE, '').trim();
+}
+
+function cleanEnglishConcludingPrayerBlocks(
+  blocks: StructuredLiturgyBlock[]
+): StructuredLiturgyBlock[] {
+  const cleaned: StructuredLiturgyBlock[] = [];
+  for (const blk of blocks) {
+    const text = (
+      blk.text ??
+      (Array.isArray(blk.lines) ? blk.lines.join(' ') : '') ??
+      ''
+    ).trim();
+    if (text && EN_MIDDAY_COLLECT_SPILLOVER_RE.test(text)) {
+      break;
+    }
+    cleaned.push({
+      ...blk,
+      ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+    });
+  }
+  return cleaned;
+}
+
+function cleanEnglishGospelCanticleSection(sec: PdfHourSection): PdfHourSection {
+  const cleanedBlocks: StructuredLiturgyBlock[] = [];
+  for (const blk of sec.blocks) {
+    if (blk.type === 'antiphon') {
+      const cleaned = cleanEnglishAntiphonText(blk.text ?? '');
+      if (!cleaned) continue;
+      cleanedBlocks.push({ ...blk, text: cleaned });
+      continue;
+    }
+    cleanedBlocks.push({
+      ...blk,
+      ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+    });
+  }
+  return { ...sec, blocks: cleanedBlocks };
+}
+
+function extractEnglishOAntiphonFromEntry(entry: KpvEnSeasonEntry | undefined): string | null {
+  const ep2 = entry?.hours?.EVENING_PRAYER_2;
+  if (!Array.isArray(ep2)) return null;
+  const mag = ep2.find((s) => EN_GOSPEL_CANTICLE_RE.test((s.title ?? '').trim()));
+  if (!mag) return null;
+  for (const blk of mag.blocks) {
+    if (blk.type === 'antiphon') {
+      const cleaned = cleanEnglishAntiphonText(blk.text ?? '');
+      if (cleaned) return cleaned;
+    }
+  }
+  return null;
+}
+
+function injectEnglishOAntiphonIntoMagnificat(
+  sections: PdfHourSection[],
+  oAntiphonText: string
+): PdfHourSection[] {
+  return clonePdfSections(sections).map((sec) => {
+    if (!EN_GOSPEL_CANTICLE_RE.test((sec.title ?? '').trim())) return sec;
+    const bodyBlocks = sec.blocks.filter((blk) => {
+      if (blk.type === 'antiphon') return false;
+      if (blk.type === 'rubric' && EN_DEC_O_ANT_RUBRIC_RE.test((blk.text ?? '').trim())) {
+        return false;
+      }
+      return true;
+    });
+    return {
+      ...sec,
+      blocks: [
+        { type: 'antiphon', role: 'ALL', label: 'Ant.', text: oAntiphonText },
+        ...bodyBlocks,
+        { type: 'antiphon', role: 'ALL', label: 'Ant.', text: oAntiphonText },
+      ],
+    };
+  });
+}
+
+function hydrateEnglishSeasonalMiddaySections(params: {
+  sections: PdfHourSection[];
+  entry: KpvEnSeasonEntry;
+  psalterMiddaySections: PdfHourSection[];
+  fallbackCommonSections?: PdfHourSection[];
+}): PdfHourSection[] {
+  const { sections, entry, psalterMiddaySections, fallbackCommonSections = [] } = params;
+  const next = clonePdfSections(sections);
+
+  // 1. Clean any raw psalm spillover inside MIDDAY_NONE Concluding Prayer
+  for (let i = 0; i < next.length; i++) {
+    if (EN_CONCLUDING_PRAYER_RE.test((next[i].title ?? '').trim())) {
+      const cleanedBlocks = cleanEnglishConcludingPrayerBlocks(next[i].blocks);
+      if (cleanedBlocks.length > 0) {
+        next[i] = { ...next[i], blocks: cleanedBlocks };
+      }
+    }
+  }
+
+  // 2. Borrow Concluding Prayer from MIDDAY_NONE or MORNING_PRAYER when omitted on Terce/Sext
+  const hasCollect = next.some(
+    (s) => EN_CONCLUDING_PRAYER_RE.test((s.title ?? '').trim()) && s.blocks.length > 0
+  );
+  if (!hasCollect) {
+    const donorPool = [
+      ...(entry.hours.MIDDAY_NONE ?? []),
+      ...(entry.hours.MORNING_PRAYER ?? []),
+      ...(entry.hours.EVENING_PRAYER_2 ?? []),
+    ];
+    const donorCollect = donorPool.find((s) =>
+      EN_CONCLUDING_PRAYER_RE.test((s.title ?? '').trim())
+    );
+    if (donorCollect) {
+      const cleanedBlocks = cleanEnglishConcludingPrayerBlocks(donorCollect.blocks);
+      if (cleanedBlocks.length > 0) {
+        const collectCopy: PdfHourSection = {
+          id: `${entry.id}-midday-collect`,
+          title: 'Concluding Prayer',
+          blocks: cleanedBlocks,
+        };
+        const dismissalIdx = next.findIndex((s) => EN_DISMISSAL_RE.test((s.title ?? '').trim()));
+        if (dismissalIdx >= 0) {
+          next.splice(dismissalIdx, 0, collectCopy);
+        } else {
+          next.push(collectCopy);
+        }
+      }
+    }
+  }
+
+  // 3. Hydrate full English Daytime Psalms (and frame them with seasonal Psalmody Antiphon if present)
+  if (!next.some(isEnglishPsalmodyBodySection)) {
+    const antSecIdx = next.findIndex((s) => /^Psalmody\s+Antiphon$/i.test((s.title ?? '').trim()));
+    let seasonalAntiphons: string[] = [];
+    if (antSecIdx >= 0) {
+      seasonalAntiphons = extractAntiphonFromStubBlocks(next[antSecIdx].blocks);
+      next.splice(antSecIdx, 1);
+    }
+
+    const commonBodies = fallbackCommonSections.filter(isEnglishPsalmodyBodySection);
+    const psalterBodies = psalterMiddaySections.filter(isEnglishPsalmodyBodySection);
+    const chosenBodies = clonePdfSections(commonBodies.length > 0 ? commonBodies : psalterBodies);
+
+    if (chosenBodies.length > 0) {
+      if (seasonalAntiphons.length === 1) {
+        const singleAnt = seasonalAntiphons[0];
+        for (let i = 0; i < chosenBodies.length; i++) {
+          const blocks = chosenBodies[i].blocks.filter((b) => b.type !== 'antiphon');
+          if (i === 0) {
+            blocks.unshift({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: singleAnt });
+          }
+          if (i === chosenBodies.length - 1) {
+            blocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: singleAnt });
+          }
+          chosenBodies[i] = { ...chosenBodies[i], blocks };
+        }
+      } else if (seasonalAntiphons.length > 1) {
+        for (let i = 0; i < chosenBodies.length; i++) {
+          const ant = seasonalAntiphons[i] ?? seasonalAntiphons[0];
+          if (!ant) continue;
+          const blocks = chosenBodies[i].blocks.filter((b) => b.type !== 'antiphon');
+          blocks.unshift({
+            type: 'antiphon',
+            role: 'ALL',
+            label: `Ant. ${i + 1}`,
+            text: ant,
+          });
+          blocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: ant });
+          chosenBodies[i] = { ...chosenBodies[i], blocks };
+        }
+      }
+
+      const hymnIdx = next.findIndex((s) => EN_HYMN_RE.test((s.title ?? '').trim()));
+      const introIdx = next.findIndex((s) => EN_INTRO_RE.test((s.title ?? '').trim()));
+      const insertAt = hymnIdx >= 0 ? hymnIdx + 1 : introIdx >= 0 ? introIdx + 1 : 0;
+      next.splice(insertAt, 0, ...chosenBodies);
+    }
+  }
+
+  return next;
+}
+
+function assembleEnglishPartialAdventWeekday(params: {
+  entry: KpvEnSeasonEntry;
+  activeHour: LiturgicalHourType;
+  afterDec17Hymns?: {
+    morning?: StructuredLiturgyBlock[];
+    evening?: StructuredLiturgyBlock[];
+  };
+  psalterBaseSections: PdfHourSection[];
+  ordinaryRites: KpvEnOrdinaryRitesData | null;
+}): PdfHourSection[] {
+  const { entry, activeHour, afterDec17Hymns, psalterBaseSections, ordinaryRites } = params;
+  const properSections = clonePdfSections(entry.hours[activeHour] ?? []).map((sec) =>
+    EN_GOSPEL_CANTICLE_RE.test((sec.title ?? '').trim())
+      ? cleanEnglishGospelCanticleSection(sec)
+      : sec
+  );
+  if (properSections.length === 0) return [];
+
+  const isMorning = activeHour === 'MORNING_PRAYER';
+  const base = clonePdfSections(psalterBaseSections);
+  const assembled: PdfHourSection[] = [];
+
+  // 1. Introduction (and Invitatory for Morning Prayer)
+  const intro = base.find((s) => EN_INTRO_RE.test((s.title ?? '').trim()));
+  if (intro) {
+    assembled.push(intro);
+  }
+  if (isMorning) {
+    const invitatory = base.find((s) => EN_INVITATORY_RE.test((s.title ?? '').trim()));
+    if (invitatory) {
+      assembled.push(invitatory);
+    }
+  }
+
+  // 2. Post-Dec-17 Advent Hymn
+  const seasonalHymnBlocks = isMorning ? afterDec17Hymns?.morning : afterDec17Hymns?.evening;
+  if (Array.isArray(seasonalHymnBlocks) && seasonalHymnBlocks.length > 0) {
+    assembled.push({
+      id: `${entry.id}-${activeHour.toLowerCase()}-hymn`,
+      title: 'Hymn',
+      blocks: seasonalHymnBlocks.map((b) => ({
+        ...b,
+        ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+      })),
+    });
+  } else {
+    const baseHymn = base.find((s) => EN_HYMN_RE.test((s.title ?? '').trim()));
+    if (baseHymn) assembled.push(baseHymn);
+  }
+
+  // 3. Weekday Psalter Psalmody
+  const psalmodySections = base.filter(isEnglishPsalmodyBodySection);
+  assembled.push(...psalmodySections);
+
+  // 4. Proper Dec 17–24 Short Reading, Responsory, Gospel Canticle (incl. O-Antiphon), Intercessions, Lord's Prayer, Concluding Prayer
+  assembled.push(...properSections);
+
+  // 5. Dismissal
+  if (!assembled.some((s) => EN_DISMISSAL_RE.test((s.title ?? '').trim()))) {
+    const baseDismissal = base.find((s) => EN_DISMISSAL_RE.test((s.title ?? '').trim()));
+    if (baseDismissal) {
+      assembled.push(baseDismissal);
+    } else if (ordinaryRites?.dismissal?.length) {
+      assembled.push({
+        id: `${entry.id}-dismissal`,
+        title: 'Dismissal',
+        blocks: ordinaryRites.dismissal.map((b) => ({ ...b })),
+      });
+    }
+  }
+
+  return assembled;
+}
+
 /**
  * Resolves verbatim English Liturgy of the Hours sections from /data/kpv-book-en/
- * for supported hours (EVENING_PRAYER_1, MORNING_PRAYER, MIDDAY_TERCE/SEXT/NONE, EVENING_PRAYER_2).
+ * for supported hours (EVENING_PRAYER_1, MORNING_PRAYER, MIDDAY_TERCE/SEXT/NONE, EVENING_PRAYER_2, NIGHT_PRAYER),
+ * covering Ordinary Time, Advent, Christmas, Compline, Commons, Solemnities, and Proper of Saints.
  *
  * Returns `null` cleanly whenever the active hour or seasonal proper is outside the English
- * source book's scope (OFFICE_OF_READINGS, NIGHT_PRAYER, or Advent/Christmas/Lent/Easter seasonal propers)
+ * source book's scope (OFFICE_OF_READINGS, or Lent/Triduum/Easter seasonal propers)
  * so the UI can gracefully fall back and show an informative English notice.
  */
 export async function resolveEnglishKpvHourSections(params: {
@@ -4761,7 +5084,46 @@ export async function resolveEnglishKpvHourSections(params: {
     Boolean(isCommemorationOption) ||
     (params.isSeasonalOption ?? displayedSlug === 'seasonal-default');
 
-  const { dayOfWeek: todayDayOfWeek } = parseLocalDateParts(resolvedDay.localDateISO);
+  const {
+    month: todayMonth,
+    day: todayDay,
+    dayOfWeek: todayDayOfWeek,
+  } = parseLocalDateParts(resolvedDay.localDateISO);
+
+  const finalizeEn = (
+    sections: PdfHourSection[],
+    idPrefix: string,
+    sourceLabel: string
+  ): VerbatimHourResolution | null => {
+    const items = pdfSectionsToEnHourItems(sections, idPrefix);
+    if (items.length === 0) return null;
+    return { sections: items, sourceLabel };
+  };
+
+  // 0. Night Prayer (Compline) — /data/kpv-book-en/compline.json (all seasons, GILH day selection)
+  if (activeHour === 'NIGHT_PRAYER') {
+    try {
+      const compline = await loadEnCompline();
+      const dayKey = resolveComplineDayKey(resolvedDay, todayDayOfWeek);
+      const dayEntry = compline.days[dayKey] ?? compline.days['0'];
+      if (dayEntry?.sections?.length) {
+        return finalizeEn(
+          clonePdfSections(dayEntry.sections),
+          `en-compline-d${dayKey}`,
+          `Night Prayer · ${dayEntry.dayName} — Liturgy of the Hours (English)`
+        );
+      }
+    } catch (err) {
+      console.warn('[KPV English Book Loader] Compline load fallback:', err);
+    }
+    return null;
+  }
+
+  const isMidday =
+    activeHour === 'MIDDAY_TERCE' ||
+    activeHour === 'MIDDAY_SEXT' ||
+    activeHour === 'MIDDAY_NONE';
+
   const useTomorrowForFirstVespers =
     activeHour === 'EVENING_PRAYER_1' &&
     (resolvedDay.isFirstVespersActive ||
@@ -4777,6 +5139,7 @@ export async function resolveEnglishKpvHourSections(params: {
   const effectiveSeasonWeek = effectiveSeasonal.seasonWeek;
   const effectivePsalterWeek: 1 | 2 | 3 | 4 = effectiveSeasonal.psalterWeek;
   const isOrdinaryTime = effectiveSeason === 'ORDINARY_1' || effectiveSeason === 'ORDINARY_2';
+  const isAdventOrChristmas = effectiveSeason === 'ADVENT' || effectiveSeason === 'CHRISTMAS';
 
   const { month, day, mmdd, dayOfWeek } = parseLocalDateParts(effectiveDateISO);
   const lookupMonth = sourceMonth ?? month;
@@ -4784,6 +5147,32 @@ export async function resolveEnglishKpvHourSections(params: {
     sourceMonth && sourceDay
       ? `${String(sourceMonth).padStart(2, '0')}-${String(sourceDay).padStart(2, '0')}`
       : mmdd;
+
+  const previewSlug = resolvedDay.firstVespersContext?.celebration?.slug ?? '';
+  const isHolyFamilyDay =
+    displayedSlug === 'holy-family' ||
+    (activeHour === 'EVENING_PRAYER_1' && previewSlug === 'holy-family') ||
+    (month === 12 && day >= 26 && day <= 31 && dayOfWeek === 0) ||
+    (month === 12 && day === 30 && dayOfWeek === 5);
+  const isEpiphanyDay =
+    displayedSlug === 'epiphany-of-the-lord' ||
+    displayedSlug === 'epiphany' ||
+    (activeHour === 'EVENING_PRAYER_1' &&
+      (previewSlug === 'epiphany-of-the-lord' || previewSlug === 'epiphany')) ||
+    (effectiveSeason === 'CHRISTMAS' && month === 1 && day >= 2 && day <= 8 && dayOfWeek === 0);
+  const isBaptismDay =
+    displayedSlug === 'baptism-of-the-lord' ||
+    (activeHour === 'EVENING_PRAYER_1' && previewSlug === 'baptism-of-the-lord') ||
+    (effectiveSeason === 'CHRISTMAS' &&
+      month === 1 &&
+      ((day >= 9 && day <= 13 && dayOfWeek === 0) || ((day === 8 || day === 9) && dayOfWeek === 1)));
+  const isChristmasOctaveOrVigil =
+    (month === 12 && day >= 25 && day <= 31) ||
+    (month === 1 && day === 1) ||
+    (todayMonth === 12 &&
+      todayDay === 24 &&
+      (activeHour === 'EVENING_PRAYER_1' || activeHour === 'EVENING_PRAYER_2'));
+  const isLateAdventDec17To24 = effectiveSeason === 'ADVENT' && month === 12 && day >= 17 && day <= 24;
 
   const loadEnPsalterBase = async (
     week: 1 | 2 | 3 | 4,
@@ -4803,14 +5192,146 @@ export async function resolveEnglishKpvHourSections(params: {
     };
   };
 
-  const finalizeEn = (
-    sections: PdfHourSection[],
-    idPrefix: string,
-    sourceLabel: string
-  ): VerbatimHourResolution | null => {
-    const items = pdfSectionsToEnHourItems(sections, idPrefix);
-    if (items.length === 0) return null;
-    return { sections: items, sourceLabel };
+  const resolveAdventChristmasSeasonalBase = async (): Promise<{
+    sections: PdfHourSection[];
+    idPrefix: string;
+    sourceLabel: string;
+  } | null> => {
+    if (!isAdventOrChristmas) return null;
+    const seasonData = await loadEnAdventChristmas();
+
+    let entryId: string | null = null;
+    let targetHour: LiturgicalHourType = activeHour;
+    let oAntiphonDay: number | null = null;
+
+    // Dec 24 Evening Prayer is Christmas First Vespers (EVENING_PRAYER_1 of christmas-12-25)
+    if (
+      todayMonth === 12 &&
+      todayDay === 24 &&
+      (activeHour === 'EVENING_PRAYER_1' || activeHour === 'EVENING_PRAYER_2')
+    ) {
+      entryId = 'christmas-12-25';
+      targetHour = 'EVENING_PRAYER_1';
+    } else if (effectiveSeason === 'CHRISTMAS') {
+      if (
+        (month === 12 && day === 25) ||
+        displayedSlug === 'nativity-of-the-lord' ||
+        displayedSlug === 'christmas-day'
+      ) {
+        entryId = 'christmas-12-25';
+      } else if (isHolyFamilyDay) {
+        entryId = 'christmas-holy-family';
+      } else if (month === 12 && day >= 26 && day <= 31) {
+        entryId = `christmas-12-${day}`;
+      } else if (month === 1 && day === 1) {
+        entryId = 'christmas-01-01';
+      } else if (isEpiphanyDay) {
+        entryId = 'christmas-epiphany';
+      } else if (isBaptismDay) {
+        entryId = 'christmas-baptism';
+      } else if (dayOfWeek === 0 || activeHour === 'EVENING_PRAYER_1') {
+        entryId = 'christmas-2nd-sunday';
+      } else if (effectiveSeasonal.christmasSubPeriod === 'AFTER_EPIPHANY') {
+        const clampedDow = Math.min(Math.max(1, dayOfWeek), 6);
+        entryId = `christmas-after-epiphany-d${clampedDow}`;
+      } else {
+        const clampedDow = Math.min(Math.max(1, dayOfWeek), 6);
+        entryId = `christmas-before-epiphany-d${clampedDow}`;
+      }
+    } else if (effectiveSeason === 'ADVENT') {
+      const isAdvent4Sunday =
+        effectiveSeasonWeek >= 4 && (dayOfWeek === 0 || activeHour === 'EVENING_PRAYER_1');
+      if (isAdvent4Sunday) {
+        entryId = 'advent-w4-d0';
+        if (activeHour === 'EVENING_PRAYER_1' && todayMonth === 12 && todayDay >= 17 && todayDay <= 23) {
+          oAntiphonDay = todayDay;
+        } else if (activeHour === 'EVENING_PRAYER_2' && month === 12 && day >= 17 && day <= 23) {
+          oAntiphonDay = day;
+        }
+      } else if (month === 12 && day >= 17 && day <= 24) {
+        entryId = `advent-12-${day}`;
+      } else {
+        const clampedWeek = Math.min(Math.max(1, effectiveSeasonWeek), 3);
+        const dKey = activeHour === 'EVENING_PRAYER_1' ? 0 : dayOfWeek;
+        entryId = `advent-w${clampedWeek}-d${dKey}`;
+      }
+    }
+
+    if (!entryId) return null;
+    const entry = seasonData.entriesById[entryId];
+    if (!entry) return null;
+
+    const lookupHour: LiturgicalHourType =
+      targetHour === 'EVENING_PRAYER_1' && !entry.hours[targetHour]
+        ? 'EVENING_PRAYER_2'
+        : targetHour;
+    const rawHourSections = entry.hours[lookupHour];
+    if (!Array.isArray(rawHourSections) || rawHourSections.length === 0) return null;
+
+    let resolved: PdfHourSection[];
+
+    if (
+      entry.isPartialWeekdayProper &&
+      (lookupHour === 'MORNING_PRAYER' || lookupHour === 'EVENING_PRAYER_2')
+    ) {
+      const [psalterBase, ordinaryRites] = await Promise.all([
+        loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, lookupHour),
+        loadEnOrdinaryRites().catch(() => null),
+      ]);
+      resolved = assembleEnglishPartialAdventWeekday({
+        entry,
+        activeHour: lookupHour,
+        afterDec17Hymns: seasonData.adventHymns?.afterDec17,
+        psalterBaseSections: psalterBase.sections,
+        ordinaryRites,
+      });
+    } else if (isMidday) {
+      const [psalterMidday, commonsData] = await Promise.all([
+        loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, lookupHour),
+        entryId === 'christmas-01-01' ? loadEnCommons().catch(() => null) : Promise.resolve(null),
+      ]);
+      const ducMariaMidday = commonsData?.items?.DUC_MARIA?.hours?.[lookupHour] ?? [];
+      resolved = hydrateEnglishSeasonalMiddaySections({
+        sections: rawHourSections,
+        entry,
+        psalterMiddaySections: psalterMidday.sections,
+        fallbackCommonSections: ducMariaMidday,
+      });
+    } else {
+      resolved = clonePdfSections(rawHourSections).map((sec) =>
+        EN_GOSPEL_CANTICLE_RE.test((sec.title ?? '').trim())
+          ? cleanEnglishGospelCanticleSection(sec)
+          : sec
+      );
+
+      if (entryId === 'advent-w4-d0' && oAntiphonDay !== null) {
+        const oEntry = seasonData.entriesById[`advent-12-${oAntiphonDay}`];
+        const oAntiphon = extractEnglishOAntiphonFromEntry(oEntry);
+        if (oAntiphon) {
+          resolved = injectEnglishOAntiphonIntoMagnificat(resolved, oAntiphon);
+        }
+      }
+
+      if (!resolved.some(isEnglishPsalmodyBodySection)) {
+        const [sundayW1, weekdayBase] = await Promise.all([
+          loadEnPsalterBase(1, 0, lookupHour),
+          loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, lookupHour),
+        ]);
+        resolved = hydrateEnglishStubPsalmody({
+          sections: resolved,
+          sundayW1Sections: sundayW1.sections,
+          weekdayPsalterSections: weekdayBase.sections,
+          activeHour: lookupHour,
+        });
+      }
+    }
+
+    if (resolved.length === 0) return null;
+    return {
+      sections: resolved,
+      idPrefix: `en-season-${entryId}-${lookupHour}`,
+      sourceLabel: `${entry.title} — Liturgy of the Hours (English)`,
+    };
   };
 
   try {
@@ -4845,10 +5366,10 @@ export async function resolveEnglishKpvHourSections(params: {
       }
     }
 
-    // 2. Non-Ordinary special seasons (Advent, Christmas, Lent, Triduum, Easter):
-    //    Seasonal weekdays, Sundays, Commemorations, and seasonal feasts are NOT in kpv-book-en -> return null for graceful fallback.
-    //    (Fixed Sanctorale feasts/solemnities like 03-19 St. Joseph, 03-25 Annunciation, 12-08 Immaculate Conception, 12-26..28
-    //     are checked in step 3 below when !isSeasonalOption!)
+    // 2. Non-Ordinary special seasons:
+    //    - Lent, Triduum, Easter seasonal days are not yet in kpv-book-en -> return null for graceful fallback.
+    //    - Advent & Christmas seasonal days, Christmas Octave (Dec 24 Eve–Jan 1), Holy Family, Epiphany,
+    //      Baptism, and Dec 17–24 ferias resolve directly from season-advent-christmas.json!
     const isSeasonalDay =
       isSeasonalOption ||
       isCommemorationOption ||
@@ -4860,8 +5381,22 @@ export async function resolveEnglishKpvHourSections(params: {
       displayedRankCode === 'HOLY_WEEK' ||
       displayedRankCode === 'EASTER_OCTAVE';
 
-    if (!isOrdinaryTime && isSeasonalDay) {
+    if (!isOrdinaryTime && !isAdventOrChristmas && isSeasonalDay) {
       return null;
+    }
+
+    if (
+      isAdventOrChristmas &&
+      (isSeasonalDay || isChristmasOctaveOrVigil || isLateAdventDec17To24 || isHolyFamilyDay || isEpiphanyDay || isBaptismDay)
+    ) {
+      const seasonalResolved = await resolveAdventChristmasSeasonalBase();
+      if (seasonalResolved) {
+        return finalizeEn(
+          seasonalResolved.sections,
+          seasonalResolved.idPrefix,
+          seasonalResolved.sourceLabel
+        );
+      }
     }
 
     // 2b. Vincentian Family (CM & DC) English Propers (22 celebrations from Propers_Final.pdf)
@@ -4939,7 +5474,12 @@ export async function resolveEnglishKpvHourSections(params: {
       }
 
       if (vincentianProper.kind === 'MEMORIAL_PROPER') {
-        const psalterBase = await loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour);
+        const seasonalBase = isAdventOrChristmas
+          ? await resolveAdventChristmasSeasonalBase()
+          : null;
+        const psalterBase = seasonalBase
+          ? { sections: seasonalBase.sections, label: seasonalBase.sourceLabel.replace(/\s*—.*$/, '') }
+          : await loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour);
         if (psalterBase.sections.length > 0) {
           const composed = applyVincentianEnMemorialOverlays(
             psalterBase.sections,
@@ -4958,7 +5498,7 @@ export async function resolveEnglishKpvHourSections(params: {
       }
     }
 
-    // 3. Sanctorale (97 exact MM-DD dates across sanctorale-01..12.json)
+    // 3. Sanctorale (181 General Roman Calendar MM-DD dates across sanctorale-01..12.json)
     if (!isSeasonalDay) {
       const enIndex = await loadKpvEnIndex();
       const mmKey = String(lookupMonth).padStart(2, '0');
@@ -4985,6 +5525,7 @@ export async function resolveEnglishKpvHourSections(params: {
           const targetTokens = extractTokens(`${displayedTitle ?? ''} ${displayedSlug ?? ''}`);
           const normPicked = normalizeDiacritics(picked.title ?? '');
           const pickedTokens = extractTokens(picked.title ?? '');
+          const normTargetCombined = normalizeDiacritics(`${displayedTitle ?? ''} ${displayedSlug ?? ''}`);
           const isExactKnownSlugMatch =
             (displayedSlug === 'st-vincent-de-paul' && lookupMmdd === '09-27') ||
             (displayedSlug === 'immaculate-conception' && lookupMmdd === '12-08') ||
@@ -4992,7 +5533,9 @@ export async function resolveEnglishKpvHourSections(params: {
               lookupMmdd === '03-19') ||
             (displayedSlug === 'all-saints' && lookupMmdd === '11-01') ||
             (displayedSlug === 'all-souls' && lookupMmdd === '11-02') ||
-            (displayedSlug === 'assumption' && lookupMmdd === '08-15');
+            (displayedSlug === 'assumption' && lookupMmdd === '08-15') ||
+            (lookupMmdd === '07-09' && /zhao|trieu\s*vinh|trung\s*hoa|china/i.test(normTargetCombined)) ||
+            (lookupMmdd === '01-04' && /seton|elizabeth/i.test(normTargetCombined));
           const hasOverlap =
             isExactKnownSlugMatch ||
             targetTokens.length === 0 ||
@@ -5005,15 +5548,13 @@ export async function resolveEnglishKpvHourSections(params: {
               (/memorial/i.test(picked.rankNote ?? '') &&
                 !/SOLEMNITY|FEAST/i.test(displayedRankCode));
 
-            // During non-Ordinary seasons, only use kpv-book-en Sanctorale if the entry has a full proper hour
-            // OR a real Common + proper Collect (skipping partial weekday memorials that would otherwise need Advent/Lent psalter)
             const lookupHour: LiturgicalHourType =
               activeHour === 'EVENING_PRAYER_1' && !picked.hours[activeHour]
                 ? 'EVENING_PRAYER_2'
                 : activeHour;
             const hasFullHourInEntry = isFullEnglishHour(picked.hours?.[lookupHour]);
 
-            if (isOrdinaryTime || hasFullHourInEntry || !isMemorialRank) {
+            if (isOrdinaryTime || isAdventOrChristmas || hasFullHourInEntry || !isMemorialRank) {
               const commonSlug =
                 (picked.commonRef && enIndex.commons.includes(picked.commonRef)
                   ? picked.commonRef
@@ -5025,12 +5566,24 @@ export async function resolveEnglishKpvHourSections(params: {
                   color: resolvedDay.primaryCelebration.color,
                 });
 
-              const [psalterBase, sundayW1, commonsData, ordinaryRites] = await Promise.all([
-                loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour),
-                loadEnPsalterBase(1, 0, activeHour),
-                commonSlug ? loadEnCommons().catch(() => null) : Promise.resolve(null),
-                loadEnOrdinaryRites().catch(() => null),
-              ]);
+              const [seasonalBase, rawPsalterBase, sundayW1, commonsData, ordinaryRites] =
+                await Promise.all([
+                  isAdventOrChristmas && isMemorialRank
+                    ? resolveAdventChristmasSeasonalBase()
+                    : Promise.resolve(null),
+                  loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour),
+                  loadEnPsalterBase(1, 0, activeHour),
+                  commonSlug ? loadEnCommons().catch(() => null) : Promise.resolve(null),
+                  loadEnOrdinaryRites().catch(() => null),
+                ]);
+
+              const psalterBase =
+                seasonalBase && seasonalBase.sections.length > 0
+                  ? {
+                      sections: seasonalBase.sections,
+                      label: seasonalBase.sourceLabel.replace(/\s*—.*$/, ''),
+                    }
+                  : rawPsalterBase;
 
               const commonItem = commonSlug ? commonsData?.items[commonSlug] : undefined;
               const commonLookupHour: LiturgicalHourType =
@@ -5038,11 +5591,15 @@ export async function resolveEnglishKpvHourSections(params: {
                   ? 'EVENING_PRAYER_2'
                   : activeHour;
               const commonSections = commonItem?.hours[commonLookupHour] ?? [];
+              const commonCollectSection = commonItem?.properSections?.find((s) =>
+                EN_CONCLUDING_PRAYER_RE.test((s?.title ?? '').trim())
+              );
 
               const merged = mergeEnglishMemorialOrFeastWithBase({
                 basePsalterSections: psalterBase.sections,
                 sundayW1Sections: sundayW1.sections,
                 commonSections,
+                commonCollectSection,
                 entry: picked,
                 activeHour,
                 isMemorial: isMemorialRank,
@@ -5077,8 +5634,8 @@ export async function resolveEnglishKpvHourSections(params: {
         }
       }
 
-      // 3b. Non-Roman / Vincentian Feast or Memorial during Ordinary Time -> English Common + 4-Week Psalter
-      if (isOrdinaryTime && displayedSlug !== 'seasonal-default') {
+      // 3b. Non-Roman / Vincentian Feast or Memorial during Ordinary Time, Advent, or Christmas -> English Common + Base
+      if ((isOrdinaryTime || isAdventOrChristmas) && displayedSlug !== 'seasonal-default') {
         const inferredCommon = inferCommonSlugForCelebration({
           title: displayedTitle,
           slug: displayedSlug,
@@ -5087,12 +5644,24 @@ export async function resolveEnglishKpvHourSections(params: {
         const isMemorialRank =
           /MEMORIAL/i.test(displayedRankCode) || !/SOLEMNITY|FEAST/i.test(displayedRankCode);
 
-        const [psalterBase, sundayW1, commonsData, ordinaryRites] = await Promise.all([
-          loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour),
-          loadEnPsalterBase(1, 0, activeHour),
-          inferredCommon ? loadEnCommons().catch(() => null) : Promise.resolve(null),
-          loadEnOrdinaryRites().catch(() => null),
-        ]);
+        const [seasonalBase, rawPsalterBase, sundayW1, commonsData, ordinaryRites] =
+          await Promise.all([
+            isAdventOrChristmas && isMemorialRank
+              ? resolveAdventChristmasSeasonalBase()
+              : Promise.resolve(null),
+            loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour),
+            loadEnPsalterBase(1, 0, activeHour),
+            inferredCommon ? loadEnCommons().catch(() => null) : Promise.resolve(null),
+            loadEnOrdinaryRites().catch(() => null),
+          ]);
+
+        const psalterBase =
+          seasonalBase && seasonalBase.sections.length > 0
+            ? {
+                sections: seasonalBase.sections,
+                label: seasonalBase.sourceLabel.replace(/\s*—.*$/, ''),
+              }
+            : rawPsalterBase;
 
         const commonItem = inferredCommon ? commonsData?.items[inferredCommon] : undefined;
         const commonLookupHour: LiturgicalHourType =
@@ -5116,7 +5685,7 @@ export async function resolveEnglishKpvHourSections(params: {
           );
         }
 
-        // Memorial in Ordinary Time: Psalter weekday base + Common Concluding Prayer if available
+        // Memorial: Psalter / Seasonal weekday base + Common Concluding Prayer if available
         let composed = clonePdfSections(psalterBase.sections);
         const commonCollect = commonItem?.properSections?.find((s) =>
           EN_CONCLUDING_PRAYER_RE.test((s?.title ?? '').trim())
@@ -5152,7 +5721,19 @@ export async function resolveEnglishKpvHourSections(params: {
       }
     }
 
-    // 4. Ordinary Time Sunday (Weeks 1–34) & Ordinary Time Weekday 4-Week Psalter
+    // 4. Advent / Christmas Seasonal Fallback, or Ordinary Time Sunday (Weeks 1–34) & Weekday 4-Week Psalter
+    if (isAdventOrChristmas) {
+      const seasonalResolved = await resolveAdventChristmasSeasonalBase();
+      if (seasonalResolved) {
+        return finalizeEn(
+          seasonalResolved.sections,
+          seasonalResolved.idPrefix,
+          seasonalResolved.sourceLabel
+        );
+      }
+      return null;
+    }
+
     if (!isOrdinaryTime) {
       return null;
     }
@@ -5195,19 +5776,14 @@ export function getEnglishKpvUnavailableNotice(
   if (activeHour === 'OFFICE_OF_READINGS') {
     return 'Office of Readings is not yet included in the English edition; official Vietnamese (KPV) texts are displayed for this hour.';
   }
-  if (activeHour === 'NIGHT_PRAYER') {
-    return 'Night Prayer (Compline) is not yet included in the English edition; official Vietnamese (KPV) texts are displayed for this hour.';
-  }
   const seasonNames: Record<string, string> = {
-    ADVENT: 'Advent',
-    CHRISTMAS: 'Christmas',
     LENT: 'Lent',
     TRIDUUM: 'Sacred Paschal Triduum',
     EASTER: 'Easter',
   };
   const seasonName = seasonNames[season];
   if (seasonName) {
-    return `Seasonal propers for ${seasonName} are not yet included in the English edition (which currently covers Ordinary Time 4-Week Psalter, Commons, Solemnities, and Proper of Saints); official Vietnamese (KPV) texts are displayed.`;
+    return `Seasonal propers for ${seasonName} are not yet included in the English edition (which currently covers Ordinary Time, Advent, Christmas, Compline, Commons, Solemnities, and Proper of Saints); official Vietnamese (KPV) texts are displayed.`;
   }
   return 'Liturgical texts for this hour are displayed in Vietnamese (official KPV edition) while English texts for this celebration are being prepared.';
 }
@@ -5248,7 +5824,7 @@ function classifyBilingualSlot(
     return 'GOSPEL_ANTIPHON';
   }
   if (
-    /^(?:Thánh\s+ca\s+Tin\s+Mừng|Canticle\s+of\s+(?:Zechariah|Mary)|Benedictus|Magnificat)\b/i.test(
+    /^(?:Thánh\s+ca\s+Tin\s+Mừng|Tc\s+Si-?mê-?on|Canticle\s+of\s+(?:Zechariah|Mary|Simeon)|Benedictus|Magnificat|Nunc\s+Dimittis)\b/i.test(
       title
     )
   ) {
@@ -5259,11 +5835,19 @@ function classifyBilingualSlot(
     return 'OUR_FATHER';
   }
   if (/^(?:Lời\s+nguyện|Concluding\s+Prayer|Prayer|Collect)\b/i.test(title)) return 'COLLECT';
-  if (/^(?:Kết\s+thúc|Dismissal|Conclusion)\b/i.test(title)) return 'DISMISSAL';
+  if (
+    /^(?:Kết\s+thúc|Kinh\s+Đức\s+Mẹ|Dismissal|Conclusion|Concluding\s+Blessing|Marian\s+Antiphon)\b/i.test(
+      title
+    )
+  ) {
+    return 'DISMISSAL';
+  }
 
   if (
     !passedReading.value &&
-    /^(?:Ca\s+vịnh|Tv\b|Tc\b|Thánh\s+vịnh|Psalmody|Psalm\s+\d+|Canticle\s*[–—\-])/i.test(title)
+    /^(?:Ca\s+vịnh|Tv\b|Tc\b|Thánh\s+vịnh|Psalmody|Psalm\s+\d+|Canticle\s*[–—\-]|Canticle\s+(?:[1-3]\s+)?[A-Z])/i.test(
+      title
+    )
   ) {
     psalmCounter.count += 1;
     if (psalmCounter.count === 1) return 'PSALM_1';

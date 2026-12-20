@@ -6,7 +6,9 @@ import {
   clearKpvBookEnMemoryCache,
   clearKpvBookMemoryCache,
   getEnglishKpvUnavailableNotice,
+  loadEnAdventChristmas,
   loadEnCommons,
+  loadEnCompline,
   loadEnOrdinaryRites,
   loadEnOrdinarySundays,
   loadEnPsalterWeek,
@@ -391,24 +393,34 @@ test('Bilingual VI + EN slot alignment pairs real Vietnamese and English section
   }
 });
 
-test('Graceful null fallback for Office of Readings, Night Prayer, and Advent seasonal propers while Vietnamese stays intact', async () => {
+test('Graceful null fallback for Office of Readings and Lent/Easter while Night Prayer, Advent, Christmas, and VI stay intact', async () => {
   const { restore } = installFsFetchForKpvViAndEn();
   try {
     const ordinaryDay = resolveDay('2026-07-19', '08:00');
     assert.equal(await assembleEnglishLiturgicalHour(ordinaryDay, 'OFFICE_OF_READINGS'), null);
-    assert.equal(await assembleEnglishLiturgicalHour(ordinaryDay, 'NIGHT_PRAYER'), null);
 
-    // 2026-12-18 = Advent Weekday (outside Ordinary Time English scope -> null fallback)
-    const adventDay = resolveDay('2026-12-18', '08:00');
-    const seasonalOpt = adventDay.availableOptions.find((o) => o.optionType === 'SEASONAL_WEEKDAY') ?? null;
-    assert.equal(await assembleEnglishLiturgicalHour(adventDay, 'MORNING_PRAYER', seasonalOpt), null);
+    // Night Prayer now resolves cleanly in English!
+    const compline = await assembleEnglishLiturgicalHour(ordinaryDay, 'NIGHT_PRAYER');
+    assert.ok(compline && compline.sections.length >= 6);
+    assert.match(flattenEnText(compline.sections), /Psalm 91|Nunc Dimittis|Canticle of Simeon/i);
 
-    // Informative English notices
+    // 2026-03-04 = Lent weekday (still outside current English seasonal scope -> null fallback)
+    const lentDay = resolveDay('2026-03-04', '08:00');
+    assert.equal(lentDay.season, 'LENT');
+    const lentSeasonalOpt = lentDay.availableOptions.find((o) => o.optionType === 'SEASONAL_WEEKDAY') ?? null;
+    assert.equal(await assembleEnglishLiturgicalHour(lentDay, 'MORNING_PRAYER', lentSeasonalOpt), null);
+
+    // Informative English notices (Lent/Easter & Office of Readings)
     assert.match(getEnglishKpvUnavailableNotice('OFFICE_OF_READINGS', 'ORDINARY_2'), /Office of Readings/i);
-    assert.match(getEnglishKpvUnavailableNotice('NIGHT_PRAYER', 'ORDINARY_2'), /Night Prayer/i);
-    assert.match(getEnglishKpvUnavailableNotice('MORNING_PRAYER', 'ADVENT'), /Advent/i);
+    assert.match(getEnglishKpvUnavailableNotice('MORNING_PRAYER', 'LENT'), /Lent/i);
+    assert.match(getEnglishKpvUnavailableNotice('MORNING_PRAYER', 'EASTER'), /Easter/i);
+
+    // ICEL copyright notice is present in index.json
+    const index = await loadKpvEnIndex();
+    assert.match(index.copyrightNotice ?? '', /ICEL/i);
 
     // Vietnamese Advent resolution remains 100% untouched
+    const adventDay = resolveDay('2026-12-18', '08:00');
     const viAdvent = await resolveVerbatimPdfHourSections({
       resolvedDay: adventDay,
       activeHour: 'MORNING_PRAYER',
@@ -418,6 +430,259 @@ test('Graceful null fallback for Office of Readings, Night Prayer, and Advent se
       isSeasonalOption: true,
     });
     assert.ok(viAdvent && viAdvent.sections.length >= 6);
+  } finally {
+    restore();
+  }
+});
+
+test('Expanded EN Compline + Bilingual VI/EN Night Prayer alignment works cleanly for Sunday 2026-12-20', async () => {
+  const { restore } = installFsFetchForKpvViAndEn();
+  try {
+    const complineData = await loadEnCompline();
+    assert.ok(complineData.days['0']);
+    assert.ok(complineData.days['6']);
+
+    const day = resolveDay('2026-12-20', '21:00');
+    const [viNight, enNight] = await Promise.all([
+      resolveVerbatimPdfHourSections({
+        resolvedDay: day,
+        activeHour: 'NIGHT_PRAYER',
+        displayedSlug: day.primaryCelebration.slug,
+        displayedTitle: day.primaryCelebration.title,
+        displayedRankCode: day.primaryCelebration.rankCode,
+        isSeasonalOption: true,
+      }),
+      assembleEnglishLiturgicalHour(day, 'NIGHT_PRAYER'),
+    ]);
+
+    assert.ok(viNight && viNight.sections.length >= 5);
+    assert.ok(enNight && enNight.sections.length >= 7);
+
+    const enText = flattenEnText(enNight.sections);
+    assert.match(enText, /Psalm 91/i);
+    assert.match(enText, /Canticle of Simeon|Nunc Dimittis/i);
+    assert.match(enText, /Marian Antiphon|Hail, holy Queen|Loving Mother/i);
+
+    // Bilingual pairing aligns Gospel Canticle (Nunc Dimittis) and Dismissal / Marian Antiphon cleanly
+    const viBefore = JSON.stringify(viNight.sections);
+    const bilingual = mergeBilingualViAndEnHourSections(viNight.sections, enNight.sections, 'en');
+    assert.equal(JSON.stringify(viNight.sections), viBefore);
+
+    const simeonPaired = bilingual.find(
+      (s) =>
+        /Canticle of Simeon|Nunc Dimittis/i.test(s.titleByLang?.en ?? '') &&
+        Boolean(s.blocksByLang?.vi?.length) &&
+        Boolean(s.blocksByLang?.en?.length)
+    );
+    assert.ok(simeonPaired, 'Expected Canticle of Simeon (Nunc Dimittis) to pair with VI Compline canticle');
+
+    const pairedCount = bilingual.filter(
+      (s) => Boolean(s.blocksByLang?.vi?.length && s.blocksByLang?.en?.length)
+    ).length;
+    assert.ok(pairedCount >= 6, `Expected >= 6 paired VI+EN Compline slots, got ${pairedCount}`);
+  } finally {
+    restore();
+  }
+});
+
+test('Expanded EN Advent IV Sunday (2026-12-20) resolves Morning, Midday Sext (full psalms + Collect), Evening II (O Key of David), and Night Prayer', async () => {
+  const { restore } = installFsFetchForKpvViAndEn();
+  try {
+    const seasonData = await loadEnAdventChristmas();
+    assert.ok(seasonData.entriesById['advent-w4-d0']);
+    assert.ok(seasonData.entriesById['advent-12-20']);
+
+    const day = resolveDay('2026-12-20', '08:00');
+    assert.equal(day.season, 'ADVENT');
+
+    const morning = await assembleEnglishLiturgicalHour(day, 'MORNING_PRAYER');
+    assert.ok(morning && morning.sections.length >= 8);
+    assert.match(flattenEnText(morning.sections), /Blessed be the Lord|Canticle of Zechariah/i);
+
+    const sext = await assembleEnglishLiturgicalHour(day, 'MIDDAY_SEXT');
+    assert.ok(sext && sext.sections.length >= 5);
+    const sextText = flattenEnText(sext.sections);
+    assert.match(sextText, /Psalm\s+\d+/i, 'Expected full English daytime psalms in Advent IV Sext');
+    assert.match(sextText, /Concluding Prayer/i, 'Expected Concluding Prayer in Advent IV Sext');
+    assert.equal(/Psalmody Antiphon/i.test(sextText), false, 'Placeholder stub must be hydrated');
+
+    const evening2 = await assembleEnglishLiturgicalHour(day, 'EVENING_PRAYER_2');
+    assert.ok(evening2 && evening2.sections.length >= 8);
+    const ev2Text = flattenEnText(evening2.sections);
+    assert.match(ev2Text, /O Key of David/i, 'Expected Dec 20 O-Antiphon (O Key of David) in Advent IV Evening Prayer II');
+    assert.equal(
+      /December 17:/i.test(ev2Text),
+      false,
+      '7-day O-Antiphon rubric list must be stripped and replaced by exact date O-Antiphon'
+    );
+    assert.equal(
+      /\(Canticle of Mary\)\s*Antiphon:/i.test(ev2Text),
+      false,
+      'Raw (Canticle of Mary) Antiphon: stub must be cleaned'
+    );
+  } finally {
+    restore();
+  }
+});
+
+test('Expanded EN Late Advent weekday (2026-12-18) merges Psalter psalms + post-Dec-17 Advent hymn + Dec 18 O-Antiphon & proper prayer', async () => {
+  const { restore } = installFsFetchForKpvViAndEn();
+  try {
+    const day = resolveDay('2026-12-18', '08:00');
+    const seasonalOpt = day.availableOptions.find((o) => o.optionType === 'SEASONAL_WEEKDAY') ?? null;
+
+    const morning = await assembleEnglishLiturgicalHour(day, 'MORNING_PRAYER', seasonalOpt);
+    assert.ok(morning && morning.sections.length >= 8);
+    const morningText = flattenEnText(morning.sections);
+    assert.match(morningText, /Psalm\s+\d+/i);
+    assert.match(morningText, /Canticle of Zechariah/i);
+
+    const evening = await assembleEnglishLiturgicalHour(day, 'EVENING_PRAYER_2', seasonalOpt);
+    assert.ok(evening && evening.sections.length >= 8);
+    const eveningText = flattenEnText(evening.sections);
+    assert.match(eveningText, /Psalm\s+\d+/i);
+    assert.match(eveningText, /O sacred Lord|house of Israel/i, 'Expected Dec 18 O-Antiphon (O Adonai)');
+    assert.match(eveningText, /My soul proclaims the greatness of the Lord/i);
+
+    const sext = await assembleEnglishLiturgicalHour(day, 'MIDDAY_SEXT', seasonalOpt);
+    assert.ok(sext && sext.sections.length >= 5);
+    assert.match(flattenEnText(sext.sections), /Psalm\s+\d+/i);
+  } finally {
+    restore();
+  }
+});
+
+test('Expanded EN Christmas (2026-12-25), Mary Mother of God (2027-01-01), and Epiphany (2027-01-03) have full hours and clean Midday Concluding Prayers', async () => {
+  const { restore } = installFsFetchForKpvViAndEn();
+  try {
+    for (const dateISO of ['2026-12-25', '2027-01-01', '2027-01-03'] as const) {
+      const day = resolveDay(dateISO, '08:00');
+      for (const hour of ['MORNING_PRAYER', 'MIDDAY_SEXT', 'MIDDAY_NONE', 'EVENING_PRAYER_2'] as const) {
+        const res = await assembleEnglishLiturgicalHour(day, hour);
+        assert.ok(res && res.sections.length >= 5, `Expected full EN ${hour} on ${dateISO}`);
+        const text = flattenEnText(res.sections);
+        assert.match(text, /Psalm\s+\d+/i, `Expected real psalms in EN ${hour} on ${dateISO}`);
+        assert.equal(
+          /At one of the hours/i.test(text),
+          false,
+          `Raw psalm spillover must be stripped from Concluding Prayer in EN ${hour} on ${dateISO}`
+        );
+      }
+    }
+
+    // Verify Vietnamese Christmas Day remains 100% untouched
+    const viChristmasDay = resolveDay('2026-12-25', '08:00');
+    const viChristmasMorning = await resolveVerbatimPdfHourSections({
+      resolvedDay: viChristmasDay,
+      activeHour: 'MORNING_PRAYER',
+      displayedSlug: viChristmasDay.primaryCelebration.slug,
+      displayedTitle: viChristmasDay.primaryCelebration.title,
+      displayedRankCode: viChristmasDay.primaryCelebration.rankCode,
+      isSeasonalOption: true,
+    });
+    assert.ok(viChristmasMorning && viChristmasMorning.sections.length >= 6);
+  } finally {
+    restore();
+  }
+});
+
+test('Expanded EN Sanctorale (01-04 Seton & 07-09 Martyrs of China) works in DIOCESAN while CM/DC Vincentian Propers stay 100% intact', async () => {
+  const { restore } = installFsFetchForKpvViAndEn();
+  try {
+    // 1. 07-09 St. Augustine Zhao Rong & Companions in DIOCESAN (empty properSections -> hydrated from Common of Martyrs)
+    const chinaDayDiocesan = resolveDay('2026-07-09', '08:00', 'DIOCESAN');
+    const chinaDiocesan = await resolveEnglishKpvHourSections({
+      resolvedDay: chinaDayDiocesan,
+      activeHour: 'MORNING_PRAYER',
+      branchCode: 'DIOCESAN',
+      displayedSlug: 'st-augustine-zhao-rong',
+      displayedTitle: 'Saint Augustine Zhao Rong, Priest, and Companions, Martyrs',
+      displayedRankCode: 'MEMORIAL_OPTIONAL',
+      isSeasonalOption: false,
+      sourceMonth: 7,
+      sourceDay: 9,
+    });
+    assert.ok(chinaDiocesan && chinaDiocesan.sections.length >= 8);
+    assert.match(flattenEnText(chinaDiocesan.sections), /Concluding Prayer/i);
+
+    // 2. 01-04 St. Elizabeth Ann Seton in DIOCESAN (Sanctorale during Christmas season before Epiphany)
+    const setonDayDiocesan = resolveDay('2027-01-04', '08:00', 'DIOCESAN');
+    const setonDiocesan = await resolveEnglishKpvHourSections({
+      resolvedDay: setonDayDiocesan,
+      activeHour: 'MORNING_PRAYER',
+      branchCode: 'DIOCESAN',
+      displayedSlug: 'st-elizabeth-ann-seton',
+      displayedTitle: 'Saint Elizabeth Ann Seton, Religious',
+      displayedRankCode: 'MEMORIAL_OBLIGATORY',
+      isSeasonalOption: false,
+      sourceMonth: 1,
+      sourceDay: 4,
+    });
+    assert.ok(setonDiocesan && setonDiocesan.sections.length >= 8);
+    assert.match(flattenEnText(setonDiocesan.sections), /Elizabeth Ann Seton/i);
+
+    // 3. 01-04 St. Elizabeth Ann Seton in CM keeps Propers_Final.pdf Benedictus antiphon & proper prayer
+    const setonDayCm = resolveDay('2027-01-04', '08:00', 'CM');
+    const setonCm = await resolveEnglishKpvHourSections({
+      resolvedDay: setonDayCm,
+      activeHour: 'MORNING_PRAYER',
+      branchCode: 'CM',
+      displayedSlug: 'st-elizabeth-ann-seton',
+      displayedTitle: 'Saint Elizabeth Ann Bayley Seton, Religious',
+      displayedRankCode: 'MEMORIAL_PROPER',
+      isSeasonalOption: false,
+      sourceMonth: 1,
+      sourceDay: 4,
+    });
+    assert.ok(setonCm && setonCm.sections.length >= 8);
+    assert.match(flattenEnText(setonCm.sections), /What joy to be near to my God/i);
+    assert.match(setonCm.sourceLabel, /CM & DC Proper|Vincentian Proper/i);
+
+    // 4. 05-09 St. Louise de Marillac, 09-27 St. Vincent de Paul, 11-27 Miraculous Medal in CM/DC stay 100% intact
+    const louiseDay = resolveDay('2026-05-09', '08:00', 'DC');
+    const louiseRes = await resolveEnglishKpvHourSections({
+      resolvedDay: louiseDay,
+      activeHour: 'MORNING_PRAYER',
+      branchCode: 'DC',
+      displayedSlug: 'st-louise-de-marillac',
+      displayedTitle: 'Saint Louise de Marillac, Religious',
+      displayedRankCode: 'SOLEMNITY_PROPER',
+      isSeasonalOption: false,
+      sourceMonth: 5,
+      sourceDay: 9,
+    });
+    assert.ok(louiseRes && louiseRes.sections.length >= 8);
+    assert.match(louiseRes.sourceLabel, /CM & DC Proper|Vincentian Proper/i);
+
+    const vincentDay = resolveDay('2027-09-27', '08:00', 'CM');
+    const vincentRes = await resolveEnglishKpvHourSections({
+      resolvedDay: vincentDay,
+      activeHour: 'MORNING_PRAYER',
+      branchCode: 'CM',
+      displayedSlug: 'st-vincent-de-paul',
+      displayedTitle: 'Saint Vincent de Paul, Priest',
+      displayedRankCode: 'SOLEMNITY_PROPER',
+      isSeasonalOption: false,
+      sourceMonth: 9,
+      sourceDay: 27,
+    });
+    assert.ok(vincentRes && vincentRes.sections.length >= 8);
+    assert.match(vincentRes.sourceLabel, /CM & DC Proper|Vincentian Proper/i);
+
+    const medalDay = resolveDay('2026-11-27', '08:00', 'DC');
+    const medalRes = await resolveEnglishKpvHourSections({
+      resolvedDay: medalDay,
+      activeHour: 'MORNING_PRAYER',
+      branchCode: 'DC',
+      displayedSlug: 'our-lady-miraculous-medal',
+      displayedTitle: 'The Blessed Virgin Mary of the Miraculous Medal',
+      displayedRankCode: 'FEAST_PROPER',
+      isSeasonalOption: false,
+      sourceMonth: 11,
+      sourceDay: 27,
+    });
+    assert.ok(medalRes && medalRes.sections.length >= 8);
+    assert.match(medalRes.sourceLabel, /CM & DC Proper|Vincentian Proper/i);
   } finally {
     restore();
   }

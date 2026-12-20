@@ -60,6 +60,7 @@ import {
   formatPublishErrorMessage,
   isFirestoreQuotaError,
 } from '../services/firestore-chunked-cms';
+import { shouldStartCloudTelemetryAfterBoot } from '../services/firestore-transport';
 import {
   isBootstrappedSuperAdminUser,
   resolveAdminAccessState,
@@ -498,7 +499,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
           forceFullFetch: schemaUpgradeNeeded,
         });
-        if (active && serverResult.status !== 'offline') {
+        if (active && shouldStartCloudTelemetryAfterBoot(serverResult.status)) {
           flushInitialTelemetryIfOnline();
         }
         let activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;

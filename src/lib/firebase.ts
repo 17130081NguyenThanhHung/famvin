@@ -4,12 +4,15 @@ import {
   collection,
   deleteDoc,
   deleteField,
+  disableNetwork,
   doc,
+  enableNetwork,
   getDoc,
   getDocFromServer,
   getDocs,
   getFirestore,
   increment,
+  initializeFirestore,
   limit,
   orderBy,
   query,
@@ -22,6 +25,12 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { cleanForFirestore, withTimeout } from './firestore-sanitize';
+import {
+  buildFirestoreInitSettings,
+  FIRESTORE_SHARD_FETCH_CONCURRENCY,
+  isFirestoreOfflineOrUnavailableError,
+  runWithConcurrencyLimit,
+} from '../services/firestore-transport';
 import {
   buildFirestoreUpgradeUrl,
   FIRESTORE_BATCH_MAX_OPS,
@@ -82,23 +91,45 @@ export function resetSessionReadQuotaFlag(): void {
 }
 
 const app = initializeApp(firebaseConfig);
+const isBrowserRuntime = typeof window !== 'undefined' && typeof document !== 'undefined';
 
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+function createFirestoreClient() {
+  if (isBrowserRuntime) {
+    try {
+      return initializeFirestore(
+        app,
+        buildFirestoreInitSettings(true),
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
+  }
+  return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+}
+
+export const db = createFirestoreClient();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+if (isBrowserRuntime) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    void disableNetwork(db).catch(() => {});
+  }
+  window.addEventListener('offline', () => {
+    void disableNetwork(db).catch(() => {});
+  });
+  window.addEventListener('online', () => {
+    void enableNetwork(db).catch(() => {});
+  });
+}
 
 function isBrowserOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
 function isOfflineOrUnavailableError(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const code = (error as { code?: unknown }).code;
-  const message = error instanceof Error ? error.message : String(error);
-  return (
-    code === 'unavailable' ||
-    /client is offline|could not reach cloud firestore|unavailable|network/i.test(message)
-  );
+  return isFirestoreOfflineOrUnavailableError(error);
 }
 
 export enum OperationType {
@@ -162,7 +193,11 @@ export async function testFirestoreConnection(): Promise<boolean> {
     return false;
   }
   try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
+    await withTimeout(
+      getDocFromServer(doc(db, 'test', 'connection')),
+      8_000,
+      'Cloud Firestore connection test timed out.'
+    );
     return true;
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
@@ -632,7 +667,7 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
       : [];
     const shardIds = [...mediaShardIds, ...extraShardIds];
 
-    const [categoriesSnap, saintsSnap, prayersSnap, ...shardSnaps] = await Promise.all([
+    const [categoriesSnap, saintsSnap, prayersSnap] = await Promise.all([
       getDoc(doc(db, 'prayers_categories', 'main')).catch(() => null),
       getDocs(
         query(collection(db, 'saints_records'), where('visibility', '==', 'PUBLIC'), limit(500))
@@ -640,8 +675,13 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
       getDocs(
         query(collection(db, 'prayers_items'), where('visibility', '==', 'PUBLIC'), limit(500))
       ).catch(() => null),
-      ...shardIds.map((shardId) => getDoc(doc(db, 'liturgy_config', shardId)).catch(() => null)),
     ]);
+
+    const shardSnaps = await runWithConcurrencyLimit(
+      shardIds,
+      FIRESTORE_SHARD_FETCH_CONCURRENCY,
+      (shardId) => getDoc(doc(db, 'liturgy_config', shardId)).catch(() => null)
+    );
 
     const mediaShards: Record<string, Record<string, unknown>> = {};
     const extraConfigShards: Record<string, Record<string, unknown>> = {};

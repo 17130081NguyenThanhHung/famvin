@@ -21,13 +21,81 @@ const RESPONSORY_SECTION_RE =
 const ANTIPHON_LINE_RE =
   /^(?:([IVX]+\.|[1-9]\.)\s*)?(ĐC(?:\s*\d+)?|Điệp\s+ca(?:\s*\d+)?)\s*[:.]?\s*(.*)$/i;
 
+const ROMAN_NUMERAL_PREFIX_RE =
+  /^(I{1,3}|IV|VI{0,3}|V|IX|XI{0,3}|X)\.\s*(.*)$/;
+
+const ROMAN_NUMERAL_DC_TEXT_RE =
+  /^(I{1,3}|IV|VI{0,3}|V|IX|XI{0,3}|X)\.\s*(ĐC(?:\s*\d+)?|Điệp\s+ca(?:\s*\d+)?)\s*:?\s*(.*)$/i;
+
+const ROMAN_DIVISION_STANDALONE_RE =
+  /^(I{1,3}|IV|VI{0,3}|V|IX|XI{0,3}|X)\.?$/;
+
 const GLUED_CAVINH_TV_RE = /\b(Ca\s+[Vv][iị]nh)\s*(T[Vv]\s*\d+)/g;
 
 /**
+ * Extracts a leading Roman numeral psalm division marker (e.g. "I", "II", "III", "IV", "V", "VI")
+ * from an antiphon's `label` (e.g. "I. ĐC:", "II. ĐC:") or `text` (e.g. "I. ĐC: Chúa xử tốt..."),
+ * returning the standalone Roman numeral alongside the cleaned `ĐC:` label and antiphon text.
+ */
+export function parseRomanDivisionFromAntiphon(
+  rawLabel?: string,
+  rawText?: string
+): {
+  romanNumeral: string | null;
+  antiphonLabel: string;
+  antiphonText: string;
+} {
+  let romanNumeral: string | null = null;
+  let cleanedLabel = (rawLabel ?? '').trim();
+  let cleanedText = (rawText ?? '').trim();
+
+  // 1. Check leading Roman numeral in label (e.g. "I. ĐC:", "II. ĐC 2:")
+  const labelMatch = cleanedLabel.match(ROMAN_NUMERAL_PREFIX_RE);
+  if (labelMatch) {
+    romanNumeral = labelMatch[1].toUpperCase();
+    cleanedLabel = labelMatch[2].trim();
+  }
+
+  // 2. Check leading Roman numeral + ĐC: in text (e.g. "I. ĐC: Chúa xử tốt...")
+  const textMatch = cleanedText.match(ROMAN_NUMERAL_DC_TEXT_RE);
+  if (textMatch) {
+    if (!romanNumeral) {
+      romanNumeral = textMatch[1].toUpperCase();
+    }
+    if (!cleanedLabel) {
+      cleanedLabel = textMatch[2].trim();
+    }
+    cleanedText = textMatch[3].trim();
+  }
+
+  return {
+    romanNumeral,
+    antiphonLabel: formatAntiphonLabel(cleanedLabel || 'ĐC'),
+    antiphonText: cleanedText,
+  };
+}
+
+/**
+ * Returns the clean uppercase Roman numeral (without trailing dot) if the line is a
+ * standalone psalm division marker (e.g. "I.", "II.", "III.", "IV", "V", "VI."), or null.
+ */
+export function extractStandaloneRomanDivision(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const m = trimmed.match(ROMAN_DIVISION_STANDALONE_RE);
+  return m ? m[1].toUpperCase() : null;
+}
+
+/**
  * Formats an antiphon label cleanly with a trailing colon (e.g. "ĐC" -> "ĐC:", "ĐC 1" -> "ĐC 1:").
+ * Never retains Roman numeral division prefixes ("I. ĐC:" -> "ĐC:").
  */
 export function formatAntiphonLabel(rawLabel?: string): string {
-  const cleaned = (rawLabel ?? 'ĐC').trim().replace(/[.:]+$/, '');
+  const withoutRoman = (rawLabel ?? 'ĐC')
+    .trim()
+    .replace(ROMAN_NUMERAL_PREFIX_RE, '$2')
+    .trim();
+  const cleaned = (withoutRoman || 'ĐC').replace(/[.:]+$/, '');
   if (!cleaned) return 'ĐC:';
   if (/^đc(\s*\d+)?$/i.test(cleaned)) {
     return `${cleaned.replace(/^đc/i, 'ĐC')}:`;
@@ -245,16 +313,18 @@ export function formatResponsoryBlocks(
  */
 export function splitEmbeddedAntiphon(
   text: string
-): { before: string; antiphonLabel: string; antiphonText: string } | null {
+): { before: string; romanNumeral?: string; antiphonLabel: string; antiphonText: string } | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
 
-  // Check if the entire string starts with ĐC:
+  // Check if the entire string starts with ĐC: (optionally preceded by Roman numeral I., II., III.)
   const wholeMatch = trimmed.match(ANTIPHON_LINE_RE);
   if (wholeMatch && wholeMatch[3].trim()) {
-    const prefix = wholeMatch[1] ? `${wholeMatch[1]} ` : '';
+    const roman = extractStandaloneRomanDivision(wholeMatch[1]);
+    const prefix = !roman && wholeMatch[1] ? `${wholeMatch[1]} ` : '';
     return {
       before: '',
+      ...(roman ? { romanNumeral: roman } : {}),
       antiphonLabel: formatAntiphonLabel(`${prefix}${wholeMatch[2]}`),
       antiphonText: wholeMatch[3].trim(),
     };
@@ -272,9 +342,11 @@ export function splitEmbeddedAntiphon(
   );
   if (!tailMatch || !tailMatch[3].trim()) return null;
 
-  const prefix = tailMatch[1] ? `${tailMatch[1]} ` : '';
+  const roman = extractStandaloneRomanDivision(tailMatch[1]);
+  const prefix = !roman && tailMatch[1] ? `${tailMatch[1]} ` : '';
   return {
     before,
+    ...(roman ? { romanNumeral: roman } : {}),
     antiphonLabel: formatAntiphonLabel(`${prefix}${tailMatch[2]}`),
     antiphonText: tailMatch[3].trim(),
   };
@@ -467,6 +539,11 @@ function expandParagraphText(text: string): StructuredLiturgyBlock[] {
   const cleaned = normalizeLiturgicalHeadingText(text);
   if (!cleaned) return [];
 
+  const standaloneRoman = extractStandaloneRomanDivision(cleaned);
+  if (standaloneRoman) {
+    return [{ type: 'rubric', label: 'ROMAN_DIVISION', text: standaloneRoman }];
+  }
+
   if (isLiturgicalRedHeading(cleaned)) {
     return [{ type: 'rubric', label: 'HEADING', text: cleaned }];
   }
@@ -476,6 +553,9 @@ function expandParagraphText(text: string): StructuredLiturgyBlock[] {
     const out: StructuredLiturgyBlock[] = [];
     if (antSplit.before) {
       out.push(...expandParagraphText(antSplit.before));
+    }
+    if (antSplit.romanNumeral) {
+      out.push({ type: 'rubric', label: 'ROMAN_DIVISION', text: antSplit.romanNumeral });
     }
     out.push({
       type: 'antiphon',
@@ -514,7 +594,7 @@ function markPreAntiphonEpigraphs(
   const convertRangeToEpigraphs = (startIdx: number, endIdx: number) => {
     for (let i = startIdx; i < endIdx; i++) {
       const b = out[i];
-      if (b.type === 'rubric' && b.label === 'HEADING') continue;
+      if (b.type === 'rubric' && (b.label === 'HEADING' || b.label === 'ROMAN_DIVISION')) continue;
       if (b.type === 'rubric' && b.label === 'EPIGRAPH') continue;
       if (b.type === 'verse') {
         const lines = (b.lines && b.lines.length > 0 ? b.lines : [b.text ?? '']).filter(Boolean);
@@ -574,6 +654,14 @@ export function normalizeDisplayBlocks(
 ): StructuredLiturgyBlock[] {
   const result: StructuredLiturgyBlock[] = [];
 
+  const pushRomanDivisionIfNotDup = (roman: string) => {
+    const prev = result[result.length - 1];
+    if (prev && prev.type === 'rubric' && prev.label === 'ROMAN_DIVISION' && prev.text === roman) {
+      return;
+    }
+    result.push({ type: 'rubric', label: 'ROMAN_DIVISION', text: roman });
+  };
+
   for (const block of blocks) {
     if (block.html) {
       result.push(block);
@@ -581,12 +669,27 @@ export function normalizeDisplayBlocks(
     }
 
     if (block.type === 'antiphon') {
+      const parsed = parseRomanDivisionFromAntiphon(block.label, block.text);
+      if (parsed.romanNumeral) {
+        pushRomanDivisionIfNotDup(parsed.romanNumeral);
+      }
       result.push({
         ...block,
-        label: formatAntiphonLabel(block.label),
-        text: (block.text ?? '').trim(),
+        label: parsed.antiphonLabel,
+        text: parsed.antiphonText,
       });
       continue;
+    }
+
+    if (block.type === 'rubric') {
+      const standaloneRoman =
+        block.label === 'ROMAN_DIVISION' || block.label === 'HEADING' || !block.label
+          ? extractStandaloneRomanDivision(block.text)
+          : null;
+      if (standaloneRoman) {
+        pushRomanDivisionIfNotDup(standaloneRoman);
+        continue;
+      }
     }
 
     if (block.type === 'response') {
@@ -615,6 +718,9 @@ export function normalizeDisplayBlocks(
           });
         }
         pushExtractedNotes();
+        if (peopleAnt.romanNumeral) {
+          pushRomanDivisionIfNotDup(peopleAnt.romanNumeral);
+        }
         result.push({
           type: 'antiphon',
           label: peopleAnt.antiphonLabel,
@@ -632,6 +738,9 @@ export function normalizeDisplayBlocks(
           });
         }
         pushExtractedNotes();
+        if (leaderAnt.romanNumeral) {
+          pushRomanDivisionIfNotDup(leaderAnt.romanNumeral);
+        }
         result.push({
           type: 'antiphon',
           label: leaderAnt.antiphonLabel,
@@ -710,6 +819,14 @@ export function normalizeDisplayBlocks(
         const ln = normalizeLiturgicalHeadingText(rawLine);
         if (!ln) continue;
 
+        const standaloneRoman = !isHymnSection ? extractStandaloneRomanDivision(ln) : null;
+        if (standaloneRoman) {
+          flushVerse();
+          flushAntiphon();
+          pushRomanDivisionIfNotDup(standaloneRoman);
+          continue;
+        }
+
         const isHeadingLine = isHymnSection
           ? HYMN_INTERNAL_HEADING_RE.test(ln)
           : isLiturgicalRedHeading(ln);
@@ -724,7 +841,11 @@ export function normalizeDisplayBlocks(
         if (antMatch && antMatch[3].trim()) {
           flushVerse();
           flushAntiphon();
-          const prefix = antMatch[1] ? `${antMatch[1]} ` : '';
+          const roman = extractStandaloneRomanDivision(antMatch[1]);
+          if (roman) {
+            pushRomanDivisionIfNotDup(roman);
+          }
+          const prefix = !roman && antMatch[1] ? `${antMatch[1]} ` : '';
           pendingAntiphon = {
             label: formatAntiphonLabel(`${prefix}${antMatch[2]}`),
             parts: [antMatch[3].trim()],
@@ -1362,6 +1483,10 @@ function isPsalmHeadingBlock(block: StructuredLiturgyBlock): boolean {
   return PSALM_OR_CANTICLE_CLOSURE_TITLE_RE.test(txt);
 }
 
+function isRomanDivisionBlock(block: StructuredLiturgyBlock): boolean {
+  return block.type === 'rubric' && block.label === 'ROMAN_DIVISION';
+}
+
 function splitIntoPsalmUnits(
   blocks: StructuredLiturgyBlock[]
 ): StructuredLiturgyBlock[][] {
@@ -1373,8 +1498,10 @@ function splitIntoPsalmUnits(
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
 
-    // Split before a new inline Psalm/Canticle heading if the current unit already has verses
-    if (currentHasBody && isPsalmHeadingBlock(block)) {
+    // Split before a new inline Psalm/Canticle heading or Roman numeral division (I, II, III...)
+    // if the current unit already has verses so each division closes cleanly with Doxology + ĐC:
+    // BEFORE the next division's centered Roman numeral heading.
+    if (currentHasBody && (isPsalmHeadingBlock(block) || isRomanDivisionBlock(block))) {
       units.push(current);
       current = [block];
       currentHasBody = false;
@@ -1385,7 +1512,7 @@ function splitIntoPsalmUnits(
     if (currentHasBody && block.type === 'antiphon') {
       let hasFollowingBodyBeforeHeading = false;
       for (let j = i + 1; j < blocks.length; j++) {
-        if (isPsalmHeadingBlock(blocks[j])) break;
+        if (isPsalmHeadingBlock(blocks[j]) || isRomanDivisionBlock(blocks[j])) break;
         if (isSpokenPsalmBodyBlock(blocks[j])) {
           hasFollowingBodyBeforeHeading = true;
           break;

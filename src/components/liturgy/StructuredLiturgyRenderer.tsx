@@ -4,9 +4,9 @@ import { useStudio } from '../../context/StudioContext';
 import {
   type AntiphonRef,
   enrichPsalmCanticleClosingBlocks,
-  formatAntiphonLabel,
   isLiturgicalRedHeading,
   normalizeDisplayBlocks,
+  parseRomanDivisionFromAntiphon,
 } from '../../lib/liturgy-block-format';
 import { parseSafeLiturgicalInline } from '../../services/liturgical-smart-formatter';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
@@ -76,10 +76,27 @@ function SafeInlineText({
 }
 
 /**
+ * Centered bold liturgical crimson (#8b1e24) Roman numeral psalm division header
+ * (`I`, `II`, `III`, etc.) displayed on its own line immediately above each division's `ĐC:` box.
+ */
+function RomanDivisionHeading({ numeral }: { numeral: string }) {
+  return (
+    <div
+      data-liturgy-block="roman-division"
+      className="mt-5 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[#8b1e24] dark:text-[var(--v-rubric)]"
+    >
+      {numeral}
+    </div>
+  );
+}
+
+/**
  * Unified styled antiphon card (`ĐC:` bold liturgical red label + italic body,
  * subtle cream surface + 3px liturgical red left accent bar).
  * Shared identically by opening antiphons and closing repeated antiphons across
  * Psalms, Invitatory, and Gospel Canticles (Benedictus / Magnificat / Nunc Dimittis).
+ * Automatically separates any leading Roman numeral division prefix (e.g. "I. ĐC:", "II. ĐC:")
+ * onto its own centered bold crimson line above the antiphon box.
  */
 export function AntiphonBox({
   label,
@@ -92,39 +109,42 @@ export function AntiphonBox({
   html?: string;
   showRubrics: boolean;
 }) {
-  const antLabel = formatAntiphonLabel(label);
+  const { romanNumeral, antiphonLabel, antiphonText } = parseRomanDivisionFromAntiphon(label, text);
   return (
-    <div
-      data-liturgy-block="antiphon"
-      className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
-      style={{
-        backgroundColor: 'var(--v-bg-secondary)',
-        borderTopColor: 'var(--v-border)',
-        borderRightColor: 'var(--v-border)',
-        borderBottomColor: 'var(--v-border)',
-        borderLeftColor: 'var(--v-rubric)',
-      }}
-    >
-      {html ? (
-        <SafeRichTextRenderer
-          html={html}
-          className="font-reader space-y-1.5 leading-relaxed"
-          hideRubrics={!showRubrics}
-        />
-      ) : (
-        <p className="font-reader m-0 leading-relaxed">
-          <span
-            className="font-semibold tracking-wide mr-2 not-italic"
-            style={{ color: 'var(--v-rubric)' }}
-          >
-            {antLabel}
-          </span>
-          <span className="italic">
-            <SafeInlineText text={text} showRubrics={showRubrics} />
-          </span>
-        </p>
-      )}
-    </div>
+    <>
+      {romanNumeral && <RomanDivisionHeading numeral={romanNumeral} />}
+      <div
+        data-liturgy-block="antiphon"
+        className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
+        style={{
+          backgroundColor: 'var(--v-bg-secondary)',
+          borderTopColor: 'var(--v-border)',
+          borderRightColor: 'var(--v-border)',
+          borderBottomColor: 'var(--v-border)',
+          borderLeftColor: 'var(--v-rubric)',
+        }}
+      >
+        {html ? (
+          <SafeRichTextRenderer
+            html={html}
+            className="font-reader space-y-1.5 leading-relaxed"
+            hideRubrics={!showRubrics}
+          />
+        ) : (
+          <p className="font-reader m-0 leading-relaxed">
+            <span
+              className="font-semibold tracking-wide mr-2 not-italic"
+              style={{ color: 'var(--v-rubric)' }}
+            >
+              {antiphonLabel}
+            </span>
+            <span className="italic">
+              <SafeInlineText text={antiphonText} showRubrics={showRubrics} />
+            </span>
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -276,6 +296,10 @@ function SingleBlockView({
           <span>{block.text}</span>
         </p>
       );
+    }
+
+    if (block.label === 'ROMAN_DIVISION' && block.text) {
+      return <RomanDivisionHeading numeral={block.text} />;
     }
 
     const isHeading =

@@ -73,11 +73,89 @@ test('Red heading detection recognizes Ca vịnh, Ca vinh, TV 23, Tv 94, Tc Tb 1
   assert.equal(isLiturgicalRedHeading('Chúa làm chủ trái đất cùng muôn vật muôn loài,'), false);
 });
 
-test('formatAntiphonLabel ensures ĐC: always ends with colon', () => {
+test('formatAntiphonLabel ensures ĐC: always ends with colon and strips Roman numeral prefixes', () => {
   assert.equal(formatAntiphonLabel('ĐC'), 'ĐC:');
   assert.equal(formatAntiphonLabel('ĐC:'), 'ĐC:');
   assert.equal(formatAntiphonLabel('ĐC 1'), 'ĐC 1:');
-  assert.equal(formatAntiphonLabel('I. ĐC'), 'I. ĐC:');
+  assert.equal(formatAntiphonLabel('I. ĐC'), 'ĐC:');
+  assert.equal(formatAntiphonLabel('II. ĐC:'), 'ĐC:');
+  assert.equal(formatAntiphonLabel('III. ĐC:'), 'ĐC:');
+});
+
+test('Roman numeral psalm divisions (I, II, III) are separated above ĐC: and never glued onto antiphon labels or repeated closing antiphons', () => {
+  const raw: StructuredLiturgyBlock[] = [
+    {
+      type: 'antiphon',
+      label: 'I. ĐC:',
+      text: 'Chúa xử tốt dường nào với nhà Ítraen, với những kẻ có lòng trong sạch.',
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      stanza: 1,
+      lines: ['Thật Thiên Chúa rất nhân hậu với Ítraen,', 'với những ai có tâm hồn thanh khiết.'],
+    },
+    {
+      type: 'antiphon',
+      label: 'II. ĐC:',
+      text: 'Chúng nay cười rồi mai sẽ khóc, nay chúng vui mai sẽ phải buồn.',
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      stanza: 2,
+      lines: ['Phải chăng tôi đã giữ lòng thanh sạch uổng công,', 'rửa tay sạch tội mà chẳng ích gì?'],
+    },
+    {
+      type: 'paragraph',
+      text: 'III.',
+    },
+    {
+      type: 'antiphon',
+      label: 'ĐC:',
+      text: 'Nhưng con hằng ở bên Ngài, Ngài nắm giữ tay phải con.',
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      stanza: 3,
+      lines: ['Lúc tâm hồn con cay đắng,', 'lòng dạ con quặn đau.'],
+    },
+  ];
+
+  const normalized = normalizeDisplayBlocks(raw, 'Ca vịnh · Tv 72 (73)');
+  const closed = enrichPsalmCanticleClosingBlocks(normalized, {
+    sectionTitle: 'Ca vịnh · Tv 72 (73)',
+    lang: 'vi',
+  });
+
+  // Verify no antiphon block ever retains "I. ĐC:" / "II. ĐC:" / "III. ĐC:"
+  const antiphons = closed.filter((b) => b.type === 'antiphon');
+  assert.equal(antiphons.length, 6, '3 divisions × (opening ĐC + closing ĐC) = 6 antiphons');
+  for (const ant of antiphons) {
+    assert.equal(ant.label, 'ĐC:');
+    assert.equal(/^(?:I{1,3}|IV|V)\.\s*ĐC/i.test(ant.text ?? ''), false);
+  }
+
+  // Verify standalone ROMAN_DIVISION blocks appear immediately before each opening ĐC:
+  const romanIndices = closed
+    .map((b, idx) => (b.type === 'rubric' && b.label === 'ROMAN_DIVISION' ? { idx, text: b.text } : null))
+    .filter((x): x is { idx: number; text: string | undefined } => Boolean(x));
+  assert.deepEqual(
+    romanIndices.map((r) => r.text),
+    ['I', 'II', 'III']
+  );
+
+  for (const r of romanIndices) {
+    assert.equal(closed[r.idx + 1]?.type, 'antiphon');
+    assert.equal(closed[r.idx + 1]?.label, 'ĐC:');
+  }
+
+  // Verify Unit 1 closes with Doxology + repeated ĐC: BEFORE Division II starts
+  assert.equal(closed[romanIndices[1].idx - 1]?.type, 'antiphon');
+  assert.equal(closed[romanIndices[1].idx - 2]?.type, 'doxology');
+  assert.equal(closed[romanIndices[2].idx - 1]?.type, 'antiphon');
+  assert.equal(closed[romanIndices[2].idx - 2]?.type, 'doxology');
 });
 
 test('Verse blocks preserve every poetic line break', () => {

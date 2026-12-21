@@ -118,8 +118,6 @@ import { KpvBookBrowserModal } from './KpvBookBrowserModal';
 import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
 import {
   applyFirstHourOfDayToHourItems,
-  loadFirstHourOfDay,
-  saveFirstHourOfDay,
   type FirstHourOfDay,
   type InvitatoryPsalmId,
 } from '../../data/invitatory-psalms';
@@ -319,7 +317,9 @@ export function LiturgyWorkspace({
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
   const [selectedCollectVariants, setSelectedCollectVariants] = useState<Record<string, number>>({});
   const [presiderRole, setPresiderRole] = useState<PresiderRoleOption>(() => loadPresiderRole());
-  const [firstHourOfDay, setFirstHourOfDay] = useState<FirstHourOfDay>(() => loadFirstHourOfDay());
+  const [skippedInvitatoryHours, setSkippedInvitatoryHours] = useState<
+    Partial<Record<FirstHourOfDay, boolean>>
+  >({});
   const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
 
   const handleSelectPresiderRole = (role: PresiderRoleOption) => {
@@ -327,9 +327,11 @@ export function LiturgyWorkspace({
     savePresiderRole(role);
   };
 
-  const handleSelectFirstHourOfDay = (next: FirstHourOfDay) => {
-    setFirstHourOfDay(next);
-    saveFirstHourOfDay(next);
+  const handleToggleSkipInvitatory = (hour: FirstHourOfDay) => {
+    setSkippedInvitatoryHours((prev) => ({
+      ...prev,
+      [hour]: !prev[hour],
+    }));
   };
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
   const [lectionaryResult, setLectionaryResult] = useState<LectionaryResolutionResult | null>(null);
@@ -1436,10 +1438,20 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
         effectiveSeason,
         effectiveDateISOForHour
       );
+      const isInvitatorySkippedForCurrentHour =
+        (currentHour === 'OFFICE_OF_READINGS' || currentHour === 'MORNING_PRAYER') &&
+        Boolean(skippedInvitatoryHours[currentHour]);
+      const effectiveFirstHourForInvitatory: FirstHourOfDay = isInvitatorySkippedForCurrentHour
+        ? currentHour === 'OFFICE_OF_READINGS'
+          ? 'MORNING_PRAYER'
+          : 'OFFICE_OF_READINGS'
+        : currentHour === 'OFFICE_OF_READINGS'
+          ? 'OFFICE_OF_READINGS'
+          : 'MORNING_PRAYER';
       const withInvitatory = applyFirstHourOfDayToHourItems({
         sections: withMidday,
         activeHour: currentHour,
-        firstHourOfDay,
+        firstHourOfDay: effectiveFirstHourForInvitatory,
         selectedPsalmId: effectiveInvitatoryPsalm,
         season: effectiveSeason,
         invitatoryAntiphonVi: verbatimPdfHour?.invitatoryAntiphon,
@@ -1590,7 +1602,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     prefs.bilingualEnabled,
     prefs.secondaryLanguage,
     currentHour,
-    firstHourOfDay,
+    skippedInvitatoryHours,
     verbatimPdfHour?.invitatoryAntiphon,
   ]);
 
@@ -3050,68 +3062,6 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
               );
             })()}
 
-            {(currentHour === 'OFFICE_OF_READINGS' || currentHour === 'MORNING_PRAYER') && (
-              <div
-                data-testid="first-hour-of-day-toggle"
-                className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <span
-                  className="text-xs font-semibold"
-                  style={{ color: 'var(--v-text-muted)' }}
-                >
-                  {lang === 'vi' ? 'Kinh đầu tiên trong ngày:' : 'First hour of the day:'}
-                </span>
-                <div
-                  role="group"
-                  aria-label={lang === 'vi' ? 'Kinh đầu tiên trong ngày' : 'First hour of the day'}
-                  className="inline-flex items-center rounded-lg border p-0.5 gap-0.5"
-                  style={{
-                    borderColor: 'var(--v-border)',
-                    backgroundColor: 'var(--v-bg-elevated)',
-                  }}
-                >
-                  {(
-                    [
-                      {
-                        id: 'OFFICE_OF_READINGS' as const,
-                        labelVi: 'Kinh Sách',
-                        labelEn: 'Office of Readings',
-                      },
-                      {
-                        id: 'MORNING_PRAYER' as const,
-                        labelVi: 'Kinh Sáng',
-                        labelEn: 'Morning Prayer',
-                      },
-                    ]
-                  ).map((opt) => {
-                    const isSelected = firstHourOfDay === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        data-testid={`first-hour-option-${opt.id}`}
-                        onClick={() => handleSelectFirstHourOfDay(opt.id)}
-                        className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[34px]"
-                        style={{
-                          backgroundColor: isSelected ? 'var(--v-accent)' : 'transparent',
-                          color: isSelected
-                            ? 'var(--v-accent-contrast)'
-                            : 'var(--v-text-primary)',
-                        }}
-                      >
-                        {lang === 'vi' ? opt.labelVi : opt.labelEn}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
             {showHourLoadingSkeleton ? (
               <div
                 data-testid="liturgy-hour-loading-skeleton"
@@ -3369,8 +3319,47 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                             </h3>
                           )}
                           <div
-                            className={`flex items-center justify-end gap-2${isReadingSection ? ' min-w-0' : ' shrink-0'}`}
+                            className={`flex flex-wrap items-center justify-end gap-2${isReadingSection ? ' min-w-0' : ' shrink-0'}`}
                           >
+                            {(currentHour === 'OFFICE_OF_READINGS' ||
+                              currentHour === 'MORNING_PRAYER') &&
+                              !skippedInvitatoryHours[currentHour] &&
+                              (isInvitatoryPsalmSection ||
+                                (!invitatoryPsalmSectionId && sectionIdx === 0)) && (
+                                <button
+                                  type="button"
+                                  data-testid="invitatory-skip-btn"
+                                  onClick={() => handleToggleSkipInvitatory(currentHour)}
+                                  className="px-2.5 py-1 rounded-md border text-[11px] font-medium transition-opacity hover:opacity-80"
+                                  style={{
+                                    borderColor: 'var(--v-border)',
+                                    backgroundColor: 'var(--v-bg-secondary)',
+                                    color: 'var(--v-text-muted)',
+                                  }}
+                                >
+                                  {lang === 'vi'
+                                    ? 'Thu gọn / Bỏ qua nếu đã đọc'
+                                    : 'Skip if already prayed'}
+                                </button>
+                              )}
+                            {(currentHour === 'OFFICE_OF_READINGS' ||
+                              currentHour === 'MORNING_PRAYER') &&
+                              Boolean(skippedInvitatoryHours[currentHour]) &&
+                              sectionIdx === 0 && (
+                                <button
+                                  type="button"
+                                  data-testid="invitatory-restore-btn"
+                                  onClick={() => handleToggleSkipInvitatory(currentHour)}
+                                  className="px-2.5 py-1 rounded-md border text-[11px] font-medium transition-opacity hover:opacity-80"
+                                  style={{
+                                    borderColor: 'var(--v-border)',
+                                    backgroundColor: 'var(--v-bg-secondary)',
+                                    color: 'var(--v-accent)',
+                                  }}
+                                >
+                                  {lang === 'vi' ? 'Mở lại Kinh Mời Gọi' : 'Show Invitatory'}
+                                </button>
+                              )}
                             {section.citation && !isMagnificatSection && (
                               <span
                                 data-testid={isReadingSection ? 'reading-citation' : undefined}

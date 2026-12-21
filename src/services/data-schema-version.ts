@@ -8,7 +8,7 @@
  * Firestore Cloud edits, and ensure the Vincentian CM branch default is active.
  */
 
-export const DATA_SCHEMA_VERSION = '2026.12.21.2';
+export const DATA_SCHEMA_VERSION = '2026.12.21.3';
 export const BRANCH_MIGRATION_SCHEMA_VERSION = '2026.12.17.1';
 declare const __APP_BUILD_ID__: string | undefined;
 export const APP_BUILD_ID: string =

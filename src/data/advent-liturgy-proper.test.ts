@@ -688,7 +688,7 @@ test('Decoupled Psalmody & Antiphons: All 4 Advent Sundays Morning Prayer (incl.
       '2026-12-17 Morning Prayer must include exact ĐC 3'
     );
     assert.ok(
-      dec17MpText.includes('Từ ngàn xưa Chúa Cha đã sắp đặt chương trình cứu độ dân Người. Chúng ta hãy dâng lời nguyện xin:'),
+      dec17MpText.includes('Từ ngàn xưa Chúa Cha đã sắp đặt chương trình cứu độ dân Người. Chúng ta hãy dâng lời nguyện xin :'),
       '2026-12-17 Morning Prayer must include exact Lời cầu intro'
     );
     assert.ok(

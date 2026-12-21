@@ -1493,23 +1493,23 @@ const BEFORE_EPIPHANY_MIDDAY_PROPER: Record<
   { citation: string; reading: string; responsory: string }
 > = {
   MIDDAY_TERCE: {
-    citation: 'Is 11,1-3a',
+    citation: '1 Tm 1,15',
     reading:
-      'Từ gốc tổ Giê-sê, sẽ đâm ra một nhánh nhỏ, từ cội rễ ấy, sẽ mọc lên một mầm non. Trên người này, Thần Trí Chúa sẽ ngự lại: Thần Trí khôn ngoan và minh mẫn, Thần Trí mưu lược và hùng dũng, Thần Trí hiểu biết và tôn sùng. Thần Trí sẽ làm cho Người đầy lòng kính sợ Chúa.',
+      'Đây là lời đáng tin cậy và đáng mọi người đón nhận : Đức Ki-tô Giê-su đã đến thế gian để cứu những người tội lỗi.',
     responsory:
-      'X Chúa nhớ lại ân tình và tín nghĩa. Ha-lê-lui-a. Đ Người dành cho nhà Ít-ra-en. Ha-lê-lui-a.',
+      'X Chúa nhớ lại ân tình và tín nghĩa, Ha-lê-lui-a. Đ Người dành cho nhà Ít-ra-en. Ha-lê-lui-a.',
   },
   MIDDAY_SEXT: {
-    citation: 'Is 42,1',
+    citation: 'Kh 21,23-24',
     reading:
-      'Đây là người Tôi Trung Ta nâng đỡ; đây là người Ta tuyển chọn, Ta hết lòng quý mến. Ta cho Thần Trí Ta ngự trên Người. Người sẽ làm sáng tỏ công lý trước muôn dân.',
+      'Thành thánh chẳng cần mặt trời mặt trăng chiếu sáng, vì đã có vinh quang Thiên Chúa toả rạng, và Con Chiên là ngọn đèn chiếu soi. Các dân ngoại sẽ tiến bước theo ánh sáng của thành, và vua chúa trần gian đem kho tàng vinh quang tới đó.',
     responsory:
-      'X Toàn cõi đất này đã xem thấy. Ha-lê-lui-a. Đ Ơn cứu độ của Thiên Chúa chúng ta. Ha-lê-lui-a.',
+      'X Toàn cõi đất này đã xem thấy, Ha-lê-lui-a. Đ ơn cứu độ của Thiên Chúa chúng ta. Ha-lê-lui-a.',
   },
   MIDDAY_NONE: {
-    citation: 'Is 49,6',
+    citation: '1 Ga 1,5',
     reading:
-      'Chúa đã phán với Tôi Trung Người rằng: Cắt cử ngươi làm tôi tớ lo việc phục hồi các chi tộc nhà Gia-cóp và đưa những người Ít-ra-en sống sót trở về, Ta thấy còn là quá ít. Vậy Ta sẽ đặt ngươi làm ánh sáng muôn dân, để ngươi đem ơn cứu độ của Ta đến tận cùng trái đất.',
+      'Đây là lời loan báo của Đức Giê-su Ki-tô mà chúng tôi đã nghe, và nay chúng tôi loan báo cho anh em : Thiên Chúa là ánh sáng ; nơi Người không có một chút bóng tối nào.',
     responsory:
       'X Tín nghĩa ân tình nay hội ngộ. Ha-lê-lui-a. Đ Hoà bình công lý đã giao duyên. Ha-lê-lui-a.',
   },
@@ -1570,4 +1570,496 @@ export function buildBeforeEpiphanyMiddaySections(params: {
 
   return sections;
 }
+
+// ============================================================================
+// 8. WEEKDAYS AFTER EPIPHANY (MON–SAT) & BAPTISM OF THE LORD (OOR)
+// ============================================================================
+
+const AFTER_EPIPHANY_MIDDAY_RESPONSORIES: Record<MiddayHourType, string> = {
+  MIDDAY_TERCE: 'X Người đã xuất hiện trên mặt đất Đ và sống giữa loài người.',
+  MIDDAY_SEXT:
+    'X Này muôn dân sẽ được chiêm ngưỡng Đấng Công Chính của ngươi. Đ Mọi đế vương sẽ được ngắm nhìn Đấng vinh quang hiển hách.',
+  MIDDAY_NONE:
+    'X Nào chúc tụng Chúa Trời chúng ta, muôn dân hỡi, Đ trổi vang lên lời tán dương Người.',
+};
+
+const AFTER_EPIPHANY_MIDDAY_READINGS_BY_DOW: Record<
+  number,
+  Record<MiddayHourType, { citation: string; reading: string }>
+> = {
+  // Thứ Hai sau lễ Hiển Linh (Mon)
+  1: {
+    MIDDAY_TERCE: {
+      citation: 'Đnl 4,7',
+      reading:
+        'Có dân tộc vĩ đại nào được thần minh ở gần, như Đức Chúa, Chúa chúng ta, ở gần chúng ta mỗi khi chúng ta kêu cầu Người ?',
+    },
+    MIDDAY_SEXT: {
+      citation: 'Is 12,5-6',
+      reading:
+        'Đàn ca lên mừng Chúa, vì Chúa đã thực hiện bao kỳ công : điều đó, phải cho cả địa cầu được biết. Dân Xi-on, hãy mừng rỡ reo hò, vì giữa ngươi, Đức Thánh của Ít-ra-en quả thật là vĩ đại !',
+    },
+    MIDDAY_NONE: {
+      citation: 'x. Tb 14,6-7',
+      reading:
+        'Mọi dân tộc trên toàn trái đất sẽ trở về với Thiên Chúa chân thật, và sẽ kính sợ Người. Chúng sẽ từ bỏ các ngẫu tượng của chúng. Với tấm lòng chính trực, chúng sẽ chúc tụng Thiên Chúa hằng hữu. Những người con cái Ít-ra-en được cứu thoát trong những ngày ấy và tưởng nhớ Thiên Chúa trong sự thật đều sẽ tập hợp tiến về Giê-ru-sa-lem. Những ai thành tâm yêu mến Thiên Chúa sẽ vui mừng hoan hỷ.',
+    },
+  },
+  // Thứ Ba sau lễ Hiển Linh (Tue)
+  2: {
+    MIDDAY_TERCE: {
+      citation: 'Is 45,13',
+      reading:
+        'Ta là Đấng Công Chính, Ta đã cho tôi trung của Ta xuất hiện, Ta sẽ uốn cho thẳng mọi đường nẻo Người đi. Thành trì của Ta, Người sẽ xây dựng lại, dân Ta bị lưu đày, Người sẽ phóng thích mà không đòi quà cáp hay tiền chuộc – Đức Chúa các đạo binh phán như thế.',
+    },
+    MIDDAY_SEXT: {
+      citation: 'Is 48,20',
+      reading:
+        'Hãy cất tiếng reo hò, loan tin này cho mọi người nghe, đồn ra đến tận cùng cõi đất ! Hãy nói : Đức Chúa đã chuộc Gia-cóp tôi tớ Người.',
+    },
+    MIDDAY_NONE: {
+      citation: 'Is 65,1',
+      reading:
+        'Những kẻ không hỏi Ta thì Ta đã cho gặp ; những kẻ không tìm Ta, Ta đã xuất hiện cho chúng thấy. Với chư dân chẳng kêu cầu danh Ta, Ta đã phán : “Ta đây, Ta đây này !”',
+    },
+  },
+  // Thứ Tư sau lễ Hiển Linh (Wed)
+  3: {
+    MIDDAY_TERCE: {
+      citation: '1 Tm 1,15',
+      reading:
+        'Đây là lời đáng tin cậy và đáng mọi người đón nhận : Đức Ki-tô Giê-su đã đến thế gian để cứu những người tội lỗi.',
+    },
+    MIDDAY_SEXT: {
+      citation: 'Kh 21,23-24',
+      reading:
+        'Thành thánh chẳng cần mặt trời mặt trăng chiếu sáng, vì đã có vinh quang Thiên Chúa toả rạng, và Con Chiên là ngọn đèn chiếu soi. Các dân ngoại sẽ tiến bước theo ánh sáng của thành, và vua chúa trần gian đem kho tàng vinh quang tới đó.',
+    },
+    MIDDAY_NONE: {
+      citation: '1 Ga 1,5',
+      reading:
+        'Đây là lời loan báo của Đức Giê-su Ki-tô mà chúng tôi đã nghe, và nay chúng tôi loan báo cho anh em : Thiên Chúa là ánh sáng ; nơi Người không có một chút bóng tối nào.',
+    },
+  },
+  // Thứ Năm sau lễ Hiển Linh (Thu)
+  4: {
+    MIDDAY_TERCE: {
+      citation: 'Is 2,3-4',
+      reading:
+        'Từ Xi-on, thánh luật ban xuống, từ Giê-ru-sa-lem, lời Đức Chúa phán truyền. Người sẽ đứng làm trọng tài giữa các quốc gia và phân xử cho muôn dân tộc. Họ sẽ đúc gươm đao thành cuốc thành cày, rèn giáo mác nên liềm nên hái. Dân này nước nọ sẽ không còn vung kiếm đánh nhau, và thiên hạ thôi học nghề chinh chiến.',
+    },
+    MIDDAY_SEXT: {
+      citation: 'Is 9,1',
+      reading:
+        'Đoàn dân đang lần bước giữa tối tăm đã thấy một ánh sáng huy hoàng ; đám người sống trong vùng bóng tối, nay được ánh sáng bừng lên chiếu rọi.',
+    },
+    MIDDAY_NONE: {
+      citation: 'Is 60,4-5',
+      reading:
+        'Con trai ngươi từ phương xa kéo đến, con gái ngươi được ẵm bên hông. Bấy giờ nhìn thấy thế, ngươi sẽ rạng rỡ tươi cười, lòng rộn ràng và tràn trề hoan hỷ, vì nguồn giàu sang của đại dương sẽ đổ về ngươi, của cải muôn dân sẽ tràn tới ngươi.',
+    },
+  },
+  // Thứ Sáu sau lễ Hiển Linh (Fri)
+  5: {
+    MIDDAY_TERCE: {
+      citation: 'Gr 31,7-8',
+      reading:
+        'Hãy reo hò mừng Gia-cóp, hãy vui sướng tung hô dân tộc đứng đầu chư dân ; hãy công bố, ngợi khen và nói rằng : “Lạy Đức Chúa, xin cứu độ dân Ngài là số người Ít-ra-en còn sót lại.” Này Ta dẫn chúng từ phương Bắc trở về, quy tụ chúng từ tận cùng cõi đất.',
+    },
+    MIDDAY_SEXT: {
+      citation: 'Gr 31,11-12',
+      reading:
+        'Đức Chúa đã giải thoát Gia-cóp, đã chuộc nó khỏi tay kẻ mạnh hơn nó. Chúng sẽ kéo về, reo hò trên đỉnh Xi-on, lũ lượt tiến về hưởng ân huệ Đức Chúa ban.',
+    },
+    MIDDAY_NONE: {
+      citation: 'Dcr 8,7-8',
+      reading:
+        'Này Ta cứu thoát dân Ta khỏi miền đất phương Đông cũng như miền đất phương Tây. Ta sẽ đưa chúng về cư ngụ giữa Giê-ru-sa-lem. Chúng sẽ là dân của Ta, còn Ta, Ta sẽ là Thiên Chúa của chúng, trong chân lý và công chính.',
+    },
+  },
+  // Thứ Bảy sau lễ Hiển Linh (Sat)
+  6: {
+    MIDDAY_TERCE: {
+      citation: 'Ed 20,41-42a',
+      reading:
+        'Ta sẽ vui lòng đón nhận các ngươi như hương thơm dịu ngọt, khi Ta đưa các ngươi ra khỏi chư dân và quy tụ các ngươi từ những xứ sở các ngươi bị phân tán ; nhờ các ngươi, Ta sẽ biểu dương sự thánh thiện của Ta trước mặt muôn dân. Và các ngươi sẽ nhận biết chính Ta là Đức Chúa.',
+    },
+    MIDDAY_SEXT: {
+      citation: 'Ed 34,11-12',
+      reading:
+        'Chính Ta sẽ đi tìm chiên của Ta và sẽ chăm sóc chúng. Như mục tử chăm sóc đàn chiên của mình vào ngày chiên bị tản mác, Ta cũng sẽ chăm sóc chiên của Ta như vậy ; Ta sẽ giải thoát chúng khỏi mọi nơi chúng đã bị phân tán vào ngày mây mù tăm tối.',
+    },
+    MIDDAY_NONE: {
+      citation: 'Mk 2,12',
+      reading:
+        'Hỡi Gia-cóp, Ta nhất định sẽ quy tụ toàn thể nhà ngươi, sẽ tập hợp số người Ít-ra-en còn sót lại. Ta sẽ gom chúng về một mối như đàn chiên trong ràn, như bầy súc vật giữa đồng cỏ.',
+    },
+  },
+};
+
+const AFTER_EPIPHANY_MON_VESPERS_INTERCESSIONS: PdfHourSection = {
+  id: 'after-epiphany-mon-ep2-intercessions',
+  title: 'Lời cầu',
+  blocks: [
+    {
+      type: 'paragraph',
+      text: [
+        'Chúa Ki-tô đã chiếu toả hào quang sáng chói, soi những ai ngồi trong bóng tối tử thần. Ta hãy dâng Người lời chúc tụng và cầu xin :',
+        'Chúa xuất hiện như vầng ô chính ngọ, xin soi dẫn mọi người chúng con.',
+        'Lạy Chúa Ki-tô, Chúa đã đến làm cho Giáo Hội được phát sinh, - xin cho Giáo Hội là nhiệm thể của Chúa được lớn mạnh trong tình bác ái yêu thương.',
+        'Chính tay Chúa điều khiển trời đất muôn loài, - xin cho mọi dân nước nhìn nhận quyền Chúa lãnh đạo.',
+        'Khi làm người dương thế, Chúa đã trở nên Vị Thượng Tế muôn đời, - xin cho những người phục vụ dân thánh đem hết khả năng cộng tác với Chúa trong công trình cứu độ.',
+        'Khi ngự xuống trong lòng Đức Mẹ Ma-ri-a, Chúa đã kết hợp bản tính loài người với bản tính Thiên Chúa, - xin giáng phúc cho các trinh nữ đã dâng mình cho Chúa trọn đời.',
+        'Khi kết hợp với bản tính loài người chúng con là những kẻ phải chết, Chúa đã tiêu diệt tử thần, - xin cho những người đã chết được hưởng phúc trường sinh.',
+      ].join('\n'),
+    },
+  ],
+};
+
+function cleanAfterEpiphanyCollectText(raw: string): string {
+  return raw
+    .replace(/^Lời\s+nguyện\s+thay\s+đổi\s+mỗi\s+ngày\.?\s*/i, '')
+    .replace(/^Lời\s+nguyện\.?\s*/i, '')
+    .replace(/\s*T[2-7]\s*Kinh\s+Sách\s*$/i, '')
+    .trim();
+}
+
+function getAfterEpiphanyCollectText(advent46: KpvSeasonEntry, dayOfWeek: number): string {
+  const mp = advent46.hours.MORNING_PRAYER ?? [];
+  const ep2 = advent46.hours.EVENING_PRAYER_2 ?? [];
+  const rawByDow: Record<number, string> = {
+    1: ep2[27]?.blocks?.[0]?.text || mp[36]?.blocks?.[0]?.text || '',
+    2: mp[48]?.blocks?.[0]?.text || ep2[39]?.blocks?.[0]?.text || '',
+    3: mp[58]?.blocks?.[0]?.text || ep2[53]?.blocks?.[0]?.text || '',
+    4: ep2[75]?.blocks?.[0]?.text || mp[69]?.blocks?.[0]?.text || '',
+    5: mp[80]?.blocks?.[0]?.text || ep2[79]?.blocks?.[0]?.text || '',
+    6: mp[92]?.blocks?.[0]?.text || ep2[93]?.blocks?.[0]?.text || '',
+  };
+  return (
+    cleanAfterEpiphanyCollectText(rawByDow[dayOfWeek] ?? rawByDow[1]) ||
+    'Lạy Chúa, xin chiếu giãi ánh sáng huy hoàng của Chúa vào tâm hồn chúng con. Nhờ đó, chúng con sẽ đủ sức vượt qua cuộc đời tăm tối này, mà đạt tới quê trời vĩnh cửu. Chúng con cầu xin nhờ Đức Ki-tô, Chúa chúng con.'
+  );
+}
+
+function normalizeAfterEpiphanyCollectSection(sec: PdfHourSection, id: string): PdfHourSection {
+  const rawText = (sec.blocks?.[0]?.text ?? '').trim();
+  const cleaned = cleanAfterEpiphanyCollectText(rawText);
+  return {
+    id,
+    title: 'Lời nguyện',
+    blocks: [{ type: 'paragraph', text: cleaned || rawText }],
+  };
+}
+
+export function buildAfterEpiphanyDaySections(params: {
+  advent46: KpvSeasonEntry;
+  dayOfWeek: number;
+  activeHour: LiturgicalHourType;
+  todayPsalterMiddayPsalms?: PdfHourSection[];
+}): PdfHourSection[] | null {
+  const { advent46, dayOfWeek, activeHour, todayPsalterMiddayPsalms = [] } = params;
+  if (dayOfWeek < 1 || dayOfWeek > 6) return null;
+
+  const collectText = getAfterEpiphanyCollectText(advent46, dayOfWeek);
+  const collectSection = (suffix: string): PdfHourSection => ({
+    id: `after-epiphany-d${dayOfWeek}-${suffix}-collect`,
+    title: 'Lời nguyện',
+    blocks: [{ type: 'paragraph', text: collectText }],
+  });
+
+  // 1. Midday Hours (Giờ Ba, Giờ Sáu, Giờ Chín)
+  if (
+    activeHour === 'MIDDAY_TERCE' ||
+    activeHour === 'MIDDAY_SEXT' ||
+    activeHour === 'MIDDAY_NONE'
+  ) {
+    const readingSpec = (
+      AFTER_EPIPHANY_MIDDAY_READINGS_BY_DOW[dayOfWeek] ??
+      AFTER_EPIPHANY_MIDDAY_READINGS_BY_DOW[1]
+    )[activeHour];
+    const antiphon = getMiddaySeasonalAntiphon('CHRISTMAS_AFTER_EPIPHANY', activeHour);
+    const responsory = AFTER_EPIPHANY_MIDDAY_RESPONSORIES[activeHour];
+
+    return [
+      buildStandardMiddayHymnSection(activeHour),
+      ...attachSingleMiddayAntiphon(todayPsalterMiddayPsalms, antiphon),
+      {
+        id: `after-epiphany-d${dayOfWeek}-${activeHour}-reading`,
+        title: `Lời Chúa (${readingSpec.citation})`,
+        citation: readingSpec.citation,
+        blocks: [{ type: 'paragraph', text: readingSpec.reading }],
+      },
+      {
+        id: `after-epiphany-d${dayOfWeek}-${activeHour}-resp`,
+        title: 'Xướng đáp',
+        blocks: [{ type: 'paragraph', text: responsory }],
+      },
+      collectSection(activeHour),
+      cloneSection(KET_THUC_MIDDAY_SECTION, `after-epiphany-d${dayOfWeek}-${activeHour}-ket-thuc`),
+    ];
+  }
+
+  // 2. Office of Readings (Kinh Sách) — Epiphany OOR Hymn + Post-Epiphany Psalms & Responsory + Day Collect
+  if (activeHour === 'OFFICE_OF_READINGS') {
+    const ep2 = advent46.hours.EVENING_PRAYER_2 ?? [];
+    const psalmIndicesByDow: Record<number, number[]> = {
+      1: [25],
+      2: [37],
+      3: [50, 51],
+      4: [65],
+      5: [77],
+      6: [91],
+    };
+    const psalmSections = (psalmIndicesByDow[dayOfWeek] ?? [])
+      .map((idx) => ep2[idx])
+      .filter((s): s is PdfHourSection => Boolean(s))
+      .map((s, idx) => cloneSection(s, `after-epiphany-d${dayOfWeek}-oor-ps-${idx + 1}`));
+
+    if (psalmSections.length === 0) return null;
+
+    let responsoryText = '';
+    if (dayOfWeek === 1) {
+      responsoryText =
+        'X Vào thời sau hết này, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử.\nĐ Thiên Chúa đã nhờ Người mà dựng nên vũ trụ.';
+    } else if (dayOfWeek === 2) {
+      responsoryText =
+        'X Tôi đã thấy Thần Khí tựa chim câu từ trời xuống và ngự trên Người.\nĐ Tôi đã thấy nên xin chứng thực : chính Người là Con Thiên Chúa.';
+    } else {
+      const respIdxByDow: Record<number, number> = { 3: 52, 4: 66, 5: 78, 6: 92 };
+      const respSec = ep2[respIdxByDow[dayOfWeek]];
+      responsoryText = (respSec?.blocks?.[0]?.text ?? '').trim();
+    }
+
+    const sections: PdfHourSection[] = [
+      cloneSection(STANDARD_GIAO_DAU_OOR, `after-epiphany-d${dayOfWeek}-oor-giao-dau`),
+      extractEpiphanyOorHymn(advent46),
+      ...psalmSections,
+    ];
+    if (responsoryText) {
+      sections.push({
+        id: `after-epiphany-d${dayOfWeek}-oor-resp`,
+        title: 'Xướng đáp',
+        blocks: [{ type: 'paragraph', text: responsoryText }],
+      });
+    }
+    sections.push(collectSection('oor'));
+    return sections;
+  }
+
+  // 3. Morning Prayer (Kinh Sáng) — Mon..Sat (dow 1..6)
+  if (activeHour === 'MORNING_PRAYER') {
+    const mp = advent46.hours.MORNING_PRAYER ?? [];
+    const sliceByDow: Record<number, [number, number]> = {
+      1: [25, 37],
+      2: [37, 49],
+      3: [49, 59],
+      4: [59, 70],
+      5: [70, 81],
+      6: [81, 93],
+    };
+    const range = sliceByDow[dayOfWeek];
+    if (!range) return null;
+    const rawSlice = cloneSections(mp.slice(range[0], range[1]));
+    if (rawSlice.length === 0) return null;
+
+    const out: PdfHourSection[] = [];
+    for (let i = 0; i < rawSlice.length; i++) {
+      const sec = rawSlice[i];
+      const title = (sec.title ?? '').trim();
+
+      // Mon (dow=1): strip stray "2- " day-number prefix from Benedictus antiphon
+      if (dayOfWeek === 1 && /^tc\s+tin\s+mừng/i.test(title) && sec.blocks[0]?.lines?.[0]) {
+        sec.blocks[0] = {
+          ...sec.blocks[0],
+          lines: [
+            sec.blocks[0].lines[0].replace(/^2\s*[-–.]\s*/, ''),
+            ...sec.blocks[0].lines.slice(1),
+          ],
+        };
+      }
+
+      // Wed (dow=3): MP[57] Benedictus has stanza 12 = Lời cầu and stanza 11 tail = "Lời cầu thay đổi mỗi ngày."
+      if (
+        dayOfWeek === 3 &&
+        /thánh\s+ca\s+tin\s+mừng.*chúc\s+tụng/i.test(title) &&
+        sec.blocks.length >= 13
+      ) {
+        const lastBlock = sec.blocks[sec.blocks.length - 1];
+        const prevBlock = sec.blocks[sec.blocks.length - 2];
+        const lastLines = Array.isArray(lastBlock?.lines) ? lastBlock.lines : [];
+        if (lastLines.some((ln) => /Ngôi Lời hằng hữu/i.test(ln))) {
+          const cleanPrev =
+            prevBlock && Array.isArray(prevBlock.lines)
+              ? {
+                  ...prevBlock,
+                  lines: prevBlock.lines.filter(
+                    (ln) => !/^Lời\s+cầu\s+thay\s+đổi\s+mỗi\s+ngày\.?$/i.test(ln.trim())
+                  ),
+                }
+              : prevBlock;
+          out.push({
+            ...sec,
+            blocks: [...sec.blocks.slice(0, sec.blocks.length - 2), cleanPrev],
+          });
+          out.push({
+            id: 'after-epiphany-d3-mp-intercessions',
+            title: 'Lời cầu',
+            blocks: [
+              {
+                type: 'paragraph',
+                text: lastLines.join(' ').replace(/\s+/g, ' ').trim(),
+              },
+            ],
+          });
+          continue;
+        }
+      }
+
+      // Thu (dow=4): MP[68] ("Thánh ca Benedictus") actually contains Lời cầu, omitting Benedictus body
+      if (dayOfWeek === 4 && /^thánh\s+ca\s+benedictus$/i.test(title)) {
+        const cleanBenedictus = mp[34] ? cloneSection(mp[34], 'after-epiphany-d4-mp-benedictus') : null;
+        if (cleanBenedictus) {
+          out.push(cleanBenedictus);
+        }
+        const intercLines = sec.blocks
+          .flatMap((b) => (Array.isArray(b.lines) ? b.lines : b.text ? [b.text] : []))
+          .filter((ln) => !/^Lời\s+cầu\s+thay\s+đổi\s+mỗi\s+ngày\.?$/i.test(ln.trim()));
+        if (intercLines.length > 0) {
+          out.push({
+            id: 'after-epiphany-d4-mp-intercessions',
+            title: 'Lời cầu',
+            blocks: [{ type: 'paragraph', text: intercLines.join(' ').replace(/\s+/g, ' ').trim() }],
+          });
+        }
+        continue;
+      }
+
+      // Fri (dow=5): MP[75] (Tv 147) has stanza 6 = "Lời Chúa thay đổi mỗi ngày.(Is 45,22-24)..."
+      if (dayOfWeek === 5 && /^tv\s+147/i.test(title) && sec.blocks.length >= 2) {
+        const lastBlock = sec.blocks[sec.blocks.length - 1];
+        const lastLines = Array.isArray(lastBlock?.lines) ? lastBlock.lines : [];
+        if (lastLines.length > 0 && /^Lời\s+Chúa\s+thay\s+đổi/i.test(lastLines[0].trim())) {
+          const citMatch = lastLines[0].match(/\(([^)]+)\)/);
+          const citation = citMatch ? citMatch[1].trim() : 'Is 45,22-24';
+          out.push({
+            ...sec,
+            blocks: sec.blocks.slice(0, sec.blocks.length - 1),
+          });
+          out.push({
+            id: 'after-epiphany-d5-mp-reading',
+            title: `Lời Chúa (${citation})`,
+            citation,
+            blocks: [
+              {
+                type: 'paragraph',
+                text: lastLines.slice(1).join(' ').replace(/\s+/g, ' ').trim(),
+              },
+            ],
+          });
+          continue;
+        }
+      }
+
+      // Clean "Kinh Lạy Cha" collect wrappers -> clean "Lời nguyện"
+      if (
+        /^kinh\s+lạy\s+cha$/i.test(title) ||
+        /^lời\s+nguyện/i.test(title)
+      ) {
+        out.push(normalizeAfterEpiphanyCollectSection(sec, `after-epiphany-d${dayOfWeek}-mp-collect`));
+        continue;
+      }
+
+      out.push(sec);
+    }
+
+    if (!out.some((s) => /^kết\s+thúc/i.test((s.title ?? '').trim()))) {
+      out.push(cloneSection(KET_THUC_MAJOR_SECTION, `after-epiphany-d${dayOfWeek}-mp-ket-thuc`));
+    }
+    return out;
+  }
+
+  // 4. Evening Prayer II (Kinh Chiều) — Mon..Fri (dow 1..5)
+  if (activeHour === 'EVENING_PRAYER_2' && dayOfWeek >= 1 && dayOfWeek <= 5) {
+    const ep2 = advent46.hours.EVENING_PRAYER_2 ?? [];
+    const sliceByDow: Record<number, [number, number]> = {
+      1: [28, 36],
+      2: [40, 49],
+      3: [54, 64],
+      4: [67, 76],
+      5: [80, 90],
+    };
+    const range = sliceByDow[dayOfWeek];
+    if (!range) return null;
+    const rawSlice = cloneSections(ep2.slice(range[0], range[1]));
+    if (rawSlice.length === 0) return null;
+
+    const out: PdfHourSection[] = [
+      cloneSection(STANDARD_GIAO_DAU_EP, `after-epiphany-d${dayOfWeek}-ep2-giao-dau`),
+    ];
+    for (const sec of rawSlice) {
+      const title = (sec.title ?? '').trim();
+      if (/^kinh\s+lạy\s+cha$/i.test(title) || /^lời\s+nguyện/i.test(title)) {
+        // Mon (dow=1) EP2 is missing Lời cầu in raw PDF JSON — inject canonical verbatim intercessions right before Collect
+        if (dayOfWeek === 1 && !out.some((s) => /^lời\s+cầu/i.test((s.title ?? '').trim()))) {
+          out.push(cloneSection(AFTER_EPIPHANY_MON_VESPERS_INTERCESSIONS));
+        }
+        out.push(normalizeAfterEpiphanyCollectSection(sec, `after-epiphany-d${dayOfWeek}-ep2-collect`));
+        continue;
+      }
+      out.push(sec);
+    }
+
+    if (!out.some((s) => /^kết\s+thúc/i.test((s.title ?? '').trim()))) {
+      out.push(cloneSection(KET_THUC_MAJOR_SECTION, `after-epiphany-d${dayOfWeek}-ep2-ket-thuc`));
+    }
+    return out;
+  }
+
+  return null;
+}
+
+export function buildBaptismOfLordDaySections(params: {
+  advent46: KpvSeasonEntry;
+  activeHour: LiturgicalHourType;
+}): PdfHourSection[] | null {
+  const { advent46, activeHour } = params;
+  if (activeHour !== 'OFFICE_OF_READINGS') return null;
+
+  const oor = advent46.hours.OFFICE_OF_READINGS ?? [];
+  if (oor.length < 10) return null;
+
+  const epiphanyHymn = extractEpiphanyOorHymn(advent46);
+  const baptismAltHymn = oor[5];
+  const hymnWithAlt: PdfHourSection =
+    baptismAltHymn && Array.isArray(baptismAltHymn.blocks) && baptismAltHymn.blocks.length > 0
+      ? {
+          ...epiphanyHymn,
+          id: 'baptism-oor-hymn',
+          alternativeBlocks: [
+            {
+              label: 'Thuở Gio-an thi hành sứ mệnh (Thánh thi Lễ Chịu Phép Rửa)',
+              blocks: baptismAltHymn.blocks.map((b) => ({
+                ...b,
+                ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+              })),
+            },
+          ],
+        }
+      : { ...epiphanyHymn, id: 'baptism-oor-hymn' };
+
+  const baptismCollect = advent46.hours.MORNING_PRAYER?.[105];
+  const sections: PdfHourSection[] = [
+    cloneSection(STANDARD_GIAO_DAU_OOR, 'baptism-oor-giao-dau'),
+    hymnWithAlt,
+    ...cloneSections(oor.slice(6, 10)),
+  ];
+  if (baptismCollect) {
+    sections.push({
+      ...cloneSection(baptismCollect, 'baptism-oor-collect'),
+      title: 'Lời nguyện',
+    });
+  }
+  return sections;
+}
+
 

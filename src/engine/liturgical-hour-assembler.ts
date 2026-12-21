@@ -727,14 +727,99 @@ export function composeSaintHourWithPsalterPsalmody(
       : activeHour;
   const properHour = sanctoraleEntry?.hours?.[lookupHour] ?? [];
 
+const STUB_PSALMODY_REF_RE = /^Ca\s+vịnh\s+(?:tuần\s+I|lấy\s+Phần\s+Chung)/i;
+const PSALM_OPENING_SPLIT_RE =
+  /\s+(?:Lạy\s+Thiên\s+Chúa,\s+Ngài\s+là\s+Chúa\s+con\s+thờ|Chúc\s+tụng\s+Chúa\s+đi,\s+mọi\s+công\s+trình|Hát\s+lên\s+mừng\s+Chúa)\b/i;
+
+function isStubPsalmodySection(sec: PdfHourSection | null | undefined): boolean {
+  if (!sec) return false;
+  const title = (sec.title ?? '').trim();
+  if (STUB_PSALMODY_REF_RE.test(title)) return true;
+  const firstText = (sec.blocks?.[0]?.text ?? '').trim();
+  return STUB_PSALMODY_REF_RE.test(firstText);
+}
+
+function isStubProperHour(
+  properHour: PdfHourSection[] | undefined,
+  activeHour: LiturgicalHourType
+): boolean {
+  if (!Array.isArray(properHour) || properHour.length === 0) return false;
+  if (
+    activeHour === 'MORNING_PRAYER' ||
+    activeHour === 'EVENING_PRAYER_1' ||
+    activeHour === 'EVENING_PRAYER_2'
+  ) {
+    if (properHour.some((sec) => isStubPsalmodySection(sec))) return true;
+    const hasReading = properHour.some((s) => READING_TITLE_RE.test((s?.title ?? '').trim()));
+    const hasIntercessions = properHour.some((s) =>
+      INTERCESSIONS_TITLE_RE.test((s?.title ?? '').trim())
+    );
+    if (properHour.length < 4 && !hasReading && !hasIntercessions) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function extractNumberedStubAntiphons(
+  properHour: PdfHourSection[] | undefined
+): [string, string, string] | null {
+  if (!Array.isArray(properHour)) return null;
+  const found: Partial<Record<1 | 2 | 3, string>> = {};
+  for (const sec of properHour) {
+    if (!isStubPsalmodySection(sec)) continue;
+    for (const blk of sec.blocks ?? []) {
+      if (blk.type === 'paragraph' && typeof blk.text === 'string') {
+        const m = blk.text.trim().match(/^([1-3])\s+(.+)$/);
+        if (m) {
+          const num = Number(m[1]) as 1 | 2 | 3;
+          const antPart = m[2].split(PSALM_OPENING_SPLIT_RE)[0].replace(/\s+/g, ' ').trim();
+          if (antPart && !found[num]) {
+            found[num] = antPart;
+          }
+        }
+      } else if (blk.type === 'verse' && Array.isArray(blk.lines)) {
+        let activeNum: (1 | 2 | 3) | null = null;
+        let parts: string[] = [];
+        const flush = () => {
+          if (activeNum && parts.length > 0 && !found[activeNum]) {
+            found[activeNum] = parts.join(' ').replace(/\s+/g, ' ').trim();
+          }
+          activeNum = null;
+          parts = [];
+        };
+        for (const rawLine of blk.lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+          const m = line.match(/^([1-3])\s+(.+)$/);
+          if (m) {
+            flush();
+            activeNum = Number(m[1]) as 1 | 2 | 3;
+            parts = [m[2].trim()];
+          } else if (activeNum) {
+            parts.push(line);
+          }
+        }
+        flush();
+      }
+    }
+  }
+  if (found[1] && found[2] && found[3]) {
+    return [found[1], found[2], found[3]];
+  }
+  return null;
+}
+
   // 0. If the Sanctorale entry already supplies a FULL proper hour with psalm verses
   //    (e.g. Solemnities like 08/12 Immaculate Conception, 19/03 St. Joseph, 01/11 All Saints, 24/11 Vietnamese Martyrs,
   //     or Feasts of the Lord / Major Feasts with proper psalms), honor it directly for SOLEMNITY/FEAST_LORD/FEAST_SAINT.
+  const properIsStub = isStubProperHour(properHour, activeHour);
   const properPsalmIndexSet = new Set(
     Array.isArray(properHour) ? findPsalmodySectionIndices(properHour) : []
   );
   const properHourHasFullPsalms =
     Array.isArray(properHour) &&
+    !properIsStub &&
     properHour.some(
       (sec, idx) =>
         properPsalmIndexSet.has(idx) &&
@@ -746,6 +831,7 @@ export function composeSaintHourWithPsalterPsalmody(
     Array.isArray(properHour) &&
     properHour.length >= 2 &&
     properHourHasFullPsalms &&
+    !properIsStub &&
     assemblyMode !== 'MEMORIAL_FULL'
   ) {
     return cloneSections(properHour);
@@ -754,11 +840,48 @@ export function composeSaintHourWithPsalterPsalmody(
   // 1. Start from the matched Common of Saints for the hour (never from Advent/Seasonal Weekday!)
   let composed = cloneSections(commonSections);
 
+  // Trim any leaked next-Common tail from PDF extraction (e.g. THANH_TONG_DO EP2 leaking "Phần Chung Thánh Trinh Nữ")
+  const leakedNextCommonIdx = composed.findIndex(
+    (sec) =>
+      Array.isArray(sec?.blocks) &&
+      sec.blocks.some((b) => typeof b?.text === 'string' && /^Phần\s+Chung\s+/i.test(b.text.trim()))
+  );
+  if (leakedNextCommonIdx > 0) {
+    composed = composed.slice(0, leakedNextCommonIdx);
+  }
+
   // Special handling when a Common has sparse/empty sections for Midday Sext/None (e.g. THANH_TU_DAO)
   if (isMidday && composed.length < 2 && psalterSections.length > 0) {
     composed = cloneSections(psalterSections);
   } else if (composed.length === 0 && psalterSections.length > 0) {
     composed = cloneSections(psalterSections);
+  }
+
+  // Preserve Common single Midday antiphon for Feasts/Solemnities before swapping weekday psalms
+  // and before seasonal midday hymn priority overwrites the Common hymn section.
+  let commonSingleMiddayAntiphon: string | null = null;
+  if (
+    isMidday &&
+    (assemblyMode === 'FEAST_SAINT' || assemblyMode === 'FEAST_LORD' || assemblyMode === 'SOLEMNITY')
+  ) {
+    for (const sec of composed) {
+      const antBlk = (sec?.blocks ?? []).find((b) => b?.type === 'antiphon' && b.text?.trim());
+      if (antBlk?.text?.trim()) {
+        let antText = antBlk.text.trim();
+        if (season !== 'EASTER') {
+          antText = antText.replace(/\s*\(H\)\s*/gi, '').trim();
+        }
+        commonSingleMiddayAntiphon = antText;
+        break;
+      }
+    }
+    if (commonSingleMiddayAntiphon) {
+      composed = composed.map((sec) =>
+        HYMN_TITLE_RE.test((sec?.title ?? '').trim())
+          ? { ...sec, blocks: (sec.blocks ?? []).filter((b) => b?.type !== 'antiphon') }
+          : sec
+      );
+    }
   }
 
   // Normalize Office of Readings (Kinh Sách): Commons only store Hymn + 3 Psalms + Responsory.
@@ -850,9 +973,16 @@ export function composeSaintHourWithPsalterPsalmody(
   }
 
   // 2. CORE RUBRIC: Swap Ca vịnh (Psalmody) to Weekday 4-Week Psalter for MEMORIAL_FULL & FEAST_SAINT
-  //    (while keeping Giáo đầu + Tv 94 Invitatory, Thánh thi, Bài đọc ngắn, Xướng đáp, Tc Tin Mừng, Lời cầu from Common!)
+  //    (unless a Feast explicitly references Sunday W1 or Common psalmody, e.g. St. Andrew MP/EP2,
+  //     in which case the Common already holds the canonical Sunday W1 / Common of Apostles psalms!)
+  const properUsesSundayOrCommonPsalmody =
+    assemblyMode === 'FEAST_SAINT' &&
+    Array.isArray(properHour) &&
+    properHour.some((sec) => isStubPsalmodySection(sec));
+
   const shouldUseWeekdayPsalterPsalmody =
-    assemblyMode === 'MEMORIAL_FULL' || assemblyMode === 'FEAST_SAINT';
+    assemblyMode === 'MEMORIAL_FULL' ||
+    (assemblyMode === 'FEAST_SAINT' && !properUsesSundayOrCommonPsalmody);
 
   if (shouldUseWeekdayPsalterPsalmody && psalterSections.length > 0) {
     const weekdayPsalms = extractHourPsalmodySections(psalterSections, activeHour);
@@ -877,12 +1007,40 @@ export function composeSaintHourWithPsalterPsalmody(
     }
   }
 
+  // Apply Common single Midday antiphon to the swapped weekday psalms (stripping Ordinary Time weekday antiphons)
+  if (isMidday && commonSingleMiddayAntiphon) {
+    const middayPsalmIndices = findPsalmodySectionIndices(composed);
+    if (middayPsalmIndices.length > 0) {
+      const firstPsalmIdx = middayPsalmIndices[0];
+      const psalmIdxSet = new Set(middayPsalmIndices);
+      composed = composed.map((sec, idx) => {
+        if (!psalmIdxSet.has(idx)) return sec;
+        const withoutAnts = (sec.blocks ?? []).filter((b) => b?.type !== 'antiphon');
+        if (idx === firstPsalmIdx) {
+          return {
+            ...sec,
+            blocks: [
+              {
+                type: 'antiphon' as const,
+                role: 'ALL' as const,
+                label: 'ĐC:',
+                text: commonSingleMiddayAntiphon,
+              },
+              ...withoutAnts,
+            ],
+          };
+        }
+        return { ...sec, blocks: withoutAnts };
+      });
+    }
+  }
+
   // 3. Apply Tier 1 Proper Psalmody Antiphons ONLY for Solemnity / Feast that specifies 3 proper psalm antiphons
   const properFeastPsalmAntiphons =
     (assemblyMode === 'SOLEMNITY' || assemblyMode === 'FEAST_LORD' || assemblyMode === 'FEAST_SAINT') &&
     Array.isArray(properHour) &&
     isPsalmodyHour(activeHour)
-      ? extractAntiphonsFromSections(properHour)
+      ? (extractNumberedStubAntiphons(properHour) ?? extractAntiphonsFromSections(properHour))
       : null;
 
   if (properFeastPsalmAntiphons) {
@@ -896,6 +1054,7 @@ export function composeSaintHourWithPsalterPsalmody(
   // 4. Overlay any Proper non-psalmody sections from the Sanctorale entry (Hymn, Reading, Responsory, Intercessions)
   if (Array.isArray(properHour) && properHour.length > 0) {
     for (const sec of properHour) {
+      if (isStubPsalmodySection(sec)) continue;
       const title = (sec?.title ?? '').trim();
       if (!title || !Array.isArray(sec.blocks) || sec.blocks.length === 0) continue;
       if (isPsalmodySectionTitle(title)) continue;
@@ -929,7 +1088,11 @@ export function composeSaintHourWithPsalterPsalmody(
 
     // Apply Proper Gospel Canticle Antiphon (Benedictus / Magnificat) if present in properHour
     const properAntiphonBlocks = properHour
-      .filter((_sec, idx) => !(properFeastPsalmAntiphons && properPsalmIndexSet.has(idx)))
+      .filter(
+        (sec, idx) =>
+          !isStubPsalmodySection(sec) &&
+          !(properFeastPsalmAntiphons && properPsalmIndexSet.has(idx))
+      )
       .flatMap((sec) =>
         (Array.isArray(sec?.blocks) ? sec.blocks : []).filter((b) => b?.type === 'antiphon')
       );

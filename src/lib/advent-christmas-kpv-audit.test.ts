@@ -12,6 +12,7 @@ import {
   CHRISTMAS_MIDDAY_HYMN_STANZAS,
   applyMiddaySupplementsToHourItems,
 } from '../data/hour-supplements';
+import { applyMiddayPsalmodyRulesToHourItems } from '../data/midday-psalmody-rules';
 import { computeSeasonalContext } from '../engine/easter-calendar';
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import {
@@ -407,7 +408,7 @@ test('Audit Group 5 — Strong-Season Memorials (14/12 St. John of the Cross, 02
     assert.ok(jan2Sext.res);
     const t02Sext = flattenVi(jan2Sext.res.sections);
     assert.match(t02Sext, /Ngày tới lúc thật huy hoàng rực rỡ/i);
-    assert.match(t02Sext, /Is\s*42,1/i, '02/01 Sext must use Christmas seasonal reading Is 42,1');
+    assert.match(t02Sext, /Kh\s*21,23-24/i, '02/01 Sext must use Christmas seasonal reading Kh 21,23-24');
   } finally {
     restore();
   }
@@ -449,10 +450,228 @@ test('Scope Guardrails — BRANCH_MIGRATION_SCHEMA_VERSION untouched, DATA_SCHEM
   clearKpvBookMemoryCache();
   try {
     assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
-    assert.equal(DATA_SCHEMA_VERSION, '2026.12.20.4');
+    assert.equal(DATA_SCHEMA_VERSION, '2026.12.21.3');
 
     const enRes = await resolveHour('2026-09-27', 'MORNING_PRAYER', { lang: 'en' });
     assert.ok(enRes.res && enRes.res.sections.length > 0, 'English EN KPV loader must stay intact');
+  } finally {
+    restore();
+  }
+});
+
+test('Batch 1 Root Cause 1 — Post-Epiphany Weekdays (2027-01-04..09) & Baptism of the Lord (2027-01-10 OOR)', async () => {
+  const restore = installPublicFetchMock();
+  clearKpvBookMemoryCache();
+  try {
+    // Post-Epiphany Midday: exact 3 Post-Epiphany antiphons, proper Mon–Sat readings, responsories, no Ordinary W2 fallback
+    const middayExpectations: Array<{
+      dateISO: string;
+      terce: RegExp;
+      sext: RegExp;
+      none: RegExp;
+    }> = [
+      { dateISO: '2027-01-04', terce: /Đnl\s*4,7/i, sext: /Is\s*12,5-6/i, none: /Tb\s*14,6-7/i },
+      { dateISO: '2027-01-05', terce: /Is\s*45,13/i, sext: /Is\s*48,20/i, none: /Is\s*65,1/i },
+      { dateISO: '2027-01-06', terce: /1\s*Tm\s*1,15/i, sext: /Kh\s*21,23-24/i, none: /1\s*Ga\s*1,5/i },
+      { dateISO: '2027-01-07', terce: /Is\s*2,3-4/i, sext: /Is\s*9,1/i, none: /Is\s*60,4-5/i },
+      { dateISO: '2027-01-08', terce: /Gr\s*31,7-8/i, sext: /Gr\s*31,11-12/i, none: /Dcr\s*8,7-8/i },
+      { dateISO: '2027-01-09', terce: /Ed\s*20,41-42a/i, sext: /Ed\s*34,11-12/i, none: /Mk\s*2,12/i },
+    ];
+
+    const expectedAntByHour = {
+      MIDDAY_TERCE: /Mầu nhiệm được giấu kín từ bao đời/i,
+      MIDDAY_SEXT: /Đức Ki-tô đã đến loan tin mừng hoà bình/i,
+      MIDDAY_NONE: /Ta đã đặt ngươi làm ánh sáng muôn dân/i,
+    } as const;
+
+    for (const row of middayExpectations) {
+      for (const [hour, readingRe] of [
+        ['MIDDAY_TERCE', row.terce],
+        ['MIDDAY_SEXT', row.sext],
+        ['MIDDAY_NONE', row.none],
+      ] as const) {
+        const { resolvedDay, res } = await resolveHour(row.dateISO, hour, { isSeasonalOption: true });
+        assert.ok(res, `${row.dateISO} ${hour} must resolve`);
+        const styled = applyMiddayPsalmodyRulesToHourItems(res.sections, {
+          activeHour: hour,
+          season: resolvedDay.season,
+          christmasSubPeriod: computeSeasonalContext(row.dateISO).christmasSubPeriod,
+          rankCode: resolvedDay.primaryCelebration?.rankCode,
+          celebrationSlug: resolvedDay.primaryCelebration?.slug,
+        });
+        const txt = flattenVi(styled);
+        assert.match(txt, expectedAntByHour[hour], `${row.dateISO} ${hour} must use Post-Epiphany antiphon`);
+        assert.match(txt, readingRe, `${row.dateISO} ${hour} must use proper reading ${readingRe}`);
+        assert.doesNotMatch(txt, /1\s*Cr\s*12|Đnl\s*1,16/i, `${row.dateISO} ${hour} must NOT leak Ordinary W2`);
+        assert.ok(
+          styled.some((s) => /^lời nguyện/i.test((s.titleByLang.vi ?? '').trim())),
+          `${row.dateISO} ${hour} must include Lời nguyện`
+        );
+      }
+    }
+
+    // Post-Epiphany OOR: Mon 01-04 & Tue 01-05 exact responsories & Epiphany hymn
+    const jan4Oor = await resolveHour('2027-01-04', 'OFFICE_OF_READINGS', { isSeasonalOption: true });
+    assert.ok(jan4Oor.res);
+    const t4Oor = flattenVi(jan4Oor.res.sections);
+    assert.match(t4Oor, /Ba hiền sĩ thoạt nhìn Con Trẻ/i);
+    assert.match(t4Oor, /Vào thời sau hết này/i);
+
+    const jan5Oor = await resolveHour('2027-01-05', 'OFFICE_OF_READINGS', { isSeasonalOption: true });
+    assert.ok(jan5Oor.res);
+    const t5Oor = flattenVi(jan5Oor.res.sections);
+    assert.match(t5Oor, /Ba hiền sĩ thoạt nhìn Con Trẻ/i);
+    assert.match(t5Oor, /Tôi đã thấy Thần Khí tựa chim câu/i);
+
+    // 2027-01-04 EP2 has Lời cầu & no "Lời nguyện thay đổi mỗi ngày."
+    const jan4Ep2 = await resolveHour('2027-01-04', 'EVENING_PRAYER_2', { isSeasonalOption: true });
+    assert.ok(jan4Ep2.res);
+    const t4Ep2 = flattenVi(jan4Ep2.res.sections);
+    assert.ok(jan4Ep2.res.sections.some((s) => /^lời cầu/i.test((s.titleByLang.vi ?? '').trim())));
+    assert.doesNotMatch(t4Ep2, /Lời nguyện thay đổi mỗi ngày/i);
+
+    // 2027-01-06 MP has Lời cầu; 2027-01-07 MP has full Benedictus + Lời cầu
+    const jan6Mp = await resolveHour('2027-01-06', 'MORNING_PRAYER', { isSeasonalOption: true });
+    assert.ok(jan6Mp.res);
+    assert.ok(jan6Mp.res.sections.some((s) => /^lời cầu/i.test((s.titleByLang.vi ?? '').trim())));
+
+    const jan7Mp = await resolveHour('2027-01-07', 'MORNING_PRAYER', { isSeasonalOption: true });
+    assert.ok(jan7Mp.res);
+    const t7Mp = flattenVi(jan7Mp.res.sections);
+    assert.match(t7Mp, /Chúc tụng Đức Chúa là Thiên Chúa/i, '2027-01-07 MP must restore full Benedictus text');
+    assert.ok(jan7Mp.res.sections.some((s) => /^lời cầu/i.test((s.titleByLang.vi ?? '').trim())));
+
+    // 2027-01-10 Baptism of the Lord OOR
+    const jan10Oor = await resolveHour('2027-01-10', 'OFFICE_OF_READINGS');
+    assert.ok(jan10Oor.res);
+    const t10Oor = flattenVi(jan10Oor.res.sections);
+    assert.match(t10Oor, /Ba hiền sĩ thoạt nhìn Con Trẻ/i);
+    assert.match(t10Oor, /Tv\s*28/i);
+    assert.match(t10Oor, /Đây là Con Ta yêu dấu/i);
+    assert.ok(jan10Oor.res.sections.some((s) => /^lời nguyện/i.test((s.titleByLang.vi ?? '').trim())));
+  } finally {
+    restore();
+  }
+});
+
+test('Batch 1 Root Cause 2 — Feast Stub Expansion (2026-11-30 St. Andrew) & Common Midday Antiphons', async () => {
+  const restore = installPublicFetchMock();
+  clearKpvBookMemoryCache();
+  try {
+    // St. Andrew Morning Prayer: expanded from THANH_TONG_DO with Sunday W1 psalms + 3 St. Andrew proper antiphons
+    const nov30Mp = await resolveHour('2026-11-30', 'MORNING_PRAYER');
+    assert.ok(nov30Mp.res);
+    const t30Mp = flattenVi(nov30Mp.res.sections);
+    assert.ok(nov30Mp.res.sections.length >= 7, '2026-11-30 St. Andrew MP must expand beyond 2-section stub');
+    assert.match(t30Mp, /Tv\s*62/i);
+    assert.match(t30Mp, /Đn\s*3/i);
+    assert.match(t30Mp, /Tv\s*149/i);
+    assert.match(t30Mp, /Một trong hai người đi theo Chúa là ông Anrê/i);
+    assert.match(t30Mp, /Chúa đã chọn ông Anrê làm của lễ thơm tho ngọt ngào/i);
+    assert.match(t30Mp, /Ông Anrê về nói với em là Simon/i);
+    assert.ok(nov30Mp.res.sections.some((s) => /^lời chúa/i.test((s.titleByLang.vi ?? '').trim())));
+    assert.ok(nov30Mp.res.sections.some((s) => /^xướng đáp/i.test((s.titleByLang.vi ?? '').trim())));
+    assert.ok(nov30Mp.res.sections.some((s) => /^lời cầu/i.test((s.titleByLang.vi ?? '').trim())));
+    assert.ok(nov30Mp.res.sections.some((s) => /^lời nguyện/i.test((s.titleByLang.vi ?? '').trim())));
+
+    // St. Andrew Evening Prayer II: Common of Apostles psalms + 3 St. Andrew proper antiphons, no leaked Virgin Common
+    const nov30Ep2 = await resolveHour('2026-11-30', 'EVENING_PRAYER_2');
+    assert.ok(nov30Ep2.res);
+    const t30Ep2 = flattenVi(nov30Ep2.res.sections);
+    assert.ok(nov30Ep2.res.sections.length >= 7, '2026-11-30 St. Andrew EP2 must expand cleanly');
+    assert.match(t30Ep2, /Tv\s*115/i);
+    assert.match(t30Ep2, /Tv\s*125/i);
+    assert.match(t30Ep2, /Ep\s*1/i);
+    assert.match(t30Ep2, /Chúa thấy hai ông Phêrô và Anrê/i);
+    assert.match(t30Ep2, /Chúa bảo các ông rằng/i);
+    assert.match(t30Ep2, /Họ bỏ lưới bỏ thuyền/i);
+    assert.doesNotMatch(t30Ep2, /Phần Chung Thánh Trinh Nữ/i, '2026-11-30 EP2 must trim leaked Virgin Common tail');
+
+    // St. Andrew Midday Terce: keeps Common of Apostles antiphon, NEVER Advent weekday antiphon
+    const { resolvedDay: day30, res: nov30Terce } = await resolveHour('2026-11-30', 'MIDDAY_TERCE');
+    assert.ok(nov30Terce);
+    const styledTerce = applyMiddayPsalmodyRulesToHourItems(nov30Terce.sections, {
+      activeHour: 'MIDDAY_TERCE',
+      season: day30.season,
+      rankCode: day30.primaryCelebration?.rankCode,
+      celebrationSlug: day30.primaryCelebration?.slug,
+    });
+    const t30Terce = flattenVi(styledTerce);
+    assert.match(
+      t30Terce,
+      /Anh em hãy đi rao giảng Tin Mừng Nước Thiên Chúa/i,
+      '2026-11-30 Terce must use Common of Apostles antiphon'
+    );
+    assert.doesNotMatch(
+      t30Terce,
+      /Như lời các ngôn sứ/i,
+      '2026-11-30 Terce must NOT overwrite Common antiphon with Advent weekday antiphon'
+    );
+  } finally {
+    restore();
+  }
+});
+
+test('Batch 1 Root Cause 3 — 2027-01-02 Before-Epiphany Midday Short Readings (1 Tm 1,15 / Kh 21,23-24 / 1 Ga 1,5)', async () => {
+  const restore = installPublicFetchMock();
+  clearKpvBookMemoryCache();
+  try {
+    for (const [hour, expectedRef, expectedResp] of [
+      ['MIDDAY_TERCE', /1\s*Tm\s*1,15/i, /Chúa nhớ lại ân tình và tín nghĩa/i],
+      ['MIDDAY_SEXT', /Kh\s*21,23-24/i, /Toàn cõi đất này đã xem thấy/i],
+      ['MIDDAY_NONE', /1\s*Ga\s*1,5/i, /Tín nghĩa ân tình nay hội ngộ/i],
+    ] as const) {
+      const { res } = await resolveHour('2027-01-02', hour);
+      assert.ok(res);
+      const txt = flattenVi(res.sections);
+      assert.match(txt, expectedRef, `2027-01-02 ${hour} must include ${expectedRef}`);
+      assert.match(txt, expectedResp, `2027-01-02 ${hour} must include Christmas responsory ${expectedResp}`);
+    }
+  } finally {
+    restore();
+  }
+});
+
+test('Batch 1 Root Cause 4 — Trailing PDF Bleed Cleanup in Responsories & Psalms', async () => {
+  const restore = installPublicFetchMock();
+  clearKpvBookMemoryCache();
+  try {
+    // 2026-12-14 & 2027-01-02 (THANH_TIEN_SI OOR): no "Lời nguyện khi..." junk in responsory
+    for (const dateISO of ['2026-12-14', '2027-01-02']) {
+      const { res } = await resolveHour(dateISO, 'OFFICE_OF_READINGS');
+      assert.ok(res);
+      const respSec = res.sections.find((s) => /^xướng đáp/i.test((s.titleByLang.vi ?? '').trim()));
+      assert.ok(respSec, `${dateISO} OOR must have Xướng đáp`);
+      assert.doesNotMatch(
+        flattenVi([respSec]),
+        /Lời nguyện khi/i,
+        `${dateISO} OOR responsory must strip trailing "Lời nguyện khi..." PDF bleed`
+      );
+    }
+
+    // 2027-01-10 Baptism of the Lord Midday: no "Giờ Ba/Sáu/Chín" bleed in Tv 75, II or responsories
+    for (const hour of ['MIDDAY_TERCE', 'MIDDAY_SEXT', 'MIDDAY_NONE'] as const) {
+      const { res } = await resolveHour('2027-01-10', hour);
+      assert.ok(res);
+      for (const sec of res.sections) {
+        const title = (sec.titleByLang.vi ?? '').trim();
+        if (/^xướng đáp/i.test(title)) {
+          assert.doesNotMatch(
+            flattenVi([sec]),
+            /Giờ\s+(?:Ba|Sáu|Chín)/i,
+            `2027-01-10 ${hour} responsory must strip trailing Giờ Ba/Sáu/Chín junk`
+          );
+        }
+        if (/Tv\s*75/i.test(title)) {
+          const blocks = sec.blocksByLang.vi ?? [];
+          assert.equal(
+            blocks.some((b) => b.type === 'paragraph' && /^Giờ\s+Ba$/i.test((b.text ?? '').trim())),
+            false,
+            `2027-01-10 ${hour} Tv 75 must strip trailing "Giờ Ba" junk`
+          );
+        }
+      }
+    }
   } finally {
     restore();
   }

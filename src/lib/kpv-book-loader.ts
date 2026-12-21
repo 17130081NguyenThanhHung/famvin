@@ -45,6 +45,8 @@ import {
   applySeasonalMiddayHymnPriorityToPdfSections,
 } from '../data/hour-supplements';
 import {
+  buildAfterEpiphanyDaySections,
+  buildBaptismOfLordDaySections,
   buildBeforeEpiphanyMiddaySections,
   buildChristmasDayHourSections,
   buildChristmasFirstVespersSections,
@@ -835,14 +837,65 @@ export function polishKpvPdfSections(
       title = 'Ca vịnh · Tv 103 (104)';
     }
 
-    // Strip leading day-number artifacts from Lời nguyện in seasonal cycles ("2- Lạy Chúa...", "Ngày 7 Lạy...")
-    if (CLOSING_PRAYER_TITLE_RE.test(title) && blocks[0]?.type === 'paragraph' && blocks[0].text) {
-      blocks[0] = {
-        ...blocks[0],
-        text: blocks[0].text
-          .replace(/^(?:(?:[2-7]\s*[-–.]\s*)|(?:Ngày\s+\d+\s+))(?=(?:Lạy|Xin|Chúng\s+ta)\b)/i, '')
-          .trim(),
-      };
+    // Strip leading day-number artifacts and stray "Lời nguyện thay đổi mỗi ngày." rubric from Collect / Kinh Lạy Cha
+    if (CLOSING_PRAYER_TITLE_RE.test(title)) {
+      let strippedRubric = false;
+      blocks = blocks.flatMap((b) => {
+        if (typeof b.text === 'string') {
+          let t = b.text.trim();
+          if (/^Lời\s+nguyện\s+thay\s+đổi\s+mỗi\s+ngày\.?$/i.test(t) || /^Lời\s+nguyện\.?$/i.test(t)) {
+            strippedRubric = true;
+            return [];
+          }
+          if (/^Lời\s+nguyện\s+thay\s+đổi\s+mỗi\s+ngày\.?\s+/i.test(t)) {
+            t = t.replace(/^Lời\s+nguyện\s+thay\s+đổi\s+mỗi\s+ngày\.?\s+/i, '').trim();
+            strippedRubric = true;
+          }
+          t = t
+            .replace(/^(?:(?:[2-7]\s*[-–.]\s*)|(?:Ngày\s+\d+\s+))(?=(?:Lạy|Xin|Chúng\s+ta)\b)/i, '')
+            .replace(/\s*T[2-7]\s*Kinh\s*Sách\s*$/i, '')
+            .trim();
+          return t ? [{ ...b, text: t }] : [];
+        }
+        return [b];
+      });
+      if (
+        strippedRubric &&
+        /^kinh\s*lạy\s*cha\b/i.test(title) &&
+        blocks.some((b) => typeof b.text === 'string' && /^(?:Lạy|Xin|Chúng\s+ta)\b/i.test(b.text.trim()))
+      ) {
+        title = 'Lời nguyện';
+      }
+    }
+
+    // Root Cause 4: Strip trailing PDF bleed junk in Responsories ("Lời nguyện khi...", "Giờ Sáu", "Giờ Chín")
+    // and standalone "Giờ Ba/Sáu/Chín" bleed lines at the end of Midday psalm sections.
+    if (/^xướng\s*đáp\b/i.test(title)) {
+      const RESP_JUNK_WHOLE_RE = /^(?:Lời\s+nguyện\s+khi\b.*|Giờ\s+(?:Ba|Sáu|Chín)\s*)$/i;
+      const RESP_JUNK_TAIL_RE = /(?:\s*Lời\s+nguyện\s+khi\b.*$|\s*Giờ\s+(?:Ba|Sáu|Chín)\s*$)/i;
+      blocks = blocks.flatMap((b) => {
+        const nextBlk = { ...b };
+        if (typeof nextBlk.text === 'string') {
+          const t = nextBlk.text.trim();
+          if (RESP_JUNK_WHOLE_RE.test(t)) return [];
+          if (RESP_JUNK_TAIL_RE.test(t)) {
+            const stripped = t.replace(RESP_JUNK_TAIL_RE, '').trim();
+            if (!stripped) return [];
+            nextBlk.text = stripped;
+          }
+        }
+        if (typeof nextBlk.people === 'string' && RESP_JUNK_TAIL_RE.test(nextBlk.people)) {
+          nextBlk.people = nextBlk.people.replace(RESP_JUNK_TAIL_RE, '').trim();
+        }
+        if (typeof nextBlk.leader === 'string' && RESP_JUNK_TAIL_RE.test(nextBlk.leader)) {
+          nextBlk.leader = nextBlk.leader.replace(RESP_JUNK_TAIL_RE, '').trim();
+        }
+        return [nextBlk];
+      });
+    } else if (isPsalmodySectionTitle(title)) {
+      blocks = blocks.filter(
+        (b) => !(b.type === 'paragraph' && typeof b.text === 'string' && /^Giờ\s+(?:Ba|Sáu|Chín)\s*$/i.test(b.text.trim()))
+      );
     }
 
     // Sanitize raw PDF page-range table stubs ("1-10 11-20 21 – 29 30 - 34") on Ordinary Time Sundays
@@ -2636,6 +2689,61 @@ export async function resolveVerbatimPdfHourSections(params: {
       }
     }
 
+    // H. Baptism of the Lord — Office of Readings (Kinh Sách) proper resolution
+    if (displayedSlug === 'baptism-of-the-lord' && activeHour === 'OFFICE_OF_READINGS') {
+      const seasonData = await loadSeason('ADVENT');
+      const advent46 = seasonData.entries.find((e) => e.id === 'advent-46');
+      if (advent46) {
+        const sections = buildBaptismOfLordDaySections({ advent46, activeHour });
+        if (sections) {
+          return {
+            sections,
+            idPrefix: `baptism-of-the-lord-${activeHour}`,
+            sourceLabel: 'Lễ Chúa Giêsu Chịu Phép Rửa — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+    }
+
+    // I. Weekdays After Epiphany (Mon–Sat between Epiphany and Baptism of the Lord)
+    if (
+      effectiveSeason === 'CHRISTMAS' &&
+      effectiveSeasonal.christmasSubPeriod === 'AFTER_EPIPHANY' &&
+      dayOfWeek >= 1 &&
+      dayOfWeek <= 6 &&
+      displayedSlug !== 'baptism-of-the-lord' &&
+      displayedSlug !== 'epiphany' &&
+      displayedSlug !== 'epiphany-of-the-lord'
+    ) {
+      const [seasonData, psalterBase] = await Promise.all([
+        loadSeason('ADVENT'),
+        isMidday
+          ? loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour)
+          : Promise.resolve(null),
+      ]);
+      const advent46 = seasonData.entries.find((e) => e.id === 'advent-46');
+      if (advent46) {
+        const todayPsalterMiddayPsalms = psalterBase
+          ? extractHourPsalmodySections(psalterBase.sections, activeHour)
+          : undefined;
+        const sections = buildAfterEpiphanyDaySections({
+          advent46,
+          dayOfWeek,
+          activeHour,
+          todayPsalterMiddayPsalms,
+        });
+        if (sections) {
+          return {
+            sections,
+            idPrefix: `after-epiphany-d${dayOfWeek}-${activeHour}`,
+            sourceLabel: psalterBase
+              ? `Mùa Giáng Sinh · Sau Lễ Hiển Linh (${psalterBase.label}) — Các Giờ Kinh Phụng Vụ`
+              : 'Mùa Giáng Sinh · Sau Lễ Hiển Linh — Các Giờ Kinh Phụng Vụ',
+          };
+        }
+      }
+    }
+
     return null;
   };
 
@@ -3342,8 +3450,39 @@ export async function resolveVerbatimPdfHourSections(params: {
           const displayEntryName = cleanKpvSourceLabel(entry.title, displayedTitle);
 
           // Full proper feast in PDF (Solemnities & Feasts like 01-01, 03-19, 08-15, 11-01, 11-24, 12-08)
+          // Guard against stub feast hours (e.g. St. Andrew 11-30 MP/EP2 which only contain antiphon stubs
+          // referencing "Ca vịnh tuần I Chúa nhật" / "Ca vịnh lấy Phần Chung") so they fall through to
+          // full Common-of-Saints assembly with proper antiphons.
           const directSecs = entry.hours?.[lookupHour];
-          if (Array.isArray(directSecs) && directSecs.length >= 2) {
+          const isCompleteDirectHour = (() => {
+            if (!Array.isArray(directSecs) || directSecs.length < 2) return false;
+            if (
+              lookupHour === 'MORNING_PRAYER' ||
+              lookupHour === 'EVENING_PRAYER_1' ||
+              lookupHour === 'EVENING_PRAYER_2'
+            ) {
+              const hasStubRef = directSecs.some((sec) => {
+                const t = (sec?.title ?? '').trim();
+                const firstTxt = (sec?.blocks?.[0]?.text ?? '').trim();
+                return (
+                  /^Ca\s+vịnh\s+(?:tuần\s+I|lấy\s+Phần\s+Chung)/i.test(t) ||
+                  /^Ca\s+vịnh\s+(?:tuần\s+I|lấy\s+Phần\s+Chung)/i.test(firstTxt)
+                );
+              });
+              if (hasStubRef) return false;
+              const hasReading = directSecs.some((s) =>
+                /^lời\s*chúa\b/i.test((s?.title ?? '').trim())
+              );
+              const hasIntercessions = directSecs.some((s) =>
+                /^lời\s*cầu\b/i.test((s?.title ?? '').trim())
+              );
+              if (directSecs.length < 4 && !hasReading && !hasIntercessions) {
+                return false;
+              }
+            }
+            return true;
+          })();
+          if (Array.isArray(directSecs) && isCompleteDirectHour) {
             const entryProperSections = Array.isArray(entry.properSections) ? entry.properSections : [];
             const collect =
               entryProperSections.find((s) => CLOSING_PRAYER_TITLE_RE.test((s?.title ?? '').trim())) ??

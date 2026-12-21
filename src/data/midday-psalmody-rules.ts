@@ -23,6 +23,7 @@ export interface MiddayPsalmodyRuleContext {
   dayOfWeek?: number;
   celebrationSlug?: string;
   rankCode?: string;
+  christmasSubPeriod?: string;
   lang?: string;
 }
 
@@ -137,6 +138,20 @@ const SEASONAL_SINGLE_MIDDAY_ANTIPHONS = {
       en: 'I have made you a light to the nations, that my salvation may reach to the ends of the earth, alleluia.',
     },
   },
+  CHRISTMAS_AFTER_EPIPHANY: {
+    MIDDAY_TERCE: {
+      vi: 'Mầu nhiệm được giấu kín từ bao đời, qua bao thế hệ nay được mặc khải cho chúng ta.',
+      en: 'The mystery hidden from ages and generations past has now been revealed to us.',
+    },
+    MIDDAY_SEXT: {
+      vi: 'Đức Ki-tô đã đến loan tin mừng hoà bình cho anh em là những kẻ còn xa lạ với Chúa hay đã quen thuộc Người.',
+      en: 'Christ came to proclaim the good news of peace to you who were far off and to those who were near.',
+    },
+    MIDDAY_NONE: {
+      vi: 'Ta đã đặt ngươi làm ánh sáng muôn dân để ngươi mang ơn cứu độ của Ta đến tận cùng trái đất.',
+      en: 'I have made you a light to the nations, that my salvation may reach to the ends of the earth.',
+    },
+  },
   CHRISTMAS_BAPTISM: {
     MIDDAY_TERCE: {
       vi: 'Ông Gio-an một mực can Đức Giê-su rằng: Chính tôi mới cần được Ngài làm phép rửa, thế mà Ngài lại đến với tôi.',
@@ -231,9 +246,11 @@ export function getSeasonalSingleMiddayAntiphon(input: {
   dayOfWeek?: number;
   celebrationSlug?: string;
   rankCode?: string;
+  christmasSubPeriod?: string;
   activeHour: MiddayHourType;
 }): MiddayAntiphonText | null {
-  const { season, seasonWeek, dayOfWeek, celebrationSlug, rankCode, activeHour } = input;
+  const { season, seasonWeek, dayOfWeek, celebrationSlug, rankCode, christmasSubPeriod, activeHour } =
+    input;
   const slug = (celebrationSlug ?? '').toLowerCase();
 
   if (season === 'ADVENT') {
@@ -249,6 +266,9 @@ export function getSeasonalSingleMiddayAntiphon(input: {
     }
     if (slug.includes('epiphany') || slug.includes('hien-linh')) {
       return SEASONAL_SINGLE_MIDDAY_ANTIPHONS.CHRISTMAS_EPIPHANY[activeHour];
+    }
+    if (christmasSubPeriod === 'AFTER_EPIPHANY') {
+      return SEASONAL_SINGLE_MIDDAY_ANTIPHONS.CHRISTMAS_AFTER_EPIPHANY[activeHour];
     }
     return SEASONAL_SINGLE_MIDDAY_ANTIPHONS.CHRISTMAS_GENERAL[activeHour];
   }
@@ -545,6 +565,7 @@ export function applyMiddayPsalmodyRulesToHourItems(
     dayOfWeek: context.dayOfWeek,
     celebrationSlug: context.celebrationSlug,
     rankCode: context.rankCode,
+    christmasSubPeriod: context.christmasSubPeriod,
     activeHour: context.activeHour,
   });
 

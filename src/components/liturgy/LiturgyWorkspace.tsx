@@ -134,6 +134,7 @@ import {
   type PresiderRoleOption,
 } from '../../data/morning-evening-fixed-rites';
 import { applyMiddayPsalmodyRulesToHourItems } from '../../data/midday-psalmody-rules';
+import { computeSeasonalContext } from '../../engine/easter-calendar';
 import { enforceStrictHourSlotUniqueness } from '../../data/hour-slot-integrity';
 import { applySeasonalRubricsToHourItems } from '../../lib/seasonal-canticle-rubrics';
 import {
@@ -1496,6 +1497,10 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
 
       const normalizedReadings = normalizeHourSectionItemReadings(finalSections, lang);
       const dayOfWeek = new Date(`${effectiveDateISOForHour}T12:00:00Z`).getUTCDay();
+      const christmasSubPeriodForHour =
+        effectiveSeason === 'CHRISTMAS'
+          ? computeSeasonalContext(effectiveDateISOForHour).christmasSubPeriod
+          : undefined;
       const withMiddayPsalmody = applyMiddayPsalmodyRulesToHourItems(normalizedReadings, {
         activeHour: currentHour,
         season: effectiveSeason,
@@ -1503,6 +1508,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
         dayOfWeek,
         celebrationSlug: displayedCelebration.slug,
         rankCode: displayedCelebration.rankCode,
+        christmasSubPeriod: christmasSubPeriodForHour,
         lang,
       });
       const withStrictSingleSlots = enforceStrictHourSlotUniqueness(

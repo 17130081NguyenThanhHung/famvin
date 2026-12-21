@@ -829,14 +829,14 @@ const SUNDAY_FIRST_VESPERS_INTERCESSIONS_ODD: AdventIntercessions = {
 
 const SUNDAY_FIRST_VESPERS_INTERCESSIONS_EVEN: AdventIntercessions = {
   intro:
-    'Chúa Ki-tô sẽ từ trời ngự đến trong ánh vinh quang rực rỡ để cứu độ những ai trông đợi Người. Chúng ta hãy tha thiết nguyện xin:',
-  response: 'Lạy Chúa Giê-su, xin ngự đến cứu độ chúng con.',
+    'Anh chị em thân mến, chúng ta hãy khiêm tốn cầu xin Đức Ki-tô, sinh làm con Trinh Nữ Ma-ri-a. Ta hãy hoan hỷ kêu lên rằng :',
+  response: 'Lạy Chúa Giê-su, xin ngự đến.',
   intentions: [
-    'Lạy Đấng Cứu Thế hằng được các ngôn sứ loan báo, — xin ngự đến khơi dậy niềm hy vọng trong lòng mọi người.',
-    'Xin củng cố đức tin của toàn thể Hội Thánh, — để chúng con kiên trì tỉnh thức và cầu nguyện luôn mãi.',
-    'Xin thương xót những người đang lầm lạc trong bóng tối tội lỗi, — và dẫn đưa họ về với ánh sáng chân lý của Chúa.',
-    'Xin nâng đỡ các gia đình biết sống yêu thương hòa thuận, — hầu trở nên mái ấm đón chào Chúa ngự đến.',
-    'Xin thương dẫn đưa những anh chị em đã ly trần về hưởng phúc trường sinh bên Chúa.',
+    'Lạy Con Một Thiên Chúa, Chúa sẽ đến như vị sứ thần của giao ước, - xin làm cho mọi người nhận biết và đón tiếp Chúa với cả tấm lòng thành.',
+    'Chúa là Con Chúa Cha từ trước muôn đời, nhưng mặc lấy xác phàm trong lòng Trinh Nữ Ma-ri-a, - xin tẩy rửa chúng con sạch mọi lỗi lầm con người thường mắc phải.',
+    'Chúa chính là sự sống, mà đã giáng trần để phải chết như một phàm nhân, - xin giải thoát chúng con khỏi chết muôn đời.',
+    'Ước chi ngày phán xét, khi ngự đến thưởng phạt trần gian, Chúa lấy lòng nhân hậu mà đón nhận chúng con, - như xưa nay Chúa đã từng khoan dung tha thứ những lỗi lầm của chúng con.',
+    'Lạy Chúa Ki-tô, Chúa đã chết để giải thoát vong nhân, - xin nhậm lời chúng con cầu nguyện cho những kẻ đã qua đời.',
   ],
 };
 
@@ -1471,16 +1471,27 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     midday: WEEKDAY_READINGS_BY_DOW.saturday.midday,
     morningIntercessions: {
       intro:
-        'Từ ngàn xưa Chúa Cha đã sắp đặt chương trình cứu độ dân Người. Chúng ta hãy dâng lời nguyện xin:',
+        'Từ ngàn xưa Chúa Cha đã sắp đặt chương trình cứu độ dân Người. Chúng ta hãy dâng lời nguyện xin :',
       response: 'Lạy Chúa, xin gìn giữ chúng con.',
       intentions: [
-        'Chúa đã hứa ban Đức Ki-tô, Đấng thánh hoá mọi người, — xin làm cho Giáo Hội ngày càng nên thánh.',
-        'Xin uốn nắn lòng người biết sẵn sàng đón nghe Lời Chúa, — và củng cố tín hữu trong cuộc đời thánh thiện.',
-        'Xin Thánh Thần Chúa giữ gìn chúng con trong tình bác ái, — để trong ngày Con Chúa ngự đến, chúng con đáng được Người xót thương.',
-        'Lạy Chúa nhân từ, xin giúp chúng con được vững lòng bền chí, — mãi đến ngày Chúa Ki-tô vinh hiển giáng lâm.',
+        'Chúa đã hứa ban Đức Ki-tô, Đấng thánh hoá mọi người, - xin làm cho Giáo Hội ngày càng nên thánh.',
+        'Xin uốn nắn lòng người biết sẵn sàng đón nghe Lời Chúa, - và củng cố tín hữu trong cuộc đời thánh thiện.',
+        'Xin Thánh Thần Chúa giữ gìn chúng con trong tình bác ái, - để trong ngày Con Chúa ngự đến, chúng con đáng được Người xót thương.',
+        'Lạy Chúa nhân từ, xin giúp chúng con được vững lòng bền chí, - mãi đến ngày Chúa Ki-tô vinh hiển giáng lâm.',
       ],
     },
-    eveningIntercessions: SUNDAY_INTERCESSIONS_ODD.evening,
+    eveningIntercessions: {
+      intro:
+        'Chúa Ki-tô đem lại niềm vui đầy tràn cho những ai mong đợi Người. Ta hãy dâng lên Người những lời khẩn cầu tha thiết :',
+      response: 'Lạy Chúa Giê-su, xin ngự đến và đừng trì hoãn.',
+      intentions: [
+        'Lạy Chúa Ki-tô, Đấng hiện hữu từ muôn thuở, này chúng con hoan hỷ trông chờ, - xin Chúa đến cứu chuộc chúng con.',
+        'Mọi người sống trên trần thế đều do Chúa dựng nên, - xin Chúa đến và ra tay cứu độ.',
+        'Chúng con là loài phải chết, nhưng Chúa đã chẳng nề mang lấy thân phận chúng con, - xin Chúa đến giải thoát chúng con khỏi tay tử thần.',
+        'Chúa đã đến làm cho chúng con được sống dồi dào, - xin Chúa đến, và ban cho chúng con được sống muôn đời hạnh phúc.',
+        'Chúa đã muốn quy tụ hết mọi người trong Nước Chúa, - xin Chúa đến tập họp những người đang mong chờ được chiêm ngưỡng Thánh Nhan.',
+      ],
+    },
     benedictusAntiphon:
       'Hãy biết rằng: Nước Trời đã gần tới; xin bảo thật anh em: chắc không còn lâu nữa.',
     magnificatAntiphon:
@@ -1498,8 +1509,29 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     eveningReading: SUNDAY_EVENING_READING,
     eveningResponsory: WEEKDAY_EVENING_RESPONSORY,
     midday: SUNDAY_MIDDAY,
-    morningIntercessions: SUNDAY_INTERCESSIONS_EVEN.morning,
-    eveningIntercessions: SUNDAY_INTERCESSIONS_EVEN.evening,
+    morningIntercessions: {
+      intro:
+        'Đức Giê-su Ki-tô là Đấng sẽ phán xét kẻ sống và người chết. Chúng ta hãy thưa Người rằng :',
+      response: 'Lạy Chúa Giê-su, xin ngự đến.',
+      intentions: [
+        'Lạy Chúa Ki-tô, Chúa đến cứu độ người tội lỗi, - xin gìn giữ chúng con khỏi mọi cơn cám dỗ ngặt nghèo.',
+        'Chúng con tin Chúa sẽ trở lại uy nghi mà phán xét muôn người, - xin tỏ cho chúng con thấy quyền năng Chúa cứu độ chúng nhân.',
+        'Xin trợ giúp chúng con luôn can đảm tuân giữ giới răn Chúa, - để sống đời bác ái, mà đợi chờ Chúa trở lại trần gian.',
+        'Lạy Chúa đáng muôn đời chúc tụng, xin dạy chúng con sống tiết độ hiền hoà, - hầu được phúc thấy Chúa trở lại vinh quang.',
+      ],
+    },
+    eveningIntercessions: {
+      intro:
+        'Chúa Giê-su là đường đi, là sự thật, là nguồn sống. Ta hãy tha thiết nài van Người mau đến cứu chuộc ta, và hãy thưa rằng :',
+      response: 'Xin Chúa đến ở cùng chúng con.',
+      intentions: [
+        'Lạy Chúa Giê-su là Con Đấng Tối Cao, chính sứ thần Gáp-ri-en đã báo cho Trinh Nữ Ma-ri-a biết tin Chúa mặc lấy xác phàm, - xin ngự đến lãnh đạo dân Chúa mãi mãi.',
+        'Lạy Đấng Thánh Chúa Trời sai đến, trước nhan Chúa, vị tiền hô đã nhảy mừng lúc còn trong dạ mẹ, - xin ngự đến ban niềm vui cứu độ cho khắp cõi trần hoàn.',
+        'Lạy Chúa Giê-su là Đấng cứu chuộc loài người, chính thiên sứ đã cho thánh Giu-se biết được danh hiệu của Chúa, - xin ngự đến cứu thoát dân Chúa khỏi xích xiềng tội lỗi.',
+        'Lạy Chúa là ánh sáng trần gian, ông Si-mê-on và mọi người công chính đã từng đợi trông Chúa, - xin ngự đến an ủi chúng con.',
+        'Lạy Chúa là vầng hồng bất biến, tự trời cao đã thăm viếng chúng con, như lời ông Da-ca-ri-a đã tiên báo, - xin ngự đến chiếu soi những ai ngồi trong bóng tối tử thần.',
+      ],
+    },
     benedictusAntiphon:
       'Anh em hãy tỉnh thức, vì Chúa đã gần kề.',
     magnificatAntiphon:
@@ -1519,7 +1551,17 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     morningReading: WEEKDAY_READINGS_BY_DOW.monday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.monday.evening,
     midday: WEEKDAY_READINGS_BY_DOW.monday.midday,
-    morningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.monday.morning,
+    morningIntercessions: {
+      intro:
+        'Những ai trở về với Đức Ki-tô, đều được Người giải thoát khỏi tay tử thần. Vì thế, ta hãy hướng về Người mà tha thiết nguyện xin :',
+      response: 'Lạy Chúa Giê-su, xin ngự đến.',
+      intentions: [
+        'Lạy Chúa, khi chúng con rao truyền Chúa sẽ quang lâm, - xin thanh tẩy lòng trí chúng con khỏi mọi tư tưởng hão huyền.',
+        'Xin ban cho Hội Thánh Chúa đã thành lập, - được luôn can đảm tuyên xưng Chúa giữa muôn dân.',
+        'Lạy Chúa, Chúa đã ban lề luật như ánh sáng soi đường dẫn lối chúng con, - xin thương bảo vệ đoàn dân đang hết lòng tin tưởng nơi Chúa.',
+        'Nhờ Giáo Hội, Chúa đã ban cho chúng con biết tin mừng Chúa đến trần gian, - xin cho chúng con sẵn sàng nghênh đón Chúa với cả tấm lòng thành.',
+      ],
+    },
     eveningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.monday.evening,
     benedictusAntiphon:
       'Đấng cứu độ trần gian sẽ xuất hiện như ánh mặt trời, và ngự xuống lòng Đức Trinh Nữ như sương sa ngọn cỏ. Ha-lê-lui-a.',
@@ -1561,8 +1603,29 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     morningReading: WEEKDAY_READINGS_BY_DOW.wednesday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.wednesday.evening,
     midday: WEEKDAY_READINGS_BY_DOW.wednesday.midday,
-    morningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.wednesday.morning,
-    eveningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.wednesday.evening,
+    morningIntercessions: {
+      intro:
+        'Vì yêu thương loài người, Đức Giê-su Ki-tô đã chẳng quản viếng thăm ta. Nào ta hân hoan nhắc lại lời nguyện cầu :',
+      response: 'Lạy Chúa Giê-su, xin ngự đến.',
+      intentions: [
+        'Chúa khước từ vinh hiển nơi Chúa Cha mà mặc lấy xác phàm hèn mọn, - xin giải thoát chúng con khỏi tội lỗi, là căn cớ làm cho loài người phải hư vong.',
+        'Một mai Chúa trở lại trần gian, các bậc thánh sẽ làm hiển danh Chúa, - giờ đây ước gì chúng con cũng được thấy Chúa luôn tỏ lòng từ bi khoan hậu với tội nhân.',
+        'Lạy Chúa Ki-tô, chúng con hãnh diện vì được ca ngợi Chúa, - xin Chúa thương thăm viếng và ban ơn cứu độ chúng con.',
+        'Chúa đã ban đức tin mà hướng dẫn chúng con vào ánh sáng, - xin tuôn đổ ơn thánh hoá đầy tràn để chúng con làm đẹp ý Chúa luôn mãi.',
+      ],
+    },
+    eveningIntercessions: {
+      intro:
+        'Chúng ta hãy khiêm tốn khẩn cầu Đức Giê-su Ki-tô, Đấng cứu chuộc loài người khỏi vòng tội lỗi, và chúng ta hãy tin tưởng kêu xin rằng :',
+      response: 'Lạy Chúa Giê-su, xin ngự đến.',
+      intentions: [
+        'Lạy Chúa, xin quy tụ các dân trên toàn cõi địa cầu, - và củng cố giao ước muôn đời Chúa đã từng ký kết với họ.',
+        'Lạy Chúa Giê-su là Chiên Thiên Chúa, Chúa đã đến xoá bỏ tội trần gian, - xin thanh tẩy chúng con khỏi vết nhơ tội tình.',
+        'Chúa đã đến trần gian mà cứu chuộc những gì hư hỏng, - thì khi trở lại, xin cũng đừng trị tội những kẻ Chúa đã thương cứu chuộc xưa kia.',
+        'Chúa là Đấng chúng con tin tưởng, - xin cho chúng con được chung hưởng niềm vui muôn đời trong ngày Chúa quang lâm.',
+        'Ngày Chúa đến xét xử kẻ sống và kẻ chết, - xin thương nhận anh chị em chúng con đã qua đời vào hàng chư thánh hiển vinh.',
+      ],
+    },
     benedictusAntiphon:
       'Không có gì phải sợ! Chỉ trong năm ngày nữa, Chúa đến giữa anh em.',
     magnificatAntiphon:
@@ -1582,8 +1645,29 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     morningReading: WEEKDAY_READINGS_BY_DOW.thursday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.thursday.evening,
     midday: WEEKDAY_READINGS_BY_DOW.thursday.midday,
-    morningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.thursday.morning,
-    eveningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.thursday.evening,
+    morningIntercessions: {
+      intro:
+        'Chúa Cha đã thương sai Con Một xuống trần để cứu chuộc nhân loại. Ta hãy thành khẩn kêu xin rằng :',
+      response: 'Lạy Chúa, xin tỏ lòng thương xót chúng con.',
+      intentions: [
+        'Lạy Chúa là Cha chí nhân, miệng chúng con chân thành tuyên xưng Đức Ki-tô là Chúa cứu độ, - xin chớ để cách ăn nết ở của chúng con lại phản bội Người.',
+        'Chúa đã sai Con Một đến cứu nhân độ thế, - xin cho nhân loại thoát mọi khổ đau ưu phiền.',
+        'Khi Con Chúa đến, cả trái đất hớn hở tưng bừng, - xin cho chúng con hưởng trọn niềm vui của Chúa.',
+        'Xin Chúa khoan nhân dạy chúng con luôn sống tiết độ và vị tha trên cõi đời này, - mà mong đợi phúc trường sinh và ngày quang lâm của Con Một Chúa.',
+      ],
+    },
+    eveningIntercessions: {
+      intro:
+        'Đức Ki-tô đã xuống thế làm người vì chúng ta. Nào ta thành khẩn nguyện cầu rằng :',
+      response: 'Lạy Chúa Giê-su, xin ngự đến.',
+      intentions: [
+        'Chúa đã thương cứu độ trần gian, - xin thanh tẩy hồn xác chúng con khỏi vết nhơ tội lỗi.',
+        'Khi xuống trần, Chúa đã không hổ thẹn gọi chúng con là anh em của Chúa, - xin đừng để chúng con thành xa lạ với Chúa bao giờ.',
+        'Chúa đã quyết tình cứu chuộc chúng con, - xin mở lượng khoan hồng khi Chúa đến xét xử.',
+        'Chúa một niềm từ bi nhân hậu với loài người, - xin ban tặng chúng con triều thiên vinh quang bất diệt.',
+        'Xin giơ tay đón nhận anh chị em chúng con đã ly trần, - và đem họ về sống bên Chúa mãi mãi.',
+      ],
+    },
     benedictusAntiphon:
       'Tai tôi vừa nghe tiếng em chào, thì đứa con trong bụng đã nhảy lên vui sướng. Ha-lê-lui-a.',
     magnificatAntiphon:
@@ -1608,8 +1692,29 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     morningReading: WEEKDAY_READINGS_BY_DOW.friday.morning,
     eveningReading: WEEKDAY_READINGS_BY_DOW.friday.evening,
     midday: WEEKDAY_READINGS_BY_DOW.friday.midday,
-    morningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.friday.morning,
-    eveningIntercessions: WEEKDAY_INTERCESSIONS_BY_DOW.friday.evening,
+    morningIntercessions: {
+      intro:
+        'Chúa Ki-tô ngự xuống trần gian, hầu biến đổi chúng ta thành người công chính. Nào ta cùng hoan hỷ nguyện xin :',
+      response: 'Lạy Chúa Giê-su, xin ngự đến.',
+      intentions: [
+        'Các ngôn sứ đã từng tiên báo Chúa giáng sinh làm người, - xin làm cho chúng con ngày thêm vững bước trên con đường đức hạnh.',
+        'Chúng con hằng tuyên xưng Chúa là Vị Cứu Tinh, - xin cho chúng con cũng được hưởng nhờ ơn cứu độ.',
+        'Chúa đã đến an ủi bao tâm hồn đau khổ, - xin chữa chúng con khỏi bệnh hoạn tật nguyền.',
+        'Chúa đã đến mang ơn hoà giải cho con người, - ngày Chúa đến xét xử trần gian, xin đừng trách phạt chúng con, như chúng con đáng tội.',
+      ],
+    },
+    eveningIntercessions: {
+      intro:
+        'Đấng cứu chuộc chúng ta ngự đến đem Tin Mừng cho người nghèo khổ. Nào ta hoan hỷ kêu xin Người :',
+      response: 'Xin cho mọi người được thấy vinh quang Chúa.',
+      intentions: [
+        'Xin Chúa đến cùng những dân chưa nhận biết Chúa, - để toàn thể thế giới được hưởng ơn cứu độ.',
+        'Nguyện Thánh Danh được loan truyền đến tận cùng trái đất, - để mọi người tìm thấy đường lối Chúa mà theo.',
+        'Chúa đã giáng trần hầu cứu độ muôn dân, - xin thương trở lại và đừng luận phạt những ai cậy trông Chúa.',
+        'Chúa đã đến trần gian hầu giải thoát và ban cho chúng con được tự do, - xin Chúa giúp chúng con giữ vững ân huệ ấy suốt đời.',
+        'Chúa đã thương mặc lấy xác phàm và sẽ trở lại trần gian để phán xét thiên hạ, - xin cho những ai đã qua đời được hưởng phúc trường sinh.',
+      ],
+    },
     benedictusAntiphon:
       'Đây ứng nghiệm hết mọi điều thiên sứ đã nói về Trinh Nữ Ma-ri-a.',
     magnificatAntiphon:
@@ -1632,13 +1737,13 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     midday: WEEKDAY_READINGS_BY_DOW.saturday.midday,
     morningIntercessions: {
       intro:
-        'Đấng cứu chuộc chúng ta là Đức Ki-tô sẽ ngự đến đây oai phong rực rỡ. Ta hãy tha thiết nguyện xin rằng:',
+        'Đấng cứu chuộc chúng ta là Đức Ki-tô sẽ ngự đến đầy oai phong rực rỡ. Ta hãy tha thiết nguyện xin rằng :',
       response: 'Lạy Chúa Giê-su, xin ngự đến.',
       intentions: [
-        'Lạy Chúa Ki-tô, trong ngày Chúa quang lâm vinh hiển, — xin cho chúng con được vui mừng đón tiếp Chúa với tâm hồn trong sạch.',
-        'Chúa đã sinh hạ bởi Đức Trinh Nữ Ma-ri-a để ở cùng nhân loại, — xin cho Hội Thánh luôn trở nên dấu chỉ tình yêu và bình an của Chúa giữa trần gian.',
-        'Chúa là Vầng Đông tự trời cao viếng thăm chúng con, — xin chiếu sáng những ai đang ngồi trong bóng tối và trong cảnh sầu khổ.',
-        'Xin thương ban ơn cứu độ cho toàn thể nhân loại, — và dẫn đưa mọi người vào Nước Trời vĩnh cửu.',
+        'Lạy Chúa Ki-tô, trong ngày Chúa giáng lâm vinh hiển, xin nhìn đến phận hèn chúng con, - mà làm cho chúng con đáng hưởng hồng ân Chúa ban tặng.',
+        'Chúa đến đem Tin Mừng cho khắp trần gian, - xin cho cả cuộc đời chúng con hằng rao giảng ơn Chúa cứu độ.',
+        'Chúc tụng Chúa là Đấng hằng sống và bá chủ muôn loài, nguyện xin Chúa cho lòng chúng con vui mừng hoan hỷ, - đang khi mong chờ Chúa trở lại vinh quang.',
+        'Này chúng con đang mỏi mắt trông chờ Chúa đến, - xin tặng ban muôn vàn ân huệ mà an ủi chúng con.',
       ],
     },
     eveningIntercessions: SUNDAY_INTERCESSIONS_ODD.evening,

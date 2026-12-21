@@ -591,7 +591,7 @@ test('Te Deum injects cleanly with empty cmsActiveSlotIds, has all 14 official H
   assert.equal(assembledOff.sections.some((s) => s.id === 'canonical-te-deum'), false);
 });
 
-test('Preservation guardrails — DATA_SCHEMA_VERSION bumped to 2026.12.21.4 and BRANCH_MIGRATION_SCHEMA_VERSION untouched', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.21.4');
+test('Preservation guardrails — DATA_SCHEMA_VERSION bumped to 2026.12.21.5 and BRANCH_MIGRATION_SCHEMA_VERSION untouched', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.21.5');
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 });

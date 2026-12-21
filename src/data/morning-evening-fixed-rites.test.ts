@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import {
   CLOSING_RITE_CONTENT_BY_LANG,
@@ -138,7 +140,17 @@ test('Vietnamese KINH LẠY CHA and KẾT THÚC texts match exact official Các 
   assert.equal(viOurFather.expandLabel, 'Xem toàn văn');
   const fullText = viOurFather.stanzas.flat().join(' ');
   assert.match(fullText, /Lạy Cha chúng con ở trên trời/);
-  assert.match(fullText, /nhưng cứu chúng con cho khỏi sự dữ\. A-men\./);
+  assert.match(fullText, /nhưng cứu chúng con cho khỏi sự dữ\.$/);
+  assert.doesNotMatch(fullText, /A-men|Amen/i);
+
+  for (const [lang, content] of Object.entries(OUR_FATHER_CONTENT_BY_LANG)) {
+    const joined = content.stanzas.flat().join(' ').trim();
+    assert.doesNotMatch(
+      joined,
+      /(?:A-men|Amen|Amén)\.?\s*$/i,
+      `OUR_FATHER_CONTENT_BY_LANG.${lang} must not end with Amen/A-men in Liturgy of the Hours`
+    );
+  }
 
   const viClosing = CLOSING_RITE_CONTENT_BY_LANG.vi;
   assert.equal(viClosing.heading, 'KẾT THÚC');
@@ -167,3 +179,53 @@ test('Vietnamese KINH LẠY CHA and KẾT THÚC texts match exact official Các 
   assert.equal(viClosing.linesByRole.lay[2].text, 'Chúc anh (chị) em ra về bình an.');
   assert.equal(viClosing.linesByRole.lay[3].text, 'Tạ ơn Chúa.');
 });
+
+test('Compline concluding prayers omit "Chúng ta dâng lời cầu nguyện." / "Let us pray." and EN Our Father omits trailing "Amen."', () => {
+  const viCompline = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/data/kpv-book/compline.json'), 'utf8')
+  );
+  for (let d = 0; d <= 6; d++) {
+    const dayEntry = viCompline.days[String(d)];
+    assert.ok(dayEntry, `compline.json must include day ${d}`);
+    const prayerSec = dayEntry.sections.find((s: any) => /^Lời nguyện$/i.test(s.title ?? ''));
+    assert.ok(prayerSec, `compline.json day ${d} must include Lời nguyện`);
+    for (const block of prayerSec.blocks ?? []) {
+      const combined = `${block.leader ?? ''} ${block.text ?? ''}`;
+      assert.doesNotMatch(
+        combined,
+        /Chúng ta dâng lời cầu nguyện\.?/i,
+        `compline.json day ${d} concluding prayer must not include "Chúng ta dâng lời cầu nguyện."`
+      );
+    }
+  }
+  const day2Prayer = viCompline.days['2'].sections.find((s: any) => s.title === 'Lời nguyện');
+  assert.match(
+    day2Prayer.blocks[0].leader,
+    /^Lạy Chúa, xin thương chiếu giãi ánh sáng Chúa vào bóng tối đêm nay/,
+    'Tuesday Compline concluding prayer must start directly with "Lạy Chúa, xin thương chiếu giãi..."'
+  );
+
+  const enCompline = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/data/kpv-book-en/compline.json'), 'utf8')
+  );
+  for (let d = 0; d <= 6; d++) {
+    const dayEntry = enCompline.days[String(d)];
+    const prayerSec = dayEntry.sections.find((s: any) => /^Concluding Prayer$/i.test(s.title ?? ''));
+    assert.ok(prayerSec, `en compline.json day ${d} must include Concluding Prayer`);
+    for (const block of prayerSec.blocks ?? []) {
+      const combined = `${block.leader ?? ''} ${block.text ?? ''}`;
+      assert.doesNotMatch(
+        combined,
+        /Let us pray\.?/i,
+        `en compline.json day ${d} concluding prayer must not include "Let us pray."`
+      );
+    }
+  }
+
+  const enOrdinary = JSON.parse(
+    fs.readFileSync(path.resolve(process.cwd(), 'public/data/kpv-book-en/ordinary-rites.json'), 'utf8')
+  );
+  assert.match(enOrdinary.ourFather, /but deliver us from evil\.$/);
+  assert.doesNotMatch(enOrdinary.ourFather, /Amen\.?\s*$/i);
+});
+

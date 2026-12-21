@@ -336,6 +336,355 @@ async function fetchCachedJson<T>(
   return req;
 }
 
+export interface OorResponsoryPair {
+  leader: string;
+  people: string;
+}
+
+export interface OorReading1Data {
+  citation?: string;
+  heading: string;
+  source: string;
+  paragraphs: string[];
+}
+
+export interface OorReading2Data {
+  heading: string;
+  source: string;
+  paragraphs: string[];
+}
+
+export interface OorResponsoryData {
+  citation?: string;
+  pairs: OorResponsoryPair[];
+}
+
+export interface OorDayReadingsEntry {
+  feast: string;
+  invitatoryAntiphon?: string;
+  transitionResponsory?: OorResponsoryPair;
+  reading1: OorReading1Data;
+  responsory1?: OorResponsoryData;
+  reading2: OorReading2Data;
+  responsory2?: OorResponsoryData;
+}
+
+export interface OorReadingsViData {
+  version: string;
+  source?: string;
+  teDeum?: {
+    title: string;
+    paragraphs: string[];
+  };
+  byDate: Record<string, OorDayReadingsEntry>;
+  bySlug?: Record<string, string>;
+  byFixedMmDd?: Record<string, string>;
+}
+
+export function loadOorReadingsVi(): Promise<OorReadingsViData> {
+  return fetchCachedJson<OorReadingsViData>(
+    'oor-readings-vi.json',
+    (d): d is OorReadingsViData => isPlainObject(d) && isPlainObject(d.byDate)
+  );
+}
+
+const OOR_SLUG_ALIAS_MAP: Record<string, string> = {
+  'advent-sunday-4': 'advent-sunday-4',
+  'sunday-4-advent': 'advent-sunday-4',
+  'advent-4-sunday': 'advent-sunday-4',
+  christmas: 'christmas',
+  'christmas-day': 'christmas',
+  'nativity-of-the-lord': 'christmas',
+  'holy-family': 'holy-family',
+  'feast-of-the-holy-family': 'holy-family',
+  'mary-mother-of-god': 'mary-mother-of-god',
+  'solemnity-of-mary-mother-of-god': 'mary-mother-of-god',
+  epiphany: 'epiphany',
+  'epiphany-of-the-lord': 'epiphany',
+  'after-epiphany-mon': 'after-epiphany-mon',
+  'after-epiphany-tue': 'after-epiphany-tue',
+};
+
+/**
+ * Looks up the day's Office of Readings (Kinh Sách) full texts in oor-readings-vi.json
+ * using the canonical priority:
+ * 1) Exact date `byDate[dateISO]`
+ * 2) Celebration / contextual slug `bySlug[slug]`
+ * 3) Fixed calendar `byFixedMmDd[mmdd]` (only when NOT a Sunday, i.e. dayOfWeek !== 0)
+ */
+export function lookupOorReadingsEntry(
+  data: OorReadingsViData,
+  params: {
+    dateISO: string;
+    slug?: string;
+    mmdd?: string;
+    dayOfWeek?: number;
+    season?: string;
+    seasonWeek?: number;
+    christmasSubPeriod?: 'OCTAVE' | 'BEFORE_EPIPHANY' | 'AFTER_EPIPHANY';
+  }
+): OorDayReadingsEntry | null {
+  if (!data || !isPlainObject(data.byDate)) return null;
+
+  const { dateISO, slug, season, seasonWeek, christmasSubPeriod } = params;
+  const parsed = parseLocalDateParts(dateISO);
+  const mmdd = params.mmdd ?? parsed.mmdd;
+  const dayOfWeek = params.dayOfWeek ?? parsed.dayOfWeek;
+
+  // 1) Exact YYYY-MM-DD match
+  if (dateISO && data.byDate[dateISO]) {
+    return data.byDate[dateISO];
+  }
+
+  // 2) Slug match (explicit slug, aliases, and computed seasonal feast/weekday slugs)
+  if (data.bySlug && isPlainObject(data.bySlug)) {
+    const slugCandidates: string[] = [];
+    if (slug) {
+      slugCandidates.push(slug);
+      const aliased = OOR_SLUG_ALIAS_MAP[slug];
+      if (aliased && aliased !== slug) slugCandidates.push(aliased);
+    }
+    if (season === 'ADVENT' && seasonWeek === 4 && dayOfWeek === 0) {
+      slugCandidates.push('advent-sunday-4');
+    }
+    if (parsed.month === 12 && parsed.day === 25) {
+      slugCandidates.push('christmas');
+    }
+    if (
+      (parsed.month === 12 && parsed.day >= 26 && parsed.day <= 31 && dayOfWeek === 0) ||
+      (parsed.month === 12 && parsed.day === 30 && dayOfWeek === 5)
+    ) {
+      slugCandidates.push('holy-family');
+    }
+    if (parsed.month === 1 && parsed.day === 1) {
+      slugCandidates.push('mary-mother-of-god');
+    }
+    if (
+      season === 'CHRISTMAS' &&
+      parsed.month === 1 &&
+      parsed.day >= 2 &&
+      parsed.day <= 8 &&
+      dayOfWeek === 0
+    ) {
+      slugCandidates.push('epiphany');
+    }
+    if (season === 'CHRISTMAS' && christmasSubPeriod === 'AFTER_EPIPHANY') {
+      if (dayOfWeek === 1) slugCandidates.push('after-epiphany-mon');
+      if (dayOfWeek === 2) slugCandidates.push('after-epiphany-tue');
+    }
+
+    for (const cand of slugCandidates) {
+      const targetDateKey = data.bySlug[cand];
+      if (targetDateKey && data.byDate[targetDateKey]) {
+        return data.byDate[targetDateKey];
+      }
+    }
+  }
+
+  // 3) Fixed MM-DD match (only when NOT a Sunday)
+  if (dayOfWeek !== 0 && mmdd && data.byFixedMmDd && isPlainObject(data.byFixedMmDd)) {
+    const targetDateKey = data.byFixedMmDd[mmdd];
+    if (targetDateKey && data.byDate[targetDateKey]) {
+      return data.byDate[targetDateKey];
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Converts an OorDayReadingsEntry into the 5 canonical kpv.vn Office of Readings sections:
+ * 1) Xướng đáp (chuyển tiếp trước Bài đọc)
+ * 2) Bài đọc I (Kinh Thánh)
+ * 3) Xướng đáp I
+ * 4) Bài đọc II (Giáo Phụ / Thánh nhân)
+ * 5) Xướng đáp II
+ */
+export function buildOorReadingsSections(
+  entry: OorDayReadingsEntry,
+  idPrefix = 'oor-kpv'
+): PdfHourSection[] {
+  const sections: PdfHourSection[] = [];
+
+  if (entry.transitionResponsory?.leader || entry.transitionResponsory?.people) {
+    sections.push({
+      id: `${idPrefix}-transition-resp`,
+      title: 'Xướng đáp',
+      blocks: [
+        {
+          type: 'response',
+          role: 'PRESIDER',
+          label: 'RESPONSORY',
+          leader: entry.transitionResponsory.leader ?? '',
+          people: entry.transitionResponsory.people ?? '',
+        },
+      ],
+    });
+  }
+
+  if (entry.reading1) {
+    const r1Blocks: StructuredLiturgyBlock[] = [];
+    if (entry.reading1.heading?.trim()) {
+      r1Blocks.push({
+        type: 'rubric',
+        label: 'HEADING',
+        text: entry.reading1.heading.trim(),
+      });
+    }
+    if (entry.reading1.source?.trim()) {
+      r1Blocks.push({
+        type: 'rubric',
+        label: 'NOTE',
+        text: entry.reading1.source.trim(),
+      });
+    }
+    for (const para of entry.reading1.paragraphs ?? []) {
+      const cleaned = para?.trim();
+      if (cleaned) {
+        r1Blocks.push({ type: 'paragraph', text: cleaned });
+      }
+    }
+    sections.push({
+      id: `${idPrefix}-reading-1`,
+      title: 'Bài đọc I',
+      ...(entry.reading1.citation?.trim() ? { citation: entry.reading1.citation.trim() } : {}),
+      blocks: r1Blocks,
+    });
+  }
+
+  if (entry.responsory1 && Array.isArray(entry.responsory1.pairs) && entry.responsory1.pairs.length > 0) {
+    sections.push({
+      id: `${idPrefix}-responsory-1`,
+      title: 'Xướng đáp I',
+      ...(entry.responsory1.citation?.trim() ? { citation: entry.responsory1.citation.trim() } : {}),
+      blocks: entry.responsory1.pairs.map((pair) => ({
+        type: 'response',
+        role: 'PRESIDER',
+        label: 'RESPONSORY',
+        leader: pair.leader,
+        people: pair.people,
+      })),
+    });
+  }
+
+  if (entry.reading2) {
+    const r2Blocks: StructuredLiturgyBlock[] = [];
+    if (entry.reading2.heading?.trim()) {
+      r2Blocks.push({
+        type: 'rubric',
+        label: 'HEADING',
+        text: entry.reading2.heading.trim(),
+      });
+    }
+    if (entry.reading2.source?.trim()) {
+      r2Blocks.push({
+        type: 'rubric',
+        label: 'NOTE',
+        text: entry.reading2.source.trim(),
+      });
+    }
+    for (const para of entry.reading2.paragraphs ?? []) {
+      const cleaned = para?.trim();
+      if (cleaned) {
+        r2Blocks.push({ type: 'paragraph', text: cleaned });
+      }
+    }
+    sections.push({
+      id: `${idPrefix}-reading-2`,
+      title: 'Bài đọc II',
+      blocks: r2Blocks,
+    });
+  }
+
+  if (entry.responsory2 && Array.isArray(entry.responsory2.pairs) && entry.responsory2.pairs.length > 0) {
+    sections.push({
+      id: `${idPrefix}-responsory-2`,
+      title: 'Xướng đáp II',
+      ...(entry.responsory2.citation?.trim() ? { citation: entry.responsory2.citation.trim() } : {}),
+      blocks: entry.responsory2.pairs.map((pair) => ({
+        type: 'response',
+        role: 'PRESIDER',
+        label: 'RESPONSORY',
+        leader: pair.leader,
+        people: pair.people,
+      })),
+    });
+  }
+
+  return sections;
+}
+
+const OOR_READING_1_RE = /^(?:bài\s+đọc\s+(?:1|i)\b|first\s+reading\b)/i;
+const OOR_READING_2_RE = /^(?:bài\s+đọc\s+(?:2|ii)\b|second\s+reading\b)/i;
+const OOR_STANDALONE_TRANSITION_RESP_RE = /^xướng\s+đáp$/i;
+const OOR_POST_READINGS_ANCHOR_RE =
+  /thánh\s+(?:thi|ca).*te\s*deum|te\s*deum|lời\s+nguyện|concluding\s+prayer|kết\s+thúc/i;
+
+/**
+ * Injects the 5 canonical Office of Readings sections (transition responsory, Reading I,
+ * Responsory I, Reading II, Responsory II) right after Psalmody and before Te Deum / Lời nguyện,
+ * replacing any `oor-readings-rubric-note` placeholder and deduplicating any standalone transition
+ * Xướng đáp. Preserves hours that already have both real Reading I and Reading II intact.
+ */
+export function injectOorReadingsIntoPdfSections(
+  sections: PdfHourSection[],
+  entry: OorDayReadingsEntry | null,
+  idPrefix = 'oor-kpv'
+): PdfHourSection[] {
+  if (!entry || !Array.isArray(sections) || sections.length === 0) {
+    return sections;
+  }
+
+  const hasRealReading1 = sections.some(
+    (s) =>
+      s.id !== 'oor-readings-rubric-note' &&
+      OOR_READING_1_RE.test((s.title ?? '').trim()) &&
+      Array.isArray(s.blocks) &&
+      s.blocks.some((b) => b.type === 'paragraph' || b.type === 'verse')
+  );
+  const hasRealReading2 = sections.some(
+    (s) =>
+      s.id !== 'oor-readings-rubric-note' &&
+      OOR_READING_2_RE.test((s.title ?? '').trim()) &&
+      Array.isArray(s.blocks) &&
+      s.blocks.some((b) => b.type === 'paragraph' || b.type === 'verse')
+  );
+
+  if (hasRealReading1 && hasRealReading2) {
+    return sections;
+  }
+
+  const injected = buildOorReadingsSections(entry, idPrefix);
+  if (injected.length === 0) {
+    return sections;
+  }
+
+  const filtered = sections.filter((sec) => {
+    if (sec.id === 'oor-readings-rubric-note') return false;
+    // Remove standalone transition Xướng đáp right after Psalmody when we are injecting the full OOR block set
+    if (
+      !hasRealReading1 &&
+      !hasRealReading2 &&
+      OOR_STANDALONE_TRANSITION_RESP_RE.test((sec.title ?? '').trim())
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const insertIdx = filtered.findIndex((sec) =>
+    OOR_POST_READINGS_ANCHOR_RE.test((sec.title ?? '').trim())
+  );
+
+  if (insertIdx >= 0) {
+    filtered.splice(insertIdx, 0, ...injected);
+  } else {
+    filtered.push(...injected);
+  }
+
+  return filtered;
+}
+
 export function loadKpvIndex(): Promise<KpvBookIndex> {
   return fetchCachedJson<KpvBookIndex>(
     'index.json',
@@ -2233,6 +2582,7 @@ const SLUG_TO_SOLEMNITY: Record<string, string> = {
 export interface VerbatimHourResolution {
   sections: HourSectionItem[];
   sourceLabel: string;
+  invitatoryAntiphon?: string;
 }
 
 function normalizeDiacritics(input: string): string {
@@ -2425,17 +2775,86 @@ export async function resolveVerbatimPdfHourSections(params: {
       ? `${String(sourceMonth).padStart(2, '0')}-${String(sourceDay).padStart(2, '0')}`
       : mmdd;
 
-  const finalize = (
+  const finalize = async (
     rawSections: PdfHourSection[],
     idPrefix: string,
     sourceLabel: string
-  ): VerbatimHourResolution => ({
-    sections: pdfSectionsToHourItems(
-      polishKpvPdfSections(rawSections, activeHour, effectiveSeason, effectiveDateISO),
-      idPrefix
-    ),
-    sourceLabel,
-  });
+  ): Promise<VerbatimHourResolution> => {
+    let workingSections = rawSections;
+    let invitatoryAntiphon: string | undefined;
+
+    if (activeHour === 'OFFICE_OF_READINGS') {
+      let oorEntry: OorDayReadingsEntry | null = null;
+      try {
+        const oorData = await loadOorReadingsVi();
+        oorEntry = lookupOorReadingsEntry(oorData, {
+          dateISO: effectiveDateISO,
+          slug: displayedSlug,
+          mmdd,
+          dayOfWeek,
+          season: effectiveSeason,
+          seasonWeek: effectiveSeasonWeek,
+          christmasSubPeriod: effectiveSeasonal.christmasSubPeriod,
+        });
+      } catch {
+        oorEntry = null;
+      }
+
+      if (oorEntry) {
+        workingSections = injectOorReadingsIntoPdfSections(
+          workingSections,
+          oorEntry,
+          `${idPrefix}-oor`
+        );
+        if (oorEntry.invitatoryAntiphon?.trim()) {
+          invitatoryAntiphon = oorEntry.invitatoryAntiphon.trim();
+        }
+      }
+
+      // Fallback invitatory antiphon for Office of Readings: Advent proper -> same day's Morning Prayer
+      if (!invitatoryAntiphon && effectiveSeason === 'ADVENT') {
+        const adventKey = getAdventDayKey({
+          seasonWeek: effectiveSeasonWeek,
+          month,
+          day,
+          dayOfWeek,
+        });
+        const adventProper = adventKey ? getAdventDayProper(adventKey) : undefined;
+        if (adventProper?.invitatoryAntiphon?.trim()) {
+          invitatoryAntiphon = adventProper.invitatoryAntiphon.trim();
+        }
+      }
+      if (!invitatoryAntiphon) {
+        try {
+          const morningPsalter = await loadPsalterBaseHour(
+            effectivePsalterWeek,
+            dayOfWeek,
+            'MORNING_PRAYER'
+          );
+          const gdSec = morningPsalter.sections.find((s) =>
+            GIAO_DAU_TITLE_RE.test((s.title ?? '').trim())
+          );
+          const antBlock = gdSec?.blocks.find(
+            (b) => b.type === 'antiphon' && Boolean(b.text?.trim())
+          );
+          if (antBlock?.text?.trim()) {
+            invitatoryAntiphon = antBlock.text.trim();
+          }
+        } catch {
+          // Ignore fallback errors
+        }
+      }
+    }
+
+    return {
+      sections: pdfSectionsToHourItems(
+        polishKpvPdfSections(workingSections, activeHour, effectiveSeason, effectiveDateISO),
+        idPrefix
+      ),
+      sourceLabel,
+      ...(invitatoryAntiphon ? { invitatoryAntiphon } : {}),
+    };
+  };
 
   // Authoritative Christmas, Christmas Octave (Dec 24–Jan 1), Holy Family,
   // Mary Mother of God (Jan 1), Epiphany (Jan 2–3), and Before-Epiphany Midday resolver.

@@ -7,6 +7,8 @@ import type {
 const HYMN_TITLE_RE =
   /^(?:Thánh\s+[Tt]hi|Giờ\s+(?:Ba|Sáu|Chín)\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi|Hymn|Hymne|Himno|Inno)\b/i;
 
+const TE_DEUM_TITLE_RE = /\bTe\s*Deum\b|Lạy\s+Thiên\s+Chúa|Thánh\s+(?:thi|ca)\s+Tạ\s+ơn/i;
+
 const SHORT_READING_TITLE_RE =
   /^(?:Lời\s+Chúa|Bài\s+đọc\s+ngắn|Short\s+Reading|Lecture\s+brève|Lectura\s+breve|Lettura\s+breve)\b/i;
 
@@ -29,11 +31,14 @@ const DOXOLOGY_TEXT_RE =
   /^(?:Vinh\s+danh\s+Chúa\s+Cha|Sáng\s+danh\s+Đức\s+Chúa\s+Cha|Glory\s+to\s+the\s+Father|Gloire\s+au\s+Père|Gloria\s+al\s+Padre|Glória\s+Patri)/i;
 
 /**
- * Returns true if the section title represents a liturgical Hymn ("Thánh thi").
+ * Returns true if the section title represents a liturgical Hymn ("Thánh thi"),
+ * excluding the Office of Readings Te Deum hymn ("Thánh thi “Lạy Thiên Chúa” (Te Deum)").
  */
 export function isHymnSectionTitle(title?: string): boolean {
   if (!title) return false;
-  return HYMN_TITLE_RE.test(title.trim());
+  const trimmed = title.trim();
+  if (TE_DEUM_TITLE_RE.test(trimmed)) return false;
+  return HYMN_TITLE_RE.test(trimmed);
 }
 
 function isDoxologyLikeBlock(block: StructuredLiturgyBlock): boolean {
@@ -71,6 +76,10 @@ function classifySingleValueSlot(
 ): SingleValueSlotKind | null {
   const title = (section.titleByLang?.vi ?? section.titleByLang?.en ?? '').trim();
   if (!title) return null;
+
+  if (TE_DEUM_TITLE_RE.test(title) || section.id === 'canonical-te-deum') {
+    return null;
+  }
 
   if (HYMN_TITLE_RE.test(title)) {
     return 'HYMN';

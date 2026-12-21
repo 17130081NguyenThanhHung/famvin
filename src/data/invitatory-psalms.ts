@@ -1,6 +1,41 @@
-import type { HourSectionItem, StructuredLiturgyBlock } from '../types/liturgy';
+import type {
+  HourSectionItem,
+  LiturgicalHourType,
+  StructuredLiturgyBlock,
+} from '../types/liturgy';
 
 export type InvitatoryPsalmId = '94' | '99' | '66' | '23';
+
+export type FirstHourOfDay = 'OFFICE_OF_READINGS' | 'MORNING_PRAYER';
+
+export const FIRST_HOUR_OF_DAY_STORAGE_KEY = 'vincentian_first_hour_of_day_v1';
+export const DEFAULT_FIRST_HOUR_OF_DAY: FirstHourOfDay = 'MORNING_PRAYER';
+
+export function loadFirstHourOfDay(): FirstHourOfDay {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return DEFAULT_FIRST_HOUR_OF_DAY;
+  }
+  try {
+    const raw = window.localStorage.getItem(FIRST_HOUR_OF_DAY_STORAGE_KEY);
+    if (raw === 'OFFICE_OF_READINGS' || raw === 'MORNING_PRAYER') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return DEFAULT_FIRST_HOUR_OF_DAY;
+}
+
+export function saveFirstHourOfDay(value: FirstHourOfDay): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(FIRST_HOUR_OF_DAY_STORAGE_KEY, value);
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 export interface InvitatoryPsalmDef {
   id: InvitatoryPsalmId;
@@ -561,4 +596,254 @@ export function applyInvitatoryPsalmSelectionToPdfSections<T extends SimplePdfSe
   cloned.splice(gdIdx + 1, 0, inserted);
   return { sections: cloned, invitatoryPsalmSectionId: insertedId };
 }
+
+const INTRO_OR_INVITATORY_TITLE_RE = /^(?:giáo\s+đầu|mời\s+gọi|invitatory|introduction|opening)\b/i;
+
+function buildStandardNonFirstHourBlocksVi(isLent: boolean): StructuredLiturgyBlock[] {
+  return [
+    {
+      type: 'response',
+      role: 'PRESIDER',
+      label: 'OPENING',
+      leader: 'Lạy Chúa Trời, xin tới giúp con.',
+      people: 'Muôn lạy Chúa, xin mau phù trợ.',
+    },
+    {
+      type: 'doxology',
+      role: 'ALL',
+      text: isLent
+        ? 'Vinh danh Chúa Cha và Chúa Con, cùng vinh danh Thánh Thần Thiên Chúa, tự muôn đời và chính hiện nay luôn mãi đến thiên thu vạn đại. A-men.'
+        : 'Vinh danh Chúa Cha và Chúa Con, cùng vinh danh Thánh Thần Thiên Chúa, tự muôn đời và chính hiện nay luôn mãi đến thiên thu vạn đại. A-men. Ha-lê-lui-a.',
+    },
+  ];
+}
+
+function buildStandardNonFirstHourBlocksEn(isLent: boolean): StructuredLiturgyBlock[] {
+  return [
+    {
+      type: 'response',
+      role: 'PRESIDER',
+      label: 'OPENING',
+      leader: 'God, come to my assistance.',
+      people: 'Lord, make haste to help me.',
+    },
+    {
+      type: 'doxology',
+      role: 'ALL',
+      text: isLent
+        ? 'Glory to the Father, and to the Son, and to the Holy Spirit: as it was in the beginning, is now, and will be for ever. Amen.'
+        : 'Glory to the Father, and to the Son, and to the Holy Spirit: as it was in the beginning, is now, and will be for ever. Amen. Alleluia.',
+    },
+  ];
+}
+
+function buildInvitatoryOpeningBlocksVi(
+  existingBlocks: StructuredLiturgyBlock[],
+  fallbackAntiphonVi?: string
+): StructuredLiturgyBlock[] {
+  const sanitized = sanitizeInlineInvitatoryGiaoDauBlocks(existingBlocks);
+  const existingAntiphon = sanitized.find(
+    (b) => b.type === 'antiphon' && Boolean(b.text?.trim())
+  );
+  const antiphonText = existingAntiphon?.text?.trim() || fallbackAntiphonVi?.trim() || '';
+
+  const out: StructuredLiturgyBlock[] = [
+    {
+      type: 'response',
+      role: 'PRESIDER',
+      label: 'OPENING',
+      leader: 'Lạy Chúa Trời, xin mở miệng con,',
+      people: 'cho con cất tiếng ngợi khen Ngài.',
+    },
+  ];
+
+  if (antiphonText) {
+    out.push({
+      type: 'antiphon',
+      role: 'ALL',
+      label: 'ĐC:',
+      text: antiphonText,
+    });
+  }
+
+  return out;
+}
+
+function buildInvitatoryOpeningBlocksEn(
+  existingBlocks: StructuredLiturgyBlock[],
+  fallbackAntiphonEn?: string
+): StructuredLiturgyBlock[] {
+  const existingAntiphon = existingBlocks.find(
+    (b) => b.type === 'antiphon' && Boolean(b.text?.trim())
+  );
+  const antiphonText = existingAntiphon?.text?.trim() || fallbackAntiphonEn?.trim() || '';
+
+  const out: StructuredLiturgyBlock[] = [
+    {
+      type: 'response',
+      role: 'PRESIDER',
+      label: 'OPENING',
+      leader: 'Lord, open my lips.',
+      people: 'And my mouth will proclaim your praise.',
+    },
+  ];
+
+  if (antiphonText) {
+    out.push({
+      type: 'antiphon',
+      role: 'ALL',
+      label: 'Ant.',
+      text: antiphonText,
+    });
+  }
+
+  return out;
+}
+
+function getPrimarySectionTitle(sec: HourSectionItem): string {
+  return (sec.titleByLang?.vi ?? sec.titleByLang?.en ?? '').trim();
+}
+
+function isPreHymnOpeningOrInvitatorySection(sec: HourSectionItem): boolean {
+  const title = getPrimarySectionTitle(sec);
+  if (!title) return false;
+  if (HYMN_TITLE_RE.test(title)) return false;
+  return (
+    INTRO_OR_INVITATORY_TITLE_RE.test(title) ||
+    INVITATORY_PSALM_TITLE_RE.test(title)
+  );
+}
+
+/**
+ * Applies the "First Hour of the Day" (Kinh đầu tiên trong ngày: Kinh Sách | Kinh Sáng)
+ * liturgical rule to Office of Readings (OFFICE_OF_READINGS) and Morning Prayer (MORNING_PRAYER):
+ *
+ * - When `activeHour === firstHourOfDay`:
+ *   Displays the full Invitatory Opening ("Lạy Chúa Trời, xin mở miệng con..." / "Lord, open my lips."),
+ *   the day's Invitatory Antiphon, and the selectable Invitatory Psalm (Tv 94/99/66/23) before the Hymn.
+ * - When `activeHour !== firstHourOfDay`:
+ *   Hides the Invitatory Psalm Selector, Invitatory Psalm, and Invitatory Antiphon completely,
+ *   and replaces the opening with the standard opening ("Lạy Chúa Trời, xin tới giúp con..." /
+ *   "God, come to my assistance." + Glory Be + Alleluia outside Lent/Triduum) right before the Hymn.
+ */
+export function applyFirstHourOfDayToHourItems(params: {
+  sections: HourSectionItem[];
+  activeHour: LiturgicalHourType;
+  firstHourOfDay: FirstHourOfDay;
+  selectedPsalmId: InvitatoryPsalmId;
+  season?: string;
+  invitatoryAntiphonVi?: string;
+  invitatoryAntiphonEn?: string;
+  hasVietnameseHour?: boolean;
+}): { sections: HourSectionItem[]; invitatoryPsalmSectionId: string | null } {
+  const {
+    sections,
+    activeHour,
+    firstHourOfDay,
+    selectedPsalmId,
+    season,
+    invitatoryAntiphonVi,
+    invitatoryAntiphonEn,
+    hasVietnameseHour,
+  } = params;
+
+  if (
+    (activeHour !== 'OFFICE_OF_READINGS' && activeHour !== 'MORNING_PRAYER') ||
+    !Array.isArray(sections) ||
+    sections.length === 0
+  ) {
+    return { sections, invitatoryPsalmSectionId: null };
+  }
+
+  const isLent = season === 'LENT' || season === 'TRIDUUM';
+  const cloned = sections
+    .filter((s): s is HourSectionItem => Boolean(s && typeof s === 'object'))
+    .map((s) => ({
+      ...s,
+      titleByLang: { ...(s.titleByLang ?? {}) },
+      blocksByLang: { ...(s.blocksByLang ?? {}) },
+    }));
+
+  const hasViBlocks =
+    Boolean(hasVietnameseHour) ||
+    cloned.some((s) => Array.isArray(s.blocksByLang?.vi) && s.blocksByLang.vi.length > 0);
+  const hasEnBlocks = cloned.some(
+    (s) => Array.isArray(s.blocksByLang?.en) && s.blocksByLang.en.length > 0
+  );
+
+  // Locate the Hymn boundary so we never touch Psalmody/Readings after the Hymn
+  const hymnIdx = cloned.findIndex((s) => HYMN_TITLE_RE.test(getPrimarySectionTitle(s)));
+  const preHymnEnd = hymnIdx >= 0 ? hymnIdx : Math.min(cloned.length, 3);
+
+  // CASE 1: Current hour is NOT the first hour of the day -> strip Invitatory completely, show standard opening
+  if (activeHour !== firstHourOfDay) {
+    const keptAfterPreHymn = cloned.slice(preHymnEnd);
+    const nonOpeningPreHymn = cloned
+      .slice(0, preHymnEnd)
+      .filter((sec) => !isPreHymnOpeningOrInvitatorySection(sec));
+
+    const existingOpening = cloned
+      .slice(0, preHymnEnd)
+      .find((sec) => INTRO_OR_INVITATORY_TITLE_RE.test(getPrimarySectionTitle(sec)));
+
+    const standardOpening: HourSectionItem = {
+      id: existingOpening?.id || `standard-opening-${activeHour.toLowerCase()}`,
+      titleByLang: {
+        vi: 'Giáo đầu',
+        en: 'Introduction',
+      },
+      blocksByLang: {
+        vi: buildStandardNonFirstHourBlocksVi(isLent),
+        en: buildStandardNonFirstHourBlocksEn(isLent),
+      },
+    };
+
+    return {
+      sections: [standardOpening, ...nonOpeningPreHymn, ...keptAfterPreHymn],
+      invitatoryPsalmSectionId: null,
+    };
+  }
+
+  // CASE 2: Current hour IS the first hour of the day -> full Invitatory Opening + Antiphon + Invitatory Psalm
+  // If purely English-only Morning Prayer already has its native Invitatory & Psalm intact, keep it untouched
+  if (!hasViBlocks && hasEnBlocks && activeHour === 'MORNING_PRAYER') {
+    return { sections: cloned, invitatoryPsalmSectionId: null };
+  }
+
+  const gdIdx = findGiaoDauIndex(cloned);
+  if (gdIdx >= 0 && gdIdx < preHymnEnd) {
+    const existingGd = cloned[gdIdx];
+    const existingVi = Array.isArray(existingGd.blocksByLang?.vi) ? existingGd.blocksByLang.vi : [];
+    const existingEn = Array.isArray(existingGd.blocksByLang?.en) ? existingGd.blocksByLang.en : [];
+    cloned[gdIdx] = {
+      ...existingGd,
+      titleByLang: {
+        ...(existingGd.titleByLang ?? {}),
+        vi: existingGd.titleByLang?.vi || 'Giáo đầu',
+        en: existingGd.titleByLang?.en || 'Invitatory',
+      },
+      blocksByLang: {
+        ...(existingGd.blocksByLang ?? {}),
+        vi: buildInvitatoryOpeningBlocksVi(existingVi, invitatoryAntiphonVi),
+        en: buildInvitatoryOpeningBlocksEn(existingEn, invitatoryAntiphonEn),
+      },
+    };
+  } else {
+    const insertedGd: HourSectionItem = {
+      id: `invitatory-opening-${activeHour.toLowerCase()}`,
+      titleByLang: {
+        vi: 'Giáo đầu',
+        en: 'Invitatory',
+      },
+      blocksByLang: {
+        vi: buildInvitatoryOpeningBlocksVi([], invitatoryAntiphonVi),
+        en: buildInvitatoryOpeningBlocksEn([], invitatoryAntiphonEn),
+      },
+    };
+    cloned.unshift(insertedGd);
+  }
+
+  return applyInvitatoryPsalmSelectionToHourItems(cloned, selectedPsalmId, hasViBlocks);
+}
+
 

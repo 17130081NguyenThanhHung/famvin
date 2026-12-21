@@ -23,6 +23,12 @@ import {
   blocksToEditorText,
   parseEditorTextToBlocks,
 } from './liturgical-smart-formatter';
+import {
+  calculateEasterSundayUTC,
+  computeSeasonalContext,
+  diffDaysUTC,
+  parseISODateUTC,
+} from '../engine/easter-calendar';
 
 export type SeasonalLayerCode =
   | 'ADVENT'
@@ -1016,77 +1022,113 @@ export function resolveHourSlotsWithInheritance(params: {
 }
 
 /**
+ * Official liturgical rubric rule for singing/reciting the Te Deum in Office of Readings (GILH #68):
+ * - SHOW on:
+ *   1. Solemnities (`SOLEMNITY*`) and Feasts (`FEAST*`)
+ *   2. All days within the Octave of Christmas (Dec 25 – Jan 1)
+ *   3. All days within the Octave of Easter (Easter Sunday through 2nd Sunday of Easter)
+ *   4. All Sundays OUTSIDE Advent and Lent/Triduum
+ * - HIDE on:
+ *   - All days of Advent (including Advent Sundays and Dec 17–24) unless a Solemnity/Feast occurs
+ *   - All days of Lent (including Lent Sundays) and Triduum unless a Solemnity/Feast occurs
+ *   - All weekdays and memorials outside the Christmas/Easter Octaves (e.g., Jan 2, Jan 4, Jan 5)
+ */
+export function shouldEnableTeDeumByRubric(params: {
+  dateISO?: string;
+  rankCode?: string;
+  season?: string;
+  dayOfWeek?: number;
+  christmasSubPeriod?: 'OCTAVE' | 'BEFORE_EPIPHANY' | 'AFTER_EPIPHANY';
+}): boolean {
+  const rank = (params.rankCode ?? '').toUpperCase();
+  const isSolemnityOrFeast =
+    rank.includes('SOLEMNITY') ||
+    (rank.includes('FEAST') && !rank.includes('MEMORIAL'));
+
+  if (isSolemnityOrFeast) {
+    return true;
+  }
+
+  let effectiveSeason = params.season;
+  let dow = params.dayOfWeek;
+  let isChristmasOctave = params.christmasSubPeriod === 'OCTAVE';
+  let isEasterOctave = rank === 'EASTER_OCTAVE';
+
+  if (params.dateISO && /^\d{4}-\d{2}-\d{2}$/.test(params.dateISO)) {
+    const dt = parseISODateUTC(params.dateISO);
+    const year = dt.getUTCFullYear();
+    const month = dt.getUTCMonth() + 1;
+    const day = dt.getUTCDate();
+    if (dow === undefined) {
+      dow = dt.getUTCDay();
+    }
+    if (!effectiveSeason) {
+      effectiveSeason = computeSeasonalContext(params.dateISO).season;
+    }
+    if ((month === 12 && day >= 25 && day <= 31) || (month === 1 && day === 1)) {
+      isChristmasOctave = true;
+    }
+    const easter = calculateEasterSundayUTC(year);
+    const daysFromEaster = diffDaysUTC(dt, easter);
+    if (daysFromEaster >= 0 && daysFromEaster <= 7) {
+      isEasterOctave = true;
+    }
+  }
+
+  if (isChristmasOctave || isEasterOctave) {
+    return true;
+  }
+
+  const isSunday = dow === 0;
+  if (
+    isSunday &&
+    effectiveSeason !== 'ADVENT' &&
+    effectiveSeason !== 'LENT' &&
+    effectiveSeason !== 'TRIDUUM'
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Official 14 paragraphs of the Vietnamese Te Deum (HĐGMVN - Các Giờ Kinh Phụng Vụ / kpv.vn).
+ */
+export const CANONICAL_TE_DEUM_PARAGRAPHS_VI: readonly string[] = [
+  'Lạy Thiên Chúa, Chúng con xin ca ngợi hát mừng, Tuyên xưng Ngài là Đức Chúa.',
+  'Chúa là Cha, Đấng trường tồn vạn đại, Hoàn vũ này kính cẩn suy tôn.',
+  'Trước nhan Chúa, các tổng thần phủ phục, * Mọi thiên thần và đạo binh thiên quốc Đều cảm tạ và cung chúc tôn thờ, Chẳng khi ngừng vang dậy tiếng tung hô :',
+  'Thánh ! Thánh ! Chí Thánh ! Chúa Tể càn khôn là Đấng Thánh ! * Trời đất rạng ngời vinh quang Chúa uy linh.',
+  'Bậc Tông Đồ đồng thanh ca ngợi Chúa, Bao vị ngôn sứ tán tụng Ngài.',
+  'Đoàn tử đạo quang huy hùng dũng, Máu đào đổ ra minh chứng về Ngài,',
+  'Và trải rộng khắp nơi trần thế, Hội Thánh Ngài hoan hỷ tuyên xưng :',
+  'Chúa là Cha lẫm liệt uy hùng, Và Con Một Ngài chí tôn chí ái, Cùng Thánh Thần, Đấng an ủi yêu thương.',
+  'Lạy Đức Ki-tô, Con Chúa Trời hằng sống, Ngài là Chúa hiển vinh',
+  'Đã chẳng nề mặc lấy xác phàm Nơi cung lòng Trinh Nữ Hầu giải phóng nhân loại lầm than.',
+  'Ngài đã ra tay chiến thắng tử thần, Mở cửa trời cho những ai tin tưởng.',
+  'Ngài hiển trị bên hữu Chúa Cha, Ngày cuối cùng sẽ giáng lâm thẩm phán.',
+  'Cúi lạy Chúa, xin phù hộ bề tôi, Ngài cứu chuộc bằng bửu huyết tuôn tràn.',
+  'Xin được hợp đoàn cùng muôn thần thánh, Phúc miên trường vui hưởng ánh vinh quang.',
+];
+
+/**
  * Canonical Vietnamese Te Deum hymn blocks for Office of Readings (Kinh Sách).
  */
 export const CANONICAL_TE_DEUM_SECTION: HourSectionItem = {
   id: 'canonical-te-deum',
   titleByLang: {
-    vi: 'Thánh thi Tạ ơn (Te Deum)',
+    vi: 'Thánh thi “Lạy Thiên Chúa” (Te Deum)',
     en: 'Te Deum',
     la: 'Te Deum',
   },
   blocksByLang: {
-    vi: [
-      {
-        type: 'verse',
-        role: 'CHOIR_1',
-        stanza: 1,
-        lines: [
-          'Lạy Thiên Chúa, chúng con xin ca tụng Chúa,',
-          'chúng con xin tuyên xưng Chúa là Đức Chúa Trời.',
-          'Toàn thể địa cầu tôn thờ Chúa,',
-          'là Đức Chúa Cha muôn thuở vô cùng.',
-        ],
-      },
-      {
-        type: 'verse',
-        role: 'CHOIR_2',
-        stanza: 2,
-        lines: [
-          'Toàn thể chư Thiên, các tầng trời cùng mọi Quyền Năng,',
-          'các thần Kêrubim và Xêraphim không ngừng đồng thanh tung hô rằng:',
-          'Thánh! Thánh! Thánh! Đức Chúa là Thiên Chúa các đạo binh.',
-          'Trời đất đầy vinh quang Chúa.',
-        ],
-      },
-      {
-        type: 'verse',
-        role: 'CHOIR_1',
-        stanza: 3,
-        lines: [
-          'Đoàn Tông đồ hiển vinh ca tụng Chúa,',
-          'hàng Ngôn sứ khả kính ngợi khen Ngài,',
-          'đạo binh các Thánh Tử đạo áo trắng tinh tuyền tung hô Chúa.',
-          'Khắp hoàn cầu Hội Thánh tuyên xưng Ngài:',
-          'Chúa Cha uy linh vô lượng, Con Một chí tôn chân thật của Ngài,',
-          'và Chúa Thánh Thần Đấng Bào Chữa.',
-        ],
-      },
-      {
-        type: 'verse',
-        role: 'CHOIR_2',
-        stanza: 4,
-        lines: [
-          'Lạy Đức Kitô, Chúa là Vua hiển vinh,',
-          'là Con muôn thuở của Chúa Cha.',
-          'Vì muốn cứu độ loài người, Chúa đã chẳng ngại cung lòng Đức Trinh Nữ.',
-          'Khi đã bẻ gãy nọc sự chết, Chúa mở cửa Nước Trời cho các tín hữu.',
-          'Chúa ngự bên hữu Thiên Chúa trong vinh quang Chúa Cha.',
-          'Chúng con tin Chúa sẽ ngự đến phán xét.',
-        ],
-      },
-      {
-        type: 'verse',
-        role: 'ALL',
-        stanza: 5,
-        lines: [
-          'Vì thế, chúng con khẩn cầu Chúa cứu giúp các tôi tớ Ngài,',
-          'là những kẻ Chúa đã lấy Máu Châu Báu mà cứu chuộc.',
-          'Xin cho họ được dự phần vinh quang muôn đời cùng các Thánh.',
-          'Lạy Chúa, con đặt niềm hy vọng nơi Ngài, chẳng hề phải thất vọng bao giờ.',
-        ],
-      },
-    ],
+    vi: CANONICAL_TE_DEUM_PARAGRAPHS_VI.map((text, idx) => ({
+      type: 'verse' as const,
+      role: idx % 2 === 0 ? ('CHOIR_1' as const) : ('CHOIR_2' as const),
+      stanza: idx + 1,
+      lines: [text],
+    })),
     en: [
       {
         type: 'verse',
@@ -1205,7 +1247,14 @@ export function applyResolvedSlotsToHourSections(params: {
   const preferredInvitatoryPsalmId =
     resolvedSlots.slot_invitatory?.effectiveValue?.invitatoryPsalmId;
 
-  if (cmsActiveSlotIds.size === 0 && baseSections.length > 0) {
+  const teDeumValue =
+    hourType === 'OFFICE_OF_READINGS'
+      ? resolvedSlots.slot_te_deum?.effectiveValue?.teDeumEnabled
+      : undefined;
+  const shouldEvaluateTeDeum =
+    hourType === 'OFFICE_OF_READINGS' && typeof teDeumValue === 'boolean';
+
+  if (cmsActiveSlotIds.size === 0 && !shouldEvaluateTeDeum && baseSections.length > 0) {
     return { sections: baseSections, preferredInvitatoryPsalmId };
   }
 
@@ -1226,8 +1275,11 @@ export function applyResolvedSlotsToHourSections(params: {
 
   for (const sec of baseSections) {
     const slotId = classifyHourSectionToSlot(sec, hourType, counters);
+    const isSlotActive =
+      slotId !== null &&
+      (cmsActiveSlotIds.has(slotId) || (slotId === 'slot_te_deum' && shouldEvaluateTeDeum));
 
-    if (slotId && cmsActiveSlotIds.has(slotId)) {
+    if (slotId && isSlotActive) {
       const entry = resolvedSlots[slotId];
       if (slotId === 'slot_te_deum') {
         replacedSlots.add(slotId);
@@ -1299,10 +1351,13 @@ export function applyResolvedSlotsToHourSections(params: {
     }
   }
 
-  // Insert any CMS-overridden slots that were NOT present in baseSections in canonical liturgical order
+  // Insert any active slots (CMS-overridden OR rubric-enabled Te Deum in Office of Readings)
+  // that were NOT present in baseSections in canonical liturgical order
   const applicable = getApplicableSlotsForHour(hourType);
   for (const def of applicable) {
-    if (!cmsActiveSlotIds.has(def.id) || replacedSlots.has(def.id)) continue;
+    const isSlotActive =
+      cmsActiveSlotIds.has(def.id) || (def.id === 'slot_te_deum' && shouldEvaluateTeDeum);
+    if (!isSlotActive || replacedSlots.has(def.id)) continue;
     const entry = resolvedSlots[def.id];
     if (!entry?.effectiveValue) continue;
     if (def.id === 'slot_te_deum' && !entry.effectiveValue.teDeumEnabled) continue;
@@ -1310,7 +1365,7 @@ export function applyResolvedSlotsToHourSections(params: {
     const built = buildSlotSectionsFromOverride(def.id, entry.effectiveValue, hourType, lang);
     if (built.length === 0) continue;
 
-    // Insert before closing prayer if adding Reading II, Responsory II, Te Deum, or Intercessions
+    // Insert right before closing prayer (immediately after Responsory II for Te Deum)
     const prayerIdx = out.findIndex((s) =>
       /lời\s*nguyện|concluding\s*prayer|kết\s*thúc/i.test(s.titleByLang?.vi ?? s.titleByLang?.en ?? '')
     );

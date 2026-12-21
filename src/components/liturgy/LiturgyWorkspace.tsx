@@ -60,6 +60,7 @@ import {
   normalizeSeasonLayerCode,
   PSALTER_WEEK_ROMAN,
   resolveHourSlotsWithInheritance,
+  shouldEnableTeDeumByRubric,
   type InheritanceLayerInput,
 } from '../../services/liturgical-slot-inheritance';
 import {
@@ -116,7 +117,10 @@ import { InDayOptionTabs } from './InDayOptionTabs';
 import { KpvBookBrowserModal } from './KpvBookBrowserModal';
 import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
 import {
-  applyInvitatoryPsalmSelectionToHourItems,
+  applyFirstHourOfDayToHourItems,
+  loadFirstHourOfDay,
+  saveFirstHourOfDay,
+  type FirstHourOfDay,
   type InvitatoryPsalmId,
 } from '../../data/invitatory-psalms';
 import {
@@ -315,11 +319,17 @@ export function LiturgyWorkspace({
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
   const [selectedCollectVariants, setSelectedCollectVariants] = useState<Record<string, number>>({});
   const [presiderRole, setPresiderRole] = useState<PresiderRoleOption>(() => loadPresiderRole());
+  const [firstHourOfDay, setFirstHourOfDay] = useState<FirstHourOfDay>(() => loadFirstHourOfDay());
   const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
 
   const handleSelectPresiderRole = (role: PresiderRoleOption) => {
     setPresiderRole(role);
     savePresiderRole(role);
+  };
+
+  const handleSelectFirstHourOfDay = (next: FirstHourOfDay) => {
+    setFirstHourOfDay(next);
+    saveFirstHourOfDay(next);
   };
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
   const [lectionaryResult, setLectionaryResult] = useState<LectionaryResolutionResult | null>(null);
@@ -1255,8 +1265,11 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
 
   // 4-Layer Slot-Based Liturgical Inheritance Resolver (Layer 4 Vincentian -> Layer 3 General Church -> Common Buffer -> Layer 2 Season -> Layer 1 Psalter Base)
   const slotInheritanceResult = useMemo(() => {
-    const overridesBundle = cms.hourSlotOverrides;
-    if (!overridesBundle || Object.keys(overridesBundle).length === 0) {
+    const overridesBundle = cms.hourSlotOverrides ?? {};
+    const hasAnyCmsOverrides = Object.keys(overridesBundle).length > 0;
+    const isOfficeOfReadings = currentHour === 'OFFICE_OF_READINGS';
+
+    if (!hasAnyCmsOverrides && !isOfficeOfReadings) {
       return {
         sections: hourSections,
         preferredInvitatoryPsalmId: undefined as InvitatoryPsalmId | undefined,
@@ -1345,17 +1358,24 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
       }
     }
 
-    if (cmsActiveSlotIds.size === 0) {
+    if (cmsActiveSlotIds.size === 0 && !isOfficeOfReadings) {
       return {
         sections: hourSections,
         preferredInvitatoryPsalmId: undefined as InvitatoryPsalmId | undefined,
       };
     }
 
-    const defaultTeDeumEnabled =
-      displayedCelebration.rankCode.includes('SOLEMNITY') ||
-      displayedCelebration.rankCode.includes('FEAST') ||
-      (dow === 0 && effectiveSeason !== 'LENT');
+    const christmasSubPeriod =
+      effectiveSeason === 'CHRISTMAS'
+        ? computeSeasonalContext(effectiveDateISOForHour).christmasSubPeriod
+        : undefined;
+    const defaultTeDeumEnabled = shouldEnableTeDeumByRubric({
+      dateISO: effectiveDateISOForHour,
+      rankCode: displayedCelebration.rankCode,
+      season: effectiveSeason,
+      dayOfWeek: dow,
+      christmasSubPeriod,
+    });
 
     const resolvedSlots = resolveHourSlotsWithInheritance({
       hourType: currentHour,
@@ -1407,9 +1427,6 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
   } = useMemo(() => {
     const hasVietnameseHour =
       lang === 'vi' || (prefs.bilingualEnabled && prefs.secondaryLanguage === 'vi');
-    const isMorningOrReadings =
-      hasVietnameseHour &&
-      (currentHour === 'MORNING_PRAYER' || currentHour === 'OFFICE_OF_READINGS');
     const isNightWithVi = hasVietnameseHour && currentHour === 'NIGHT_PRAYER';
 
     try {
@@ -1419,11 +1436,15 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
         effectiveSeason,
         effectiveDateISOForHour
       );
-      const withInvitatory = applyInvitatoryPsalmSelectionToHourItems(
-        withMidday,
-        effectiveInvitatoryPsalm,
-        isMorningOrReadings
-      );
+      const withInvitatory = applyFirstHourOfDayToHourItems({
+        sections: withMidday,
+        activeHour: currentHour,
+        firstHourOfDay,
+        selectedPsalmId: effectiveInvitatoryPsalm,
+        season: effectiveSeason,
+        invitatoryAntiphonVi: verbatimPdfHour?.invitatoryAntiphon,
+        hasVietnameseHour,
+      });
       const withCompline = applyComplineHymnSelectionToHourItems(
         withInvitatory.sections,
         effectiveComplineHymn,
@@ -1569,6 +1590,8 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     prefs.bilingualEnabled,
     prefs.secondaryLanguage,
     currentHour,
+    firstHourOfDay,
+    verbatimPdfHour?.invitatoryAntiphon,
   ]);
 
   const activeDateParts = useMemo(
@@ -3026,6 +3049,68 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                 />
               );
             })()}
+
+            {(currentHour === 'OFFICE_OF_READINGS' || currentHour === 'MORNING_PRAYER') && (
+              <div
+                data-testid="first-hour-of-day-toggle"
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border px-3.5 py-2.5"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                }}
+              >
+                <span
+                  className="text-xs font-semibold"
+                  style={{ color: 'var(--v-text-muted)' }}
+                >
+                  {lang === 'vi' ? 'Kinh đầu tiên trong ngày:' : 'First hour of the day:'}
+                </span>
+                <div
+                  role="group"
+                  aria-label={lang === 'vi' ? 'Kinh đầu tiên trong ngày' : 'First hour of the day'}
+                  className="inline-flex items-center rounded-lg border p-0.5 gap-0.5"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-elevated)',
+                  }}
+                >
+                  {(
+                    [
+                      {
+                        id: 'OFFICE_OF_READINGS' as const,
+                        labelVi: 'Kinh Sách',
+                        labelEn: 'Office of Readings',
+                      },
+                      {
+                        id: 'MORNING_PRAYER' as const,
+                        labelVi: 'Kinh Sáng',
+                        labelEn: 'Morning Prayer',
+                      },
+                    ]
+                  ).map((opt) => {
+                    const isSelected = firstHourOfDay === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        data-testid={`first-hour-option-${opt.id}`}
+                        onClick={() => handleSelectFirstHourOfDay(opt.id)}
+                        className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[34px]"
+                        style={{
+                          backgroundColor: isSelected ? 'var(--v-accent)' : 'transparent',
+                          color: isSelected
+                            ? 'var(--v-accent-contrast)'
+                            : 'var(--v-text-primary)',
+                        }}
+                      >
+                        {lang === 'vi' ? opt.labelVi : opt.labelEn}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {showHourLoadingSkeleton ? (
               <div

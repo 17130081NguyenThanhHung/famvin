@@ -2079,6 +2079,22 @@ const KET_THUC_RE = /^\*?Kết\s+thúc/i;
  * 4-Week Psalter psalmody (`Ca vịnh`, Psalms, OT/NT Canticles) from `psalterSections`
  * while cleanly overlaying the exact day-proper Advent slots from `ADVENT_PROPER_BY_KEY`.
  */
+function logAdventHourSources(info: {
+  dayKey: AdventDayKey;
+  activeHour: LiturgicalHourType;
+  hymn: string;
+  antiphons: string;
+  canticleAntiphon?: string;
+  reading: string;
+  responsory: string;
+  intercessions?: string;
+  prayer: string;
+}): void {
+  if (typeof console !== 'undefined' && typeof console.debug === 'function') {
+    console.debug('[LiturgyAssemble][Advent]', info);
+  }
+}
+
 export function composeAdventHourWithPsalter(params: {
   psalterSections: AdventHourSection[];
   activeHour: LiturgicalHourType;
@@ -2109,14 +2125,25 @@ export function composeAdventHourWithPsalter(params: {
     sundayCycle,
   } = params;
 
+  const effectiveDayKey: AdventDayKey =
+    effectiveMonth === 12 &&
+    effectiveDay >= 17 &&
+    effectiveDay <= 24 &&
+    dayOfWeek !== 0 &&
+    activeHour !== 'EVENING_PRAYER_1' &&
+    dayKey !== 'advent_week_4_sunday' &&
+    dayKey !== 'advent_week_3_sunday'
+      ? (`advent_12_${effectiveDay}` as AdventDayKey)
+      : dayKey;
+
   const isDec17To23WeekdayKey =
-    dayKey === 'advent_12_17' ||
-    dayKey === 'advent_12_18' ||
-    dayKey === 'advent_12_19' ||
-    dayKey === 'advent_12_20' ||
-    dayKey === 'advent_12_21' ||
-    dayKey === 'advent_12_22' ||
-    dayKey === 'advent_12_23';
+    effectiveDayKey === 'advent_12_17' ||
+    effectiveDayKey === 'advent_12_18' ||
+    effectiveDayKey === 'advent_12_19' ||
+    effectiveDayKey === 'advent_12_20' ||
+    effectiveDayKey === 'advent_12_21' ||
+    effectiveDayKey === 'advent_12_22' ||
+    effectiveDayKey === 'advent_12_23';
 
   const lateAdventWeekdayAntiphons: PsalmodyAntiphonTuple | undefined =
     isDec17To23WeekdayKey && typeof dayOfWeek === 'number' && dayOfWeek >= 1 && dayOfWeek <= 6
@@ -2131,9 +2158,9 @@ export function composeAdventHourWithPsalter(params: {
     advent_week_3_sunday: 'ADVENT_3',
     advent_week_4_sunday: 'ADVENT_4',
   };
-  const adventCycleKey = adventSundayKeyMap[dayKey];
+  const adventCycleKey = adventSundayKeyMap[effectiveDayKey];
 
-  const proper = ADVENT_PROPER_BY_KEY[dayKey];
+  const proper = ADVENT_PROPER_BY_KEY[effectiveDayKey];
   const isLateAdventPhase =
     proper.phase === 'LATE_ADVENT' ||
     (calendarMonth === 12 && calendarDay >= 17 && calendarDay <= 24) ||
@@ -2141,7 +2168,7 @@ export function composeAdventHourWithPsalter(params: {
   const hymnPhase: 'EARLY_ADVENT' | 'LATE_ADVENT' = isLateAdventPhase
     ? 'LATE_ADVENT'
     : 'EARLY_ADVENT';
-  const idPrefix = `advent-${dayKey}-${activeHour.toLowerCase()}`;
+  const idPrefix = `advent-${effectiveDayKey}-${activeHour.toLowerCase()}`;
 
   // Extract Invitatory Tv 94 separately so it stays immediately after Giáo đầu and is never repeated in Ca vịnh
   const psalterTv94Section = psalterSections.find((s) =>
@@ -2224,6 +2251,15 @@ export function composeAdventHourWithPsalter(params: {
         blocks: [{ type: 'paragraph', text: proper.collect }],
       },
     ];
+    logAdventHourSources({
+      dayKey: effectiveDayKey,
+      activeHour,
+      hymn: `ADVENT_HYMNS.${hymnPhase}.OFFICE_OF_READINGS`,
+      antiphons: solemnityOrFeastAntiphons ? 'solemnityOrFeast' : `${effectiveDayKey}.officeOfReadingsPsalmAntiphons`,
+      reading: 'psalter/lectionary',
+      responsory: dec17To24OorKey && ADVENT_PROPER_BY_KEY[dec17To24OorKey] ? `${dec17To24OorKey}.officeOfReadingsResponsory` : `${effectiveDayKey}.officeOfReadingsResponsory`,
+      prayer: `${effectiveDayKey}.collect`,
+    });
     return out;
   }
 
@@ -2301,6 +2337,15 @@ export function composeAdventHourWithPsalter(params: {
       },
       defaultClosingSection,
     ];
+    logAdventHourSources({
+      dayKey: effectiveDayKey,
+      activeHour,
+      hymn: hymnPhase === 'LATE_ADVENT' ? 'ADVENT_HYMNS.LATE_ADVENT.MIDDAY' : `MIDDAY_HYMNS_BY_HOUR.${activeHour}`,
+      antiphons: `ADVENT_SINGLE_MIDDAY_ANTIPHONS.${activeHour}`,
+      reading: `${effectiveDayKey}.${activeHour}.reading (${middaySlot.reading.citation})`,
+      responsory: `${effectiveDayKey}.${activeHour}.responsory`,
+      prayer: `${effectiveDayKey}.collect`,
+    });
     return out;
   }
 
@@ -2407,6 +2452,32 @@ export function composeAdventHourWithPsalter(params: {
         blocks: [{ type: 'paragraph', text: proper.collect }],
       },
     ];
+    const usedCycleBenedictus = Boolean(
+      adventCycleKey &&
+        sundayCycle &&
+        getYearCycleGospelAntiphon({
+          key: adventCycleKey,
+          sundayCycle,
+          activeHour: 'MORNING_PRAYER',
+        })
+    );
+    logAdventHourSources({
+      dayKey: effectiveDayKey,
+      activeHour,
+      hymn: `ADVENT_HYMNS.${hymnPhase}.MORNING_PRAYER`,
+      antiphons: solemnityOrFeastAntiphons
+        ? 'solemnityOrFeast'
+        : lateAdventWeekdayAntiphons && typeof dayOfWeek === 'number'
+          ? `LATE_ADVENT_WEEKDAY_PSALM_ANTIPHONS[${WEEKDAY_SLUGS[dayOfWeek]}]`
+          : `${effectiveDayKey}.morning.psalmAntiphons`,
+      canticleAntiphon: usedCycleBenedictus
+        ? `yearCycle(${sundayCycle})`
+        : `${effectiveDayKey}.morning.benedictusAntiphon`,
+      reading: `${effectiveDayKey}.morning.shortReading (${proper.morning.shortReading.citation})`,
+      responsory: `${effectiveDayKey}.morning.responsory`,
+      intercessions: `${effectiveDayKey}.morning.intercessions`,
+      prayer: `${effectiveDayKey}.collect`,
+    });
     return out;
   }
 
@@ -2531,6 +2602,27 @@ export function composeAdventHourWithPsalter(params: {
       blocks: [{ type: 'paragraph', text: proper.collect }],
     });
   }
+
+  const epSlot = activeHour === 'EVENING_PRAYER_1' && proper.eveningI ? 'eveningI' : 'evening';
+  logAdventHourSources({
+    dayKey: effectiveDayKey,
+    activeHour,
+    hymn: `ADVENT_HYMNS.${hymnPhase}.EVENING_PRAYER`,
+    antiphons: solemnityOrFeastAntiphons
+      ? 'solemnityOrFeast'
+      : activeHour !== 'EVENING_PRAYER_1' && lateAdventWeekdayAntiphons && typeof dayOfWeek === 'number'
+        ? `LATE_ADVENT_WEEKDAY_PSALM_ANTIPHONS[${WEEKDAY_SLUGS[dayOfWeek]}]`
+        : `${effectiveDayKey}.${epSlot}.psalmAntiphons`,
+    canticleAntiphon: oAntiphon
+      ? `O-Antiphon(${oAntiphonMonth}/${oAntiphonDay})`
+      : cycleMagnificatAntiphon
+        ? `yearCycle(${sundayCycle})`
+        : `${effectiveDayKey}.${epSlot}.magnificatAntiphon`,
+    reading: `${effectiveDayKey}.${epSlot}.shortReading (${eveningProper.shortReading.citation})`,
+    responsory: `${effectiveDayKey}.${epSlot}.responsory`,
+    intercessions: `${effectiveDayKey}.${epSlot}.intercessions`,
+    prayer: `${effectiveDayKey}.collect`,
+  });
 
   return out;
 }

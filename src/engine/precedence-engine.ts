@@ -798,9 +798,17 @@ export function resolveLiturgicalDay(input: PrecedenceEngineInput): ResolvedLitu
     clockInit.hourDecimal >= 16.5 &&
     Boolean(tomorrowWinner);
 
+  const isTomorrowVigilSolemnityOrFeastLord = Boolean(
+    hasFirstVespersEve &&
+      tomorrowWinner &&
+      (tomorrowWinner.effectiveRank.code.includes('SOLEMNITY') ||
+        tomorrowWinner.effectiveRank.code === 'FEAST_LORD')
+  );
+
   const isEvening1Primary =
     (isFirstVespersActive &&
-      finalClock.detectedHour === 'EVENING_PRAYER_1' &&
+      (finalClock.detectedHour === 'EVENING_PRAYER_1' ||
+        (finalClock.detectedHour === 'NIGHT_PRAYER' && isTomorrowVigilSolemnityOrFeastLord)) &&
       Boolean(tomorrowWinner)) ||
     isDec24EveningTransition;
 

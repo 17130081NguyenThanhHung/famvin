@@ -52,23 +52,21 @@ const KET_THUC_MAJOR_SECTION: PdfHourSection = {
   ],
 };
 
+const CANONICAL_VINH_DANH_VI =
+  'Vinh danh Chúa Cha và Chúa Con, cùng vinh danh Thánh Thần Thiên Chúa, tự muôn đời và chính hiện nay luôn mãi đến thiên thu vạn đại. A-men.';
+
 const STANDARD_GIAO_DAU_EP: PdfHourSection = {
   id: 'christmas-ep-giao-dau',
   title: 'Giáo đầu',
   blocks: [
     {
       type: 'response',
-      leader: 'Lạy Chúa Trời, xin mở miệng con,',
-      people: 'cho con cất tiếng ngợi khen Ngài.',
-    },
-    {
-      type: 'response',
-      leader: 'Lạy Chúa Trời, xin mau tới cứu giúp con.',
-      people: 'Muôn lạy Chúa, xin vội vàng phù trợ.',
+      leader: 'Lạy Chúa Trời, xin tới giúp con.',
+      people: 'Muôn lạy Chúa, xin mau phù trợ.',
     },
     {
       type: 'doxology',
-      text: 'Sáng danh Đức Chúa Cha và Đức Chúa Con và Đức Chúa Thánh Thần. Như đã có trước vô cùng và bây giờ và hằng có và đời đời chẳng cùng. A-men. Ha-lê-lui-a.',
+      text: `${CANONICAL_VINH_DANH_VI} Ha-lê-lui-a.`,
     },
   ],
 };
@@ -84,7 +82,7 @@ const STANDARD_GIAO_DAU_OOR: PdfHourSection = {
     },
     {
       type: 'doxology',
-      text: 'Sáng danh Đức Chúa Cha và Đức Chúa Con và Đức Chúa Thánh Thần. Như đã có trước vô cùng và bây giờ và hằng có và đời đời chẳng cùng. A-men. Ha-lê-lui-a.',
+      text: `${CANONICAL_VINH_DANH_VI} Ha-lê-lui-a.`,
     },
   ],
 };
@@ -366,34 +364,10 @@ function extractTv134AndTc1Tm316(advent46: KpvSeasonEntry): {
 }
 
 /**
- * Formats the 7-stanza Epiphany OOR hymn ("Ba hiền sĩ thoạt nhìn Con Trẻ...")
- * verbatim from the tail of `advent-46.hours.EVENING_PRAYER_2[24]` into verse blocks.
+ * Returns the 7-stanza Epiphany & After-Epiphany OOR hymn ("Ba hiền sĩ thoạt nhìn Con Trẻ...")
+ * with clean 4-line poetic stanzas and standardized CGKPV spelling ("một dược", "rỡ ràng").
  */
-function extractEpiphanyOorHymn(advent46: KpvSeasonEntry): PdfHourSection {
-  const tailSec = advent46.hours.EVENING_PRAYER_2?.[24];
-  const blocks = tailSec?.blocks ?? [];
-  const thiIdx = blocks.findIndex((b) => /^thi$/i.test((b.text ?? '').trim()));
-  const stanzaParagraphs =
-    thiIdx >= 0
-      ? blocks
-          .slice(thiIdx + 1)
-          .map((b) => (b.text ?? '').trim())
-          .filter(Boolean)
-      : [];
-
-  if (stanzaParagraphs.length >= 7) {
-    return {
-      id: 'epiphany-oor-hymn',
-      title: 'Thánh thi',
-      blocks: stanzaParagraphs.map((text, idx) => ({
-        type: 'verse' as const,
-        role: idx % 2 === 0 ? ('CHOIR_1' as const) : ('CHOIR_2' as const),
-        stanza: idx + 1,
-        lines: [text],
-      })),
-    };
-  }
-
+function extractEpiphanyOorHymn(_advent46: KpvSeasonEntry): PdfHourSection {
   return {
     id: 'epiphany-oor-hymn',
     title: 'Thánh thi',
@@ -406,7 +380,7 @@ function extractEpiphanyOorHymn(advent46: KpvSeasonEntry): PdfHourSection {
           'Ba hiền sĩ thoạt nhìn Con Trẻ,',
           'Vội cúi mình thi lễ tiến dâng:',
           'Này đây phẩm vật đông phương,',
-          'Vàng ròng mộc dược nhũ hương kính chầu.',
+          'Vàng ròng một dược nhũ hương kính chầu.',
         ],
       },
       {
@@ -428,7 +402,7 @@ function extractEpiphanyOorHymn(advent46: KpvSeasonEntry): PdfHourSection {
           'Vàng rực rỡ soi ngời ngôi vị,',
           'Ngát hương trầm nhủ ý Thiên Vương,',
           'Ra đời gieo vãi tình thương',
-          'Liệm thân mộc dược dọn đường mai sau.',
+          'Liệm thân một dược dọn đường mai sau.',
         ],
       },
       {
@@ -470,7 +444,7 @@ function extractEpiphanyOorHymn(advent46: KpvSeasonEntry): PdfHourSection {
         stanza: 7,
         lines: [
           'Muôn lạy Đức Giê-su trìu mến,',
-          'Đã dủ thương tỏ hiện rỡ rang,',
+          'Đã dủ thương tỏ hiện rỡ ràng,',
           'Dâng Ngài hai chữ vinh quang,',
           'Muôn đời hiển trị thiên đàng uy linh.',
         ],
@@ -549,7 +523,7 @@ export function buildChristmasFirstVespersSections(params: {
           type: 'paragraph',
           text: 'XĐ Nội hôm nay anh em sẽ biết * Chúa từ trời ngự xuống dương gian. X Và sáng mai sẽ thấy vinh quang Người. *',
         },
-        { type: 'doxology', text: 'Sáng danh...' },
+        { type: 'doxology', text: CANONICAL_VINH_DANH_VI },
       ],
     },
     {
@@ -705,7 +679,7 @@ export function buildHolyFamilyFirstVespersSections(params: {
   sundayCycle: LiturgicalYearCycle;
 }): PdfHourSection[] {
   const { advent45, sanc0101, sundayCycle } = params;
-  const hymn = advent45.hours.MORNING_PRAYER?.[2]; // "Muôn lạy Chúa Giêsu, Lạy Thánh Mẫu nhân từ..."
+  const hymn = advent45.hours.EVENING_PRAYER_2?.[1] ?? advent45.hours.MORNING_PRAYER?.[2]; // "Ôi ánh hào quang cõi thiên đàng..."
   const tv112 = sanc0101.hours.EVENING_PRAYER_1?.[2];
   const tv147 = sanc0101.hours.EVENING_PRAYER_1?.[3];
   const tcEp1 = sanc0101.hours.EVENING_PRAYER_1?.[4];
@@ -774,7 +748,7 @@ export function buildHolyFamilyFirstVespersSections(params: {
           type: 'paragraph',
           text: 'XĐ Ngôi Lời đã làm người, * Ha-lê-lui-a, Ha-lê-lui-a. X Và ở giữa chúng ta. *',
         },
-        { type: 'doxology', text: 'Sáng danh...' },
+        { type: 'doxology', text: CANONICAL_VINH_DANH_VI },
       ],
     },
     {
@@ -784,7 +758,7 @@ export function buildHolyFamilyFirstVespersSections(params: {
         {
           type: 'antiphon',
           role: 'ALL',
-          label: `ĐC (Năm ${sundayCycle}):`,
+          label: 'ĐC:',
           text: magAntiphon,
         },
       ],
@@ -824,7 +798,7 @@ export function buildHolyFamilyDaySections(params: {
               {
                 type: 'antiphon',
                 role: 'ALL',
-                label: `ĐC (Năm ${sundayCycle}):`,
+                label: 'ĐC:',
                 text: ant,
               },
             ],
@@ -850,7 +824,7 @@ export function buildHolyFamilyDaySections(params: {
               {
                 type: 'antiphon',
                 role: 'ALL',
-                label: `ĐC (Năm ${sundayCycle}):`,
+                label: 'ĐC:',
                 text: ant,
               },
             ],
@@ -1152,7 +1126,7 @@ const MARY_MOTHER_MIDDAY_PROPER: Record<
     citation: 'Xp 3,14.15b',
     readingIdx: 6,
     responsory:
-      'X Chúa nhớ lại ân tình và tín nghĩa. Ha-lê-lui-a. Đ Dành cho nhà Ít-ra-en. Ha-lê-lui-a.',
+      'X Chúa nhớ lại ân tình và tín nghĩa. Ha-lê-lui-a. Đ Người dành cho nhà Ít-ra-en. Ha-lê-lui-a.',
   },
   MIDDAY_SEXT: {
     citation: 'Dcr 9,9a',
@@ -1296,7 +1270,7 @@ export function buildEpiphanyFirstVespersSections(params: {
       ),
       withAntiphon(
         psalmSet.tc1Tm316,
-        'Các hiền sĩ mở kho báu ra, dâng lên Chúa những lễ vật: vàng, nhũ hương và mộc dược. Ha-lê-lui-a.',
+        'Các hiền sĩ mở kho báu ra, dâng lên Chúa những lễ vật: vàng, nhũ hương và một dược. Ha-lê-lui-a.',
         'ĐC 3:',
         'Tc 1 Tm 3,16'
       )
@@ -1327,7 +1301,7 @@ export function buildEpiphanyFirstVespersSections(params: {
         type: 'antiphon',
         role: 'ALL',
         label: 'ĐC:',
-        text: 'Các hiền sĩ trông thấy vì sao, liền bảo nhau rằng: Đây là điềm báo Vua Cả giáng sinh; ta hãy đến dâng Người lễ vật: vàng, nhũ hương và mộc dược. Ha-lê-lui-a.',
+        text: 'Các hiền sĩ trông thấy vì sao, liền bảo nhau rằng: Đây là điềm báo Vua Cả giáng sinh; ta hãy đến dâng Người lễ vật: vàng, nhũ hương và một dược. Ha-lê-lui-a.',
       },
     ],
   });
@@ -1876,6 +1850,34 @@ export function buildAfterEpiphanyDaySections(params: {
             ...sec.blocks[0].lines.slice(1),
           ],
         };
+      }
+
+      // Wed (dow=3): MP[52] Tv 76 (77) embeds "Tc 1Sm 2,1-10" + ĐC 2 + stanzas — split cleanly into 2nd psalmody section
+      if (dayOfWeek === 3 && /Tv\s*76/i.test(title)) {
+        const splitIdx = sec.blocks.findIndex(
+          (b) => b.type === 'paragraph' && /Tc\s*1\s*Sm\s*2,1-10/i.test((b.text ?? '').trim())
+        );
+        if (splitIdx !== -1) {
+          out.push({
+            ...sec,
+            blocks: sec.blocks.slice(0, splitIdx),
+          });
+          let stanzaNo = 1;
+          const tcBlocks = sec.blocks.slice(splitIdx + 1).map((b) => {
+            if (b.type === 'verse') {
+              const role = stanzaNo % 2 === 1 ? ('CHOIR_1' as const) : ('CHOIR_2' as const);
+              return { ...b, role, stanza: stanzaNo++ };
+            }
+            return b;
+          });
+          out.push({
+            id: 'after-epiphany-d3-mp-tc-1sm',
+            title: 'Tc 1 Sm 2,1-10',
+            citation: '1 Sm 2,1-10',
+            blocks: tcBlocks,
+          });
+          continue;
+        }
       }
 
       // Wed (dow=3): MP[57] Benedictus has stanza 12 = Lời cầu and stanza 11 tail = "Lời cầu thay đổi mỗi ngày."

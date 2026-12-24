@@ -403,6 +403,9 @@ const OOR_SLUG_ALIAS_MAP: Record<string, string> = {
   'epiphany-of-the-lord': 'epiphany',
   'after-epiphany-mon': 'after-epiphany-mon',
   'after-epiphany-tue': 'after-epiphany-tue',
+  'after-epiphany-wed': 'after-epiphany-wed',
+  'after-epiphany-thu': 'after-epiphany-thu',
+  'after-epiphany-fri': 'after-epiphany-fri',
 };
 
 /**
@@ -471,6 +474,9 @@ export function lookupOorReadingsEntry(
     if (season === 'CHRISTMAS' && christmasSubPeriod === 'AFTER_EPIPHANY') {
       if (dayOfWeek === 1) slugCandidates.push('after-epiphany-mon');
       if (dayOfWeek === 2) slugCandidates.push('after-epiphany-tue');
+      if (dayOfWeek === 3) slugCandidates.push('after-epiphany-wed');
+      if (dayOfWeek === 4) slugCandidates.push('after-epiphany-thu');
+      if (dayOfWeek === 5) slugCandidates.push('after-epiphany-fri');
     }
 
     for (const cand of slugCandidates) {
@@ -1039,6 +1045,57 @@ function inheritMiddayPsalmsAndCollect(params: {
   return out;
 }
 
+const CANONICAL_VINH_DANH_VI =
+  'Vinh danh Chúa Cha và Chúa Con, cùng vinh danh Thánh Thần Thiên Chúa, tự muôn đời và chính hiện nay luôn mãi đến thiên thu vạn đại. A-men.';
+
+const LEGACY_SANG_DANH_FULL_RE =
+  /Sáng\s+danh\s+Đức\s+Chúa\s+Cha\s+và\s+Đức\s+Chúa\s+Con\s+và\s+Đức\s+Chúa\s+Thánh\s+Thần\.\s*Như\s+đã\s+có\s+trước\s+vô\s+cùng\s+và\s+bây\s+giờ\s+và\s+hằng\s+có\s+và\s+đời\s+đời\s+chẳng\s+cùng\.\s*A-?men\./gi;
+
+const ABBREV_SANG_DANH_RE =
+  /(?:^|\b)Sáng\s+danh(?:\s+Đức\s+Chúa\s+Cha)?(?:\s*\.{2,}|\s*…|\s*\.)(?=\s|$)/gi;
+
+function expandVinhDanhText(text: string): string {
+  if (!text || !/Sáng\s+danh/i.test(text)) return text;
+  return text
+    .replace(LEGACY_SANG_DANH_FULL_RE, CANONICAL_VINH_DANH_VI)
+    .replace(ABBREV_SANG_DANH_RE, CANONICAL_VINH_DANH_VI);
+}
+
+/**
+ * Shortens long Trinitarian Collect endings to the canonical GILH §54 short form
+ * for Midday Prayer (Giờ Ba / Giờ Sáu / Giờ Chín).
+ */
+export function shortenMiddayCollectConclusion(text: string): string {
+  if (!text) return text;
+  let out = text.trim();
+
+  // Case 1: Directed to the Father through the Son ("... Người (là Thiên Chúa) hằng sống và hiển trị cùng Chúa...")
+  const nguoiLongRe =
+    /([,;:.]?)\s*Người(?:\s+là\s+Thiên\s+Chúa)?\s+hằng\s+sống\s+và\s+hiển\s+trị\s+cùng\s+Chúa[\s\S]*$/i;
+  if (nguoiLongRe.test(out)) {
+    out = out.replace(nguoiLongRe, '. Người hằng sống và hiển trị muôn đời.');
+    return out.replace(/\.{2,}/g, '.').replace(/\s+/g, ' ').trim();
+  }
+
+  // Case 2: Directed to the Son ("... Chúa/Ngài (là Thiên Chúa) hằng sống và hiển trị cùng (Đức/Thiên) Chúa Cha...")
+  const chuaLongRe =
+    /([,;:.]?)\s*(?:Chúa|Ngài)(?:\s+là\s+Thiên\s+Chúa)?\s+hằng\s+sống\s+và\s+hiển\s+trị\s+cùng\s+(?:Đức\s+|Thiên\s+)?Chúa\s+Cha[\s\S]*$/i;
+  if (chuaLongRe.test(out)) {
+    out = out.replace(chuaLongRe, '. Chúa hằng sống và hiển trị muôn đời.');
+    return out.replace(/\.{2,}/g, '.').replace(/\s+/g, ' ').trim();
+  }
+
+  // Case 3: Directed to the Father with "... hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời."
+  const trinitarianTailRe =
+    /hằng\s+sống\s+và\s+hiển\s+trị(?:\s+cùng[\s\S]*?|\s*,?\s*(?:hiệp\s+nhất|trong\s+sự\s+hiệp\s+nhất)[\s\S]*?)(?:đến\s+)?muôn\s+(?:thuở\s+)?muôn\s+đời\.?(?:\s*A-?men\.?)?$/i;
+  if (trinitarianTailRe.test(out)) {
+    out = out.replace(trinitarianTailRe, 'hằng sống và hiển trị muôn đời.');
+    return out.replace(/\s+/g, ' ').trim();
+  }
+
+  return out;
+}
+
 function buildCanonicalOpeningSection(
   activeHour: LiturgicalHourType,
   season?: string
@@ -1053,11 +1110,8 @@ function buildCanonicalOpeningSection(
         role: 'PRESIDER',
         leader: 'Lạy Chúa Trời, xin tới giúp con.',
         people: [
-          'Muôn lạy Chúa xin mau phù trợ.',
-          'Vinh danh Chúa Cha và Chúa Con cùng vinh danh Thánh Thần Thiên Chúa.',
-          isLent
-            ? 'Tự muôn đời và chính hiện nay, luôn mãi đến thiên thu vạn đại. Amen.'
-            : 'Tự muôn đời và chính hiện nay, luôn mãi đến thiên thu vạn đại. Amen. Halêluia.',
+          'Muôn lạy Chúa, xin mau phù trợ.',
+          isLent ? CANONICAL_VINH_DANH_VI : `${CANONICAL_VINH_DANH_VI} Ha-lê-lui-a.`,
         ].join('\n'),
       },
     ],
@@ -1306,7 +1360,30 @@ export function polishKpvPdfSections(
       passedKetThuc = true;
     }
 
-    // Clean any residual OCR hyphenation / typos ("Vinhsơ" / "Vinhsơn") and generic "Giờ Kinh" headings
+    // Enforce single canonical Opening Versicle on Evening Prayer I/II (never "xin mở miệng con" or "Sáng danh Đức Chúa Cha")
+    if (
+      (activeHour === 'EVENING_PRAYER_1' || activeHour === 'EVENING_PRAYER_2') &&
+      GIAO_DAU_TITLE_RE.test(title)
+    ) {
+      const keptRubrics = blocks.filter((b) => b.type === 'rubric');
+      blocks = [...keptRubrics, ...buildCanonicalOpeningSection(activeHour, season).blocks];
+    }
+
+    // Shorten long Collect conclusions on Midday Prayer hours (GILH §54)
+    if (
+      (activeHour === 'MIDDAY_TERCE' ||
+        activeHour === 'MIDDAY_SEXT' ||
+        activeHour === 'MIDDAY_NONE') &&
+      COLLECT_ONLY_TITLE_RE.test(title)
+    ) {
+      blocks = blocks.map((b) =>
+        typeof b.text === 'string' && b.type !== 'rubric'
+          ? { ...b, text: shortenMiddayCollectConclusion(b.text) }
+          : b
+      );
+    }
+
+    // Clean any residual OCR hyphenation / typos ("Vinhsơ" / "Vinhsơn"), expand abbreviated "Sáng danh...", and generic "Giờ Kinh" headings
     title = cleanKpvOcrText(title);
     if (/^giờ\s*kinh$/i.test(title)) {
       if (blocks.every((b) => b?.type === 'antiphon')) {
@@ -1319,11 +1396,19 @@ export function polishKpvPdfSections(
     }
     const cleanBlockOcr = (blk: StructuredLiturgyBlock): StructuredLiturgyBlock => ({
       ...blk,
-      ...(typeof blk.text === 'string' ? { text: cleanKpvOcrText(blk.text) } : {}),
-      ...(typeof blk.leader === 'string' ? { leader: cleanKpvOcrText(blk.leader) } : {}),
-      ...(typeof blk.people === 'string' ? { people: cleanKpvOcrText(blk.people) } : {}),
+      ...(typeof blk.text === 'string' ? { text: expandVinhDanhText(cleanKpvOcrText(blk.text)) } : {}),
+      ...(typeof blk.leader === 'string'
+        ? { leader: expandVinhDanhText(cleanKpvOcrText(blk.leader)) }
+        : {}),
+      ...(typeof blk.people === 'string'
+        ? { people: expandVinhDanhText(cleanKpvOcrText(blk.people)) }
+        : {}),
       ...(Array.isArray(blk.lines)
-        ? { lines: blk.lines.map((ln) => (typeof ln === 'string' ? cleanKpvOcrText(ln) : ln)) }
+        ? {
+            lines: blk.lines.map((ln) =>
+              typeof ln === 'string' ? expandVinhDanhText(cleanKpvOcrText(ln)) : ln
+            ),
+          }
         : {}),
     });
     blocks = blocks.map(cleanBlockOcr);
@@ -2630,10 +2715,70 @@ function pickBestSanctoraleCandidate(
   return bestEntry;
 }
 
+const SPECIAL_LITURGICAL_SEASONS = new Set<string>([
+  'ADVENT',
+  'CHRISTMAS',
+  'LENT',
+  'TRIDUUM',
+  'EASTER',
+]);
+
+/**
+ * Resolves the paper-book `A. Ngày Thường Trong Năm / B. Mùa` split inside Psalter
+ * Office of Readings (e.g. Saturday W1 `Tv 130/131` vs `Tv 104 (105)`, Saturday W2
+ * `Tv 135` vs `Tv 105`, Friday/Saturday W4 `Tv 54/49` vs `Tv 77`).
+ * - In Special Seasons (Advent, Christmas, Lent, Triduum, Easter): keeps Hymn + Seasonal Historical Psalm (B).
+ * - In Ordinary Time: keeps Hymn + Ordinary Time Psalm(s) + Responsory (A), stripping B.
+ */
+function selectPsalterOorSeasonalSplit(
+  sections: PdfHourSection[],
+  season?: string
+): PdfHourSection[] {
+  const splitRespIdx = sections.findIndex(
+    (s, idx) =>
+      idx > 0 &&
+      idx < sections.length - 1 &&
+      /^xướng\s*đáp\b/i.test((s.title ?? '').trim()) &&
+      s.blocks.some(
+        (b) =>
+          b.type === 'rubric' &&
+          typeof b.text === 'string' &&
+          /thánh\s*thi\s*theo\s*mùa/i.test(b.text)
+      )
+  );
+  if (splitRespIdx < 0) return sections;
+
+  const isSpecialSeason = Boolean(season && SPECIAL_LITURGICAL_SEASONS.has(season));
+  const stripTrailingSeasonNote = (sec: PdfHourSection): PdfHourSection => ({
+    ...sec,
+    blocks: sec.blocks.filter(
+      (b) =>
+        !(
+          (b.type === 'paragraph' || b.type === 'rubric') &&
+          typeof b.text === 'string' &&
+          /^(?:Xướng\s+đáp\s+theo\s+Mùa\.?|Phần\s+còn\s+lại\.?|Thánh\s+thi\s+theo\s+Mùa\.?)$/i.test(
+            b.text.trim()
+          )
+        )
+    ),
+  });
+
+  if (isSpecialSeason) {
+    const hymn = sections.find(
+      (s, idx) => idx < splitRespIdx && HYMN_TITLE_RE.test((s.title ?? '').trim())
+    );
+    const seasonalPsalms = sections.slice(splitRespIdx + 1).map(stripTrailingSeasonNote);
+    return hymn ? [hymn, ...seasonalPsalms] : seasonalPsalms;
+  }
+
+  return sections.slice(0, splitRespIdx + 1).map(stripTrailingSeasonNote);
+}
+
 async function loadPsalterBaseHour(
   psalterWeek: 1 | 2 | 3 | 4,
   dayOfWeek: number,
-  activeHour: LiturgicalHourType
+  activeHour: LiturgicalHourType,
+  season?: string
 ): Promise<{ sections: PdfHourSection[]; label: string }> {
   const psalter = await loadPsalterWeek(psalterWeek);
   const targetDayKey = activeHour === 'EVENING_PRAYER_1' ? '0' : String(dayOfWeek);
@@ -2642,11 +2787,15 @@ async function loadPsalterBaseHour(
     activeHour === 'EVENING_PRAYER_1' && !dayData?.hours[activeHour]
       ? 'EVENING_PRAYER_2'
       : activeHour;
-  const sections =
+  const rawSections =
     dayData?.hours[lookupHour] ??
     dayData?.hours.EVENING_PRAYER_2 ??
     dayData?.hours.MORNING_PRAYER ??
     [];
+  const sections =
+    activeHour === 'OFFICE_OF_READINGS'
+      ? selectPsalterOorSeasonalSplit(rawSections, season)
+      : rawSections;
   return {
     sections,
     label: `${psalter.title} · ${dayData?.dayName ?? ''}`,
@@ -2783,13 +2932,13 @@ export async function resolveVerbatimPdfHourSections(params: {
     let workingSections = rawSections;
     let invitatoryAntiphon: string | undefined;
 
-    if (activeHour === 'OFFICE_OF_READINGS') {
+    if (activeHour === 'OFFICE_OF_READINGS' || activeHour === 'MORNING_PRAYER') {
       let oorEntry: OorDayReadingsEntry | null = null;
       try {
         const oorData = await loadOorReadingsVi();
         oorEntry = lookupOorReadingsEntry(oorData, {
           dateISO: effectiveDateISO,
-          slug: displayedSlug,
+          slug: isSeasonalOption ? undefined : displayedSlug,
           mmdd,
           dayOfWeek,
           season: effectiveSeason,
@@ -2800,36 +2949,81 @@ export async function resolveVerbatimPdfHourSections(params: {
         oorEntry = null;
       }
 
-      if (oorEntry) {
+      if (activeHour === 'OFFICE_OF_READINGS' && oorEntry) {
         workingSections = injectOorReadingsIntoPdfSections(
           workingSections,
           oorEntry,
           `${idPrefix}-oor`
         );
-        if (oorEntry.invitatoryAntiphon?.trim()) {
-          invitatoryAntiphon = oorEntry.invitatoryAntiphon.trim();
+      }
+
+      // Unified Invitatory Antiphon resolver shared between OOR and Morning Prayer:
+      // Priority:
+      // 1) Explicit antiphon already authored in Morning Prayer's Giáo đầu section
+      // 2) Celebration / Feast / Solemnity / Memorial (oorEntry.invitatoryAntiphon or proper slug)
+      // 3) Special Season (Advent proper, Christmas Octave / Before Epiphany / After Epiphany)
+      // 4) 4-Week Psalter Morning Prayer Giáo đầu antiphon
+      const existingGdIdx = workingSections.findIndex((s) =>
+        GIAO_DAU_TITLE_RE.test((s.title ?? '').trim())
+      );
+      const existingGdAnt =
+        existingGdIdx >= 0
+          ? workingSections[existingGdIdx].blocks.find(
+              (b) => b.type === 'antiphon' && Boolean(b.text?.trim())
+            )?.text?.trim()
+          : undefined;
+
+      if (activeHour === 'MORNING_PRAYER' && existingGdAnt) {
+        invitatoryAntiphon = existingGdAnt;
+      }
+
+      if (!invitatoryAntiphon && oorEntry?.invitatoryAntiphon?.trim()) {
+        invitatoryAntiphon = oorEntry.invitatoryAntiphon.trim();
+      }
+
+      if (!invitatoryAntiphon) {
+        const normSlug = (displayedSlug ?? '').toLowerCase();
+        if (
+          normSlug === 'mary-mother-of-god' ||
+          normSlug === 'solemnity-of-mary-mother-of-god' ||
+          (month === 1 && day === 1)
+        ) {
+          invitatoryAntiphon =
+            'Ta hãy hát mừng Trinh Mẫu Ma-ri-a và thờ lạy Chúa Ki-tô là Thánh Tử Người.';
+        } else if (
+          normSlug === 'epiphany' ||
+          normSlug === 'epiphany-of-the-lord' ||
+          normSlug === 'baptism-of-the-lord' ||
+          (effectiveSeason === 'CHRISTMAS' &&
+            (effectiveSeasonal.christmasSubPeriod === 'AFTER_EPIPHANY' ||
+              (month === 1 && day >= 2 && day <= 8 && dayOfWeek === 0)))
+        ) {
+          invitatoryAntiphon =
+            'Đức Ki-tô xuất hiện cho ta thấy, nào ta hãy đến bái thờ Người.';
+        } else if (effectiveSeason === 'CHRISTMAS') {
+          invitatoryAntiphon =
+            'Đức Ki-tô đã giáng trần cứu độ chúng ta, nào ta hãy đến bái thờ Người !';
+        } else if (effectiveSeason === 'ADVENT') {
+          const adventKey = getAdventDayKey({
+            seasonWeek: effectiveSeasonWeek,
+            month,
+            day,
+            dayOfWeek,
+          });
+          const adventProper = adventKey ? getAdventDayProper(adventKey) : undefined;
+          if (adventProper?.invitatoryAntiphon?.trim()) {
+            invitatoryAntiphon = adventProper.invitatoryAntiphon.trim();
+          }
         }
       }
 
-      // Fallback invitatory antiphon for Office of Readings: Advent proper -> same day's Morning Prayer
-      if (!invitatoryAntiphon && effectiveSeason === 'ADVENT') {
-        const adventKey = getAdventDayKey({
-          seasonWeek: effectiveSeasonWeek,
-          month,
-          day,
-          dayOfWeek,
-        });
-        const adventProper = adventKey ? getAdventDayProper(adventKey) : undefined;
-        if (adventProper?.invitatoryAntiphon?.trim()) {
-          invitatoryAntiphon = adventProper.invitatoryAntiphon.trim();
-        }
-      }
       if (!invitatoryAntiphon) {
         try {
           const morningPsalter = await loadPsalterBaseHour(
             effectivePsalterWeek,
             dayOfWeek,
-            'MORNING_PRAYER'
+            'MORNING_PRAYER',
+            effectiveSeason
           );
           const gdSec = morningPsalter.sections.find((s) =>
             GIAO_DAU_TITLE_RE.test((s.title ?? '').trim())
@@ -2842,6 +3036,31 @@ export async function resolveVerbatimPdfHourSections(params: {
           }
         } catch {
           // Ignore fallback errors
+        }
+      }
+
+      // Ensure Morning Prayer Giáo đầu always contains the resolved Invitatory Antiphon block
+      // (fixes Solemnities like 01/01 Mary Mother of God and 03/01 Epiphany where PDF Giáo đầu omitted the ĐC block)
+      if (activeHour === 'MORNING_PRAYER' && invitatoryAntiphon && !existingGdAnt) {
+        const antBlock: StructuredLiturgyBlock = {
+          type: 'antiphon',
+          role: 'ALL',
+          label: 'ĐC:',
+          text: invitatoryAntiphon,
+        };
+        if (existingGdIdx >= 0) {
+          workingSections = workingSections.map((s, idx) =>
+            idx === existingGdIdx ? { ...s, blocks: [...s.blocks, antBlock] } : s
+          );
+        } else {
+          workingSections = [
+            {
+              id: `${idPrefix}-giao-dau`,
+              title: 'Giáo đầu',
+              blocks: [antBlock],
+            },
+            ...workingSections,
+          ];
         }
       }
     }
@@ -3194,7 +3413,8 @@ export async function resolveVerbatimPdfHourSections(params: {
         const psalterBase = await loadPsalterBaseHour(
           effectivePsalterWeek,
           dayOfWeek,
-          activeHour
+          activeHour,
+          effectiveSeason
         );
         if (psalterBase.sections.length > 0) {
           const adventProper = getAdventDayProper(adventDayKey);
@@ -3326,7 +3546,12 @@ export async function resolveVerbatimPdfHourSections(params: {
 
     // 3b. Office of Readings on weekdays where the seasonal chapter only carries Sunday's Office of Readings
     if (activeHour === 'OFFICE_OF_READINGS' && plan.usePsalterForWeekdayReadings) {
-      const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+      const psalterBase = await loadPsalterBaseHour(
+        effectivePsalterWeek,
+        dayOfWeek,
+        activeHour,
+        effectiveSeason
+      );
       if (psalterBase.sections.length === 0) return null;
       const seasonalHymn = matchedEntry.hours.OFFICE_OF_READINGS?.find((s) =>
         HYMN_TITLE_RE.test((s.title ?? '').trim())
@@ -3362,7 +3587,12 @@ export async function resolveVerbatimPdfHourSections(params: {
     }
 
     if (plan.mergeIncompleteWithPsalter) {
-      const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+      const psalterBase = await loadPsalterBaseHour(
+        effectivePsalterWeek,
+        dayOfWeek,
+        activeHour,
+        effectiveSeason
+      );
       if (psalterBase.sections.length > 0) {
         seasonSecs = mergePartialSeasonalWithPsalter(psalterBase.sections, seasonSecs);
       }
@@ -3449,11 +3679,7 @@ export async function resolveVerbatimPdfHourSections(params: {
         activeHour,
       });
       if (cycleAntiphon) {
-        seasonSecs = applyGospelAntiphon(
-          seasonSecs,
-          cycleAntiphon,
-          `ĐC (Năm ${effectiveSeasonal.sundayCycle}):`
-        );
+        seasonSecs = applyGospelAntiphon(seasonSecs, cycleAntiphon, 'ĐC:');
       }
     }
 
@@ -3535,17 +3761,95 @@ export async function resolveVerbatimPdfHourSections(params: {
       if (!dayEntry) return null;
       const cleanName = cleanKpvSourceLabel(`Kinh Tối ${dayEntry.dayName}`);
       const defaultComplineHymnId = effectiveSeason === 'EASTER' ? 'easter' : '1';
-      const { sections: filteredComplineSections } = applyComplineHymnSelectionToPdfSections(
+      const { sections: hymnFilteredSections } = applyComplineHymnSelectionToPdfSections(
         dayEntry.sections,
         defaultComplineHymnId,
         true
       );
+
+      // Canonical Compline resolver (GILH §88 & kpv.vn):
+      // 1. Strip any leaked Paschal Triduum responsory outside TRIDUUM; inject exact Triduum antiphon only during TRIDUUM.
+      // 2. Select ONLY ONE concluding prayer for Saturday/Sunday/Solemnity/Octave Compline (never concatenate rubrics/prayers).
+      const COMPLINE_PRAYER_NON_SUNDAY_SOLEMNITY =
+        'Lạy Chúa, xin thăm viếng nhà này, và đuổi xa mọi âm mưu ma quỷ. Xin sai thiên thần Chúa đến ở nơi đây, để gìn giữ chúng con bình an, và xin tuôn đổ phúc lành trên chúng con luôn mãi. Chúng con cầu xin nhờ Đức Ki-tô, Chúa chúng con.';
+      const COMPLINE_PRAYER_SATURDAY_EVE =
+        'Lạy Chúa, xin viếng thăm chúng con đêm nay, để sớm mai, nhờ quyền năng Chúa, chúng con được thức dậy và hân hoan mừng ngày Đức Ki-tô phục sinh. Người hằng sống và hiển trị muôn đời.';
+      const COMPLINE_PRAYER_SUNDAY_EVE =
+        'Lạy Chúa, chúng con khiêm tốn dâng lời khẩn nguyện : hôm nay chúng con đã mừng mầu nhiệm Đức Ki-tô Phục Sinh, xin cho chúng con thoát mọi điều tai ác, được Chúa cho nghỉ ngơi bình an, và thức dậy hân hoan ca tụng Chúa. Chúng con cầu xin nhờ Đức Ki-tô, Chúa chúng con.';
+
+      const TRIDUUM_COMPLINE_ANTIPHON_BY_DOW: Record<number, string> = {
+        4: 'Vì chúng ta, Đức Ki-tô đã vâng lời cho đến nỗi bằng lòng chịu chết.',
+        5: 'Vì chúng ta, Đức Ki-tô đã vâng lời cho đến nỗi bằng lòng chịu chết, chết trên cây thập tự.',
+        6: 'Vì chúng ta, Đức Ki-tô đã vâng lời cho đến nỗi bằng lòng chịu chết, chết trên cây thập tự. Chính vì thế, Thiên Chúa đã siêu tôn Người, và tặng ban danh hiệu trổi vượt trên muôn ngàn danh hiệu.',
+      };
+
+      const isTriduumEvening =
+        effectiveSeason === 'TRIDUUM' || resolvedDay.season === 'TRIDUUM';
+      const isNonSundaySolemnityOrOctaveCompline =
+        (complineDayKey === '6' && todayDayOfWeek !== 6) ||
+        (complineDayKey === '0' && todayDayOfWeek !== 0);
+
+      const resolvedComplineSections: PdfHourSection[] = hymnFilteredSections.map((sec) => {
+        const title = (sec.title ?? '').trim();
+
+        // Filter Responsory: strip any Tam nhật Thánh text outside Triduum; use Triduum antiphon only in Triduum
+        if (/^xướng\s*đáp\b/i.test(title)) {
+          if (isTriduumEvening && TRIDUUM_COMPLINE_ANTIPHON_BY_DOW[todayDayOfWeek]) {
+            return {
+              ...sec,
+              blocks: [
+                {
+                  type: 'antiphon',
+                  role: 'ALL',
+                  label: 'ĐC:',
+                  text: TRIDUUM_COMPLINE_ANTIPHON_BY_DOW[todayDayOfWeek],
+                },
+              ],
+            };
+          }
+          const cleanedRespBlocks = sec.blocks.filter((b) => {
+            const txt = [b.text, b.leader, b.people, ...(b.lines ?? [])]
+              .filter(Boolean)
+              .join(' ');
+            return !/tam\s+nhật\s+thánh|vì\s+chúng\s+ta,?\s*đức\s+ki-?tô\s+đã\s+vâng\s+lời/i.test(
+              txt
+            );
+          });
+          return { ...sec, blocks: cleanedRespBlocks };
+        }
+
+        // Select ONLY ONE concluding prayer on Saturday/Sunday/Solemnity/Octave Compline
+        if (
+          (complineDayKey === '6' || complineDayKey === '0') &&
+          /^lời\s*nguyện\b/i.test(title)
+        ) {
+          const selectedPrayer = isNonSundaySolemnityOrOctaveCompline
+            ? COMPLINE_PRAYER_NON_SUNDAY_SOLEMNITY
+            : todayDayOfWeek === 6
+              ? COMPLINE_PRAYER_SATURDAY_EVE
+              : COMPLINE_PRAYER_SUNDAY_EVE;
+          return {
+            ...sec,
+            blocks: [{ type: 'paragraph', text: selectedPrayer }],
+          };
+        }
+
+        return sec;
+      });
+
       const todayRankCode =
         resolvedDay.todayOwnContext?.celebration.rankCode ??
         resolvedDay.primaryCelebration.rankCode ??
         '';
-      const ritualSuffix =
-        complineDayKey === '0' && todayDayOfWeek !== 0
+      const fvCeleb = resolvedDay.firstVespersContext?.celebration;
+      const isVigilSolemnityOrFeastLord = Boolean(
+        resolvedDay.hasFirstVespersEve &&
+          fvCeleb &&
+          (fvCeleb.rankCode.includes('SOLEMNITY') || fvCeleb.rankCode === 'FEAST_LORD')
+      );
+      const ritualSuffix = isVigilSolemnityOrFeastLord && fvCeleb
+        ? ` (Vọng ${fvCeleb.title})`
+        : complineDayKey === '0' && todayDayOfWeek !== 0
           ? COMPLINE_SOLEMNITY_RANK_CODES.has(todayRankCode)
             ? ' (Lễ Trọng)'
             : ' (Tuần Bát Nhật Giáng Sinh)'
@@ -3553,7 +3857,7 @@ export async function resolveVerbatimPdfHourSections(params: {
             ? ' (Áp Lễ Trọng)'
             : '';
       return finalize(
-        filteredComplineSections,
+        resolvedComplineSections,
         `compline-d${complineDayKey}`,
         `${cleanName}${ritualSuffix} — Các Giờ Kinh Phụng Vụ`
       );
@@ -3622,7 +3926,12 @@ export async function resolveVerbatimPdfHourSections(params: {
         bvmCommon?.hours.MORNING_PRAYER ?? [],
         0
       );
-      const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+      const psalterBase = await loadPsalterBaseHour(
+        effectivePsalterWeek,
+        dayOfWeek,
+        activeHour,
+        effectiveSeason
+      );
 
       const composed = composeSaintHourWithPsalterPsalmody({
         activeHour,
@@ -3670,7 +3979,12 @@ export async function resolveVerbatimPdfHourSections(params: {
       let baseLabel = seasonalResolved?.sourceLabel ?? '';
 
       if (baseSections.length === 0) {
-        const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+        const psalterBase = await loadPsalterBaseHour(
+          effectivePsalterWeek,
+          dayOfWeek,
+          activeHour,
+          effectiveSeason
+        );
         baseSections = psalterBase.sections;
         basePrefix = `comm-psalter-w${effectivePsalterWeek}-d${dayOfWeek}-${activeHour}`;
         baseLabel = `${psalterBase.label} — Các Giờ Kinh Phụng Vụ`;
@@ -3991,7 +4305,8 @@ export async function resolveVerbatimPdfHourSections(params: {
           const psalterBase = await loadPsalterBaseHour(
             effectivePsalterWeek,
             dayOfWeek,
-            activeHour
+            activeHour,
+            effectiveSeason
           );
 
           const composed = composeSaintHourWithPsalterPsalmody({
@@ -4094,7 +4409,8 @@ export async function resolveVerbatimPdfHourSections(params: {
         const psalterBase = await loadPsalterBaseHour(
           effectivePsalterWeek,
           dayOfWeek,
-          activeHour
+          activeHour,
+          effectiveSeason
         );
 
         const mom =
@@ -4141,7 +4457,12 @@ export async function resolveVerbatimPdfHourSections(params: {
     }
 
     // 5. Default: Exact 4-Week Psalter verbatim for the current Psalter Week & day of week
-    const psalterBase = await loadPsalterBaseHour(effectivePsalterWeek, dayOfWeek, activeHour);
+    const psalterBase = await loadPsalterBaseHour(
+      effectivePsalterWeek,
+      dayOfWeek,
+      activeHour,
+      effectiveSeason
+    );
     if (psalterBase.sections.length === 0) return null;
 
     return finalize(

@@ -161,7 +161,7 @@ const PAPER_SEASONAL_RUBRIC_RE =
 const STRAY_PDF_SEASON_HEADING_RE =
   /(?:Phần\s+còn\s+lại\s+)?B\.\s*Mùa\s+Vọng\s+Và\s+Giáng\s+Sinh,\s*Mùa\s+Chay\s+Và\s+Phục\s+Sinh\.?/gi;
 
-const EASTER_ALLELUIA_MARKER_RE = /\s*\(\s*H\.?\s*\)/g;
+const EASTER_ALLELUIA_MARKER_RE = /\s*\(\s*(?:H\.?|Ha-?lê-?lui-?a\.?)\s*\)/gi;
 
 const ALLELUIA_WORD_RE = /\b(?:ha-?lê-?lui-?a|alleluia|alléluia|aleluya)\b/i;
 

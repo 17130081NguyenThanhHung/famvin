@@ -409,11 +409,11 @@ export const SPECIAL_TRANSITION_LITURGY = {
       'Khi mặt trời mọc lên trên khung trời, các ngươi sẽ thấy Vua trên các vua từ lòng Chúa Cha xuất hiện, như tân lang bước ra khỏi phòng loan.',
     readingCitation: 'Gl 4, 4-5',
     readingText:
-      'Khi thời gian tới hồi viên mãn, Thiên Chúa đã sai Con mình tới, sinh làm con một người đàn bà, và sống dưới Lề Luật, để chuộc những ai sống dưới Lề Luật, hầu chúng ta nhận được ơn làm nghĩa tử.',
+      'Khi thời gian tới hồi viên mãn, Thiên Chúa đã sai Con mình tới, sinh làm con một người phụ nữ, và sống dưới Lề Luật, để chuộc những ai sống dưới Lề Luật, hầu chúng ta nhận được ơn làm nghĩa tử.',
     responsoryLeader: 'Nội hôm nay, các ngươi sẽ biết Chúa ngự đến,',
     responsoryPeople: 'rồi sớm mai, các ngươi sẽ thấy vinh quang của Người.',
     collect:
-      'Lạy Chúa, hằng năm Chúa vẫn cho chúng con được hoan hỷ đón chờ ngày kỷ niệm ơn cứu chuộc. Hôm nay chúng con vui mừng đón rước Con Một Chúa là Đấng Cứu Thế, mai ngày khi Người trở lại làm Thẩm Phán, xin cho chúng con được vững lòng nghênh đón Người. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời. Amen.',
+      'Lạy Chúa, hằng năm Chúa vẫn cho chúng con được hoan hỷ đón chờ ngày kỷ niệm ơn cứu chuộc. Hôm nay chúng con vui mừng đón rước Con Một Chúa là Đấng Cứu Thế, mai ngày khi Người trở lại làm Thẩm Phán, xin cho chúng con được vững lòng nghênh đón Người. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời.',
   },
   PENTECOST_VIGIL_EVENING_1: {
     titleVi: 'Kinh Chiều I · Vọng Lễ Chúa Thánh Thần Hiện Xuống',

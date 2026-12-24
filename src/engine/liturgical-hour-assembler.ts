@@ -1214,20 +1214,35 @@ export async function assembleLiturgicalHour(
   option?: InDayLiturgicalOption | null
 ): Promise<VerbatimHourResolution | null> {
   const isCommemoration = Boolean(option?.isCommemoration);
+  const fv = resolvedDay.firstVespersContext;
+  const useVigilCelebration =
+    !option &&
+    Boolean(fv) &&
+    (hour === 'EVENING_PRAYER_1' ||
+      (hour === 'NIGHT_PRAYER' &&
+        (fv!.celebration.rankCode.includes('SOLEMNITY') ||
+          fv!.celebration.rankCode === 'FEAST_LORD')));
+
   const isSeasonalOption =
     isCommemoration ||
     option?.optionType === 'SEASONAL_WEEKDAY' ||
-    (!option && resolvedDay.primaryCelebration.slug === 'seasonal-default');
+    (!option &&
+      (useVigilCelebration
+        ? fv!.celebration.slug === 'seasonal-default'
+        : resolvedDay.primaryCelebration.slug === 'seasonal-default'));
 
   const displayedSlug = isCommemoration
     ? resolvedDay.primaryCelebration.slug
-    : option?.celebrationSlug ?? resolvedDay.primaryCelebration.slug;
+    : option?.celebrationSlug ??
+      (useVigilCelebration ? fv!.celebration.slug : resolvedDay.primaryCelebration.slug);
   const displayedTitle = isCommemoration
     ? resolvedDay.primaryCelebration.title
-    : option?.title ?? resolvedDay.primaryCelebration.title;
+    : option?.title ??
+      (useVigilCelebration ? fv!.celebration.title : resolvedDay.primaryCelebration.title);
   const displayedRankCode = isCommemoration
     ? resolvedDay.primaryCelebration.rankCode
-    : option?.rankCode ?? resolvedDay.primaryCelebration.rankCode;
+    : option?.rankCode ??
+      (useVigilCelebration ? fv!.celebration.rankCode : resolvedDay.primaryCelebration.rankCode);
 
   return resolveVerbatimPdfHourSections({
     resolvedDay,
@@ -1239,8 +1254,8 @@ export async function assembleLiturgicalHour(
     isCommemorationOption: isCommemoration,
     commemorationTitle: isCommemoration ? option?.title : undefined,
     commemorationSlug: isCommemoration ? option?.celebrationSlug : undefined,
-    sourceMonth: option?.sourceMonth ?? resolvedDay.sourceMonth,
-    sourceDay: option?.sourceDay ?? resolvedDay.sourceDay,
+    sourceMonth: option?.sourceMonth ?? (useVigilCelebration ? fv!.sourceMonth : resolvedDay.sourceMonth),
+    sourceDay: option?.sourceDay ?? (useVigilCelebration ? fv!.sourceDay : resolvedDay.sourceDay),
   });
 }
 

@@ -272,7 +272,7 @@ test('Office of Readings loads full transitionResponsory, Reading I, Responsory 
 
   try {
     const oorJson = await loadOorReadingsVi();
-    assert.equal(oorJson.version, '2026.12.21.4');
+    assert.equal(oorJson.version, '2026.12.24.1');
     assert.equal(oorJson.teDeum?.paragraphs.length, 14);
 
     for (const dateISO of ['2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']) {
@@ -403,8 +403,7 @@ test('lookupOorReadingsEntry supports bySlug & non-Sunday byFixedMmDd fallback, 
 // ============================================================================
 
 test('shouldEnableTeDeumByRubric enforces exact liturgical rules across Advent, Christmas Octave, Epiphany, Memorials & Weekdays', () => {
-  // MUST BE FALSE:
-  // 2026-12-20: 4th Sunday of Advent
+  // 2026-12-20: 4th Sunday of Advent — GILH §68 enables Te Deum on Advent Sundays
   const dec20 = resolveDay('2026-12-20', 'CM');
   assert.equal(
     shouldEnableTeDeumByRubric({
@@ -412,8 +411,8 @@ test('shouldEnableTeDeumByRubric enforces exact liturgical rules across Advent, 
       rankCode: dec20.primaryCelebration.rankCode,
       season: dec20.season,
     }),
-    false,
-    '2026-12-20 (CN IV Mùa Vọng) must NOT show Te Deum'
+    true,
+    '2026-12-20 (CN IV Mùa Vọng) MUST show Te Deum per GILH §68'
   );
 
   // 2026-12-22: Late Advent weekday
@@ -591,7 +590,7 @@ test('Te Deum injects cleanly with empty cmsActiveSlotIds, has all 14 official H
   assert.equal(assembledOff.sections.some((s) => s.id === 'canonical-te-deum'), false);
 });
 
-test('Preservation guardrails — DATA_SCHEMA_VERSION bumped to 2026.12.21.5 and BRANCH_MIGRATION_SCHEMA_VERSION untouched', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.21.5');
+test('Preservation guardrails — DATA_SCHEMA_VERSION bumped to 2026.12.24.1 and BRANCH_MIGRATION_SCHEMA_VERSION untouched', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.24.1');
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 });

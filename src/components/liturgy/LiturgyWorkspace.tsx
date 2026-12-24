@@ -631,6 +631,13 @@ export function LiturgyWorkspace({
     currentHour === 'EVENING_PRAYER_1' &&
     Boolean(resolvedDay.firstVespersContext);
 
+  const isViewingVigilNightPrayer =
+    activeSubModule === 'HOURS' &&
+    currentHour === 'NIGHT_PRAYER' &&
+    Boolean(resolvedDay.firstVespersContext) &&
+    (resolvedDay.firstVespersContext!.celebration.rankCode.includes('SOLEMNITY') ||
+      resolvedDay.firstVespersContext!.celebration.rankCode === 'FEAST_LORD');
+
   const isViewingTodayOwnHourOnEve =
     activeSubModule === 'HOURS' &&
     currentHour !== 'EVENING_PRAYER_1' &&
@@ -644,24 +651,26 @@ export function LiturgyWorkspace({
       ? resolvedDay.todayOwnContext!.psalterWeek
       : resolvedDay.psalterWeek;
 
-  const effectiveSeason = isViewingFirstVespers
-    ? resolvedDay.firstVespersContext!.season
-    : isViewingTodayOwnHourOnEve
-      ? resolvedDay.todayOwnContext!.season
-      : resolvedDay.season;
+  const effectiveSeason =
+    isViewingFirstVespers || isViewingVigilNightPrayer
+      ? resolvedDay.firstVespersContext!.season
+      : isViewingTodayOwnHourOnEve
+        ? resolvedDay.todayOwnContext!.season
+        : resolvedDay.season;
 
-  const effectiveSeasonWeek = isViewingFirstVespers
-    ? resolvedDay.firstVespersContext!.seasonWeek
-    : isViewingTodayOwnHourOnEve
-      ? resolvedDay.todayOwnContext!.seasonWeek
-      : resolvedDay.seasonWeek;
+  const effectiveSeasonWeek =
+    isViewingFirstVespers || isViewingVigilNightPrayer
+      ? resolvedDay.firstVespersContext!.seasonWeek
+      : isViewingTodayOwnHourOnEve
+        ? resolvedDay.todayOwnContext!.seasonWeek
+        : resolvedDay.seasonWeek;
 
   const effectiveDateISOForHour = isViewingFirstVespers
     ? resolvedDay.firstVespersContext!.localDateISO
     : resolvedDay.localDateISO;
 
   const displayedCelebration = useMemo(() => {
-    if (isViewingFirstVespers && resolvedDay.firstVespersContext) {
+    if ((isViewingFirstVespers || isViewingVigilNightPrayer) && resolvedDay.firstVespersContext) {
       const fv = resolvedDay.firstVespersContext;
       return {
         slug: fv.celebration.slug,

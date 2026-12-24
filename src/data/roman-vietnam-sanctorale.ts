@@ -522,7 +522,7 @@ const FIXED_SANCTORALE_SEED: CompactFixedSeed[] = [
   [12, 14, 'st-john-of-the-cross', 'MEMORIAL_OBLIGATORY', 'WHITE', 'Thánh Gioan Thánh Giá, Linh mục, Tiến sĩ Hội Thánh', 'Saint John of the Cross, Priest and Doctor of the Church'],
   [12, 21, 'st-peter-canisius', 'MEMORIAL_OPTIONAL', 'WHITE', 'Thánh Phêrô Canixiô, Linh mục, Tiến sĩ Hội Thánh', 'Saint Peter Canisius, Priest and Doctor of the Church'],
   [12, 23, 'st-john-of-kanty', 'MEMORIAL_OPTIONAL', 'WHITE', 'Thánh Gioan Kêty (Kanty), Linh mục', 'Saint John of Kanty, Priest'],
-  [12, 25, 'nativity-of-the-lord', 'SOLEMNITY_LORD', 'WHITE', 'Lễ Chúa Giáng Sinh', 'The Nativity of the Lord (Christmas)', 'Ngôi Lời đã làm người và ở giữa chúng ta', 'The Word became flesh and dwelt among us', false, 'NONE'],
+  [12, 25, 'nativity-of-the-lord', 'SOLEMNITY_LORD', 'WHITE', 'Lễ Chúa Giáng Sinh', 'The Nativity of the Lord (Christmas)', 'Mùa Giáng Sinh', 'Christmas Time', false, 'NONE'],
   [12, 26, 'st-stephen', 'FEAST', 'RED', 'Thánh Têphanô, Tử Đạo Tiên Khởi', 'Saint Stephen, the First Martyr'],
   [12, 27, 'st-john-apostle', 'FEAST', 'WHITE', 'Thánh Gioan, Tông Đồ, Tác Giả Sách Tin Mừng', 'Saint John, Apostle and Evangelist'],
   [12, 28, 'holy-innocents', 'FEAST', 'RED', 'Các Thánh Anh Hài, Tử Đạo', 'The Holy Innocents, Martyrs'],

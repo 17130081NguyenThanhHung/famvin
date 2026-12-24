@@ -269,12 +269,20 @@ export function computeSeasonalContext(localDateISO: string): SeasonalCalendarCo
     seasonColor = seasonWeek === 3 && isSunday ? 'ROSE' : 'VIOLET';
   } else if (date >= christmasThisYear || date <= baptismOfLord) {
     season = 'CHRISTMAS';
-    // Canonical KPV & Roman Liturgy of the Hours Christmas cycle:
-    // - Christmas Octave (Dec 25–Jan 1) & Weekdays before Epiphany (Jan 2–Epiphany): Psalter Week I
-    // - Weekdays after Epiphany through Baptism of the Lord: Psalter Week II
-    const isAfterEpiphany = date <= baptismOfLord && date > epiphany;
-    seasonWeek = isAfterEpiphany ? 2 : 1;
-    psalterWeek = isAfterEpiphany ? 2 : 1;
+    // Canonical KPV & GILH Christmas Psalter cycle (reusable for all years):
+    // - Do NOT reset Psalter Week on Dec 25; continue Week IV from Advent IV through Saturday after Christmas.
+    // - Begin Week I on the Sunday in the Christmas Octave (Feast of the Holy Family),
+    //   or on Jan 1 when Dec 25 falls on a Sunday (no Sunday between Dec 26–31).
+    // - Begin Week II on Epiphany Sunday through the Feast of the Baptism of the Lord.
+    if (date >= christmasThisYear) {
+      const hasSundayInOctave = holyFamily.getUTCDay() === 0;
+      psalterWeek = hasSundayInOctave && date >= holyFamily ? 1 : 4;
+      seasonWeek = 1;
+    } else {
+      const isEpiphanyOrAfter = date >= epiphany;
+      psalterWeek = isEpiphanyOrAfter ? 2 : 1;
+      seasonWeek = date > epiphany ? 2 : 1;
+    }
     seasonColor = 'WHITE';
   } else if (date > baptismOfLord && date < ashWednesday) {
     season = 'ORDINARY_1';

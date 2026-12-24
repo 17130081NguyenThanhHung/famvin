@@ -525,7 +525,7 @@ test('Decoupled Psalmody & Antiphons: All 4 Advent Sundays Morning Prayer (incl.
       {
         dateISO: '2026-12-20',
         expectedAnts: [
-          'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.',
+          'Hãy nổi hiệu tù và tại Xi-on, vì ngày Chúa đã gần: Này Người đến cứu độ chúng ta. Ha-lê-lui-a.',
           'Chúa đã gần ngự đến, hãy ra nghênh giá mà tâu lạy rằng: Vương quốc Ngài sẽ lan rộng bao la, triều đại Ngài sẽ vô cùng vô tận. Ngài chính là Thiên Chúa toàn năng, Đấng nắm quyền thống trị, Vua đem lại hoà bình. Ha-lê-lui-a.',
           'Lạy Chúa, Con Chúa là Ngôi Lời toàn năng, sẽ rời bỏ ngai vàng thiên cung mà ngự đến. Ha-lê-lui-a.',
         ],
@@ -843,7 +843,7 @@ test('4th Sunday of Advent Morning Prayer (2026-12-20) pairs canonical kpv.vn Đ
   }) as typeof fetch;
 
   const expectedAnt1 =
-    'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.';
+    'Hãy nổi hiệu tù và tại Xi-on, vì ngày Chúa đã gần: Này Người đến cứu độ chúng ta. Ha-lê-lui-a.';
   const expectedAnt2 =
     'Chúa đã gần ngự đến, hãy ra nghênh giá mà tâu lạy rằng: Vương quốc Ngài sẽ lan rộng bao la, triều đại Ngài sẽ vô cùng vô tận. Ngài chính là Thiên Chúa toàn năng, Đấng nắm quyền thống trị, Vua đem lại hoà bình. Ha-lê-lui-a.';
   const expectedAnt3 =

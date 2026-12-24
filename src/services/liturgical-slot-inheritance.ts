@@ -1082,7 +1082,6 @@ export function shouldEnableTeDeumByRubric(params: {
   const isSunday = dow === 0;
   if (
     isSunday &&
-    effectiveSeason !== 'ADVENT' &&
     effectiveSeason !== 'LENT' &&
     effectiveSeason !== 'TRIDUUM'
   ) {

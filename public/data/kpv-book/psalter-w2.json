@@ -4930,7 +4930,7 @@
                 "role": "CHOIR_2",
                 "stanza": 8,
                 "lines": [
-                  "Quế trầm mộc dược, hương tỏa long bào,",
+                  "Quế trầm một dược, hương tỏa long bào,",
                   "nhã nhạc điện ngà khiến Ngài vui thỏa."
                 ]
               },
@@ -8172,11 +8172,15 @@
                   "mà lãnh đạo dân riêng của Chúa,",
                   "như dẫn dắt đoàn chiên."
                 ]
-              },
-              {
-                "type": "paragraph",
-                "text": "Tc 1Sm 2,1-10"
-              },
+              }
+            ],
+            "citation": "Tv 76 (77)"
+          },
+          {
+            "id": "psalter-w2-d3-morning_prayer-s4b",
+            "title": "Tc 1 Sm 2,1-10",
+            "citation": "1 Sm 2,1-10",
+            "blocks": [
               {
                 "type": "antiphon",
                 "label": "ĐC:",
@@ -8185,7 +8189,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_1",
-                "stanza": 15,
+                "stanza": 1,
                 "lines": [
                   "Tâm hồn con hỷ hoan vì Chúa,",
                   "nhờ Chúa, con ngẩng đầu hiên ngang. *",
@@ -8196,7 +8200,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_2",
-                "stanza": 16,
+                "stanza": 2,
                 "lines": [
                   "Chẳng có Đấng Thánh nào như Chúa,",
                   "chẳng một ai khác ngoại trừ Ngài, *",
@@ -8206,7 +8210,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_1",
-                "stanza": 17,
+                "stanza": 3,
                 "lines": [
                   "Các ngươi chớ nhiều lời huênh hoang tự đắc,",
                   "miệng đừng thốt ra điều ngạo mạn, *",
@@ -8217,7 +8221,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_2",
-                "stanza": 18,
+                "stanza": 4,
                 "lines": [
                   "Cung nỏ người hùng bị bẻ tan,",
                   "kẻ yếu sức lại trở nên hùng dũng."
@@ -8226,7 +8230,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_1",
-                "stanza": 19,
+                "stanza": 5,
                 "lines": [
                   "Người no phải làm mướn kiếm ăn,",
                   "còn kẻ đói được an nhàn thư thái. *",
@@ -8237,7 +8241,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_2",
-                "stanza": 20,
+                "stanza": 6,
                 "lines": [
                   "Chúa là Đấng cầm quyền sinh tử,",
                   "đẩy xuống âm phủ rồi lại kéo lên. *",
@@ -8248,7 +8252,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_1",
-                "stanza": 21,
+                "stanza": 7,
                 "lines": [
                   "Kẻ mọn hèn, Chúa kéo ra khỏi nơi cát bụi,",
                   "ai nghèo túng, Người cất nhắc từ đống phân tro, *",
@@ -8259,7 +8263,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_2",
-                "stanza": 22,
+                "stanza": 8,
                 "lines": [
                   "Vì nền móng địa cầu là của Chúa,",
                   "Người đặt cả hoàn vũ lên trên."
@@ -8268,7 +8272,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_1",
-                "stanza": 23,
+                "stanza": 9,
                 "lines": [
                   "Chúa gìn giữ bước chân người trung hiếu,",
                   "còn ác nhân bị tiêu diệt trong chốn mịt mù, *",
@@ -8278,7 +8282,7 @@
               {
                 "type": "verse",
                 "role": "CHOIR_2",
-                "stanza": 24,
+                "stanza": 10,
                 "lines": [
                   "Kẻ thù Chúa sẽ bị đập tan,",
                   "từ trời cao, Người cho sấm sét giáng trên đầu."
@@ -8287,15 +8291,14 @@
               {
                 "type": "verse",
                 "role": "CHOIR_1",
-                "stanza": 25,
+                "stanza": 11,
                 "lines": [
                   "Chúa xét xử khắp cùng cõi đất,",
                   "ban quyền năng cho đức vua Người chọn, *",
                   "nêu uy thế đấng Người đã xức dầu tấn phong."
                 ]
               }
-            ],
-            "citation": "Tv 76 (77)"
+            ]
           },
           {
             "id": "psalter-w2-d3-morning_prayer-s5",

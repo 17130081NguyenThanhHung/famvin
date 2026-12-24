@@ -92,7 +92,7 @@ const SEASONAL_SINGLE_MIDDAY_ANTIPHONS = {
       en: 'The angel Gabriel spoke to Mary: Hail, full of grace, the Lord is with you; blessed are you among women.',
     },
     MIDDAY_NONE: {
-      vi: 'Đức Ma-ri-a nói: Lời chào như vậy có nghĩa gì? Này hồn tôi bồi hồi xao xuyến, vì tôi sinh hạ Quân Vương mà vẫn nguyên trinh tiết rạng ngời.',
+      vi: 'Đức Ma-ri-a nói: Lời chào như vậy có nghĩa gì? Này hồn tôi bồi hồi xao xuyến, vì tôi sẽ sinh hạ Quân Vương mà vẫn nguyên trinh tiết rạng ngời.',
       en: 'Mary said: What sort of greeting is this? My soul is deeply troubled, for I shall bear the King yet remain a virgin.',
     },
   },

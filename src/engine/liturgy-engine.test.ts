@@ -758,11 +758,20 @@ test('Catholic Liturgical Default Selection: Optional Memorials default to Seaso
 });
 
 test('Canonical Christmas 2-week cycle (Octave + Before Epiphany Week 1 / After Epiphany Week 2) and Triduum Psalter Week 2 stay synchronized', () => {
-  // Christmas Octave (Dec 25–Jan 1) & Before Epiphany (Jan 2–Epiphany) -> Christmas Week 1, Psalter Week 1
+  // Christmas Day (Dec 25) through Saturday after Christmas continues Psalter Week IV;
+  // Week I starts on Holy Family Sunday (Dec 27, 2026) and continues through Before Epiphany.
   const dec25 = computeSeasonalContext('2026-12-25');
   assert.equal(dec25.season, 'CHRISTMAS');
   assert.equal(dec25.seasonWeek, 1);
-  assert.equal(dec25.psalterWeek, 1);
+  assert.equal(dec25.psalterWeek, 4);
+
+  const dec26 = computeSeasonalContext('2026-12-26');
+  assert.equal(dec26.season, 'CHRISTMAS');
+  assert.equal(dec26.psalterWeek, 4);
+
+  const dec27 = computeSeasonalContext('2026-12-27');
+  assert.equal(dec27.season, 'CHRISTMAS');
+  assert.equal(dec27.psalterWeek, 1);
 
   const dec31 = computeSeasonalContext('2026-12-31');
   assert.equal(dec31.season, 'CHRISTMAS');

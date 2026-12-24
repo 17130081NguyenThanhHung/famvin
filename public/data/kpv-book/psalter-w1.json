@@ -15197,7 +15197,7 @@
               {
                 "type": "antiphon",
                 "label": "ĐC:",
-                "text": "Ai tự hạ và nên như em nhỏ đó là người lớn nhất Nuớc Trời."
+                "text": "Ai tự hạ và nên như em nhỏ đó là người lớn nhất Nước Trời."
               },
               {
                 "type": "verse",
@@ -15413,15 +15413,19 @@
           },
           {
             "id": "psalter-w1-d6-office_of_readings-s6",
-            "title": "Ca vịnh · Tv 104",
+            "title": "Ca vịnh · Tv 104 (105)",
             "blocks": [
               {
                 "type": "paragraph",
                 "text": "Chúa trung thành giữ lời Người đã hứa"
               },
               {
+                "type": "paragraph",
+                "text": "I."
+              },
+              {
                 "type": "antiphon",
-                "label": "I. ĐC:",
+                "label": "ĐC:",
                 "text": "Hãy tạ ơn Chúa, và nhớ lại những kỳ công Người thực hiện. (H)"
               },
               {
@@ -15559,9 +15563,12 @@
                 "stanza": 12,
                 "lines": [
                   "Vua cho ông toàn quyền chỉ đạo hàng khanh tướng,",
-                  "dạy lẽ khôn ngoan cho bậc lão thành.",
-                  "II."
+                  "dạy lẽ khôn ngoan cho bậc lão thành."
                 ]
+              },
+              {
+                "type": "paragraph",
+                "text": "III."
               },
               {
                 "type": "antiphon",
@@ -15713,13 +15720,9 @@
                   "ngõ hầu họ vâng theo thánh chỉ,",
                   "và tuân giữ luật Người."
                 ]
-              },
-              {
-                "type": "paragraph",
-                "text": "Xướng đáp theo Mùa."
               }
             ],
-            "citation": "Tv 104"
+            "citation": "Tv 104 (105)"
           }
         ],
         "MORNING_PRAYER": [

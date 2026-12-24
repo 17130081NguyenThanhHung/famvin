@@ -14,16 +14,19 @@ import {
 } from '../data/hour-supplements';
 import { applyMiddayPsalmodyRulesToHourItems } from '../data/midday-psalmody-rules';
 import { computeSeasonalContext } from '../engine/easter-calendar';
+import { assembleLiturgicalHour } from '../engine/liturgical-hour-assembler';
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import {
   BRANCH_MIGRATION_SCHEMA_VERSION,
   DATA_SCHEMA_VERSION,
 } from '../services/data-schema-version';
+import { shouldEnableTeDeumByRubric } from '../services/liturgical-slot-inheritance';
 import type { HourSectionItem, LiturgicalHourType } from '../types/liturgy';
 import {
   clearKpvBookMemoryCache,
   resolveComplineDayKey,
   resolveVerbatimPdfHourSections,
+  shortenMiddayCollectConclusion,
 } from './kpv-book-loader';
 
 function installPublicFetchMock(): () => void {
@@ -450,7 +453,7 @@ test('Scope Guardrails — BRANCH_MIGRATION_SCHEMA_VERSION untouched, DATA_SCHEM
   clearKpvBookMemoryCache();
   try {
     assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
-    assert.equal(DATA_SCHEMA_VERSION, '2026.12.21.5');
+    assert.equal(DATA_SCHEMA_VERSION, '2026.12.24.1');
 
     const enRes = await resolveHour('2026-09-27', 'MORNING_PRAYER', { lang: 'en' });
     assert.ok(enRes.res && enRes.res.sections.length > 0, 'English EN KPV loader must stay intact');
@@ -676,3 +679,279 @@ test('Batch 1 Root Cause 4 — Trailing PDF Bleed Cleanup in Responsories & Psal
     restore();
   }
 });
+
+test('23-Day Audit Root Cause 1 & 2 — Multi-year Christmas Psalter Week (IV -> I -> II) and Te Deum GILH §68', () => {
+  // 2026–2027 (Dec 25 Fri, Holy Family Sun Dec 27, Epiphany Sun Jan 3)
+  assert.equal(computeSeasonalContext('2026-12-25').psalterWeek, 4);
+  assert.equal(computeSeasonalContext('2026-12-26').psalterWeek, 4);
+  assert.equal(computeSeasonalContext('2026-12-27').psalterWeek, 1);
+  assert.equal(computeSeasonalContext('2027-01-02').psalterWeek, 1);
+  assert.equal(computeSeasonalContext('2027-01-03').psalterWeek, 2);
+  assert.equal(computeSeasonalContext('2027-01-08').psalterWeek, 2);
+
+  // 2022–2023 (Dec 25 Sun -> NO Sunday between Dec 26–31; Holy Family on Fri Dec 30; Week I starts Jan 1)
+  assert.equal(computeSeasonalContext('2022-12-25').psalterWeek, 4);
+  assert.equal(computeSeasonalContext('2022-12-30').psalterWeek, 4);
+  assert.equal(computeSeasonalContext('2022-12-31').psalterWeek, 4);
+  assert.equal(computeSeasonalContext('2023-01-01').psalterWeek, 1);
+  assert.equal(computeSeasonalContext('2023-01-08').psalterWeek, 2);
+
+  // 2027–2028 (Dec 25 Sat, Holy Family Sun Dec 26)
+  assert.equal(computeSeasonalContext('2027-12-25').psalterWeek, 4);
+  assert.equal(computeSeasonalContext('2027-12-26').psalterWeek, 1);
+  assert.equal(computeSeasonalContext('2028-01-02').psalterWeek, 2);
+
+  // Te Deum GILH §68: Advent Sunday ON, Advent weekday OFF, Lent Sunday OFF, Octave ON, Jan 2 & Jan 4–8 OFF
+  assert.equal(
+    shouldEnableTeDeumByRubric({ dateISO: '2026-12-20', rankCode: 'SUNDAY_ADVENT_LENT_EASTER', season: 'ADVENT' }),
+    true
+  );
+  assert.equal(
+    shouldEnableTeDeumByRubric({ dateISO: '2026-12-21', rankCode: 'WEEKDAY_PRIVILEGED', season: 'ADVENT' }),
+    false
+  );
+  assert.equal(
+    shouldEnableTeDeumByRubric({ dateISO: '2027-02-21', rankCode: 'SUNDAY_ADVENT_LENT_EASTER', season: 'LENT' }),
+    false
+  );
+  assert.equal(
+    shouldEnableTeDeumByRubric({ dateISO: '2026-12-29', rankCode: 'CHRISTMAS_OCTAVE', season: 'CHRISTMAS' }),
+    true
+  );
+  assert.equal(
+    shouldEnableTeDeumByRubric({ dateISO: '2027-01-02', rankCode: 'OBLIGATORY_MEMORIAL', season: 'CHRISTMAS' }),
+    false
+  );
+  assert.equal(
+    shouldEnableTeDeumByRubric({ dateISO: '2027-01-06', rankCode: 'WEEKDAY_ORDINARY', season: 'CHRISTMAS' }),
+    false
+  );
+});
+
+test('23-Day Audit Root Cause 3 — Compline: zero Triduum leaks outside Triduum, single exact Collect, hidden (Halêluia), Vigil metadata, 3 fixed typos', async () => {
+  const restore = installPublicFetchMock();
+  clearKpvBookMemoryCache();
+  try {
+    // Normal weekdays (Wed 12-23, Thu 12-17, Fri 12-18) — zero Triduum leak, zero (Halêluia), typos fixed
+    const wed = await resolveHour('2026-12-23', 'NIGHT_PRAYER');
+    assert.ok(wed.res);
+    const wedTxt = flattenVi(wed.res.sections);
+    assert.doesNotMatch(wedTxt, /lay Chúa/i, 'Wed Tv 129 must fix "lay Chúa" -> "lạy Chúa"');
+    assert.doesNotMatch(wedTxt, /\(Ha-?lê-?lui-?a\)/i, 'Nunc Dimittis must hide (Halêluia) outside Easter');
+
+    const thu = await resolveHour('2026-12-17', 'NIGHT_PRAYER');
+    assert.ok(thu.res);
+    assert.doesNotMatch(flattenVi(thu.res.sections), /Tam nhật Thánh/i, 'Normal Thu Compline must NOT contain Triduum leak');
+
+    const fri = await resolveHour('2026-12-18', 'NIGHT_PRAYER');
+    assert.ok(fri.res);
+    const friTxt = flattenVi(fri.res.sections);
+    assert.doesNotMatch(friTxt, /Tam nhật Thánh/i, 'Normal Fri Compline must NOT contain Triduum leak');
+    assert.match(friTxt, /con kêu cứu đêm ngày/i, 'Fri Tv 87 antiphon must read "con kêu cứu đêm ngày"');
+    assert.match(friTxt, /được trỗi dậy/i, 'Fri Collect must read "được trỗi dậy"');
+
+    // Non-Sunday Solemnity eve (24/12 before Christmas, 31/12 before Mary Mother of God): single "thăm viếng nhà này" prayer, NO raw rubric
+    for (const dateISO of ['2026-12-24', '2026-12-31']) {
+      const { res } = await resolveHour(dateISO, 'NIGHT_PRAYER');
+      assert.ok(res);
+      const txt = flattenVi(res.sections);
+      assert.doesNotMatch(txt, /Tam nhật Thánh/i);
+      assert.doesNotMatch(txt, /Sau Kinh Chiều I các ngày lễ trọng không trùn/i, `${dateISO} must strip raw "(Sau Kinh Chiều I...)" rubric`);
+      assert.match(txt, /xin thăm viếng nhà này/i, `${dateISO} non-Sunday Solemnity eve must use "xin thăm viếng nhà này"`);
+      assert.doesNotMatch(txt, /xin viếng thăm chúng con đêm nay/i, `${dateISO} must NOT include Saturday prayer alongside Solemnity prayer`);
+    }
+
+    // Saturday eve before Sunday (19/12, 26/12 Sat before Holy Family, 02/01 Sat before Epiphany): Saturday prayer ONLY
+    for (const dateISO of ['2026-12-19', '2026-12-26', '2027-01-02']) {
+      const { res } = await resolveHour(dateISO, 'NIGHT_PRAYER');
+      assert.ok(res);
+      const txt = flattenVi(res.sections);
+      assert.doesNotMatch(txt, /Sau Kinh Chiều I các ngày lễ trọng không trùn/i);
+      assert.match(txt, /xin viếng thăm chúng con đêm nay/i);
+      assert.doesNotMatch(txt, /xin thăm viếng nhà này/i);
+    }
+
+    // Sunday evening (20/12, 27/12, 03/01): Sunday prayer ONLY
+    for (const dateISO of ['2026-12-20', '2026-12-27', '2027-01-03']) {
+      const { res } = await resolveHour(dateISO, 'NIGHT_PRAYER');
+      assert.ok(res);
+      const txt = flattenVi(res.sections);
+      assert.doesNotMatch(txt, /Sau Kinh Chiều II các ngày lễ trọng không trùn/i);
+      assert.match(txt, /chúng con khiêm tốn dâng lời khẩn nguyện/i);
+      assert.doesNotMatch(txt, /xin thăm viếng nhà này/i);
+    }
+
+    // Vigil Night Prayer metadata switches to tomorrow's Solemnity/Feast of the Lord
+    for (const [dateISO, expectedSlug, expectedVigilTitle] of [
+      ['2026-12-24', 'nativity-of-the-lord', /Giáng Sinh/i],
+      ['2026-12-26', 'holy-family', /Thánh Gia/i],
+      ['2026-12-31', 'mary-mother-of-god', /Ma-?ri-?a.*Đức Mẹ Chúa Trời/i],
+      ['2027-01-02', 'epiphany-of-the-lord', /Hiển Linh/i],
+    ] as const) {
+      const day = resolveDay(dateISO, '21:30:00');
+      assert.equal(
+        day.firstVespersContext?.celebration.slug,
+        expectedSlug,
+        `${dateISO} 21:30 must expose firstVespersContext for ${expectedSlug}`
+      );
+      assert.equal(
+        day.primaryCelebration.slug,
+        expectedSlug,
+        `${dateISO} 21:30 Vigil Night Prayer must promote ${expectedSlug} to primaryCelebration`
+      );
+      const assembled = await assembleLiturgicalHour(day, 'NIGHT_PRAYER');
+      assert.ok(assembled, `${dateISO} Vigil Night Prayer must assemble`);
+      assert.match(
+        assembled.sourceLabel,
+        expectedVigilTitle,
+        `${dateISO} Vigil Night Prayer sourceLabel must reflect ${expectedSlug}, got: ${assembled.sourceLabel}`
+      );
+    }
+  } finally {
+    restore();
+  }
+});
+
+test('23-Day Audit Root Cause 4, 5, 6, 7 & PDF Cleanups — Single EP Giáo đầu, synced Invitatory, Christmas season, clean ĐC:, short Midday Collect, and all 8 PDF cleanups', async () => {
+  const restore = installPublicFetchMock();
+  clearKpvBookMemoryCache();
+  try {
+    // Root Cause 4: Evening Prayer single canonical Giáo đầu (no "xin mở miệng con", no "Sáng danh Đức Chúa Cha", no "Sáng danh...")
+    for (const [dateISO, hour] of [
+      ['2026-12-24', 'EVENING_PRAYER_1'],
+      ['2026-12-26', 'EVENING_PRAYER_1'],
+      ['2026-12-28', 'EVENING_PRAYER_2'],
+      ['2026-12-31', 'EVENING_PRAYER_1'],
+      ['2027-01-02', 'EVENING_PRAYER_1'],
+      ['2027-01-04', 'EVENING_PRAYER_2'],
+      ['2027-01-06', 'EVENING_PRAYER_2'],
+    ] as const) {
+      const { res } = await resolveHour(dateISO, hour);
+      assert.ok(res);
+      const txt = flattenVi(res.sections);
+      assert.doesNotMatch(txt, /xin mở miệng con/i, `${dateISO} ${hour} must NOT have "xin mở miệng con"`);
+      assert.doesNotMatch(txt, /Sáng danh Đức Chúa Cha/i, `${dateISO} ${hour} must NOT have "Sáng danh Đức Chúa Cha"`);
+      assert.doesNotMatch(txt, /Sáng danh\.\.\./i, `${dateISO} ${hour} must expand abbreviated "Sáng danh..."`);
+      assert.match(txt, /Lạy Chúa Trời, xin tới giúp con/i, `${dateISO} ${hour} must open with "Lạy Chúa Trời, xin tới giúp con."`);
+    }
+
+    // Root Cause 5: Synced Invitatory across OOR & Lauds (01/01, 03/01, 06–08/01) + full 2 OOR readings on 06–08/01
+    for (const [dateISO, expectedInv] of [
+      ['2027-01-01', /hát mừng Trinh Mẫu Ma-?ri-?a/i],
+      ['2027-01-03', /Đức Ki-?tô xuất hiện cho ta thấy/i],
+      ['2027-01-06', /Đức Ki-?tô xuất hiện cho ta thấy/i],
+      ['2027-01-07', /Đức Ki-?tô xuất hiện cho ta thấy/i],
+      ['2027-01-08', /Đức Ki-?tô xuất hiện cho ta thấy/i],
+    ] as const) {
+      const oor = await resolveHour(dateISO, 'OFFICE_OF_READINGS');
+      const mp = await resolveHour(dateISO, 'MORNING_PRAYER');
+      assert.ok(oor.res && mp.res);
+      assert.match(oor.res.invitatoryAntiphon ?? '', expectedInv, `${dateISO} OOR invitatory mismatch`);
+      assert.match(mp.res.invitatoryAntiphon ?? '', expectedInv, `${dateISO} Lauds invitatory mismatch`);
+      assert.match(flattenVi(mp.res.sections), expectedInv, `${dateISO} Lauds sections must display invitatory ĐC`);
+    }
+
+    for (const dateISO of ['2027-01-06', '2027-01-07', '2027-01-08']) {
+      const oor = await resolveHour(dateISO, 'OFFICE_OF_READINGS');
+      assert.ok(oor.res);
+      const titles = oor.res.sections.map((s) => s.titleByLang.vi ?? '').join(' | ');
+      assert.match(titles, /Bài đọc I/i, `${dateISO} OOR must include Bài đọc I`);
+      assert.match(titles, /Bài đọc II/i, `${dateISO} OOR must include Bài đọc II`);
+    }
+
+    // Root Cause 6: Christmas subtitle = "Mùa Giáng Sinh" & Holy Family clean "ĐC:" (no "ĐC (Năm X):")
+    const dec25 = resolveDay('2026-12-25', '09:00:00');
+    assert.equal(dec25.primaryCelebration.subtitle, 'Mùa Giáng Sinh');
+
+    for (const [dateISO, hour] of [
+      ['2026-12-26', 'EVENING_PRAYER_1'],
+      ['2026-12-27', 'MORNING_PRAYER'],
+      ['2026-12-27', 'EVENING_PRAYER_2'],
+    ] as const) {
+      const { res } = await resolveHour(dateISO, hour);
+      assert.ok(res);
+      const allLabels = res.sections.flatMap((s) => (s.blocksByLang.vi ?? []).map((b) => b.label ?? ''));
+      assert.equal(
+        allLabels.some((lbl) => /ĐC\s*\(Năm/i.test(lbl)),
+        false,
+        `${dateISO} ${hour} must use clean "ĐC:" without "(Năm X)"`
+      );
+    }
+
+    // Root Cause 7: Midday short Collect ending (GILH §54)
+    assert.equal(
+      shortenMiddayCollectConclusion(
+        'Lạy Chúa, xin ban ơn cho chúng con. Người là Thiên Chúa hằng sống và hiển trị cùng Chúa, hiệp nhất với Chúa Thánh Thần đến muôn thuở muôn đời.'
+      ),
+      'Lạy Chúa, xin ban ơn cho chúng con. Người hằng sống và hiển trị muôn đời.'
+    );
+    const midday1225 = await resolveHour('2026-12-25', 'MIDDAY_SEXT');
+    assert.ok(midday1225.res);
+    const middayCollectSec = midday1225.res.sections.find((s) => /^lời nguyện/i.test((s.titleByLang.vi ?? '').trim()));
+    assert.ok(middayCollectSec);
+    assert.doesNotMatch(
+      flattenVi([middayCollectSec]),
+      /hiệp nhất với Chúa Thánh Thần/i,
+      'Midday Collect must use short conclusion per GILH §54'
+    );
+
+    // NHÓM 2 PDF Cleanups:
+    // 1. psalter-w3-d6 (19/12 Midday): no "Tuần IV Tuần IV"
+    const dec19Terce = await resolveHour('2026-12-19', 'MIDDAY_TERCE');
+    assert.ok(dec19Terce.res);
+    assert.doesNotMatch(flattenVi(dec19Terce.res.sections), /Tuần IV\s+Tuần IV/i);
+
+    // 2 & 3. Holy Family & 12-28..30 collects: no next-day bleed
+    for (const dateISO of ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30']) {
+      const { res } = await resolveHour(dateISO, 'EVENING_PRAYER_2');
+      assert.ok(res);
+      assert.doesNotMatch(flattenVi(res.sections), /(?:26|29|30|31)-12\s*Kinh Sách/i);
+    }
+
+    // 4 & 7. 2027-01-02 (Sts. Basil & Gregory): clean THANH_TIEN_SI hymn & Tv 104 (105) OOR psalms
+    const jan02Mp = await resolveHour('2027-01-02', 'MORNING_PRAYER');
+    assert.ok(jan02Mp.res);
+    assert.doesNotMatch(flattenVi(jan02Mp.res.sections), /Ca vịnh tuần I Chúa nhật/i);
+
+    const jan02Oor = await resolveHour('2027-01-02', 'OFFICE_OF_READINGS');
+    assert.ok(jan02Oor.res);
+    const jan02OorTxt = flattenVi(jan02Oor.res.sections);
+    assert.match(jan02OorTxt, /Tv\s*104\s*\(105\)/i, '2027-01-02 OOR must use Tv 104 (105) historical psalm');
+    assert.match(jan02OorTxt, /Hãy tạ ơn Chúa, và nhớ lại những kỳ công/i);
+    assert.doesNotMatch(jan02OorTxt, /Nuớc Trời/i);
+
+    // 5. after-epiphany-mon (2027-01-04) EP2 Magnificat: no leaked "Lời cầu thay đổi mỗi ngày"
+    const jan04Ep = await resolveHour('2027-01-04', 'EVENING_PRAYER_2');
+    assert.ok(jan04Ep.res);
+    const magSec = jan04Ep.res.sections.find((s) => /Magnificat/i.test(s.titleByLang.vi ?? ''));
+    assert.ok(magSec);
+    assert.doesNotMatch(flattenVi([magSec]), /Lời cầu thay đổi mỗi ngày/i);
+
+    // 6. Wed W2 Lauds (2027-01-06): Tc 1 Sm 2,1-10 in its own psalmody section + space fix
+    const jan06Mp = await resolveHour('2027-01-06', 'MORNING_PRAYER');
+    assert.ok(jan06Mp.res);
+    assert.ok(
+      jan06Mp.res.sections.some((s) => /1\s*Sm\s*2,1-10/i.test(s.titleByLang.vi ?? '')),
+      'Wed W2 Lauds must have separate Tc 1 Sm 2,1-10 section'
+    );
+    assert.match(flattenVi(jan06Mp.res.sections), /thánh thiện, có thần nào/i);
+
+    // 8. Epiphany OOR hymn: 7 stanzas × 4 lines + "một dược" & "rỡ ràng"
+    const jan03Oor = await resolveHour('2027-01-03', 'OFFICE_OF_READINGS');
+    assert.ok(jan03Oor.res);
+    const epiphanyHymn = jan03Oor.res.sections.find((s) => /^thánh thi$/i.test((s.titleByLang.vi ?? '').trim()));
+    assert.ok(epiphanyHymn);
+    const hymnVerses = (epiphanyHymn.blocksByLang.vi ?? []).filter((b) => b.type === 'verse');
+    assert.equal(hymnVerses.length, 7);
+    for (const v of hymnVerses) {
+      assert.equal(v.lines?.length, 4, 'Each Epiphany OOR hymn stanza must have 4 lines');
+    }
+    const hymnTxt = flattenVi([epiphanyHymn]);
+    assert.match(hymnTxt, /một dược/i);
+    assert.match(hymnTxt, /rỡ ràng/i);
+    assert.doesNotMatch(hymnTxt, /mộc dược|rỡ rang/i);
+  } finally {
+    restore();
+  }
+});
+

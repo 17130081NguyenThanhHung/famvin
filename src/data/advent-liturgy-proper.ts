@@ -435,7 +435,7 @@ const MIDDAY_TERCE_RESP: AdventResponsory = {
 };
 
 const MIDDAY_SEXT_RESP: AdventResponsory = {
-  firstLine: 'Lạy Chúa, xin Ngài nhớ đến con, bởi lòng thương dân Ngài.',
+  firstLine: 'Lạy Chúa, xin Ngài nhớ đến chúng con, bởi lòng thương dân Ngài.',
   secondLine: 'Xin ngự đến viếng thăm mà ban ơn cứu độ.',
 };
 
@@ -484,7 +484,7 @@ const ADVENT_SINGLE_MIDDAY_ANTIPHONS: Record<
   MIDDAY_SEXT:
     'Thiên Thần Gáp-ri-en nói cùng Đức Ma-ri-a rằng: Kính chào Bà, Bà đầy ân sủng, Thiên Chúa ở cùng Bà, Bà là người có phúc nhất trong giới phụ nữ.',
   MIDDAY_NONE:
-    'Đức Ma-ri-a nói: Lời chào như vậy có nghĩa gì? Này hồn tôi bồi hồi xao xuyến, vì tôi sinh hạ Quân Vương mà vẫn nguyên trinh tiết rạng ngời.',
+    'Đức Ma-ri-a nói: Lời chào như vậy có nghĩa gì? Này hồn tôi bồi hồi xao xuyến, vì tôi sẽ sinh hạ Quân Vương mà vẫn nguyên trinh tiết rạng ngời.',
 };
 
 /**
@@ -532,7 +532,7 @@ const SUNDAY_MIDDAY: AdventDayProperRecord['midday'] = {
   terce: {
     reading: {
       citation: 'Rm 13, 13-14a',
-      text: 'Chúng ta hãy ăn ở cho đứng đắn như người đang sống giữa ban ngày: không chè chén say sưa, không chơi bời dâm đãng, cũng không cãi cọ ghen tương. Nhưng anh em hãy mặc lấy Chúa Giê-su Ki-tô.',
+      text: 'Chúng ta hãy ăn ở cho đứng đắn như người đang sống giữa ban ngày: không chè chén say sưa, không chơi bời dâm đãng, cũng không cãi cọ ghen tuông. Nhưng anh em hãy mặc lấy Chúa Giê-su Ki-tô.',
     },
     responsory: MIDDAY_TERCE_RESP,
   },
@@ -749,7 +749,7 @@ const WEEKDAY_READINGS_BY_DOW: Record<
       none: {
         reading: {
           citation: 'Is 61, 11',
-          text: 'Như đất đai làm đâm chồi nảy lộc, như vườn tược cho nở hạt sinh mầm, Chúa cũng sẽ làm trổ hoa công chính, làm trổi vang lời ca ngợi trước mặt muôn dân.',
+          text: 'Như đất đai làm đâm chồi nảy lộc, như vườn tược cho nở hạt sinh mầm, Đức Chúa là Chúa Thượng cũng sẽ làm trổ hoa công chính, làm trổi vang lời ca ngợi trước mặt muôn dân.',
         },
         responsory: MIDDAY_NONE_RESP,
       },
@@ -798,7 +798,7 @@ const SUNDAY_INTERCESSIONS_EVEN: {
       'Lạy Chúa Ki-tô, Chúa đến cứu độ người tội lỗi, — xin gìn giữ chúng con khỏi mọi cơn cám dỗ ngặt nghèo.',
       'Chúng con tin Chúa sẽ trở lại uy nghi mà phán xét muôn người, — xin tỏ cho chúng con thấy quyền năng Chúa cứu độ chúng nhân.',
       'Xin trợ giúp chúng con luôn can đảm tuân giữ giới răn Chúa, — để sống đời bác ái, mà đợi chờ Chúa trở lại trần gian.',
-      'Lạy Chúa đáng muôn đời chúc tụng, xin cho chúng con biết kiên trì tỉnh thức, — để khi Chúa đến, chúng con được vui mừng đón tiếp Chúa.',
+      'Lạy Chúa đáng muôn đời chúc tụng, xin dạy chúng con sống tiết độ hiền hòa, — hầu được phúc thấy Chúa trở lại vinh quang.',
     ],
   },
   evening: {
@@ -808,8 +808,9 @@ const SUNDAY_INTERCESSIONS_EVEN: {
     intentions: [
       'Lạy Chúa Ki-tô, nhờ mầu nhiệm Nhập Thể, Chúa cho con người được chiêm ngưỡng vinh quang Thiên Chúa, — xin ngự đến ban cho chúng con sinh lực dồi dào.',
       'Chúa đã mang lấy xác phàm yếu đuối của chúng con, — xin xử với chúng con theo lượng từ bi của Chúa.',
-      'Xưa kia Chúa đã mang thân phận tôi đòi hầu cứu thế nhân khỏi tội ác, — một mai khi Chúa trở lại vinh quang, xin cũng thương đón nhận chúng con.',
-      'Chúa là ánh sáng chiếu soi mọi tâm hồn tin tưởng, — xin cho các tín hữu đã qua đời được chiêm ngưỡng Nhan Thánh Chúa muôn đời.',
+      'Xưa kia Chúa đã mang thân phận tôi đòi hầu cứu thế nhân khỏi tội ác, — một mai khi Chúa trở lại vinh quang, xin cũng thương ân xá chúng con là những kẻ gây bao tội tình.',
+      'Chúa hằng sống và bá chủ muôn loài, — xin mở lòng nhân hậu giúp chúng con cũng đạt tới hạnh phúc trường sinh.',
+      'Chúa đang ngự bên hữu Chúa Cha, — xin cho những ai đã ly trần được hạnh phúc chiêm ngưỡng Thánh Nhan.',
     ],
   },
 };
@@ -1429,7 +1430,7 @@ export const ADVENT_PROPER_BY_KEY: Record<AdventDayKey, AdventDayProperRecord> =
     phase: 'LATE_ADVENT',
     oddWeek: false,
     morningPsalmAntiphons: [
-      'Hãy thổi tù và tại Xi-on, vì ngày của Chúa đã gần kề; này Người đến để cứu độ chúng ta. Ha-lê-lui-a.',
+      'Hãy nổi hiệu tù và tại Xi-on, vì ngày Chúa đã gần: Này Người đến cứu độ chúng ta. Ha-lê-lui-a.',
       'Chúa đã gần ngự đến, hãy ra nghênh giá mà tâu lạy rằng: Vương quốc Ngài sẽ lan rộng bao la, triều đại Ngài sẽ vô cùng vô tận. Ngài chính là Thiên Chúa toàn năng, Đấng nắm quyền thống trị, Vua đem lại hoà bình. Ha-lê-lui-a.',
       'Lạy Chúa, Con Chúa là Ngôi Lời toàn năng, sẽ rời bỏ ngai vàng thiên cung mà ngự đến. Ha-lê-lui-a.',
     ],
@@ -2424,7 +2425,7 @@ export function composeAdventHourWithPsalter(params: {
         blocks: [
           {
             type: 'antiphon',
-            label: adventCycleKey && sundayCycle ? `ĐC (Năm ${sundayCycle}):` : 'ĐC:',
+            label: 'ĐC:',
             text:
               (adventCycleKey && sundayCycle
                 ? getYearCycleGospelAntiphon({
@@ -2571,7 +2572,7 @@ export function composeAdventHourWithPsalter(params: {
       blocks: [
         {
           type: 'antiphon',
-          label: cycleMagnificatAntiphon && sundayCycle ? `ĐC (Năm ${sundayCycle}):` : 'ĐC:',
+          label: 'ĐC:',
           text: magnificatAntiphon,
         },
       ],

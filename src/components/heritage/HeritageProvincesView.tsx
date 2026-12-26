@@ -14,12 +14,10 @@ import type { ConferenceCode, GlobalProvinceItem } from '../../types/heritage';
 
 const CONFERENCE_CODES: ConferenceCode[] = ['ASPAC', 'CEVIM', 'COVIAM', 'CLAPVI', 'NCV'];
 
-// Equirectangular projection into a 1000 x 460 SVG world canvas
-function projectLatLng(lat: number, lng: number): { x: number; y: number } {
-  const x = ((lng + 180) / 360) * 1000;
-  const y = ((90 - lat) / 180) * 460;
-  return { x, y };
-}
+const GOOGLE_MY_MAPS_EMBED_URL =
+  'https://www.google.com/maps/d/embed?mid=1uYHAVB_9F9bsSNYlVDP8FpdtLrKQ9VhL&ehbc=2E312F';
+const GOOGLE_MY_MAPS_VIEWER_URL =
+  'https://www.google.com/maps/d/u/0/viewer?mid=1uYHAVB_9F9bsSNYlVDP8FpdtLrKQ9VhL&femb=1&ll=-3.81666561775622e-14%2C55.452846649999984&z=1';
 
 export function HeritageProvincesView() {
   const { cms } = useAppData();
@@ -137,7 +135,7 @@ export function HeritageProvincesView() {
         })}
       </div>
 
-      {/* Interactive SVG World Presence Map + Selected Detail Panel */}
+      {/* Embedded Google My Maps Global Presence Map + Selected Detail Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div
           className="lg:col-span-8 rounded-2xl border p-4 sm:p-5 overflow-hidden"
@@ -146,113 +144,50 @@ export function HeritageProvincesView() {
             borderColor: 'var(--v-border)',
           }}
         >
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
-              {uiLabel(lang, 'provMapCaption')}
-            </span>
-            <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-              {uiLabel(lang, 'provUnits', { n: filtered.length })}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+              <span
+                className="text-xs font-semibold uppercase tracking-wider"
+                style={{ color: 'var(--v-text-muted)' }}
+              >
+                {uiLabel(lang, 'provMapIframeTitle')}
+              </span>
+              <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                · {uiLabel(lang, 'provUnits', { n: filtered.length })}
+              </span>
+            </div>
+
+            <a
+              href={GOOGLE_MY_MAPS_VIEWER_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                borderColor: 'var(--v-border)',
+                color: 'var(--v-accent)',
+              }}
+            >
+              <span>{uiLabel(lang, 'provOpenFullMap')}</span>
+              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            </a>
           </div>
 
           <div
-            className="w-full rounded-xl border overflow-hidden"
+            className="w-full rounded-2xl overflow-hidden border leading-none"
             style={{
               backgroundColor: 'var(--v-bg-secondary)',
               borderColor: 'var(--v-border)',
             }}
           >
-            <svg
-              viewBox="0 0 1000 460"
-              role="img"
-              aria-label={uiLabel(lang, 'provHeading')}
-              className="w-full h-auto block"
-            >
-              {/* Subtle graticule lines */}
-              {[92, 184, 230, 276, 368].map((y) => (
-                <line
-                  key={`lat-${y}`}
-                  x1="0"
-                  y1={y}
-                  x2="1000"
-                  y2={y}
-                  stroke="var(--v-border)"
-                  strokeWidth="0.8"
-                  strokeDasharray={y === 230 ? '4 4' : undefined}
-                />
-              ))}
-              {[166, 333, 500, 666, 833].map((x) => (
-                <line
-                  key={`lng-${x}`}
-                  x1={x}
-                  y1="0"
-                  x2={x}
-                  y2="460"
-                  stroke="var(--v-border)"
-                  strokeWidth="0.8"
-                />
-              ))}
-
-              {/* Refined cartographic continental silhouettes */}
-              <g fill="var(--v-bg-elevated)" stroke="var(--v-border)" strokeWidth="1.15" strokeLinejoin="round">
-                <path d="M 65 78 Q 105 58 178 60 Q 252 54 316 74 Q 332 94 294 114 Q 278 134 292 150 Q 268 176 238 182 Q 214 198 228 214 Q 248 224 260 228 Q 238 232 216 218 Q 192 204 176 184 Q 148 164 134 140 Q 104 120 78 102 Z" />
-                <path d="M 332 32 Q 368 24 402 44 Q 394 74 358 78 Q 334 64 332 32 Z" />
-                <path d="M 266 230 Q 294 222 332 240 Q 374 260 392 292 Q 378 334 348 366 Q 326 404 312 422 Q 296 418 290 388 Q 280 342 268 296 Q 256 264 266 230 Z" />
-                <path d="M 466 86 Q 478 82 486 96 Q 480 112 468 110 Z" />
-                <path d="M 472 128 Q 476 110 498 104 Q 512 82 542 66 Q 574 64 590 88 Q 598 114 584 134 Q 564 144 544 148 Q 528 156 516 144 Q 496 150 478 144 Z" />
-                <path d="M 462 174 Q 494 156 544 162 Q 584 172 604 206 Q 624 224 612 252 Q 596 292 574 336 Q 554 368 534 366 Q 516 344 504 298 Q 492 262 468 244 Q 446 216 462 174 Z" />
-                <path d="M 618 296 Q 628 290 632 312 Q 624 332 614 328 Q 612 310 618 296 Z" />
-                <path d="M 588 74 Q 674 56 774 62 Q 868 68 912 94 Q 888 122 864 138 Q 848 164 832 184 Q 814 198 796 218 Q 782 232 770 218 Q 758 198 740 202 Q 718 228 704 236 Q 690 226 676 196 Q 650 184 634 198 Q 610 206 594 188 Q 586 164 606 154 Q 586 142 588 112 Z" />
-                <path d="M 830 202 Q 840 198 844 216 Q 836 226 828 216 Z" />
-                <path d="M 786 244 Q 824 242 862 254 Q 848 264 808 260 Q 782 256 786 244 Z" />
-                <path d="M 808 294 Q 856 278 898 296 Q 920 326 904 358 Q 868 378 824 364 Q 796 342 808 294 Z" />
-                <path d="M 944 362 Q 956 356 960 374 Q 948 386 938 378 Z" />
-              </g>
-
-              {/* Interactive Province Markers */}
-              {filtered.map((prov) => {
-                const { x, y } = projectLatLng(prov.lat, prov.lng);
-                const isSelected = selectedProvince?.id === prov.id;
-                const loc = pickLocalized(prov.translations, lang);
-                if (!loc) return null;
-
-                return (
-                  <g
-                    key={prov.id}
-                    onClick={() => setSelectedProvinceId(prov.id)}
-                    style={{ cursor: 'pointer' }}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={loc.name}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedProvinceId(prov.id);
-                      }
-                    }}
-                  >
-                    {isSelected && (
-                      <circle
-                        cx={x}
-                        cy={y}
-                        r={15}
-                        fill="var(--v-accent)"
-                        fillOpacity="0.22"
-                      />
-                    )}
-                    <circle
-                      cx={x}
-                      cy={y}
-                      r={isSelected ? 7.5 : 5.5}
-                      fill={isSelected ? 'var(--v-rubric)' : 'var(--v-accent)'}
-                      stroke="var(--v-bg-elevated)"
-                      strokeWidth="2"
-                    />
-                    <title>{`${loc.name} (${localizeLocationText(prov.headquartersCity, lang)})`}</title>
-                  </g>
-                );
-              })}
-            </svg>
+            <iframe
+              src={GOOGLE_MY_MAPS_EMBED_URL}
+              title={uiLabel(lang, 'provMapIframeTitle')}
+              loading="lazy"
+              allowFullScreen
+              referrerPolicy="no-referrer-when-downgrade"
+              className="w-full h-[400px] md:h-[520px] border-0"
+            />
           </div>
         </div>
 

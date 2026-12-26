@@ -475,7 +475,7 @@ test('6. OUR FATHER ends at "but deliver us from evil." (NO Amen) and preservati
     assert.equal(/Amen/i.test(ofRubricText), false);
 
     // Schema version bumped & branch migration locked
-    assert.equal(DATA_SCHEMA_VERSION, '2026.12.26.2');
+    assert.equal(DATA_SCHEMA_VERSION, '2026.12.26.3');
     assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 
     // Vincentian Family EN proper (09-27 St. Vincent de Paul in CM) stays 100% intact

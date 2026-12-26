@@ -15,6 +15,7 @@ export interface SafeInlineRun {
   rubric?: boolean;
   bold?: boolean;
   italic?: boolean;
+  pauseMarker?: boolean;
 }
 
 export type FormattingToolbarAction =
@@ -31,16 +32,39 @@ export interface FormattingSelectionResult {
   nextSelectionEnd: number;
 }
 
+export interface ParseSafeLiturgicalInlineOptions {
+  /**
+   * When true (default for Psalms, Canticles, verses, and liturgical prayers),
+   * single asterisks (*) and daggers (†) are strictly treated as liturgical pause markers
+   * and NEVER parsed as Markdown italics.
+   */
+  preserveLiturgicalAsterisk?: boolean;
+}
+
 /**
  * Safely tokenizes lightweight liturgical inline markers:
  * - [red]...[/red] -> liturgical rubric red
  * - **...** -> bold
- * - *...* -> italic
+ * - Liturgical pause markers (`*` and `†`) -> preserved verbatim (never turned into italic `<em>`)
+ * - Tight editor-only `*word*` (no inner leading/trailing spaces) -> italic only when
+ *   `preserveLiturgicalAsterisk` is false.
  * Never produces raw HTML; returns plain text runs for React JSX rendering.
  */
-export function parseSafeLiturgicalInline(input: string): SafeInlineRun[] {
+export function parseSafeLiturgicalInline(
+  input: string,
+  options?: ParseSafeLiturgicalInlineOptions
+): SafeInlineRun[] {
   if (!input) return [];
-  const pattern = /(\[red\]([\s\S]*?)\[\/red\]|\*\*([^*\n]+?)\*\*|\*([^*\n]+?)\*)/g;
+  const preserveAsterisk = Boolean(options?.preserveLiturgicalAsterisk);
+
+  // When preserving liturgical asterisks (Psalms, Canticles, verses, prayers):
+  // NEVER parse single `*...*` as italic; preserve `*` and `†` as liturgical pause markers.
+  // Even in general mode, only tight non-space-bounded `*word*` can be italic, so spaced
+  // liturgical pauses (` * ... * `) and daggers (`†`) NEVER trigger italics anywhere.
+  const pattern = preserveAsterisk
+    ? /(\[red\]([\s\S]*?)\[\/red\]|\*\*([^*\n]+?)\*\*|([*†]))/g
+    : /(\[red\]([\s\S]*?)\[\/red\]|\*\*([^*\n]+?)\*\*|(?<!\w)\*(?!\s)([^*\n]*?[^\s*])\*(?!\w)|([*†]))/g;
+
   const runs: SafeInlineRun[] = [];
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -53,8 +77,13 @@ export function parseSafeLiturgicalInline(input: string): SafeInlineRun[] {
       runs.push({ text: match[2], rubric: true, italic: true });
     } else if (match[3] !== undefined) {
       runs.push({ text: match[3], bold: true });
-    } else if (match[4] !== undefined) {
+    } else if (!preserveAsterisk && match[4] !== undefined) {
       runs.push({ text: match[4], italic: true });
+    } else {
+      const pauseChar = preserveAsterisk ? match[4] : match[5];
+      if (pauseChar) {
+        runs.push({ text: pauseChar, pauseMarker: true });
+      }
     }
     lastIndex = match.index + match[0].length;
   }

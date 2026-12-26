@@ -666,7 +666,8 @@ export function plainTextToRichHtml(input: string): string {
   const paragraphs = normalized.split(/\n{2,}/);
 
   const convertInline = (line: string): string => {
-    const tokenRe = /(\[red\][\s\S]*?\[\/red\]|\*\*[^*\n]+\*\*|\*[^*\n]+\*)/gi;
+    const tokenRe =
+      /(\[red\][\s\S]*?\[\/red\]|\*\*[^*\n]+\*\*|(?<!\w)\*(?!\s)[^*\n]*?[^\s*]\*(?!\w))/gi;
     let out = '';
     let last = 0;
     let m: RegExpExecArray | null;
@@ -716,7 +717,7 @@ export function richHtmlToPlainText(input?: string | null): string {
     return input
       .replace(/\[\/?red\]/gi, '')
       .replace(/\*\*([^*\n]+)\*\*/g, '$1')
-      .replace(/\*([^*\n]+)\*/g, '$1')
+      .replace(/(?<!\w)\*(?!\s)([^*\n]*?[^\s*])\*(?!\w)/g, '$1')
       .trim();
   }
   const ast = parseSanitizedHtmlToAst(input);

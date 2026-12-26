@@ -520,7 +520,7 @@ test('Batch 4 & Guardrails — Sanctorale completeness, Vincentian CM/DC preserv
     assert.ok(m12.entriesByDate['12-12'][0].hours.EVENING_PRAYER_2?.length >= 6);
 
     // Guardrails: Schema version, branch migration lock, Vincentian EN proper & VI KPV untouched
-    assert.equal(DATA_SCHEMA_VERSION, '2026.12.26.2');
+    assert.equal(DATA_SCHEMA_VERSION, '2026.12.26.3');
     assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 
     const stVincentRes = await resolveEnglishKpvHourSections({

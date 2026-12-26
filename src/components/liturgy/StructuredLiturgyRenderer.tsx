@@ -31,18 +31,34 @@ interface StructuredLiturgyRendererProps {
 function SafeInlineText({
   text,
   showRubrics,
+  preserveLiturgicalPause = false,
 }: {
   text?: string;
   showRubrics: boolean;
+  preserveLiturgicalPause?: boolean;
 }) {
   if (!text) return null;
-  if (!text.includes('[red]') && !text.includes('*')) {
+  if (!text.includes('[red]') && !text.includes('*') && !text.includes('†')) {
     return <>{text}</>;
   }
-  const runs = parseSafeLiturgicalInline(text);
+  const runs = parseSafeLiturgicalInline(text, {
+    preserveLiturgicalAsterisk: preserveLiturgicalPause,
+  });
   return (
     <>
       {runs.map((run, idx) => {
+        if (run.pauseMarker) {
+          return (
+            <span
+              key={idx}
+              data-liturgy-pause-marker="true"
+              className="not-italic font-normal opacity-75"
+              style={{ color: 'var(--v-rubric)' }}
+            >
+              {run.text}
+            </span>
+          );
+        }
         if (run.rubric) {
           if (!showRubrics) return null;
           return (
@@ -139,7 +155,11 @@ export function AntiphonBox({
               {antiphonLabel}
             </span>
             <span className="italic">
-              <SafeInlineText text={antiphonText} showRubrics={showRubrics} />
+              <SafeInlineText
+                text={antiphonText}
+                showRubrics={showRubrics}
+                preserveLiturgicalPause
+              />
             </span>
           </p>
         )}
@@ -148,7 +168,7 @@ export function AntiphonBox({
   );
 }
 
-function SingleBlockView({
+export function SingleBlockView({
   block,
   lang,
   showRubrics,
@@ -242,9 +262,10 @@ function SingleBlockView({
     }
 
     if (block.label === 'INTERCESSION_RESPONSE') {
-      const respTag = lang === 'vi' ? 'Đ:' : 'R./';
+      const respTag = lang === 'vi' ? 'Đ:' : '℟.';
       return (
         <div
+          data-liturgy-block="intercession-response"
           className="my-2.5 px-3.5 py-2 rounded-lg border font-reader italic"
           style={{
             backgroundColor: 'var(--v-bg-secondary)',
@@ -253,12 +274,19 @@ function SingleBlockView({
         >
           <p className="m-0 leading-relaxed">
             <span
-              className="font-semibold not-italic mr-2"
+              data-liturgy-tag="intercession-response-label"
+              className="font-semibold not-italic mr-2 text-[#8b1e24] dark:text-[var(--v-rubric)]"
               style={{ color: 'var(--v-rubric)' }}
             >
               {respTag}
             </span>
-            <span>{block.text}</span>
+            <span className="italic">
+              <SafeInlineText
+                text={block.text}
+                showRubrics={showRubrics}
+                preserveLiturgicalPause
+              />
+            </span>
           </p>
         </div>
       );
@@ -397,35 +425,57 @@ function SingleBlockView({
           : block.text
             ? [block.text]
             : [];
+      const firstPart = pLines[0] ?? '';
+      const secondParts = pLines.slice(1);
       const repeatedResponse = (block.people || fallbackIntercessionResponse || '').trim();
-      const respTag = lang === 'vi' ? 'Đ:' : 'R./';
+      const respTag = lang === 'vi' ? 'Đ:' : '℟.';
       return (
         <div
           data-liturgy-block="petition"
-          className="my-3.5 pl-3.5 border-l-2 font-reader space-y-1"
-          style={{ borderColor: 'var(--v-border)' }}
+          className="my-3.5 font-reader space-y-1.5"
         >
-          {pLines.map((line, idx) => (
+          {firstPart && (
             <p
-              key={idx}
-              className={`m-0 leading-relaxed ${idx > 0 ? 'pl-3 font-medium' : ''}`}
+              data-liturgy-block="petition-part-1"
+              className="m-0 leading-relaxed not-italic"
             >
-              {line}
+              <SafeInlineText
+                text={firstPart}
+                showRubrics={showRubrics}
+                preserveLiturgicalPause
+              />
             </p>
-          ))}
+          )}
+          {secondParts.length > 0 && (
+            <div
+              data-liturgy-block="petition-part-2"
+              className="ml-2 pl-3.5 border-l-2 italic space-y-1"
+              style={{ borderColor: 'var(--v-border)' }}
+            >
+              {secondParts.map((line, idx) => (
+                <p key={idx} className="m-0 leading-relaxed italic">
+                  <SafeInlineText
+                    text={line}
+                    showRubrics={showRubrics}
+                    preserveLiturgicalPause
+                  />
+                </p>
+              ))}
+            </div>
+          )}
           {repeatedResponse && (
             <p
               data-liturgy-block="petition-response"
-              className="m-0 pt-1 italic leading-relaxed"
+              className="m-0 pt-0.5 pl-2 italic leading-relaxed"
               style={{ color: 'var(--v-text-muted)' }}
             >
               <span
-                className="font-semibold not-italic mr-1.5"
+                className="font-semibold not-italic mr-1.5 text-[#8b1e24] dark:text-[var(--v-rubric)]"
                 style={{ color: 'var(--v-rubric)' }}
               >
                 {respTag}
               </span>
-              <span>{repeatedResponse}</span>
+              <span className="italic">{repeatedResponse}</span>
             </p>
           )}
         </div>
@@ -437,6 +487,8 @@ function SingleBlockView({
 
     return (
       <div
+        data-liturgy-block="stanza"
+        data-choir-role={block.role || 'CHOIR_1'}
         className={`my-3 rounded-lg transition-colors ${
           isChoirMode
             ? isChoir2
@@ -454,12 +506,20 @@ function SingleBlockView({
           {block.lines && block.lines.length > 0 ? (
             block.lines.map((line, idx) => (
               <p key={idx} className="m-0 leading-relaxed">
-                <SafeInlineText text={line} showRubrics={showRubrics} />
+                <SafeInlineText
+                  text={line}
+                  showRubrics={showRubrics}
+                  preserveLiturgicalPause
+                />
               </p>
             ))
           ) : (
             <p className="m-0 leading-relaxed">
-              <SafeInlineText text={block.text} showRubrics={showRubrics} />
+              <SafeInlineText
+                text={block.text}
+                showRubrics={showRubrics}
+                preserveLiturgicalPause
+              />
             </p>
           )}
         </div>
@@ -500,14 +560,22 @@ function SingleBlockView({
             <div key={sIdx} className="space-y-0.5">
               {stanzaLines.map((line, lIdx) => (
                 <p key={lIdx} className="m-0 leading-relaxed">
-                  <SafeInlineText text={line} showRubrics={showRubrics} />
+                  <SafeInlineText
+                    text={line}
+                    showRubrics={showRubrics}
+                    preserveLiturgicalPause
+                  />
                 </p>
               ))}
             </div>
           ))
         ) : (
           <p className="m-0 leading-relaxed">
-            <SafeInlineText text={block.text} showRubrics={showRubrics} />
+            <SafeInlineText
+              text={block.text}
+              showRubrics={showRubrics}
+              preserveLiturgicalPause
+            />
           </p>
         )}
       </div>

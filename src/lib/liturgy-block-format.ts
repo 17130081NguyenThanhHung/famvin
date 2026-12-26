@@ -10,7 +10,10 @@ const HYMN_INTERNAL_HEADING_RE =
   /^(?:Thánh\s+[Tt]hi(?:\s*[·•:\-–—(\s].*)?|(?:Giờ\s+(?:Ba|Sáu|Chín))(?:\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi)?|Mùa\s+(?:Phục\s+Sinh|Chay|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+Phục\s+Sinh|\*?Kết\s+thúc(?:\s*:.*)?|[IVX]{1,4}\.)$/i;
 
 const PSALM_OR_CANTICLE_SECTION_RE =
-  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+|Thánh\s+ca|Ps(?:alm)?\s*\d+)/i;
+  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+|Thánh\s+ca|Psalmody|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis)/i;
+
+const CANTICLE_SECTION_TITLE_RE =
+  /(?:^|\b)(?:Tc\s+|Thánh\s+ca|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis)(?:\b|$)/i;
 
 const INTERCESSIONS_SECTION_RE =
   /^(?:Lời\s+cầu|Intercessions|Prière\s+d['’]intercession|Preces|Intercessioni)/i;
@@ -403,48 +406,162 @@ export function splitResponsePeopleLines(text: string): string {
     .join('\n');
 }
 
+const EN_PETITION_COMMA_STARTER_RE =
+  /^(?:teach|may|grant|give|help|keep|make|let|bring|show|guide|welcome|admit|establish|send|fill|save|heal|restore|open|pour|strengthen|direct|renew|cleanse|forgive|protect|lead|deliver|remember|hear|have\s+mercy|look\s+(?:with|upon|on)|bless|comfort|lighten|confirm|gather|unite|sustain|watch\s+over|do\s+not|be\s+(?:light|our|with|near|merciful)|that\s+(?:we|they|all|your|the|our)|so\s+that)\b/i;
+
+const VI_PETITION_COMMA_STARTER_RE =
+  /^(?:xin|nguyện|ước\s+gì|hãy|để\s+(?:chúng\s+con|mọi\s+người|họ|các|tất\s+cả|những)|chớ\s+để|đừng\s+để)(?=\s|$|[.,;:!?])/i;
+
+const INTERCESSION_OR_DIVIDER_RE = /^(?:Or|Hoặc)\s*:?$/i;
+
+const INTERCESSION_INTRO_CONTINUATION_RE =
+  /^(?:Let\s+us\s+(?:make|pray|ask|cry|turn|call|worship)|Now\s+let\s+us\s+|We\s+worship\s+him\b|In\s+our\s+need\b|Chúng\s+ta\s+hãy\b|Ta\s+hãy\b)/i;
+
+function stripLeadingResponsePrefix(text: string): string {
+  return text.trim().replace(/^(?:℟\.?|R\.\/?|Đ:?)\s*/i, '').trim();
+}
+
+function isSameNormalizedText(a?: string, b?: string): boolean {
+  if (!a || !b) return false;
+  const norm = (s: string) => s.trim().replace(/[.!?:;,\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
+  return norm(a) === norm(b);
+}
+
 /**
- * Splits a merged Vietnamese/multilingual Intercessions ("Lời cầu") paragraph into
- * distinct lines: opening invitation, congregational acclamation/response, and each
- * individual petition on its own block (splitting leader / "- response" cleanly).
+ * Splits an Intercession petition cleanly into 2 parts:
+ * - Part 1 (Vế 1 / Lời xướng): invocation / mystery recalled
+ * - Part 2 (Vế 2 / Câu xin): petition request clause
+ *
+ * Supports:
+ * 1. Explicit newline (`\n`)
+ * 2. Dash separators (`—`, `–`, ` - `, `, -`, `,-`)
+ * 3. Colon separator (`: `)
+ * 4. Smart comma separator (`,`) when followed by an EN or VI petition clause starter
+ *    (e.g. `, teach ...`, `, may ...`, `, grant ...`, `, xin ...`, `, nguyện ...`, `, ước gì ...`).
+ */
+export function splitPetitionTwoParts(
+  raw: string,
+  activeResponse?: string
+): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  // 1. Explicit newline separation
+  if (trimmed.includes('\n')) {
+    const rawLines = trimmed
+      .split(/\r?\n/)
+      .map((ln) => ln.trim())
+      .filter(Boolean);
+    if (rawLines.length >= 2) {
+      const first = rawLines[0];
+      const secondRaw = rawLines.slice(1).join(' ').trim();
+      const secondStripped = secondRaw.replace(/^[-–—]\s*/, '').trim();
+      if (activeResponse && isSameNormalizedText(secondStripped, activeResponse)) {
+        // The second line merely repeats the congregational response; try splitting `first` itself
+        const firstSplit = splitPetitionTwoParts(first, undefined);
+        return firstSplit.length > 0 ? firstSplit : [first];
+      }
+      if (first && secondStripped) {
+        const hadDashPrefix = /^[-–—]\s*/.test(secondRaw);
+        return [first, hadDashPrefix ? `– ${secondStripped}` : secondStripped];
+      }
+    }
+  }
+
+  // 2. Dash separators: ` - `, ` – `, ` — `, `, -`, `,-` (never breaks hyphenated words like "Giê-su")
+  const dashMatch = trimmed.match(/^(.*?)(?:\s+[-–—]\s*|,\s*[-–—]\s*|\s*[–—]\s+)(.+)$/);
+  if (dashMatch && dashMatch[1].trim() && dashMatch[2].trim()) {
+    const part1 = dashMatch[1].trim();
+    const part2 = dashMatch[2].trim();
+    if (part1.length >= 6 && part2.length >= 4) {
+      return [part1, `– ${part2}`];
+    }
+  }
+
+  // 3. Colon separator (`: `) where part 1 is a substantive invocation/statement
+  const colonMatch = trimmed.match(/^([^:\n]{12,}:)\s+(.+)$/);
+  if (colonMatch && colonMatch[1].trim() && colonMatch[2].trim()) {
+    const part1 = colonMatch[1].trim();
+    const part2 = colonMatch[2].trim();
+    if (activeResponse && isSameNormalizedText(part2, activeResponse)) {
+      return [part1];
+    }
+    if (part2.length >= 6) {
+      return [part1, part2];
+    }
+  }
+
+  // 4. Smart comma separator for petitions lacking `:`, `—`, `–`, `-`, or `\n`
+  const commaCandidates: Array<{ before: string; after: string }> = [];
+  const commaRe = /,\s+/g;
+  let cm: RegExpExecArray | null;
+  while ((cm = commaRe.exec(trimmed)) !== null) {
+    const splitEnd = cm.index + 1; // keep comma at end of part 1
+    const before = trimmed.slice(0, splitEnd).trim();
+    const after = trimmed.slice(cm.index + cm[0].length).trim();
+    if (before.length < 12 || after.length < 8) continue;
+    if (EN_PETITION_COMMA_STARTER_RE.test(after) || VI_PETITION_COMMA_STARTER_RE.test(after)) {
+      commaCandidates.push({ before, after });
+    }
+  }
+
+  if (commaCandidates.length > 0) {
+    // Prefer a match after a substantive first clause (>= 18 chars) so short vocatives like "Lord," are skipped
+    const preferred =
+      commaCandidates.find((c) => c.before.length >= 18) ?? commaCandidates[0];
+    return [preferred.before, preferred.after];
+  }
+
+  return [trimmed];
+}
+
+function isSelfContainedMergedIntercessionBlock(block: StructuredLiturgyBlock): boolean {
+  if (block.type !== 'paragraph' && block.type !== 'doxology') return false;
+  const raw = (block.text ?? '').trim();
+  if (raw.length < 150) return false;
+  // Multi-line single block holding invitation + response + petitions
+  if (raw.includes('\n')) {
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length >= 3 && lines[0].endsWith(':')) return true;
+  }
+  // Single paragraph holding multiple petitions separated by sentence boundaries + dashes or colons
+  const sentenceCount = raw.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ"“])/).length;
+  if (sentenceCount >= 4) return true;
+  if (sentenceCount >= 3 && /\s[-–—]\s?/.test(raw)) return true;
+  return false;
+}
+
+/**
+ * Splits Intercessions ("Lời cầu" / "Intercessions") across both EN and VI formats into
+ * distinct structured blocks:
+ * - Opening invitation (`paragraph`)
+ * - Congregational response (`rubric` with `label: 'INTERCESSION_RESPONSE'`)
+ * - Each individual petition (`verse` with `label: 'PETITION'`, cleanly split into 2 lines:
+ *   Vế 1 = invocation/statement, Vế 2 = petition clause, plus `people` = congregational response).
  */
 export function formatIntercessionsBlocks(
   blocks: StructuredLiturgyBlock[]
 ): StructuredLiturgyBlock[] {
   const result: StructuredLiturgyBlock[] = [];
 
-  const pushPetition = (sent: string, responseText?: string) => {
-    const dashMatch = sent.match(/^(.*?)\s+[-–—]\s*(.+)$/);
-    if (dashMatch && dashMatch[1].trim() && dashMatch[2].trim()) {
-      result.push({
-        type: 'verse',
-        role: 'CHOIR_1',
-        label: 'PETITION',
-        lines: [dashMatch[1].trim(), `– ${dashMatch[2].trim()}`],
-        ...(responseText ? { people: responseText } : {}),
-      });
-    } else {
-      result.push({
-        type: 'verse',
-        role: 'CHOIR_1',
-        label: 'PETITION',
-        lines: [sent],
-        ...(responseText ? { people: responseText } : {}),
-      });
-    }
+  const pushPetitionText = (sent: string, responseText?: string) => {
+    const parts = splitPetitionTwoParts(sent, responseText);
+    if (parts.length === 0) return;
+    result.push({
+      type: 'verse',
+      role: 'CHOIR_1',
+      label: 'PETITION',
+      lines: parts,
+      ...(responseText ? { people: responseText } : {}),
+    });
   };
 
-  for (const block of blocks) {
-    if (block.type !== 'paragraph' || !block.text) {
-      result.push(block);
-      continue;
-    }
-
-    const raw = block.text.trim();
-    if (raw.length < 70) {
-      result.push(block);
-      continue;
-    }
+  const parseSingleMergedBlock = (rawText: string) => {
+    const raw = rawText.trim();
+    if (!raw) return;
 
     // 0. Fast-path for explicitly newline-structured Intercessions:
     //    line 0 = opening invitation (ending with ":"), line 1 = congregational response, lines 2+ = individual petitions
@@ -460,7 +577,7 @@ export function formatIntercessionsBlocks(
         rawLines[1].length <= 160
       ) {
         const invitation = rawLines[0];
-        const responseText = rawLines[1];
+        const responseText = stripLeadingResponsePrefix(rawLines[1]);
         result.push({ type: 'paragraph', text: invitation });
         result.push({
           type: 'rubric',
@@ -468,14 +585,13 @@ export function formatIntercessionsBlocks(
           text: responseText,
         });
         for (let i = 2; i < rawLines.length; i++) {
-          pushPetition(rawLines[i], responseText);
+          pushPetitionText(rawLines[i], responseText);
         }
-        continue;
+        return;
       }
     }
 
     // 1. Check for opening invitation ending with ":" within the first 280 chars.
-    // Prefer the LAST colon before the response (e.g. "lên Chúa Cha: ... Ta hãy thưa Người rằng:")
     let remainder = raw;
     let activeResponse: string | undefined;
     const prefixWindow = raw.slice(0, 280);
@@ -485,10 +601,9 @@ export function formatIntercessionsBlocks(
       remainder = raw.slice(colonIdx + 1).trim();
       result.push({ type: 'paragraph', text: invitation });
 
-      // Check if the first sentence right after ":" is the short congregational response
       const firstSentenceMatch = remainder.match(/^([^.!?\n]+[.!?])\s+(.+)$/s);
       if (firstSentenceMatch) {
-        const candResp = firstSentenceMatch[1].trim();
+        const candResp = stripLeadingResponsePrefix(firstSentenceMatch[1]);
         const afterResp = firstSentenceMatch[2].trim();
         const hasPetitionDash = /\s[-–—]\s?/.test(candResp);
         if (!hasPetitionDash && candResp.length <= 160) {
@@ -504,14 +619,11 @@ export function formatIntercessionsBlocks(
     }
 
     // 2. Split remaining petitions cleanly onto separate blocks at sentence boundaries
-    // Preserve verbatim wording; never break inside quoted dialogue or lowercase continuation.
     const sentences = remainder
       .split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ"“])/)
       .map((s) => s.trim())
       .filter(Boolean);
 
-    // If no opening ":" existed and the first sentence has no dash while subsequent sentences do,
-    // treat sentence 0 as the opening invitation.
     let startIdx = 0;
     if (
       colonIdx <= 15 &&
@@ -524,8 +636,260 @@ export function formatIntercessionsBlocks(
     }
 
     for (let i = startIdx; i < sentences.length; i++) {
-      pushPetition(sentences[i], activeResponse);
+      pushPetitionText(sentences[i], activeResponse);
     }
+  };
+
+  // Detect if blocks are purely self-contained merged VI paragraphs (e.g. 1 giant paragraph, or 2 numbered options "1. ..." / "2. ...")
+  const allSelfContained =
+    blocks.length > 0 &&
+    blocks.every(
+      (b) =>
+        isSelfContainedMergedIntercessionBlock(b) ||
+        (b.type === 'rubric' && b.label !== 'INTERCESSION_RESPONSE')
+    );
+
+  if (allSelfContained) {
+    for (const block of blocks) {
+      if (block.type === 'paragraph' || block.type === 'doxology') {
+        parseSingleMergedBlock(block.text ?? '');
+      } else {
+        result.push(block);
+      }
+    }
+    return result;
+  }
+
+  // Handle VI special case: `[paragraph "intro:"]` followed by `[doxology "Vinh danh... petition1... petition2..."]`
+  if (
+    blocks.length === 2 &&
+    blocks[0].type === 'paragraph' &&
+    blocks[1].type === 'doxology' &&
+    (blocks[1].text?.length ?? 0) > 180
+  ) {
+    const merged = `${(blocks[0].text ?? '').trim()} ${(blocks[1].text ?? '').trim()}`.trim();
+    parseSingleMergedBlock(merged);
+    return result;
+  }
+
+  // Multi-block Intercessions (all EN formats + multi-paragraph VI formats)
+  let state: 'EXPECT_INTRO' | 'EXPECT_RESPONSE' | 'PETITIONS' = 'EXPECT_INTRO';
+  let activeResponse: string | undefined;
+
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+
+    // Already normalized blocks (idempotency)
+    if (block.type === 'rubric' && block.label === 'INTERCESSION_RESPONSE') {
+      activeResponse = stripLeadingResponsePrefix(block.text ?? '');
+      result.push({ ...block, text: activeResponse });
+      state = 'PETITIONS';
+      continue;
+    }
+    if (block.type === 'verse' && block.label === 'PETITION') {
+      result.push(block);
+      state = 'PETITIONS';
+      continue;
+    }
+
+    // "Or:" / "Hoặc:" divider resets state for alternative Intercessions set
+    if (
+      (block.type === 'paragraph' || block.type === 'rubric') &&
+      block.text &&
+      INTERCESSION_OR_DIVIDER_RE.test(block.text.trim())
+    ) {
+      result.push({ type: 'rubric', label: 'NOTE', text: block.text.trim() });
+      state = 'EXPECT_INTRO';
+      activeResponse = undefined;
+      continue;
+    }
+
+    if (block.type === 'rubric') {
+      result.push(block);
+      continue;
+    }
+
+    if (state === 'EXPECT_INTRO') {
+      if (block.type === 'response' && block.leader && block.people) {
+        // e.g. psalter-w3 D0 MP: leader = invitation ending in ":", people = congregational response
+        result.push({ type: 'paragraph', text: block.leader.trim() });
+        activeResponse = stripLeadingResponsePrefix(block.people);
+        result.push({
+          type: 'rubric',
+          label: 'INTERCESSION_RESPONSE',
+          text: activeResponse,
+        });
+        state = 'PETITIONS';
+        continue;
+      }
+
+      if (block.type === 'paragraph' && block.text) {
+        const txt = block.text.trim();
+        if (isSelfContainedMergedIntercessionBlock(block)) {
+          parseSingleMergedBlock(txt);
+          state = 'PETITIONS';
+          continue;
+        }
+        // Check VI multi-paragraph pattern where intro + first petition are merged in block 0
+        // (e.g. "Ta hãy cầu xin Chúa Kitô... Nơi nào có oán ghét hận thù, Xin giúp con xây dựng tình thương.")
+        const introSentences = txt.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ"“])/);
+        if (
+          introSentences.length === 2 &&
+          !txt.endsWith(':') &&
+          splitPetitionTwoParts(introSentences[1]).length === 2 &&
+          blocks.length >= 3
+        ) {
+          result.push({ type: 'paragraph', text: introSentences[0].trim() });
+          pushPetitionText(introSentences[1].trim(), undefined);
+          state = 'PETITIONS';
+          continue;
+        }
+
+        result.push({ type: 'paragraph', text: txt });
+        state = 'EXPECT_RESPONSE';
+        continue;
+      }
+
+      result.push(block);
+      continue;
+    }
+
+    if (state === 'EXPECT_RESPONSE') {
+      const nextBlock = blocks[i + 1];
+
+      if (block.type === 'antiphon' && block.text) {
+        const cleaned = stripLeadingResponsePrefix(block.text);
+        // Guard against mis-tagged 2nd intro sentence (e.g. "Let us make our humble prayer:" followed by real short response paragraph)
+        const isMisTaggedIntroContinuation =
+          Boolean(nextBlock) &&
+          nextBlock.type === 'paragraph' &&
+          Boolean(nextBlock.text) &&
+          !nextBlock.text!.includes('\n') &&
+          !/\s[-–—]\s?/.test(nextBlock.text!) &&
+          nextBlock.text!.trim().length <= 140 &&
+          (cleaned.endsWith(':') || INTERCESSION_INTRO_CONTINUATION_RE.test(cleaned)) &&
+          i + 2 < blocks.length;
+
+        if (isMisTaggedIntroContinuation) {
+          result.push({ type: 'paragraph', text: cleaned });
+          continue;
+        }
+
+        activeResponse = cleaned;
+        result.push({
+          type: 'rubric',
+          label: 'INTERCESSION_RESPONSE',
+          text: activeResponse,
+        });
+        state = 'PETITIONS';
+        continue;
+      }
+
+      if (block.type === 'paragraph' && block.text) {
+        const raw = block.text.trim();
+        const cleaned = stripLeadingResponsePrefix(raw);
+        const looksLikePetition =
+          raw.includes('\n') ||
+          /\s[-–—]\s?/.test(raw) ||
+          /^[^:\n]{12,}:\s+.+/.test(raw);
+        const hasMoreBlocks = i + 1 < blocks.length;
+
+        if (!looksLikePetition && cleaned.length > 0 && cleaned.length <= 160 && hasMoreBlocks) {
+          activeResponse = cleaned;
+          result.push({
+            type: 'rubric',
+            label: 'INTERCESSION_RESPONSE',
+            text: activeResponse,
+          });
+          state = 'PETITIONS';
+          continue;
+        }
+
+        // No separate response block existed; treat this block as the first petition
+        state = 'PETITIONS';
+      } else {
+        state = 'PETITIONS';
+      }
+    }
+
+    // state === 'PETITIONS'
+    if (block.type === 'response') {
+      const leader = (block.leader ?? '').trim();
+      const people = (block.people ?? '').trim();
+
+      if (leader && people) {
+        if (activeResponse && isSameNormalizedText(people, activeResponse)) {
+          // Check if previous emitted block was a 1-line petition head waiting for its continuation
+          const prev = result[result.length - 1];
+          if (
+            prev &&
+            prev.type === 'verse' &&
+            prev.label === 'PETITION' &&
+            prev.lines &&
+            prev.lines.length === 1 &&
+            !/[.!?]$/.test(prev.lines[0].trim())
+          ) {
+            prev.lines = [prev.lines[0], leader];
+            prev.people = activeResponse;
+          } else {
+            pushPetitionText(leader, activeResponse);
+          }
+        } else {
+          // Standard EN response-structured petition: leader = Vế 1, people = Vế 2
+          result.push({
+            type: 'verse',
+            role: 'CHOIR_1',
+            label: 'PETITION',
+            lines: [leader, people],
+            ...(activeResponse ? { people: activeResponse } : {}),
+          });
+        }
+        continue;
+      }
+
+      if (leader || people) {
+        pushPetitionText(leader || people, activeResponse);
+        continue;
+      }
+    }
+
+    if (block.type === 'paragraph' && block.text) {
+      const txt = block.text.trim();
+      const nextBlock = blocks[i + 1];
+      // Lookahead for split paragraph + response pair (e.g. psalter-w3 D0 MP)
+      if (
+        nextBlock &&
+        nextBlock.type === 'response' &&
+        nextBlock.people &&
+        activeResponse &&
+        isSameNormalizedText(nextBlock.people, activeResponse) &&
+        !/[.!?]$/.test(txt)
+      ) {
+        result.push({
+          type: 'verse',
+          role: 'CHOIR_1',
+          label: 'PETITION',
+          lines: [txt],
+          people: activeResponse,
+        });
+        continue;
+      }
+
+      pushPetitionText(txt, activeResponse);
+      continue;
+    }
+
+    if (block.type === 'antiphon' && block.text) {
+      activeResponse = stripLeadingResponsePrefix(block.text);
+      result.push({
+        type: 'rubric',
+        label: 'INTERCESSION_RESPONSE',
+        text: activeResponse,
+      });
+      continue;
+    }
+
+    result.push(block);
   }
 
   return result;
@@ -605,10 +969,13 @@ function markPreAntiphonEpigraphs(
     }
   };
 
-  // 1. Top of a Psalm / Canticle section up to its first antiphon
+  // 1. Top of a Psalm / Canticle section up to its first opening antiphon
   if (sectionIsPsalmOrCanticle) {
     const firstAntIdx = out.findIndex((b) => b.type === 'antiphon');
-    if (firstAntIdx > 0 && firstAntIdx <= 4) {
+    const hasBodyAfterFirstAnt =
+      firstAntIdx >= 0 &&
+      out.slice(firstAntIdx + 1).some((b) => b.type === 'verse' || b.type === 'paragraph');
+    if (firstAntIdx > 0 && firstAntIdx <= 4 && hasBodyAfterFirstAnt) {
       convertRangeToEpigraphs(0, firstAntIdx);
     }
   }
@@ -624,10 +991,158 @@ function markPreAntiphonEpigraphs(
           break;
         }
       }
-      if (antIdx > i + 1) {
+      const hasBodyAfterAnt =
+        antIdx >= 0 &&
+        out.slice(antIdx + 1).some((x) => x.type === 'verse' || x.type === 'paragraph');
+      if (antIdx > i + 1 && hasBodyAfterAnt) {
         convertRangeToEpigraphs(i + 1, antIdx);
       }
     }
+  }
+
+  return out;
+}
+
+const TRAILING_GLORY_ELLIPSIS_RE = /\s+Glory\.\.\.\s*$/i;
+
+const SHORT_SEASONAL_RUBRIC_RE =
+  /^(?:Mùa\s+(?:Chay|Phục\s+Sinh|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+(?:Chay|Phục\s+Sinh)|In\s+Lent|Outside\s+Lent|During\s+(?:Lent|Easter)|Or)\s*:?$/i;
+
+/**
+ * Normalizes Psalm and Canticle body blocks so that:
+ * 1. Flattened `paragraph` stanzas inside Canticles (or containing `*` / `†` pause markers)
+ *    are promoted into uniform `verse` stanza blocks matching Psalms 1 & 2.
+ * 2. Trailing glued `"Glory..."` placeholders at the end of a verse line are stripped cleanly
+ *    (canonical Doxology is appended by `enrichPsalmCanticleClosingBlocks`).
+ * 3. Stanza `verse` blocks without explicit choir alternation (`role: 'ALL'` or undefined)
+ *    receive alternating `CHOIR_1` / `CHOIR_2` roles per stanza so Choir mode shading and
+ *    stanza spacing are 100% consistent across Psalms 1, 2, and Canticle 3 in both EN and VI.
+ */
+function normalizePsalmAndCanticleStanzaBlocks(
+  blocks: StructuredLiturgyBlock[],
+  sectionTitle?: string
+): StructuredLiturgyBlock[] {
+  if (!sectionTitle || !isPsalmOrCanticleTitle(sectionTitle)) return blocks;
+  if (isIntercessionsTitle(sectionTitle) || isResponsoryTitle(sectionTitle)) return blocks;
+  if (GOSPEL_CANTICLE_ANTIPHON_SECTION_RE.test(sectionTitle.trim())) return blocks;
+
+  const isCanticle = CANTICLE_SECTION_TITLE_RE.test(sectionTitle.trim());
+  const hasAnyVerse = blocks.some((b) => b.type === 'verse' && b.label !== 'PETITION');
+
+  // Identify closing boundary (doxology or closing antiphon after body) so trailing Psalm Prayers stay paragraphs
+  let closingBoundaryIdx = blocks.length;
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    if (b.type === 'doxology' || isDoxologyBlock(b)) {
+      closingBoundaryIdx = i;
+      break;
+    }
+    if (b.type === 'antiphon' && i > 0) {
+      const hadBodyBefore = blocks
+        .slice(0, i)
+        .some((x) => (x.type === 'verse' && x.label !== 'PETITION') || (x.type === 'paragraph' && !x.label && (x.text?.length ?? 0) > 40));
+      const hasBodyAfter = blocks
+        .slice(i + 1)
+        .some((x) => x.type === 'verse' && x.label !== 'PETITION');
+      if (hadBodyBefore && !hasBodyAfter) {
+        closingBoundaryIdx = i;
+        break;
+      }
+    }
+  }
+
+  const out: StructuredLiturgyBlock[] = [];
+  let stanzaCounter = 0;
+  let seenVerseInUnit = false;
+
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+
+    // Reset stanza alternation per psalm division / sub-unit
+    if (
+      block.type === 'rubric' &&
+      (block.label === 'HEADING' || block.label === 'ROMAN_DIVISION')
+    ) {
+      stanzaCounter = 0;
+      seenVerseInUnit = false;
+      out.push(block);
+      continue;
+    }
+
+    if (block.type === 'antiphon') {
+      if (seenVerseInUnit) {
+        stanzaCounter = 0;
+        seenVerseInUnit = false;
+      }
+      out.push(block);
+      continue;
+    }
+
+    if (block.type === 'verse' && block.label !== 'PETITION') {
+      const rawLines =
+        block.lines && block.lines.length > 0
+          ? [...block.lines]
+          : block.text
+            ? block.text.split(/\r?\n/)
+            : [];
+      const cleanedLines = rawLines
+        .map((ln, idx) =>
+          idx === rawLines.length - 1 ? ln.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trimEnd() : ln
+        )
+        .filter((ln) => ln.trim().length > 0);
+
+      stanzaCounter += 1;
+      seenVerseInUnit = true;
+      const role =
+        block.role === 'CHOIR_1' || block.role === 'CHOIR_2'
+          ? block.role
+          : stanzaCounter % 2 === 1
+            ? 'CHOIR_1'
+            : 'CHOIR_2';
+
+      out.push({
+        ...block,
+        role,
+        stanza: block.stanza ?? stanzaCounter,
+        lines: cleanedLines.length > 0 ? cleanedLines : block.lines,
+      });
+      continue;
+    }
+
+    // Promote flattened Canticle body paragraphs into stanza `verse` blocks
+    if (
+      block.type === 'paragraph' &&
+      !block.label &&
+      block.text &&
+      i < closingBoundaryIdx
+    ) {
+      const txt = block.text.trim();
+      const hasPauseMarker = /[*†]/.test(txt);
+      const isShortRubric = txt.length < 40 && !hasPauseMarker && SHORT_SEASONAL_RUBRIC_RE.test(txt);
+      const isSandwichedBetweenVerses =
+        seenVerseInUnit &&
+        blocks.slice(i + 1, closingBoundaryIdx).some((b) => b.type === 'verse' && b.label !== 'PETITION');
+
+      if (!isShortRubric && (hasPauseMarker || isSandwichedBetweenVerses || (isCanticle && !hasAnyVerse && txt.length >= 25))) {
+        const cleanedText = txt.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trim();
+        const lines = cleanedText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+        stanzaCounter += 1;
+        seenVerseInUnit = true;
+        out.push({
+          type: 'verse',
+          role: stanzaCounter % 2 === 1 ? 'CHOIR_1' : 'CHOIR_2',
+          stanza: stanzaCounter,
+          lines: lines.length > 0 ? lines : [cleanedText],
+        });
+        continue;
+      }
+    }
+
+    out.push(block);
   }
 
   return out;
@@ -950,11 +1465,13 @@ export function normalizeDisplayBlocks(
 
   // Post-pass 4: Normalize Gospel Canticle (Benedictus / Magnificat / Nunc Dimittis)
   // opening antiphons into clean styled `antiphon` blocks with weekday numbers (1.-7. / 1--7-) stripped.
-  if (sectionTitle && GOSPEL_CANTICLE_BODY_RE.test(sectionTitle.trim())) {
-    return normalizeGospelCanticleAntiphonBlocks(withEpigraphs, sectionTitle, options?.sundayCycle);
-  }
+  const afterGospelAntiphons =
+    sectionTitle && GOSPEL_CANTICLE_BODY_RE.test(sectionTitle.trim())
+      ? normalizeGospelCanticleAntiphonBlocks(withEpigraphs, sectionTitle, options?.sundayCycle)
+      : withEpigraphs;
 
-  return withEpigraphs;
+  // Post-pass 5: Ensure uniform Psalm & Canticle stanza blocks (alternating choir roles + no flattened Canticle paragraphs)
+  return normalizePsalmAndCanticleStanzaBlocks(afterGospelAntiphons, sectionTitle);
 }
 
 export interface AntiphonRef {

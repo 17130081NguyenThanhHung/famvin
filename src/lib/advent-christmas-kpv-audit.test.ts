@@ -453,7 +453,7 @@ test('Scope Guardrails — BRANCH_MIGRATION_SCHEMA_VERSION untouched, DATA_SCHEM
   clearKpvBookMemoryCache();
   try {
     assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
-    assert.equal(DATA_SCHEMA_VERSION, '2026.12.24.1');
+    assert.equal(DATA_SCHEMA_VERSION, '2026.12.26.2');
 
     const enRes = await resolveHour('2026-09-27', 'MORNING_PRAYER', { lang: 'en' });
     assert.ok(enRes.res && enRes.res.sections.length > 0, 'English EN KPV loader must stay intact');

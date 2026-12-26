@@ -1,0 +1,192 @@
+{
+  "version": "2026.12.26.1",
+  "source": "iBreviary / Liturgy of the Hours (English, ICEL)",
+  "teDeum": {
+    "title": "Te Deum",
+    "paragraphs": [
+      "You are God: we praise you;\nYou are the Lord: we acclaim you;\nYou are the eternal Father:\nAll creation worships you.",
+      "To you all angels, all the powers of heaven,\nCherubim and Seraphim, sing in endless praise:\nHoly, holy, holy Lord, God of power and might,\nheaven and earth are full of your glory.",
+      "The glorious company of apostles praise you.\nThe noble fellowship of prophets praise you.\nThe white-robed army of martyrs praise you.",
+      "Throughout the world the holy Church acclaims you:\nFather, of majesty unbounded,\nyour true and only Son, worthy of all worship,\nand the Holy Spirit, advocate and guide.",
+      "You, Christ, are the king of glory,\nthe eternal Son of the Father.",
+      "When you became man to set us free\nyou did not spurn the Virgin’s womb.",
+      "You overcame the sting of death,\nand opened the kingdom of heaven to all believers.",
+      "You are seated at God’s right hand in glory.\nWe believe that you will come, and be our judge.",
+      "Come then, Lord, and help your people,\nbought with the price of your own blood,\nand bring us with your saints\nto glory everlasting.",
+      "V. Save your people, Lord, and bless your inheritance.\nR. Govern and uphold them now and always.\nV. Day by day we bless you.\nR. We praise your name for ever.\nV. Keep us today, Lord, from all sin.\nR. Have mercy on us, Lord, have mercy.\nV. Lord, show us your love and mercy;\nR. for we put our trust in you.\nV. In you, Lord, is our hope:\nR. and we shall never hope in vain."
+    ],
+    "note": "The concluding part of the hymn may be omitted."
+  },
+  "byKey": {
+    "12-26": {
+      "feast": "Saint Stephen, the First Martyr",
+      "invitatoryAntiphon": "Come, let us worship the newborn Christ who has given the glorious crown to Saint Stephen.",
+      "hymn": {
+        "text": "With honor let us celebrate\nthe Martyr Stephen’s solemn feast:\nthe first to fight for Christ and win\nthe gleaming palm of victory.\n\nThis faithful Martyr, in dispute\nwith false, deceitful witnesses,\nsaw Jesus, who in glory stood\nbeside the Father’s own right hand.\n\nO noble Martyr, hear our prayer:\nbe quick and hasten to our aid;\nobtain for us the gift we ask:\nmay heaven’s kingdom open wide.\n\nYou gleam with high, resplendent light,\nfor you are cleansed by streams of blood;\nremember us, now beg that we\nmay share the glory you received.\n\nMay Christ with mercy grant these gifts,\nwho, born the Virgin Mother’s Son,\nnow reigns on high for evermore\nwith Father and with Spirit blest. Amen.",
+        "credit": "Text: Festum celebre martyris, ca. 13th c., © 2023 ICEL"
+      },
+      "psalms": [
+        {
+          "ref": "Psalm 2",
+          "antiphon": "Stephen, filled with the Holy Spirit, looked to heaven and saw the glory of God, and Jesus standing at the right hand of the Father.",
+          "psalmPrayer": "Lord God, you gave the peoples of the world to be the inheritance of your only Son; you crowned him as King of Zion, your holy city, and gave him your Church to be his Bride. As he proclaims the law of your eternal kingdom, may we serve him faithfully, and so share his royal power forever."
+        },
+        {
+          "ref": "Psalm 11",
+          "antiphon": "Stephen fell to his knees and cried out in a loud voice: Lord Jesus, do not hold this sin against them.",
+          "psalmPrayer": "Lord God, you search the hearts of all, both the good and the wicked. May those who are in danger for love of you, find security in you now, and, in the day of judgment, may they rejoice in seeing you face to face."
+        },
+        {
+          "ref": "Psalm 17",
+          "antiphon": "No one was able to resist the wisdom of blessed Stephen, for the Holy Spirit spoke through him.",
+          "psalmPrayer": "Turn our eyes to see the truth of your judgments, Lord, that, when our spirits are tried by fire, the anticipation of seeing you may make us rejoice in your justice."
+        }
+      ],
+      "transitionResponsory": {
+        "leader": "Affliction and distress surround me.",
+        "people": "Yet your law is my delight."
+      },
+      "reading1": {
+        "citation": "Acts 6:8–7:2a, 44–59",
+        "heading": "The martyrdom of Stephen",
+        "source": "From the Acts of the Apostles",
+        "paragraphs": [
+          "Stephen was a man filled with grace and power, who worked great wonders and signs among the people. Certain members of the so-called “Synagogue of Roman Freedmen” (that is, the Jews from Cyrene, Alexandria, Cilicia and Asia) would undertake to engage Stephen in debate, but they proved no match for the wisdom and spirit with which he spoke.",
+          "They persuaded some men to make the charge that they had heard him speaking blasphemies against Moses and God, and in this way they incited the people, the elders, and the scribes. All together they confronted him, seized him, and led him off to the Sanhedrin. There they brought in false witnesses, who said: “This man never stops making statements against the holy place and the law. We have heard him claim that Jesus the Nazorean will destroy this place and change the customs which Moses handed down to us.” The members of the Sanhedrin who sat there stared at him intently. Throughout, Stephen’s face seemed like that of an angel.",
+          "The high priest asked whether the charges were true. To this Stephen replied: “My brothers! Fathers! Listen to me. Our fathers in the desert had the meeting tent as God prescribed it when he spoke to Moses, ordering him to make it according to the pattern he had seen. The next generation of our fathers inherited it. Under Joshua, they brought it into the land during the conquest of those peoples whom God drove out to make room for our fathers. So it was until the time of David, who found favor with God and begged that he might find a dwelling place for the house of Jacob. It was Solomon, however, who constructed the building for that house. Yet the Most High does not dwell in buildings made by human hands, for as the prophet says: ‘The heavens are my throne, the earth is my footstool; What kind of house can you build me? asks the Lord. What is my resting-place to be like? Did not my hand make all these things?’",
+          "“You stiff-necked people, uncircumcised in heart and ears, you are always opposing the Holy Spirit just as your fathers did before you. Was there ever any prophet whom your fathers did not persecute? In their day, they put to death those who foretold the coming of the Just One; now you in your turn have become his betrayers and murderers. You who received the law through the ministry of angels have not observed it.”",
+          "Those who listened to his words were stung to the heart; they ground their teeth in anger at him. Stephen meanwhile, filled with the Holy Spirit, looked to the sky above and saw the glory of God, and Jesus standing at God’s right hand. “Look!” he exclaimed, “I see an opening in the sky, and the Son of Man standing at God’s right hand.” The onlookers were shouting aloud, holding their hands over their ears as they did so. Then they rushed at him as one man, dragged him out of the city, and began to stone him. The witnesses meanwhile were piling their cloaks at the feet of a young man named Saul.",
+          "As Stephen was being stoned he could be heard praying, “Lord Jesus, receive my spirit.” He fell to his knees and cried out in a loud voice, “Lord, do not hold this sin against them.” And with that he died. Saul, for his part, concurred in the act of killing."
+        ]
+      },
+      "responsory1": {
+        "pairs": [
+          {
+            "leader": "While the Jews were stoning Stephen, God’s servant, the heavens opened before him; he saw, he entered in.",
+            "people": "Happy the man to whom the heavens opened."
+          },
+          {
+            "leader": "As the stones crashed upon him, from the depths of heaven the living splendor shone on him.",
+            "people": "Happy the man to whom the heavens opened."
+          }
+        ]
+      },
+      "reading2": {
+        "heading": "The armament of love",
+        "source": "From a sermon by Saint Fulgentius of Ruspe, bishop (Sermo 3, 1-3, 5-6: CCL 91A, 905-909)",
+        "paragraphs": [
+          "Yesterday we celebrated the birth in time of our eternal King. Today we celebrate the triumphant suffering of his soldier. Yesterday our king, clothed in his robe of flesh, left his place in the virgin’s womb and graciously visited the world. Today his soldier leaves the tabernacle of his body and goes triumphantly to heaven.",
+          "Our king, despite his exalted majesty, came in humility for our sake; yet he did not come empty-handed. He brought his soldiers a great gift that not only enriched them but also made them unconquerable in battle, for it was the gift of love, which was to bring men to share in his divinity. He gave of his bounty, yet without any loss to himself. In a marvelous way he changed into wealth the poverty of his faithful followers while remaining in full possession of his own inexhaustible riches.",
+          "And so the love that brought Christ from heaven to earth raised Stephen from earth to heaven; shown first in the king, it later shone forth in his soldier. Love was Stephen’s weapon by which he gained every battle, and so won the crown signified by his name. His love of God kept him from yielding to the ferocious mob; his love for his neighbor made him pray for those who were stoning him. Love inspired him to reprove those who erred, to make them amend; love led him to pray for those who stoned him, to save them from punishment. Strengthened by the power of his love, he overcame the raging cruelty of Saul and won his persecutor on earth as his companion in heaven. In his holy and tireless love he longed to gain by prayer those whom he could not convert by admonition.",
+          "Now at last, Paul rejoices with Stephen, with Stephen he delights in the glory of Christ, with Stephen he exalts, with Stephen he reigns. Stephen went first, slain by the stones thrown by Paul, but Paul followed after, helped by the prayer of Stephen. This, surely, is the true life, my brothers, a life in which Paul feels no shame because of Stephen’s death, and Stephen delights in Paul’s companionship, for love fills them both with joy. It was Stephen’s love that prevailed over the cruelty of the mob, and it was Paul’s love that covered the multitude of his sins; it was love that won for both of them the kingdom of heaven.",
+          "Love, indeed, is the source of all good things; it is an impregnable defense, and the way that leads to heaven. He who walks in love can neither go astray nor be afraid: love guides him, protects him, and brings him to his journey’s end.",
+          "My brothers, Christ made love the stairway that would enable all Christians to climb to heaven. Hold fast to it, therefore, in all sincerity, give one another practical proof of it, and by your progress in it, make your ascent together."
+        ]
+      },
+      "responsory2": {
+        "pairs": [
+          {
+            "leader": "Yesterday, the Lord was born on earth that Stephen might be born in heaven;",
+            "people": "the Lord entered into our world that Stephen might enter into heaven."
+          },
+          {
+            "leader": "Yesterday, our king, clothed in our flesh, came forth from the virgin’s womb to dwell among us.",
+            "people": "The Lord entered into our world that Stephen might enter into heaven."
+          }
+        ]
+      },
+      "hasTeDeum": true,
+      "concludingPrayer": "Grant, Lord, we pray, that we may imitate what we worship, and so learn to love even our enemies, for we celebrate the heavenly birthday of a man who knew how to pray even for his persecutors. Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever."
+    },
+    "holy-family": {
+      "feast": "The Holy Family of Jesus, Mary, and Joseph",
+      "invitatoryAntiphon": "Come, let us worship Christ, the Son of God, who was obedient to Mary and Joseph.",
+      "hymn": {
+        "text": "Sweet is the mem’ry of the child Christ Jesus,\nhis poor and humble life at home in Naz’reth;\nwe raise our voices and do well to ponder\nhis life of silence.\n\nThrough hidden seasons Jesus grew to manhood,\nlearning from Joseph, trained a humble craftsman,\nfreely embracing, as a willing helper,\ncarpenter’s labor.\n\nMother devoted to her child most loving,\nwife good and holy caring for her husband,\nhappy to lighten burdens for the weary,\nkindly she serves them.\n\nFam’ly most holy, knowing work and labor,\nconscious of evil, comfort the afflicted;\nwhen they are seeking safety and assistance,\nshow them your kindness.\n\nPower and glory be to you, Lord Jesus,\nholy exemplar of the life you gave us,\none with the Father and the loving Spirit,\nyou reign for ever. Amen.",
+        "credit": "Text: Dulce fit nobis memorare parvum, Pope Leo XIII, © 2023 ICEL"
+      },
+      "psalms": [
+        {
+          "ref": "Psalm 24",
+          "antiphon": "When his parents brought the Child Jesus into the temple, Simeon took him in his arms and praised God.",
+          "psalmPrayer": "When your Son was unjustly condemned, Lord God, and surrounded by the impious, he cried to you, and you set him free. Watch over your people as the treasure of your heart and guide their steps along safe paths that they may see your face."
+        },
+        {
+          "ref": "Psalm 46",
+          "antiphon": "The Magi entered the house and found the child with Mary, his mother.",
+          "psalmPrayer": "All-powerful Father, the refuge and strength of your people, you protect in adversity and defend in prosperity those who put their trust in you. May they persevere in seeking your will and find their way to you through obedience."
+        },
+        {
+          "ref": "Psalm 87",
+          "antiphon": "Joseph rose in the night and took the child and his mother into Egypt.",
+          "psalmPrayer": "Lord God, your only Son wept over ancient Jerusalem, soon to be destroyed for its lack of faith. He established the new Jerusalem firmly upon rock and made it the mother of the faithful. Make us rejoice in your Church, and grant that all people may be reborn into the freedom of your Spirit."
+        }
+      ],
+      "transitionResponsory": {
+        "leader": "Your children will be taught by the Lord himself.",
+        "people": "He will bless them with fullness of peace."
+      },
+      "reading1": {
+        "citation": "Ephesians 5:21–6:4",
+        "heading": "Christian life in the family and in society",
+        "source": "From the letter of the apostle Paul to the Ephesians",
+        "paragraphs": [
+          "Defer to one another out of reverence for Christ.",
+          "Wives should be submissive to their husbands as if to the Lord because the husband is head of his wife just as Christ is head of his body the church, as well as its savior. As the church submits to Christ, so wives should submit to their husbands in everything.",
+          "Husbands, love your wives, as Christ loved the church. He gave himself up for her to make her holy, purifying her in the bath of water by the power of the word, to present to himself a glorious church, holy and immaculate, without stain or wrinkle or anything of that sort. Husbands should love their wives as they do their own bodies. He who loves his wife loves himself.",
+          "Observe that no one ever hates his own flesh; no, he nourishes it and takes care of it as Christ cares for the church—for we are members of his body. “For this reason a man shall leave his father and mother, and shall cling to his wife, and the two shall be made into one.” This is a great foreshadowing; I mean that it refers to Christ and the church. In any case, each one should love his wife as he loves himself, the wife for her part showing respect for her husband.",
+          "Children, obey your parents in the Lord, for that is what is expected of you. “Honor your father and mother” is the first commandment to carry a promise with it—“that it may go well with you, and that you may have long life on the earth.”",
+          "Fathers, do not anger your children. Bring them up with the training and instruction befitting the Lord."
+        ]
+      },
+      "responsory1": {
+        "citation": "Ephesians 6:1-2; Luke 2:51",
+        "pairs": [
+          {
+            "leader": "Children, obey your parents in the Lord, for that is your duty;",
+            "people": "honor your father and your mother."
+          },
+          {
+            "leader": "Jesus returned with Mary and Joseph to Nazareth; there he lived and was obedient to them.",
+            "people": "Honor your father and your mother."
+          }
+        ]
+      },
+      "reading2": {
+        "heading": "Nazareth, a model",
+        "source": "From an address by Saint Paul VI, pope (Nazareth, January 5, 1964)",
+        "paragraphs": [
+          "Nazareth is a kind of school where we may begin to discover what Christ’s life was like and even to understand his Gospel. Here we can observe and ponder the simple appeal of the way God’s Son came to be known, profound yet full of hidden meaning. And gradually we may even learn to imitate him.",
+          "Here we can learn to realize who Christ really is. And here we can sense and take account of the conditions and circumstances that surrounded and affected his life on earth: the places, the tenor of the times, the culture, the language, religious customs, in brief, everything which Jesus used to make himself known to the world. Here everything speaks to us, everything has meaning. Here we can learn the importance of spiritual discipline for all who wish to follow Christ and to live by the teachings of his Gospel.",
+          "How I would like to return to my childhood and attend the simple yet profound school that is Nazareth! How wonderful to be close to Mary, learning again the lesson of the true meaning of life, learning again God’s truths. But here we are only on pilgrimage. Time presses and I must set aside my desire to stay and carry on my education in the Gospel, for that education is never finished. But I cannot leave without recalling, briefly and in passing; some thoughts I take with me from Nazareth.",
+          "First, we learn from its silence. If only we could once again appreciate its great value. We need this wonderful state of mind, beset as we are by the cacophony of strident protests and conflicting claims so characteristic of these turbulent times. The silence of Nazareth should teach us how to meditate in peace and quiet, to reflect on the deeply spiritual, and to be open to the voice of God’s inner wisdom and the counsel of his true teachers. Nazareth can teach us the value of study and preparation, of meditation, of a well-ordered personal spiritual life, and of silent prayer that is known only to God.",
+          "Second, we learn about family life. May Nazareth serve as a model of what the family should be. May it show us the family’s holy and enduring character and exemplify its basic function in society: a community of love and sharing, beautiful for the problems it poses and the rewards it brings, in sum, the perfect setting for rearing children—and for this there is no substitute.",
+          "Finally, in Nazareth, the home of a craftsman’s son, we learn about work and the discipline it entails. I would especially like to recognize its value—demanding yet redeeming—and to give it proper respect. I would remind everyone that work has its own dignity. On the other hand, it is not an end in itself. Its value and free character, however, derive not only from its place in the economic system, as they say, but rather from the purpose it serves.",
+          "In closing, may I express my deep regard for people everywhere who work for a living. To them I would point out their great model, Christ their brother, our Lord and God, who is their prophet in every cause that promotes their well-being."
+        ]
+      },
+      "responsory2": {
+        "citation": "2 Corinthians 13:11; Ephesians 5:9; Colossians 3:23",
+        "pairs": [
+          {
+            "leader": "Have a rejoicing heart, try to grow holy, help one another, keep united, live in peace.",
+            "people": "Sing and make music to the Lord in your hearts."
+          },
+          {
+            "leader": "Whatever you do, put your whole self into it, as if for the Lord and not for men.",
+            "people": "Sing and make music to the Lord in your hearts."
+          }
+        ]
+      },
+      "hasTeDeum": true,
+      "concludingPrayer": "O God, who were pleased to give us the shining example of the Holy Family, graciously grant that we may imitate them in practicing the virtues of family life and in the bonds of charity, and so, in the joy of your house, delight one day in eternal rewards. Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever."
+    }
+  },
+  "byFixedMmDd": {
+    "12-26": "12-26"
+  },
+  "bySlug": {
+    "saint-stephen": "12-26",
+    "holy-family": "holy-family"
+  }
+}

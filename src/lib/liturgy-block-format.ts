@@ -1050,7 +1050,7 @@ const DANIEL_THREE_YOUNG_MEN_TEXT_RE =
   /Chúc\s+tụng\s+Chúa\s+đi,\s*(?:mọi|toàn\s+thể)\s+công\s+trình\s+của\s+Chúa|Nào\s+chúc\s+tụng\s+Chúa\s+Cha,?\s*Chúa\s+Con,?\s*và\s+Chúa\s+Thánh\s+Thần|Bless\s+the\s+Lord,\s+all\s+you\s+works\s+of\s+the\s+Lord|Let\s+us\s+bless\s+the\s+Father,?\s*and\s+the\s+Son,?\s*and\s+the\s+Holy\s+Spirit|Toutes\s+les\s+œuvres\s+du\s+Seigneur,\s*bénissez\s+le\s+Seigneur|Criaturas\s+todas\s+del\s+Señor,\s*bendecid\s+al\s+Señor|Opere\s+tutte\s+del\s+Signore,\s*benedite\s+il\s+Signore/i;
 
 const DOXOLOGY_TEXT_RE =
-  /(?:Vinh\s+danh\s+Chúa\s+Cha|Sáng\s+danh\s+Đức\s+Chúa\s+Cha|Glory\s+to\s+the\s+Father|Gloire\s+au\s+Père|Gloria\s+al\s+Padre|Glória\s+Patri)/i;
+  /(?:Vinh\s+danh\s+Chúa\s+Cha|Sáng\s+danh\s+Đức\s+Chúa\s+Cha|Glory\s+(?:be\s+)?to\s+the\s+Father|Gloire\s+au\s+Père|Gloria\s+al\s+Padre|Glória\s+Patri)/i;
 
 const INVITATORY_PSALM_CLOSURE_RE =
   /(?:^|\b)(?:T[Vv]|Thánh\s+[Vv]ịnh|Ps(?:alm|aume)?|Salmo)\s*(?:94|95|99|100|66|67|23|24)\b/i;
@@ -1105,6 +1105,10 @@ export function isDanielThreeYoungMenCanticle(
  */
 export function isDoxologyBlock(block: StructuredLiturgyBlock): boolean {
   if (block.type === 'doxology') return true;
+  if (block.type === 'response') {
+    const combined = `${block.leader ?? ''} ${block.people ?? ''}`.trim();
+    return combined.length > 0 && combined.length <= 260 && DOXOLOGY_TEXT_RE.test(combined);
+  }
   if (block.type !== 'verse' && block.type !== 'paragraph') return false;
   const txt = blockPlainText(block);
   if (!txt || txt.length > 260) return false;
@@ -1112,6 +1116,9 @@ export function isDoxologyBlock(block: StructuredLiturgyBlock): boolean {
 }
 
 function isSpokenPsalmBodyBlock(block: StructuredLiturgyBlock): boolean {
+  if (block.label === 'PSALM_PRAYER') {
+    return false;
+  }
   if (block.type === 'verse') {
     return block.label !== 'PETITION';
   }
@@ -1636,16 +1643,27 @@ function closeSinglePsalmUnit(
   const { cleaned: sanitizedUnitBlocks, foundNote: hadNoDoxologyNote } =
     stripNoDoxologyNoteFromBlocks(unitBlocks);
 
-  let coreEnd = sanitizedUnitBlocks.length;
+  // Separate PSALM_PRAYER blocks so they always render AFTER Doxology + repeated Antiphon
+  const psalmPrayerBlocks: StructuredLiturgyBlock[] = [];
+  const coreCandidates: StructuredLiturgyBlock[] = [];
+  for (const blk of sanitizedUnitBlocks) {
+    if (blk.label === 'PSALM_PRAYER') {
+      psalmPrayerBlocks.push(blk);
+    } else {
+      coreCandidates.push(blk);
+    }
+  }
+
+  let coreEnd = coreCandidates.length;
   while (
     coreEnd > 0 &&
-    sanitizedUnitBlocks[coreEnd - 1].type === 'rubric' &&
-    sanitizedUnitBlocks[coreEnd - 1].label === 'NOTE'
+    coreCandidates[coreEnd - 1].type === 'rubric' &&
+    coreCandidates[coreEnd - 1].label === 'NOTE'
   ) {
     coreEnd--;
   }
-  const rawCore = sanitizedUnitBlocks.slice(0, coreEnd);
-  const trailingNotes = sanitizedUnitBlocks.slice(coreEnd);
+  const rawCore = coreCandidates.slice(0, coreEnd);
+  const trailingNotes = coreCandidates.slice(coreEnd);
 
   // Locate first and last spoken psalm/canticle body indices (excluding doxology blocks)
   let firstBodyIdx = -1;
@@ -1754,7 +1772,7 @@ function closeSinglePsalmUnit(
     }
   }
 
-  return [...output, ...trailingNotes];
+  return [...output, ...psalmPrayerBlocks, ...trailingNotes];
 }
 
 export interface PsalmCanticleClosureOptions {

@@ -1232,7 +1232,9 @@ function VincentianShell() {
 
           {/* Thumb-Friendly Mobile & iPad Bottom Navigation Bar (< 1024px) */}
           <nav
-            aria-label="Điều hướng di động"
+            aria-label={
+              prefs.primaryLanguage === 'vi' ? 'Điều hướng di động' : 'Mobile navigation'
+            }
             data-testid="mobile-bottom-nav"
             className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md pb-safe"
             style={{

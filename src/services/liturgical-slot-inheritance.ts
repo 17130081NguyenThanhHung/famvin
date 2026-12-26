@@ -1131,7 +1131,7 @@ export const CANONICAL_TE_DEUM_SECTION: HourSectionItem = {
     en: [
       {
         type: 'verse',
-        role: 'ALL',
+        role: 'CHOIR_1',
         stanza: 1,
         lines: [
           'You are God: we praise you;',
@@ -1139,6 +1139,125 @@ export const CANONICAL_TE_DEUM_SECTION: HourSectionItem = {
           'You are the eternal Father:',
           'All creation worships you.',
         ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 2,
+        lines: [
+          'To you all angels, all the powers of heaven,',
+          'Cherubim and Seraphim, sing in endless praise:',
+          'Holy, holy, holy Lord, God of power and might,',
+          'heaven and earth are full of your glory.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 3,
+        lines: [
+          'The glorious company of apostles praise you.',
+          'The noble fellowship of prophets praise you.',
+          'The white-robed army of martyrs praise you.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 4,
+        lines: [
+          'Throughout the world the holy Church acclaims you:',
+          'Father, of majesty unbounded,',
+          'your true and only Son, worthy of all worship,',
+          'and the Holy Spirit, advocate and guide.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 5,
+        lines: [
+          'You, Christ, are the king of glory,',
+          'the eternal Son of the Father.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 6,
+        lines: [
+          'When you became man to set us free',
+          'you did not spurn the Virgin’s womb.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 7,
+        lines: [
+          'You overcame the sting of death,',
+          'and opened the kingdom of heaven to all believers.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 8,
+        lines: [
+          'You are seated at God’s right hand in glory.',
+          'We believe that you will come, and be our judge.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 9,
+        lines: [
+          'Come then, Lord, and help your people,',
+          'bought with the price of your own blood,',
+          'and bring us with your saints',
+          'to glory everlasting.',
+        ],
+      },
+      {
+        type: 'rubric',
+        label: 'NOTE',
+        text: 'The concluding part of the hymn may be omitted.',
+      },
+      {
+        type: 'response',
+        label: 'RESPONSORY',
+        role: 'ALL',
+        leader: 'Save your people, Lord, and bless your inheritance.',
+        people: 'Govern and uphold them now and always.',
+      },
+      {
+        type: 'response',
+        label: 'RESPONSORY',
+        role: 'ALL',
+        leader: 'Day by day we bless you.',
+        people: 'We praise your name for ever.',
+      },
+      {
+        type: 'response',
+        label: 'RESPONSORY',
+        role: 'ALL',
+        leader: 'Keep us today, Lord, from all sin.',
+        people: 'Have mercy on us, Lord, have mercy.',
+      },
+      {
+        type: 'response',
+        label: 'RESPONSORY',
+        role: 'ALL',
+        leader: 'Lord, show us your love and mercy;',
+        people: 'for we put our trust in you.',
+      },
+      {
+        type: 'response',
+        label: 'RESPONSORY',
+        role: 'ALL',
+        leader: 'In you, Lord, is our hope:',
+        people: 'and we shall never hope in vain.',
       },
     ],
   },

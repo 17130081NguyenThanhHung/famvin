@@ -220,11 +220,12 @@ export interface KpvEnBookIndex {
 export interface KpvEnSeasonEntry {
   id: string;
   title: string;
-  season: 'ADVENT' | 'CHRISTMAS';
+  season: 'ADVENT' | 'CHRISTMAS' | 'LENT' | 'TRIDUUM' | 'EASTER';
   week?: number;
   dayOfWeek?: number;
   mmdd?: string;
   isPartialWeekdayProper?: boolean;
+  invitatoryAntiphon?: string;
   hours: Partial<Record<LiturgicalHourType, PdfHourSection[]>>;
 }
 
@@ -242,6 +243,67 @@ export interface KpvEnSeasonAdventChristmasData {
     };
   };
   entriesById: Record<string, KpvEnSeasonEntry>;
+}
+
+export interface KpvEnSeasonLentEasterData {
+  season: string;
+  title: string;
+  version?: string;
+  source?: string;
+  entriesById: Record<string, KpvEnSeasonEntry>;
+}
+
+export interface KpvEnOorPsalmEntry {
+  ref: string;
+  antiphon: string;
+  psalmPrayer?: string;
+}
+
+export interface KpvEnOorResponsory {
+  citation?: string;
+  pairs: Array<{ leader: string; people: string }>;
+}
+
+export interface KpvEnOorEntry {
+  feast: string;
+  invitatoryAntiphon: string;
+  hymn: {
+    text: string;
+    credit?: string;
+  };
+  psalms: KpvEnOorPsalmEntry[];
+  transitionResponsory: {
+    leader: string;
+    people: string;
+  };
+  reading1: {
+    citation?: string;
+    heading?: string;
+    source?: string;
+    paragraphs: string[];
+  };
+  responsory1: KpvEnOorResponsory;
+  reading2: {
+    heading?: string;
+    source?: string;
+    paragraphs: string[];
+  };
+  responsory2: KpvEnOorResponsory;
+  hasTeDeum?: boolean;
+  concludingPrayer: string;
+}
+
+export interface KpvEnOorReadingsData {
+  version?: string;
+  source?: string;
+  teDeum: {
+    title: string;
+    paragraphs: string[];
+    note?: string;
+  };
+  byKey: Record<string, KpvEnOorEntry>;
+  byFixedMmDd?: Record<string, string>;
+  bySlug?: Record<string, string>;
 }
 
 export interface KpvEnOrdinarySundayEntry {
@@ -852,6 +914,30 @@ export function loadEnAdventChristmas(): Promise<KpvEnSeasonAdventChristmasData>
     'season-advent-christmas.json',
     (d): d is KpvEnSeasonAdventChristmasData =>
       isPlainObject(d) && isPlainObject(d.entriesById)
+  );
+}
+
+export function loadEnLent(): Promise<KpvEnSeasonLentEasterData> {
+  return fetchCachedEnJson<KpvEnSeasonLentEasterData>(
+    'season-lent.json',
+    (d): d is KpvEnSeasonLentEasterData =>
+      isPlainObject(d) && isPlainObject(d.entriesById)
+  );
+}
+
+export function loadEnEaster(): Promise<KpvEnSeasonLentEasterData> {
+  return fetchCachedEnJson<KpvEnSeasonLentEasterData>(
+    'season-easter.json',
+    (d): d is KpvEnSeasonLentEasterData =>
+      isPlainObject(d) && isPlainObject(d.entriesById)
+  );
+}
+
+export function loadEnOorReadings(): Promise<KpvEnOorReadingsData> {
+  return fetchCachedEnJson<KpvEnOorReadingsData>(
+    'oor-readings-en.json',
+    (d): d is KpvEnOorReadingsData =>
+      isPlainObject(d) && isPlainObject(d.byKey) && isPlainObject(d.teDeum)
   );
 }
 
@@ -4482,6 +4568,7 @@ export async function resolveVerbatimPdfHourSections(params: {
 
 export const KPV_EN_SUPPORTED_HOURS: ReadonlySet<LiturgicalHourType> = new Set<LiturgicalHourType>([
   'EVENING_PRAYER_1',
+  'OFFICE_OF_READINGS',
   'MORNING_PRAYER',
   'MIDDAY_TERCE',
   'MIDDAY_SEXT',
@@ -4492,6 +4579,597 @@ export const KPV_EN_SUPPORTED_HOURS: ReadonlySet<LiturgicalHourType> = new Set<L
 
 export function isEnglishKpvSupportedHour(hour: LiturgicalHourType): boolean {
   return KPV_EN_SUPPORTED_HOURS.has(hour);
+}
+
+/**
+ * Canonical Grail / ICEL English psalms used in Office of Readings that are not present
+ * in the 4-week daytime/morning/evening Psalter files (`psalter-w1..w4.json`).
+ */
+const EN_OOR_PSALM_FALLBACKS: Record<string, StructuredLiturgyBlock[]> = {
+  '2': [
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      stanza: 1,
+      lines: [
+        'Why this tumult among nations,',
+        'among peoples this useless murmuring?',
+        'They arise, the kings of the earth,',
+        'princes plot against the Lord and his Anointed.',
+        '“Come, let us break their fetters,',
+        'come, let us cast off their yoke.”',
+      ],
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_2',
+      stanza: 2,
+      lines: [
+        'He who sits in the heavens laughs;',
+        'the Lord is laughing them to scorn.',
+        'Then he will speak in his anger,',
+        'his rage will strike them with terror.',
+        '“It is I who have set up my king',
+        'on Zion, my holy mountain.”',
+      ],
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_1',
+      stanza: 3,
+      lines: [
+        'I will announce the decree of the Lord:',
+        'The Lord said to me: “You are my Son.',
+        'It is I who have begotten you this day.',
+        'Ask and I shall bequeath you the nations,',
+        'put the ends of the earth in your possession.',
+        'With a rod of iron you will break them,',
+        'shatter them like a potter’s jar.”',
+      ],
+    },
+    {
+      type: 'verse',
+      role: 'CHOIR_2',
+      stanza: 4,
+      lines: [
+        'Now, O kings, understand,',
+        'take warning, rulers of the earth;',
+        'serve the Lord with awe',
+        'and trembling, pay him your homage',
+        'lest he be angry and you perish;',
+        'for suddenly his anger will blaze.',
+        'Blessed are they who put their trust in God.',
+      ],
+    },
+  ],
+};
+
+const EN_OOR_SLUG_ALIASES: Record<string, string> = {
+  'st-stephen': 'saint-stephen',
+  'stephen-first-martyr': 'saint-stephen',
+  'saint-stephen': 'saint-stephen',
+  'holy-family': 'holy-family',
+  'feast-of-the-holy-family': 'holy-family',
+  'the-holy-family': 'holy-family',
+};
+
+function isEnDoxologyLikeBlock(blk: StructuredLiturgyBlock): boolean {
+  if (blk.type === 'doxology') return true;
+  const combined = [blk.text, blk.leader, blk.people, ...(blk.lines ?? [])]
+    .filter(Boolean)
+    .join(' ');
+  return /Glory\s+(?:be\s+)?to\s+the\s+Father/i.test(combined);
+}
+
+function findEnglishPsalmVersesByRef(
+  psalmRef: string,
+  psalterWeeks: KpvPsalterWeekData[],
+  ordinaryRites: KpvEnOrdinaryRitesData | null
+): StructuredLiturgyBlock[] {
+  const numMatch = psalmRef.match(/\bPsalm\s+(\d+[A-B]?)\b/i);
+  const psalmNum = numMatch?.[1]?.toUpperCase() ?? '';
+  if (!psalmNum) return [];
+
+  const exactRe = new RegExp(`\\bPsalm\\s+${psalmNum}(?:\\s*$|\\s*\\()`, 'i');
+  const prefixRe = new RegExp(`\\bPsalm\\s+${psalmNum}(?:\\b|:)`, 'i');
+
+  const extractCleanVerses = (blocks: StructuredLiturgyBlock[]): StructuredLiturgyBlock[] =>
+    blocks
+      .filter((b) => {
+        if (b.type === 'antiphon' || b.type === 'doxology') return false;
+        if (isEnDoxologyLikeBlock(b)) return false;
+        if (b.type === 'rubric') {
+          const t = (b.text ?? '').trim();
+          if (/Repeat\s+Invitatory\s+Antiphon/i.test(t) || /^Ant(?:iphon)?\.?/i.test(t)) {
+            return false;
+          }
+          // Preserve poetic subtitle rubrics only if meaningful; skip generic psalmody rubrics
+          return false;
+        }
+        return b.type === 'verse';
+      })
+      .map((b) => ({
+        ...b,
+        ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+      }));
+
+  let partialCandidate: StructuredLiturgyBlock[] | null = null;
+  for (const weekData of psalterWeeks) {
+    for (const dayEntry of Object.values(weekData.days ?? {})) {
+      for (const hourSecs of Object.values(dayEntry.hours ?? {})) {
+        if (!Array.isArray(hourSecs)) continue;
+        for (const sec of hourSecs) {
+          const title = (sec.title ?? '').trim();
+          if (exactRe.test(title)) {
+            const verses = extractCleanVerses(sec.blocks ?? []);
+            if (verses.length > 0) return verses;
+          } else if (!partialCandidate && prefixRe.test(title)) {
+            const verses = extractCleanVerses(sec.blocks ?? []);
+            if (verses.length > 0) partialCandidate = verses;
+          }
+        }
+      }
+    }
+  }
+
+  if (partialCandidate && partialCandidate.length > 0) {
+    return partialCandidate;
+  }
+
+  if (psalmNum === '24' && ordinaryRites?.invitatoryPsalms?.PSALM_24?.blocks?.length) {
+    const verses = extractCleanVerses(ordinaryRites.invitatoryPsalms.PSALM_24.blocks);
+    if (verses.length > 0) return verses;
+  }
+
+  const fallback = EN_OOR_PSALM_FALLBACKS[psalmNum];
+  return fallback
+    ? fallback.map((b) => ({
+        ...b,
+        ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+      }))
+    : [];
+}
+
+function buildEnglishTeDeumSection(teDeum: KpvEnOorReadingsData['teDeum']): PdfHourSection {
+  const blocks: StructuredLiturgyBlock[] = [];
+  let stanzaIdx = 0;
+
+  for (const rawPara of teDeum.paragraphs ?? []) {
+    const trimmed = rawPara.trim();
+    if (!trimmed) continue;
+    const lines = trimmed
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    const isVersicleBlock = lines.length >= 2 && /^V\.\s*/i.test(lines[0]);
+    if (isVersicleBlock) {
+      if (teDeum.note?.trim()) {
+        blocks.push({
+          type: 'rubric',
+          label: 'NOTE',
+          text: teDeum.note.trim(),
+        });
+      }
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (/^V\.\s*/i.test(line)) {
+          const leader = line.replace(/^V\.\s*/i, '').trim();
+          const next = lines[i + 1];
+          const people =
+            next && /^R\.\s*/i.test(next) ? next.replace(/^R\.\s*/i, '').trim() : '';
+          if (people) i += 1;
+          blocks.push({
+            type: 'response',
+            label: 'RESPONSORY',
+            role: 'ALL',
+            leader,
+            people,
+          });
+        }
+      }
+      continue;
+    }
+
+    stanzaIdx += 1;
+    blocks.push({
+      type: 'verse',
+      role: stanzaIdx % 2 === 1 ? 'CHOIR_1' : 'CHOIR_2',
+      stanza: stanzaIdx,
+      lines,
+    });
+  }
+
+  return {
+    id: 'en-oor-te-deum',
+    title: teDeum.title || 'Te Deum',
+    blocks,
+  };
+}
+
+export function shouldIncludeEnglishTeDeum(params: {
+  dateISO: string;
+  rankCode: string;
+  season: string;
+  dayOfWeek: number;
+  christmasSubPeriod?: string;
+  entryHasTeDeum?: boolean;
+}): boolean {
+  const { dateISO, rankCode, season, dayOfWeek, christmasSubPeriod, entryHasTeDeum } = params;
+  if (entryHasTeDeum === false) return false;
+  if (entryHasTeDeum === true) return true;
+  if (rankCode.startsWith('SOLEMNITY') || rankCode.startsWith('FEAST')) return true;
+  if (
+    christmasSubPeriod === 'OCTAVE' ||
+    rankCode === 'EASTER_OCTAVE' ||
+    isChristmasOctaveDate(dateISO)
+  ) {
+    return true;
+  }
+  if (dayOfWeek === 0 && season !== 'LENT' && season !== 'TRIDUUM') return true;
+  return false;
+}
+
+export function lookupOorReadingsEnEntry(
+  oorData: KpvEnOorReadingsData,
+  params: {
+    displayedSlug: string;
+    mmdd: string;
+    lookupMmdd: string;
+    isHolyFamilyDay: boolean;
+    isSeasonalOption: boolean;
+  }
+): { key: string; entry: KpvEnOorEntry } | null {
+  const { displayedSlug, mmdd, lookupMmdd, isHolyFamilyDay, isSeasonalOption } = params;
+  const bySlug = oorData.bySlug ?? {};
+  const byFixedMmDd = oorData.byFixedMmDd ?? {};
+  const byKey = oorData.byKey ?? {};
+
+  const tryKey = (k: string | undefined): { key: string; entry: KpvEnOorEntry } | null => {
+    if (!k) return null;
+    const entry = byKey[k];
+    return entry ? { key: k, entry } : null;
+  };
+
+  if (isHolyFamilyDay) {
+    const hf = tryKey(bySlug['holy-family'] ?? 'holy-family');
+    if (hf) return hf;
+  }
+
+  const normalizedSlug = EN_OOR_SLUG_ALIASES[displayedSlug] ?? displayedSlug;
+  if (normalizedSlug) {
+    const slugHit = tryKey(bySlug[normalizedSlug] ?? bySlug[displayedSlug]);
+    if (slugHit) return slugHit;
+  }
+
+  if (!isSeasonalOption || isChristmasOctaveDate(`2026-${mmdd}`)) {
+    const fixedHit = tryKey(byFixedMmDd[lookupMmdd] ?? byFixedMmDd[mmdd]);
+    if (fixedHit) return fixedHit;
+  }
+
+  return null;
+}
+
+function extractEnInvitatoryAntiphonFromSections(sections: PdfHourSection[]): string | undefined {
+  for (const sec of sections) {
+    const title = (sec.title ?? '').trim();
+    if (!EN_INTRO_RE.test(title) && !EN_INVITATORY_RE.test(title)) continue;
+    for (const blk of sec.blocks ?? []) {
+      if (blk.type === 'antiphon' && blk.text?.trim()) {
+        const cleaned = blk.text.trim();
+        if (!/Repeat\s+Invitatory/i.test(cleaned)) {
+          return cleaned;
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+function buildEnInvitatorySections(
+  invitatoryAntiphon: string,
+  ordinaryRites: KpvEnOrdinaryRitesData | null
+): PdfHourSection[] {
+  const introBlocks: StructuredLiturgyBlock[] = [
+    {
+      type: 'response',
+      role: 'ALL',
+      leader: 'Lord, open my lips.',
+      people: 'And my mouth will proclaim your praise.',
+    },
+    {
+      type: 'antiphon',
+      role: 'ALL',
+      label: 'Ant.',
+      text: invitatoryAntiphon,
+    },
+  ];
+
+  const ps95Template = ordinaryRites?.invitatoryPsalms?.PSALM_95;
+  const ps95Blocks: StructuredLiturgyBlock[] = ps95Template?.blocks?.length
+    ? ps95Template.blocks.map((blk) => {
+        if (
+          blk.type === 'rubric' &&
+          /Repeat\s+Invitatory\s+Antiphon/i.test(blk.text ?? '')
+        ) {
+          return {
+            type: 'antiphon' as const,
+            role: 'ALL' as const,
+            label: 'Ant.',
+            text: invitatoryAntiphon,
+          };
+        }
+        return {
+          ...blk,
+          ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+        };
+      })
+    : [
+        {
+          type: 'antiphon',
+          role: 'ALL',
+          label: 'Ant.',
+          text: invitatoryAntiphon,
+        },
+        {
+          type: 'verse',
+          role: 'ALL',
+          stanza: 1,
+          lines: [
+            'Come, let us sing to the Lord',
+            'and shout with joy to the Rock who saves us.',
+            'Let us approach him with praise and thanksgiving',
+            'and sing joyful songs to the Lord.',
+          ],
+        },
+        {
+          type: 'doxology',
+          role: 'ALL',
+          lines: [
+            'Glory to the Father, and to the Son, and to the Holy Spirit:',
+            'as it was in the beginning, is now, and will be for ever. Amen.',
+          ],
+        },
+        {
+          type: 'antiphon',
+          role: 'ALL',
+          label: 'Ant.',
+          text: invitatoryAntiphon,
+        },
+      ];
+
+  return [
+    {
+      id: 'en-oor-intro',
+      title: 'Introduction',
+      blocks: introBlocks,
+    },
+    {
+      id: 'en-oor-invitatory',
+      title: 'Invitatory · Psalm 95',
+      blocks: ps95Blocks,
+    },
+  ];
+}
+
+export type EnComplineMarianKey =
+  | 'ALMA_REDEMPTORIS'
+  | 'AVE_REGINA'
+  | 'REGINA_CAELI'
+  | 'SALVE_REGINA';
+
+/**
+ * Selects the single canonical Marian Antiphon for English Night Prayer (Compline)
+ * according to the liturgical season:
+ * - Advent -> Feb 2 (Presentation of the Lord): Alma Redemptoris Mater
+ * - Feb 3 -> Holy Week (including Lent & Triduum): Ave Regina Caelorum
+ * - Easter Season: Regina Caeli
+ * - Ordinary Time (after Pentecost): Salve Regina
+ */
+export function resolveEnglishComplineMarianKey(
+  season: string,
+  month: number,
+  day: number
+): EnComplineMarianKey {
+  if (season === 'EASTER') {
+    return 'REGINA_CAELI';
+  }
+  if (
+    season === 'ADVENT' ||
+    season === 'CHRISTMAS' ||
+    month === 1 ||
+    (month === 2 && day <= 2)
+  ) {
+    return 'ALMA_REDEMPTORIS';
+  }
+  if (
+    season === 'LENT' ||
+    season === 'TRIDUUM' ||
+    (season === 'ORDINARY_1' && ((month === 2 && day >= 3) || month === 3))
+  ) {
+    return 'AVE_REGINA';
+  }
+  return 'SALVE_REGINA';
+}
+
+const EN_MARIAN_RUBRIC_MATCHERS: Record<EnComplineMarianKey, RegExp> = {
+  ALMA_REDEMPTORIS: /Alma\s+Redemptoris\s+Mater/i,
+  AVE_REGINA: /Ave\s+Regina\s+Caelorum/i,
+  REGINA_CAELI: /Regina\s+Caeli/i,
+  SALVE_REGINA: /Salve,?\s+Regina/i,
+};
+
+/**
+ * Filters English Compline sections to enforce canonical GILH rules:
+ * 1. Emits ONLY ONE Concluding Prayer (Saturday Vigil vs Sunday vs Non-Sunday Solemnity),
+ *    never merging two prayers with "Or, on solemnities that do not occur on Sunday:".
+ * 2. Emits ONLY ONE seasonal Marian Antiphon (never dumping all 4 antiphons).
+ * 3. Strips any duplicate "Glory be to the Father..." in Nunc Dimittis if present.
+ */
+export function filterEnglishComplineSections(
+  sections: PdfHourSection[],
+  params: {
+    dayKey: '0' | '1' | '2' | '3' | '4' | '5' | '6';
+    todayDayOfWeek: number;
+    season: string;
+    month: number;
+    day: number;
+  }
+): PdfHourSection[] {
+  const { dayKey, todayDayOfWeek, season, month, day } = params;
+  const targetMarian = resolveEnglishComplineMarianKey(season, month, day);
+  const targetMarianRe = EN_MARIAN_RUBRIC_MATCHERS[targetMarian];
+
+  // Determine whether to pick the "Or, on solemnities that do not occur on Sunday:" prayer
+  // - dayKey === '6': Saturday Vigil (`todayDayOfWeek === 6`) uses prayer 1 ("Lord, be with us...");
+  //   Eve of a non-Sunday Solemnity (`todayDayOfWeek !== 6`) uses prayer 2 ("Lord, we beg you to visit this house...").
+  // - dayKey === '0': Sunday (`todayDayOfWeek === 0`) uses prayer 1 ("Lord, we have celebrated today...");
+  //   Non-Sunday Solemnity or Christmas Octave weekday (`todayDayOfWeek !== 0`) uses prayer 2 ("Lord, we beg you to visit this house...").
+  const useNonSundaySolemnityPrayer =
+    (dayKey === '0' && todayDayOfWeek !== 0) ||
+    (dayKey === '6' && todayDayOfWeek !== 6);
+
+  return clonePdfSections(sections).map((sec) => {
+    const title = (sec.title ?? '').trim();
+
+    // 1. Concluding Prayer: split on "Or, on solemnities that do not occur on Sunday:"
+    if (EN_CONCLUDING_PRAYER_RE.test(title)) {
+      const splitIdx = sec.blocks.findIndex(
+        (b) =>
+          b.type === 'rubric' &&
+          /on\s+solemnities\s+that\s+do\s+not\s+occur\s+on\s+Sunday/i.test(b.text ?? '')
+      );
+      if (splitIdx >= 0) {
+        const primaryBlocks = sec.blocks.slice(0, splitIdx).filter((b) => (b.text ?? '').trim().length > 0);
+        const solemnityBlocks = sec.blocks.slice(splitIdx + 1).filter((b) => (b.text ?? '').trim().length > 0);
+        return {
+          ...sec,
+          blocks: useNonSundaySolemnityPrayer && solemnityBlocks.length > 0
+            ? solemnityBlocks
+            : primaryBlocks,
+        };
+      }
+      return sec;
+    }
+
+    // 2. Concluding Blessing & Marian Antiphon: keep Blessing + ONLY the 1 seasonal Marian Antiphon
+    if (/Marian\s+Antiphon/i.test(title)) {
+      const marianHeaderIdx = sec.blocks.findIndex((b) =>
+        /Antiphon\s+of\s+the\s+Blessed\s+Virgin\s+Mary/i.test(b.text ?? '')
+      );
+      if (marianHeaderIdx >= 0) {
+        const blessingPrefix = sec.blocks.slice(0, marianHeaderIdx + 1);
+        const marianTail = sec.blocks.slice(marianHeaderIdx + 1);
+        const matchedBlocks: StructuredLiturgyBlock[] = [];
+        for (let i = 0; i < marianTail.length; i++) {
+          const blk = marianTail[i];
+          if (blk.type === 'rubric' && targetMarianRe.test(blk.text ?? '')) {
+            matchedBlocks.push(blk);
+            // Collect all verse/paragraph blocks belonging to this antiphon until the next Marian rubric
+            for (let j = i + 1; j < marianTail.length; j++) {
+              const nextBlk = marianTail[j];
+              if (
+                nextBlk.type === 'rubric' &&
+                Object.values(EN_MARIAN_RUBRIC_MATCHERS).some((re) => re.test(nextBlk.text ?? ''))
+              ) {
+                break;
+              }
+              matchedBlocks.push(nextBlk);
+            }
+            break;
+          }
+        }
+        if (matchedBlocks.length > 0) {
+          return {
+            ...sec,
+            blocks: [...blessingPrefix, ...matchedBlocks],
+          };
+        }
+      }
+      return sec;
+    }
+
+    // 3. Clean closing antiphon label ("Ant. 2" -> "Ant.") on single-psalm Compline sections
+    if (/Psalmody\s*·\s*Psalm\s+(?:91|86|143)\b/i.test(title)) {
+      return {
+        ...sec,
+        blocks: sec.blocks.map((blk) =>
+          blk.type === 'antiphon' && /^Ant\.\s*2$/i.test((blk.label ?? '').trim())
+            ? { ...blk, label: 'Ant.' }
+            : blk
+        ),
+      };
+    }
+
+    return sec;
+  });
+}
+
+/**
+ * Normalizes English Daytime Prayer (Terce / Sext / None) sections:
+ * 1. Splits any embedded Responsory (`response` block) out of `Short Reading` into its own
+ *    standalone `Responsory` section.
+ * 2. Enforces GILH §54 short conclusion (`Through Christ our Lord.`) on Daytime Concluding Prayer
+ *    and strips stray trailing `Amen.` after `Through Christ our Lord.`.
+ */
+export function normalizeEnglishDaytimePrayerSections(
+  sections: PdfHourSection[]
+): PdfHourSection[] {
+  const out: PdfHourSection[] = [];
+
+  for (const sec of sections) {
+    const title = (sec.title ?? '').trim();
+
+    if (EN_SHORT_READING_RE.test(title)) {
+      const readingBlocks: StructuredLiturgyBlock[] = [];
+      const respBlocks: StructuredLiturgyBlock[] = [];
+      for (const blk of sec.blocks ?? []) {
+        if (blk.type === 'response') {
+          respBlocks.push({
+            ...blk,
+            label: blk.label || 'RESPONSORY',
+          });
+        } else {
+          readingBlocks.push(blk);
+        }
+      }
+      if (readingBlocks.length > 0) {
+        out.push({ ...sec, blocks: readingBlocks });
+      }
+      if (respBlocks.length > 0) {
+        out.push({
+          id: `${sec.id}-responsory`,
+          title: 'Responsory',
+          blocks: respBlocks,
+        });
+      }
+      continue;
+    }
+
+    if (EN_CONCLUDING_PRAYER_RE.test(title)) {
+      const normalizedBlocks = (sec.blocks ?? []).map((blk) => {
+        if (blk.type !== 'paragraph' || !blk.text) return blk;
+        let text = blk.text.trim();
+        // Normalize long Trinitarian Father-addressed ending to GILH §54 short conclusion
+        text = text.replace(
+          /\b(?:We\s+ask\s+this\s+through|Through)\s+our\s+Lord\s+Jesus\s+Christ,\s+your\s+Son,\s+who\s+lives\s+and\s+reigns\s+with\s+you\s+in\s+the\s+unity\s+of\s+the\s+Holy\s+Spirit,\s*(?:one\s+)?God,\s*for\s+ever\s+and\s+ever\.?(?:\s*Amen\.?)?$/i,
+          'Through Christ our Lord.'
+        );
+        // Strip stray trailing "Amen." after short conclusion
+        text = text.replace(
+          /(Through\s+Christ\s+our\s+Lord\.)\s*Amen\.?$/i,
+          '$1'
+        );
+        return { ...blk, text };
+      });
+      out.push({ ...sec, blocks: normalizedBlocks });
+      continue;
+    }
+
+    out.push(sec);
+  }
+
+  return out;
 }
 
 const EN_PSALM_SECTION_RE = /^(?:Psalmody|Psalm\s+\d+|Canticle\s*[–—\-]|Canticle\s+(?:[1-3]\s+)?[A-Z])/i;
@@ -4814,9 +5492,51 @@ function hydrateEnglishStubPsalmody(params: {
 }
 
 /**
+ * Hydrates a stub English `Invitatory · Psalm 95` section (antiphon + rubric only, no psalm verses)
+ * with the full Psalm 95 blocks from `ordinary-rites.json` while preserving the proper antiphon.
+ */
+function hydrateEnglishInvitatoryStub(
+  sections: PdfHourSection[],
+  ordinaryRites: KpvEnOrdinaryRitesData | null
+): PdfHourSection[] {
+  const ps95 = ordinaryRites?.invitatoryPsalms?.PSALM_95;
+  if (!ps95?.blocks?.length) return sections;
+
+  return sections.map((sec) => {
+    if (!EN_INVITATORY_RE.test((sec.title ?? '').trim())) return sec;
+    const hasVerses = (sec.blocks ?? []).some((b) => b.type === 'verse');
+    if (hasVerses) return sec;
+
+    const antBlock = (sec.blocks ?? []).find((b) => b.type === 'antiphon' && b.text?.trim());
+    const antText = antBlock?.text?.trim() ?? '';
+
+    const hydratedBlocks: StructuredLiturgyBlock[] = [];
+    if (antText) {
+      hydratedBlocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: antText });
+    }
+    for (const blk of ps95.blocks) {
+      if (blk.type === 'antiphon' && antText && /repeat\s+invitatory\s+antiphon/i.test(blk.text ?? '')) {
+        hydratedBlocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: antText });
+      } else {
+        hydratedBlocks.push({
+          ...blk,
+          ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+        });
+      }
+    }
+    return {
+      ...sec,
+      citation: sec.citation ?? ps95.citation,
+      blocks: hydratedBlocks,
+    };
+  });
+}
+
+/**
  * Expands inline "BENEDICTUS (Canticle of Zechariah)\nAntiphon: ..." or
  * "MAGNIFICAT (Canticle of Mary)\nAntiphon: ..." paragraphs embedded inside a Feast/Common
- * Responsory or Short Reading section into a full Gospel Canticle section using ordinary-rites.json.
+ * Responsory or Short Reading section, AND hydrates stub Gospel Canticle sections
+ * (antiphon + "Full text of the Canticle of ..." rubric without verses) using ordinary-rites.json.
  */
 function expandInlineEnglishGospelCanticle(
   sections: PdfHourSection[],
@@ -4826,12 +5546,43 @@ function expandInlineEnglishGospelCanticle(
   const isMorning = activeHour === 'MORNING_PRAYER';
   const isEvening = activeHour === 'EVENING_PRAYER_1' || activeHour === 'EVENING_PRAYER_2';
   if (!isMorning && !isEvening) return sections;
-  if (sections.some((s) => EN_GOSPEL_CANTICLE_RE.test((s.title ?? '').trim()))) {
-    return sections;
-  }
+
   const canticleTemplate = isMorning ? ordinaryRites?.benedictus : ordinaryRites?.magnificat;
   if (!canticleTemplate) return sections;
 
+  // Case A: Gospel Canticle section already exists — hydrate if it is a stub without verse blocks
+  if (sections.some((s) => EN_GOSPEL_CANTICLE_RE.test((s.title ?? '').trim()))) {
+    return sections.map((sec) => {
+      if (!EN_GOSPEL_CANTICLE_RE.test((sec.title ?? '').trim())) return sec;
+      const hasVerses = (sec.blocks ?? []).some((b) => b.type === 'verse');
+      if (hasVerses) return sec;
+
+      const antBlocks = (sec.blocks ?? []).filter((b) => b.type === 'antiphon' && b.text?.trim());
+      const nonStubBlocks = (sec.blocks ?? []).filter(
+        (b) =>
+          b.type !== 'antiphon' &&
+          !(b.type === 'rubric' && /Full\s+text\s+of\s+the\s+Canticle/i.test(b.text ?? ''))
+      );
+      const templateBlocks = canticleTemplate.blocks.map((b) => ({
+        ...b,
+        ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+      }));
+      const openingAnt = antBlocks[0]
+        ? { ...antBlocks[0], role: antBlocks[0].role ?? ('ALL' as const), label: antBlocks[0].label ?? 'Ant.' }
+        : null;
+      return {
+        ...sec,
+        citation: sec.citation ?? canticleTemplate.citation,
+        blocks: [
+          ...(openingAnt ? [openingAnt] : []),
+          ...nonStubBlocks,
+          ...templateBlocks,
+        ],
+      };
+    });
+  }
+
+  // Case B: Inline BENEDICTUS / MAGNIFICAT paragraph inside Responsory or Short Reading
   const headingPattern = isMorning
     ? /(?:^|\n)\s*BENEDICTUS(?:\s*\([^)]*\))?\s*(?:\n|\s+)(?:Ant(?:iphon)?\.?\s*:\s*)?([\s\S]+)$/i
     : /(?:^|\n)\s*MAGNIFICAT(?:\s*\([^)]*\))?\s*(?:\n|\s+)(?:Ant(?:iphon)?\.?\s*:\s*)?([\s\S]+)$/i;
@@ -5289,10 +6040,20 @@ const EN_SEASONAL_FEAST_SLUGS = new Set<string>([
   'christmas-day',
   'nativity-of-the-lord',
   'palm-sunday',
+  'monday-holy-week',
+  'tuesday-holy-week',
+  'wednesday-holy-week',
   'holy-thursday',
   'good-friday',
   'holy-saturday',
   'easter-sunday',
+  'monday-easter-octave',
+  'tuesday-easter-octave',
+  'wednesday-easter-octave',
+  'thursday-easter-octave',
+  'friday-easter-octave',
+  'saturday-easter-octave',
+  'divine-mercy-sunday',
   'ascension',
   'ascension-of-the-lord',
   'pentecost',
@@ -6051,7 +6812,18 @@ function assembleEnglishPartialAdventWeekday(params: {
   if (isMorning) {
     const invitatory = base.find((s) => EN_INVITATORY_RE.test((s.title ?? '').trim()));
     if (invitatory) {
-      assembled.push(invitatory);
+      const properInvAnt = entry.invitatoryAntiphon?.trim();
+      if (properInvAnt) {
+        const updatedBlocks = invitatory.blocks.map((blk) =>
+          blk.type === 'antiphon' ? { ...blk, text: properInvAnt } : blk
+        );
+        if (!updatedBlocks.some((b) => b.type === 'antiphon')) {
+          updatedBlocks.unshift({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: properInvAnt });
+        }
+        assembled.push({ ...invitatory, blocks: updatedBlocks });
+      } else {
+        assembled.push(invitatory);
+      }
     }
   }
 
@@ -6143,14 +6915,32 @@ export async function resolveEnglishKpvHourSections(params: {
     dayOfWeek: todayDayOfWeek,
   } = parseLocalDateParts(resolvedDay.localDateISO);
 
+  const isMidday =
+    activeHour === 'MIDDAY_TERCE' ||
+    activeHour === 'MIDDAY_SEXT' ||
+    activeHour === 'MIDDAY_NONE';
+
   const finalizeEn = (
     sections: PdfHourSection[],
     idPrefix: string,
-    sourceLabel: string
+    sourceLabel: string,
+    explicitInvitatoryAntiphon?: string
   ): VerbatimHourResolution | null => {
-    const items = pdfSectionsToEnHourItems(sections, idPrefix);
+    const prepared = isMidday
+      ? normalizeEnglishDaytimePrayerSections(sections)
+      : sections;
+    const items = pdfSectionsToEnHourItems(prepared, idPrefix);
     if (items.length === 0) return null;
-    return { sections: items, sourceLabel };
+    const invitatoryAntiphon =
+      explicitInvitatoryAntiphon ??
+      (activeHour === 'MORNING_PRAYER' || activeHour === 'OFFICE_OF_READINGS'
+        ? extractEnInvitatoryAntiphonFromSections(prepared)
+        : undefined);
+    return {
+      sections: items,
+      sourceLabel,
+      ...(invitatoryAntiphon ? { invitatoryAntiphon } : {}),
+    };
   };
 
   // 0. Night Prayer (Compline) — /data/kpv-book-en/compline.json (all seasons, GILH day selection)
@@ -6160,8 +6950,15 @@ export async function resolveEnglishKpvHourSections(params: {
       const dayKey = resolveComplineDayKey(resolvedDay, todayDayOfWeek);
       const dayEntry = compline.days[dayKey] ?? compline.days['0'];
       if (dayEntry?.sections?.length) {
+        const filteredCompline = filterEnglishComplineSections(dayEntry.sections, {
+          dayKey,
+          todayDayOfWeek,
+          season: resolvedDay.season,
+          month: todayMonth,
+          day: todayDay,
+        });
         return finalizeEn(
-          clonePdfSections(dayEntry.sections),
+          filteredCompline,
           `en-compline-d${dayKey}`,
           `Night Prayer · ${dayEntry.dayName} — Liturgy of the Hours (English)`
         );
@@ -6171,11 +6968,6 @@ export async function resolveEnglishKpvHourSections(params: {
     }
     return null;
   }
-
-  const isMidday =
-    activeHour === 'MIDDAY_TERCE' ||
-    activeHour === 'MIDDAY_SEXT' ||
-    activeHour === 'MIDDAY_NONE';
 
   const useTomorrowForFirstVespers =
     activeHour === 'EVENING_PRAYER_1' &&
@@ -6193,6 +6985,9 @@ export async function resolveEnglishKpvHourSections(params: {
   const effectivePsalterWeek: 1 | 2 | 3 | 4 = effectiveSeasonal.psalterWeek;
   const isOrdinaryTime = effectiveSeason === 'ORDINARY_1' || effectiveSeason === 'ORDINARY_2';
   const isAdventOrChristmas = effectiveSeason === 'ADVENT' || effectiveSeason === 'CHRISTMAS';
+  const isLentOrTriduum = effectiveSeason === 'LENT' || effectiveSeason === 'TRIDUUM';
+  const isEaster = effectiveSeason === 'EASTER';
+  const isSpecialSeason = isAdventOrChristmas || isLentOrTriduum || isEaster;
 
   const { month, day, mmdd, dayOfWeek } = parseLocalDateParts(effectiveDateISO);
   const lookupMonth = sourceMonth ?? month;
@@ -6226,6 +7021,359 @@ export async function resolveEnglishKpvHourSections(params: {
       todayDay === 24 &&
       (activeHour === 'EVENING_PRAYER_1' || activeHour === 'EVENING_PRAYER_2'));
   const isLateAdventDec17To24 = effectiveSeason === 'ADVENT' && month === 12 && day >= 17 && day <= 24;
+
+  // 0b. Office of Readings (English) — /data/kpv-book-en/oor-readings-en.json with ZERO Vietnamese fallback
+  if (activeHour === 'OFFICE_OF_READINGS') {
+    try {
+      const [oorData, ordinaryRites] = await Promise.all([
+        loadEnOorReadings().catch(() => null),
+        loadEnOrdinaryRites().catch(() => null),
+      ]);
+
+      const oorMatch = oorData
+        ? lookupOorReadingsEnEntry(oorData, {
+            displayedSlug,
+            mmdd,
+            lookupMmdd,
+            isHolyFamilyDay,
+            isSeasonalOption,
+          })
+        : null;
+
+      if (oorData && oorMatch) {
+        const { key, entry } = oorMatch;
+        const psalterWeeks = await Promise.all([
+          loadEnPsalterWeek(1).catch(() => null),
+          loadEnPsalterWeek(2).catch(() => null),
+          loadEnPsalterWeek(3).catch(() => null),
+          loadEnPsalterWeek(4).catch(() => null),
+        ]);
+        const validPsalterWeeks = psalterWeeks.filter((w): w is KpvPsalterWeekData => Boolean(w));
+
+        const sections: PdfHourSection[] = [
+          ...buildEnInvitatorySections(entry.invitatoryAntiphon, ordinaryRites),
+        ];
+
+        // Hymn + optional ICEL credit rubric
+        const hymnStanzas = entry.hymn.text
+          .split(/\n\s*\n/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const hymnBlocks: StructuredLiturgyBlock[] = hymnStanzas.map((stanza, idx) => ({
+          type: 'verse',
+          role: 'ALL',
+          stanza: idx + 1,
+          lines: stanza.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
+        }));
+        if (entry.hymn.credit?.trim()) {
+          hymnBlocks.push({
+            type: 'rubric',
+            label: 'NOTE',
+            text: entry.hymn.credit.trim(),
+          });
+        }
+        sections.push({
+          id: `en-oor-${key}-hymn`,
+          title: 'Hymn',
+          blocks: hymnBlocks,
+        });
+
+        // Psalmody (3 Psalms with Antiphons 1–3, full English verses, Doxology, Repeated Antiphon, and Psalm Prayers)
+        entry.psalms.forEach((psalmItem, pIdx) => {
+          const antLabel = `Ant. ${pIdx + 1}`;
+          const verses = findEnglishPsalmVersesByRef(
+            psalmItem.ref,
+            validPsalterWeeks,
+            ordinaryRites
+          );
+          const psalmBlocks: StructuredLiturgyBlock[] = [
+            {
+              type: 'antiphon',
+              role: 'ALL',
+              label: antLabel,
+              text: psalmItem.antiphon,
+            },
+            ...verses,
+            {
+              type: 'doxology',
+              role: 'ALL',
+              lines: [
+                'Glory to the Father, and to the Son, and to the Holy Spirit:',
+                'as it was in the beginning, is now, and will be for ever. Amen.',
+              ],
+            },
+            {
+              type: 'antiphon',
+              role: 'ALL',
+              label: antLabel,
+              text: psalmItem.antiphon,
+            },
+          ];
+          if (psalmItem.psalmPrayer?.trim()) {
+            psalmBlocks.push({
+              type: 'paragraph',
+              label: 'PSALM_PRAYER',
+              text: psalmItem.psalmPrayer.trim(),
+            });
+          }
+          sections.push({
+            id: `en-oor-${key}-psalm-${pIdx + 1}`,
+            title: `Psalmody · ${psalmItem.ref}`,
+            blocks: psalmBlocks,
+          });
+        });
+
+        // Transition Responsory (V./ R./)
+        if (entry.transitionResponsory?.leader) {
+          sections.push({
+            id: `en-oor-${key}-transition-resp`,
+            title: 'Responsory',
+            blocks: [
+              {
+                type: 'response',
+                label: 'RESPONSORY',
+                role: 'ALL',
+                leader: entry.transitionResponsory.leader,
+                people: entry.transitionResponsory.people,
+              },
+            ],
+          });
+        }
+
+        // First Reading
+        const r1Blocks: StructuredLiturgyBlock[] = [];
+        if (entry.reading1.source?.trim()) {
+          r1Blocks.push({ type: 'rubric', text: entry.reading1.source.trim() });
+        }
+        if (entry.reading1.heading?.trim()) {
+          r1Blocks.push({ type: 'rubric', label: 'HEADING', text: entry.reading1.heading.trim() });
+        }
+        for (const para of entry.reading1.paragraphs ?? []) {
+          if (para.trim()) r1Blocks.push({ type: 'paragraph', text: para.trim() });
+        }
+        sections.push({
+          id: `en-oor-${key}-reading-1`,
+          title: 'First Reading',
+          citation: entry.reading1.citation,
+          blocks: r1Blocks,
+        });
+
+        // Responsory 1
+        if (entry.responsory1?.pairs?.length) {
+          sections.push({
+            id: `en-oor-${key}-resp-1`,
+            title: 'Responsory',
+            citation: entry.responsory1.citation,
+            blocks: entry.responsory1.pairs.map((pair) => ({
+              type: 'response',
+              label: 'RESPONSORY',
+              role: 'ALL',
+              leader: pair.leader,
+              people: pair.people,
+            })),
+          });
+        }
+
+        // Second Reading
+        const r2Blocks: StructuredLiturgyBlock[] = [];
+        if (entry.reading2.source?.trim()) {
+          r2Blocks.push({ type: 'rubric', text: entry.reading2.source.trim() });
+        }
+        if (entry.reading2.heading?.trim()) {
+          r2Blocks.push({ type: 'rubric', label: 'HEADING', text: entry.reading2.heading.trim() });
+        }
+        for (const para of entry.reading2.paragraphs ?? []) {
+          if (para.trim()) r2Blocks.push({ type: 'paragraph', text: para.trim() });
+        }
+        sections.push({
+          id: `en-oor-${key}-reading-2`,
+          title: 'Second Reading',
+          blocks: r2Blocks,
+        });
+
+        // Responsory 2
+        if (entry.responsory2?.pairs?.length) {
+          sections.push({
+            id: `en-oor-${key}-resp-2`,
+            title: 'Responsory',
+            citation: entry.responsory2.citation,
+            blocks: entry.responsory2.pairs.map((pair) => ({
+              type: 'response',
+              label: 'RESPONSORY',
+              role: 'ALL',
+              leader: pair.leader,
+              people: pair.people,
+            })),
+          });
+        }
+
+        // Te Deum (GILH §68)
+        if (
+          shouldIncludeEnglishTeDeum({
+            dateISO: effectiveDateISO,
+            rankCode: displayedRankCode,
+            season: effectiveSeason,
+            dayOfWeek,
+            christmasSubPeriod: effectiveSeasonal.christmasSubPeriod,
+            entryHasTeDeum: entry.hasTeDeum,
+          })
+        ) {
+          sections.push(buildEnglishTeDeumSection(oorData.teDeum));
+        }
+
+        // Concluding Prayer
+        if (entry.concludingPrayer?.trim()) {
+          sections.push({
+            id: `en-oor-${key}-collect`,
+            title: 'Concluding Prayer',
+            blocks: [{ type: 'paragraph', text: entry.concludingPrayer.trim() }],
+          });
+        }
+
+        // Acclamation
+        sections.push({
+          id: `en-oor-${key}-acclamation`,
+          title: 'Acclamation',
+          blocks: [
+            {
+              type: 'response',
+              role: 'ALL',
+              leader: 'Let us praise the Lord.',
+              people: 'And give him thanks.',
+            },
+          ],
+        });
+
+        return finalizeEn(
+          sections,
+          `en-oor-${key}`,
+          `${entry.feast} — Office of Readings (English)`,
+          entry.invitatoryAntiphon
+        );
+      }
+
+      // Clean English-only scaffold for days not yet in oor-readings-en.json (NEVER fall back to Vietnamese!)
+      const mpFallback = await resolveEnglishKpvHourSections({
+        ...params,
+        activeHour: 'MORNING_PRAYER',
+      }).catch(() => null);
+
+      const borrowedInvAnt =
+        mpFallback?.invitatoryAntiphon ||
+        'Come, let us worship the Lord, the King of kings.';
+      const borrowedHymn = mpFallback?.sections.find((s) =>
+        EN_HYMN_RE.test((s.titleByLang?.en ?? '').trim())
+      );
+      const borrowedCollect = mpFallback?.sections.find((s) =>
+        EN_CONCLUDING_PRAYER_RE.test((s.titleByLang?.en ?? '').trim())
+      );
+
+      const fallbackSections: PdfHourSection[] = [
+        ...buildEnInvitatorySections(borrowedInvAnt, ordinaryRites),
+      ];
+
+      if (borrowedHymn?.blocksByLang?.en?.length) {
+        fallbackSections.push({
+          id: 'en-oor-fallback-hymn',
+          title: borrowedHymn.titleByLang?.en || 'Hymn',
+          blocks: borrowedHymn.blocksByLang.en.map((b) => ({
+            ...b,
+            ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+          })),
+        });
+      }
+
+      fallbackSections.push({
+        id: 'en-oor-fallback-note',
+        title: 'Office of Readings',
+        blocks: [
+          {
+            type: 'rubric',
+            label: 'NOTE',
+            text: 'The proper psalmody and Biblical and Patristic readings for this day’s Office of Readings are being prepared for the English edition.',
+          },
+        ],
+      });
+
+      if (
+        oorData?.teDeum &&
+        shouldIncludeEnglishTeDeum({
+          dateISO: effectiveDateISO,
+          rankCode: displayedRankCode,
+          season: effectiveSeason,
+          dayOfWeek,
+          christmasSubPeriod: effectiveSeasonal.christmasSubPeriod,
+        })
+      ) {
+        fallbackSections.push(buildEnglishTeDeumSection(oorData.teDeum));
+      }
+
+      if (borrowedCollect?.blocksByLang?.en?.length) {
+        fallbackSections.push({
+          id: 'en-oor-fallback-collect',
+          title: 'Concluding Prayer',
+          blocks: borrowedCollect.blocksByLang.en.map((b) => ({
+            ...b,
+            ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+          })),
+        });
+      }
+
+      fallbackSections.push({
+        id: 'en-oor-fallback-acclamation',
+        title: 'Acclamation',
+        blocks: [
+          {
+            type: 'response',
+            role: 'ALL',
+            leader: 'Let us praise the Lord.',
+            people: 'And give him thanks.',
+          },
+        ],
+      });
+
+      return finalizeEn(
+        fallbackSections,
+        `en-oor-scaffold-${effectiveDateISO}`,
+        'Office of Readings — Liturgy of the Hours (English)',
+        borrowedInvAnt
+      );
+    } catch (err) {
+      console.warn('[KPV English Book Loader] Office of Readings error:', err);
+      // Even on unexpected error, never leak Vietnamese in EN Office of Readings
+      return finalizeEn(
+        [
+          ...buildEnInvitatorySections('Come, let us worship the Lord.', null),
+          {
+            id: 'en-oor-error-note',
+            title: 'Office of Readings',
+            blocks: [
+              {
+                type: 'rubric',
+                label: 'NOTE',
+                text: 'The proper readings for this day’s Office of Readings are currently unavailable in English.',
+              },
+            ],
+          },
+          {
+            id: 'en-oor-error-acclamation',
+            title: 'Acclamation',
+            blocks: [
+              {
+                type: 'response',
+                role: 'ALL',
+                leader: 'Let us praise the Lord.',
+                people: 'And give him thanks.',
+              },
+            ],
+          },
+        ],
+        `en-oor-safe-${effectiveDateISO}`,
+        'Office of Readings — Liturgy of the Hours (English)',
+        'Come, let us worship the Lord.'
+      );
+    }
+  }
 
   const loadEnPsalterBase = async (
     week: 1 | 2 | 3 | 4,
@@ -6399,6 +7547,225 @@ export async function resolveEnglishKpvHourSections(params: {
     };
   };
 
+  const resolveLentTriduumEasterSeasonalBase = async (): Promise<{
+    sections: PdfHourSection[];
+    idPrefix: string;
+    sourceLabel: string;
+  } | null> => {
+    if (!isLentOrTriduum && !isEaster) return null;
+
+    let seasonData: KpvEnSeasonLentEasterData;
+    let entryId: string | null = null;
+
+    if (isLentOrTriduum) {
+      seasonData = await loadEnLent();
+
+      if (effectiveSeason === 'TRIDUUM') {
+        if (displayedSlug === 'holy-thursday' || dayOfWeek === 4) {
+          entryId = 'triduum-holy-thu';
+        } else if (displayedSlug === 'good-friday' || dayOfWeek === 5) {
+          entryId = 'triduum-good-fri';
+        } else {
+          entryId = 'triduum-holy-sat';
+        }
+      } else if (effectiveSeasonWeek === 0) {
+        if (activeHour === 'EVENING_PRAYER_1' && dayOfWeek === 6) {
+          entryId = 'lent-w1-d0';
+        } else if (dayOfWeek === 3 || displayedSlug === 'ash-wednesday') {
+          entryId = 'lent-ash-wed';
+        } else if (dayOfWeek === 4) {
+          entryId = 'lent-ash-thu';
+        } else if (dayOfWeek === 5) {
+          entryId = 'lent-ash-fri';
+        } else {
+          entryId = 'lent-ash-sat';
+        }
+      } else if (effectiveSeasonWeek >= 6) {
+        if (dayOfWeek === 0 || activeHour === 'EVENING_PRAYER_1' || displayedSlug === 'palm-sunday') {
+          entryId = 'lent-palm-sun';
+        } else if (dayOfWeek === 1) {
+          entryId = 'lent-holy-mon';
+        } else if (dayOfWeek === 2) {
+          entryId = 'lent-holy-tue';
+        } else {
+          entryId = 'lent-holy-wed';
+        }
+      } else {
+        // Weeks 1–5 of Lent
+        const week = Math.min(Math.max(1, effectiveSeasonWeek), 5);
+        if (activeHour === 'EVENING_PRAYER_1') {
+          if (dayOfWeek === 6) {
+            const nextWeek = week + 1;
+            entryId = nextWeek >= 6 ? 'lent-palm-sun' : `lent-w${nextWeek}-d0`;
+          } else {
+            entryId = `lent-w${week}-d0`;
+          }
+        } else {
+          entryId = `lent-w${week}-d${dayOfWeek}`;
+        }
+      }
+    } else {
+      seasonData = await loadEnEaster();
+      const combinedSlug =
+        activeHour === 'EVENING_PRAYER_1' && previewSlug
+          ? `${displayedSlug} ${previewSlug}`
+          : displayedSlug;
+
+      if (/pentecost/i.test(combinedSlug) || effectiveSeasonWeek >= 8) {
+        entryId = 'easter-pentecost';
+      } else if (/after-asc|after_asc/i.test(combinedSlug)) {
+        entryId = dayOfWeek === 6 ? 'easter-after-asc-sat' : 'easter-after-asc-fri';
+      } else if (/ascension/i.test(combinedSlug)) {
+        entryId = 'easter-ascension';
+      } else if (effectiveSeasonWeek === 1) {
+        if (dayOfWeek === 0 || displayedSlug === 'easter-sunday') {
+          entryId = 'easter-sun';
+        } else if (dayOfWeek === 6 && activeHour === 'EVENING_PRAYER_1') {
+          entryId = 'easter-w2-d0';
+        } else {
+          const octDow = Math.min(Math.max(1, dayOfWeek), 6);
+          entryId = `easter-oct-d${octDow}`;
+        }
+      } else {
+        // Weeks 2–7 of Easter (includes easter-w6-d4..d6 when Ascension is transferred to Sunday)
+        const week = Math.min(Math.max(2, effectiveSeasonWeek), 7);
+        if (activeHour === 'EVENING_PRAYER_1') {
+          if (dayOfWeek === 6) {
+            const nextWeek = week + 1;
+            entryId = nextWeek >= 8 ? 'easter-pentecost' : `easter-w${nextWeek}-d0`;
+          } else {
+            entryId = `easter-w${week}-d0`;
+          }
+        } else {
+          entryId = `easter-w${week}-d${dayOfWeek}`;
+        }
+      }
+    }
+
+    if (!entryId) return null;
+    const entry = seasonData.entriesById[entryId];
+    if (!entry) return null;
+
+    const lookupHour: LiturgicalHourType =
+      targetHourForSeason(activeHour, entry.hours);
+    const rawHourSections = entry.hours[lookupHour];
+    if (!Array.isArray(rawHourSections) || rawHourSections.length === 0) return null;
+
+    const isEasterSolemnOrOctave =
+      isEaster &&
+      (entryId === 'easter-sun' ||
+        entryId.startsWith('easter-oct-') ||
+        entryId === 'easter-w2-d0' ||
+        entryId === 'easter-ascension' ||
+        entryId === 'easter-pentecost');
+    const isLentSunday =
+      isLentOrTriduum && (entryId === 'lent-palm-sun' || /^lent-w[1-5]-d0$/.test(entryId));
+
+    let resolved: PdfHourSection[];
+
+    if (isMidday) {
+      const psalterMidday = isEasterSolemnOrOctave
+        ? await loadEnPsalterBase(1, 0, lookupHour)
+        : await loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, lookupHour);
+      resolved = hydrateEnglishSeasonalMiddaySections({
+        sections: rawHourSections,
+        entry,
+        psalterMiddaySections: psalterMidday.sections,
+      });
+    } else {
+      // Determine exact Psalter source for Psalmody hydration:
+      // - Easter Sunday/Octave/2nd Sunday/Ascension/Pentecost use Sunday Week I
+      // - Good Friday Morning Prayer uses Friday Week I (Ps 51, Habakkuk 3, Ps 147)
+      // - All other Lent/Triduum/Easter Sundays & weekdays use their current Psalter Week + dayOfWeek
+      const psalterWeekForEntry: 1 | 2 | 3 | 4 =
+        entryId === 'triduum-good-fri' && lookupHour === 'MORNING_PRAYER'
+          ? 1
+          : effectivePsalterWeek;
+      const psalterDowForEntry =
+        lookupHour === 'EVENING_PRAYER_1' || /-d0$|palm-sun/.test(entryId) ? 0 : dayOfWeek;
+
+      const [sundayW1, weekdayBase, ordinaryRites, ordinarySundays] = await Promise.all([
+        loadEnPsalterBase(1, 0, lookupHour),
+        loadEnPsalterBase(psalterWeekForEntry, psalterDowForEntry, lookupHour),
+        loadEnOrdinaryRites().catch(() => null),
+        isLentSunday && lookupHour === 'EVENING_PRAYER_2'
+          ? loadEnOrdinarySundays().catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      resolved = clonePdfSections(rawHourSections);
+      resolved = hydrateEnglishInvitatoryStub(resolved, ordinaryRites);
+
+      if (!resolved.some(isEnglishPsalmodyBodySection)) {
+        // On Lent/Easter Sundays of Weeks 2–4, Palm Sunday, and Triduum, pass weekdayBase as sundayW1
+        // so hydrateEnglishStubPsalmody hydrates that exact week's Sunday/Triduum psalms instead of forcing Week I.
+        const effectiveSundayBase = isEasterSolemnOrOctave
+          ? sundayW1.sections
+          : weekdayBase.sections;
+        resolved = hydrateEnglishStubPsalmody({
+          sections: resolved,
+          sundayW1Sections: effectiveSundayBase,
+          weekdayPsalterSections: weekdayBase.sections,
+          activeHour: lookupHour,
+        });
+      }
+
+      // On Sundays of Lent (including Palm Sunday) Evening Prayer II, replace Revelation 19:1-7
+      // with the Lenten Sunday Canticle (1 Peter 2:21b-24) to preserve Alleluia omission in Lent.
+      if (isLentSunday && lookupHour === 'EVENING_PRAYER_2' && ordinarySundays?.lentSundayCanticle) {
+        const revIdx = resolved.findIndex((s) => /Revelation\s+19/i.test((s.title ?? '').trim()));
+        if (revIdx >= 0) {
+          const existingAnts = resolved[revIdx].blocks.filter((b) => b.type === 'antiphon');
+          const openAnt = existingAnts[0];
+          const closeAnt = existingAnts[existingAnts.length - 1] ?? openAnt;
+          const lentCant = ordinarySundays.lentSundayCanticle;
+          resolved[revIdx] = {
+            id: `${entryId}-lent-sunday-canticle`,
+            title: lentCant.title,
+            citation: lentCant.citation,
+            blocks: [
+              ...(openAnt ? [{ ...openAnt }] : []),
+              ...lentCant.blocks.map((b) => ({
+                ...b,
+                ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+              })),
+              ...(closeAnt ? [{ ...closeAnt }] : []),
+            ],
+          };
+        }
+      }
+
+      resolved = expandInlineEnglishGospelCanticle(resolved, lookupHour, ordinaryRites);
+    }
+
+    if (resolved.length === 0) return null;
+    return {
+      sections: resolved,
+      idPrefix: `en-season-${entryId}-${lookupHour}`,
+      sourceLabel: `${entry.title} — Liturgy of the Hours (English)`,
+    };
+  };
+
+  function targetHourForSeason(
+    requested: LiturgicalHourType,
+    hours: Partial<Record<LiturgicalHourType, PdfHourSection[]>>
+  ): LiturgicalHourType {
+    if (requested === 'EVENING_PRAYER_1' && !hours[requested] && hours.EVENING_PRAYER_2) {
+      return 'EVENING_PRAYER_2';
+    }
+    return requested;
+  }
+
+  const resolveSpecialSeasonalBase = async (): Promise<{
+    sections: PdfHourSection[];
+    idPrefix: string;
+    sourceLabel: string;
+  } | null> => {
+    if (isAdventOrChristmas) return resolveAdventChristmasSeasonalBase();
+    if (isLentOrTriduum || isEaster) return resolveLentTriduumEasterSeasonalBase();
+    return null;
+  };
+
   try {
     // 1. Solemnities of the Lord & Office for the Dead (CHUA_BA_NGOI, MINH_MAU_THANH, THANH_TAM, TRAI_TIM_ME, KITO_VUA, CAU_CHO_TIN_HUU)
     const solemnitySlug = SLUG_TO_SOLEMNITY[displayedSlug];
@@ -6432,9 +7799,9 @@ export async function resolveEnglishKpvHourSections(params: {
     }
 
     // 2. Non-Ordinary special seasons:
-    //    - Lent, Triduum, Easter seasonal days are not yet in kpv-book-en -> return null for graceful fallback.
-    //    - Advent & Christmas seasonal days, Christmas Octave (Dec 24 Eve–Jan 1), Holy Family, Epiphany,
-    //      Baptism, and Dec 17–24 ferias resolve directly from season-advent-christmas.json!
+    //    - Advent & Christmas -> season-advent-christmas.json
+    //    - Lent, Holy Week & Sacred Paschal Triduum -> season-lent.json
+    //    - Easter, Easter Octave, Ascension & Pentecost -> season-easter.json
     const isSeasonalDay =
       isSeasonalOption ||
       isCommemorationOption ||
@@ -6443,18 +7810,25 @@ export async function resolveEnglishKpvHourSections(params: {
       displayedRankCode === 'TRIDUUM' ||
       displayedRankCode === 'ASH_WEDNESDAY' ||
       displayedRankCode === 'ASH_WEDNESDAY_HOLY_WEEK' ||
+      displayedRankCode === 'PRIVILEGED_WEEKDAY_HOLY_WEEK' ||
       displayedRankCode === 'HOLY_WEEK' ||
       displayedRankCode === 'EASTER_OCTAVE';
 
-    if (!isOrdinaryTime && !isAdventOrChristmas && isSeasonalDay) {
-      return null;
-    }
+    const isPrivilegedSeasonalWindow =
+      isChristmasOctaveOrVigil ||
+      isLateAdventDec17To24 ||
+      isHolyFamilyDay ||
+      isEpiphanyDay ||
+      isBaptismDay ||
+      effectiveSeason === 'TRIDUUM' ||
+      (effectiveSeason === 'LENT' && (effectiveSeasonWeek === 0 || effectiveSeasonWeek >= 6)) ||
+      (effectiveSeason === 'EASTER' &&
+        (effectiveSeasonWeek === 1 ||
+          effectiveSeasonWeek >= 8 ||
+          /ascension|pentecost/i.test(displayedSlug)));
 
-    if (
-      isAdventOrChristmas &&
-      (isSeasonalDay || isChristmasOctaveOrVigil || isLateAdventDec17To24 || isHolyFamilyDay || isEpiphanyDay || isBaptismDay)
-    ) {
-      const seasonalResolved = await resolveAdventChristmasSeasonalBase();
+    if (isSpecialSeason && (isSeasonalDay || isPrivilegedSeasonalWindow)) {
+      const seasonalResolved = await resolveSpecialSeasonalBase();
       if (seasonalResolved) {
         return finalizeEn(
           seasonalResolved.sections,
@@ -6539,8 +7913,8 @@ export async function resolveEnglishKpvHourSections(params: {
       }
 
       if (vincentianProper.kind === 'MEMORIAL_PROPER') {
-        const seasonalBase = isAdventOrChristmas
-          ? await resolveAdventChristmasSeasonalBase()
+        const seasonalBase = isSpecialSeason
+          ? await resolveSpecialSeasonalBase()
           : null;
         const psalterBase = seasonalBase
           ? { sections: seasonalBase.sections, label: seasonalBase.sourceLabel.replace(/\s*—.*$/, '') }
@@ -6619,7 +7993,7 @@ export async function resolveEnglishKpvHourSections(params: {
                 : activeHour;
             const hasFullHourInEntry = !isMemorialRank && isFullEnglishHour(picked.hours?.[lookupHour]);
 
-            if (isOrdinaryTime || isAdventOrChristmas || hasFullHourInEntry || !isMemorialRank) {
+            if (isOrdinaryTime || isSpecialSeason || hasFullHourInEntry || !isMemorialRank) {
               const commonSlug =
                 (picked.commonRef && enIndex.commons.includes(picked.commonRef)
                   ? picked.commonRef
@@ -6633,8 +8007,8 @@ export async function resolveEnglishKpvHourSections(params: {
 
               const [seasonalBase, rawPsalterBase, sundayW1, commonsData, ordinaryRites] =
                 await Promise.all([
-                  isAdventOrChristmas && isMemorialRank
-                    ? resolveAdventChristmasSeasonalBase()
+                  isSpecialSeason && isMemorialRank
+                    ? resolveSpecialSeasonalBase()
                     : Promise.resolve(null),
                   loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour),
                   loadEnPsalterBase(1, 0, activeHour),
@@ -6699,8 +8073,8 @@ export async function resolveEnglishKpvHourSections(params: {
         }
       }
 
-      // 3b. Non-Roman / Vincentian Feast or Memorial during Ordinary Time, Advent, or Christmas -> English Common + Base
-      if ((isOrdinaryTime || isAdventOrChristmas) && displayedSlug !== 'seasonal-default') {
+      // 3b. Non-Roman / Vincentian Feast or Memorial during any liturgical season -> English Common + Base
+      if ((isOrdinaryTime || isSpecialSeason) && displayedSlug !== 'seasonal-default') {
         const inferredCommon = inferCommonSlugForCelebration({
           title: displayedTitle,
           slug: displayedSlug,
@@ -6711,8 +8085,8 @@ export async function resolveEnglishKpvHourSections(params: {
 
         const [seasonalBase, rawPsalterBase, sundayW1, commonsData, ordinaryRites] =
           await Promise.all([
-            isAdventOrChristmas && isMemorialRank
-              ? resolveAdventChristmasSeasonalBase()
+            isSpecialSeason && isMemorialRank
+              ? resolveSpecialSeasonalBase()
               : Promise.resolve(null),
             loadEnPsalterBase(effectivePsalterWeek, dayOfWeek, activeHour),
             loadEnPsalterBase(1, 0, activeHour),
@@ -6786,9 +8160,9 @@ export async function resolveEnglishKpvHourSections(params: {
       }
     }
 
-    // 4. Advent / Christmas Seasonal Fallback, or Ordinary Time Sunday (Weeks 1–34) & Weekday 4-Week Psalter
-    if (isAdventOrChristmas) {
-      const seasonalResolved = await resolveAdventChristmasSeasonalBase();
+    // 4. Special Seasons (Advent, Christmas, Lent, Triduum, Easter) Seasonal Fallback, or Ordinary Time Sunday (Weeks 1–34) & Weekday 4-Week Psalter
+    if (isSpecialSeason) {
+      const seasonalResolved = await resolveSpecialSeasonalBase();
       if (seasonalResolved) {
         return finalizeEn(
           seasonalResolved.sections,
@@ -6832,23 +8206,27 @@ export async function resolveEnglishKpvHourSections(params: {
 
 /**
  * Returns an informative English fallback notice explaining why Vietnamese official KPV text
- * is shown when an hour or liturgical season is outside the English source book's scope.
+ * is shown when a specific celebration proper is not yet available in English.
+ * All liturgical seasons (Ordinary Time, Advent, Christmas, Lent, Sacred Paschal Triduum, and Easter)
+ * are now fully supported in English.
  */
 export function getEnglishKpvUnavailableNotice(
   activeHour: LiturgicalHourType,
   season: string
 ): string {
   if (activeHour === 'OFFICE_OF_READINGS') {
-    return 'Office of Readings is not yet included in the English edition; official Vietnamese (KPV) texts are displayed for this hour.';
+    return 'Proper Biblical and Patristic readings for this day’s Office of Readings are being prepared for the English edition.';
   }
   const seasonNames: Record<string, string> = {
     LENT: 'Lent',
     TRIDUUM: 'Sacred Paschal Triduum',
     EASTER: 'Easter',
+    ADVENT: 'Advent',
+    CHRISTMAS: 'Christmas',
   };
   const seasonName = seasonNames[season];
   if (seasonName) {
-    return `Seasonal propers for ${seasonName} are not yet included in the English edition (which currently covers Ordinary Time, Advent, Christmas, Compline, Commons, Solemnities, and Proper of Saints); official Vietnamese (KPV) texts are displayed.`;
+    return `The English edition includes full seasonal propers for Ordinary Time, Advent, Christmas, Lent, Sacred Paschal Triduum, and Easter; official Vietnamese (KPV) texts are displayed as a fallback for this specific ${seasonName} hour.`;
   }
   return 'Liturgical texts for this hour are displayed in Vietnamese (official KPV edition) while English texts for this celebration are being prepared.';
 }

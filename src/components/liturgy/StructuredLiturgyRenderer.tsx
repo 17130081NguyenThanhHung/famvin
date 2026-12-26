@@ -514,6 +514,26 @@ function SingleBlockView({
     );
   }
 
+  if (block.type === 'paragraph' && block.label === 'PSALM_PRAYER' && block.text) {
+    return (
+      <div
+        data-liturgy-block="psalm-prayer"
+        className="mt-4 pt-3 border-t space-y-1 font-reader"
+        style={{ borderColor: 'var(--v-border)' }}
+      >
+        <p
+          className="font-reader-tag font-semibold uppercase tracking-wider m-0"
+          style={{ color: 'var(--v-rubric)' }}
+        >
+          {lang === 'vi' ? 'Lời nguyện Thánh vịnh' : 'Psalm Prayer'}
+        </p>
+        <p className="m-0 leading-relaxed">
+          <SafeInlineText text={block.text} showRubrics={showRubrics} />
+        </p>
+      </div>
+    );
+  }
+
   // Default: paragraph
   return (
     <p className="font-reader my-3">

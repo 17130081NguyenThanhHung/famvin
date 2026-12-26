@@ -118,6 +118,8 @@ import { KpvBookBrowserModal } from './KpvBookBrowserModal';
 import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
 import {
   applyFirstHourOfDayToHourItems,
+  loadFirstHourOfDay,
+  saveFirstHourOfDay,
   type FirstHourOfDay,
   type InvitatoryPsalmId,
 } from '../../data/invitatory-psalms';
@@ -317,9 +319,7 @@ export function LiturgyWorkspace({
   const [complineMarianOverride, setComplineMarianOverride] = useState<ComplineMarianId | null>(null);
   const [selectedCollectVariants, setSelectedCollectVariants] = useState<Record<string, number>>({});
   const [presiderRole, setPresiderRole] = useState<PresiderRoleOption>(() => loadPresiderRole());
-  const [skippedInvitatoryHours, setSkippedInvitatoryHours] = useState<
-    Partial<Record<FirstHourOfDay, boolean>>
-  >({});
+  const [firstHourOfDay, setFirstHourOfDay] = useState<FirstHourOfDay>(() => loadFirstHourOfDay());
   const [pendingScrollReadingId, setPendingScrollReadingId] = useState<string | null>(null);
 
   const handleSelectPresiderRole = (role: PresiderRoleOption) => {
@@ -327,11 +327,19 @@ export function LiturgyWorkspace({
     savePresiderRole(role);
   };
 
+  const handleSelectFirstHourOfDay = (next: FirstHourOfDay) => {
+    setFirstHourOfDay(next);
+    saveFirstHourOfDay(next);
+  };
+
   const handleToggleSkipInvitatory = (hour: FirstHourOfDay) => {
-    setSkippedInvitatoryHours((prev) => ({
-      ...prev,
-      [hour]: !prev[hour],
-    }));
+    const next: FirstHourOfDay =
+      firstHourOfDay === hour
+        ? hour === 'OFFICE_OF_READINGS'
+          ? 'MORNING_PRAYER'
+          : 'OFFICE_OF_READINGS'
+        : hour;
+    handleSelectFirstHourOfDay(next);
   };
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
   const [lectionaryResult, setLectionaryResult] = useState<LectionaryResolutionResult | null>(null);
@@ -1447,23 +1455,14 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
         effectiveSeason,
         effectiveDateISOForHour
       );
-      const isInvitatorySkippedForCurrentHour =
-        (currentHour === 'OFFICE_OF_READINGS' || currentHour === 'MORNING_PRAYER') &&
-        Boolean(skippedInvitatoryHours[currentHour]);
-      const effectiveFirstHourForInvitatory: FirstHourOfDay = isInvitatorySkippedForCurrentHour
-        ? currentHour === 'OFFICE_OF_READINGS'
-          ? 'MORNING_PRAYER'
-          : 'OFFICE_OF_READINGS'
-        : currentHour === 'OFFICE_OF_READINGS'
-          ? 'OFFICE_OF_READINGS'
-          : 'MORNING_PRAYER';
       const withInvitatory = applyFirstHourOfDayToHourItems({
         sections: withMidday,
         activeHour: currentHour,
-        firstHourOfDay: effectiveFirstHourForInvitatory,
+        firstHourOfDay,
         selectedPsalmId: effectiveInvitatoryPsalm,
         season: effectiveSeason,
         invitatoryAntiphonVi: verbatimPdfHour?.invitatoryAntiphon,
+        invitatoryAntiphonEn: englishPdfHour?.invitatoryAntiphon,
         hasVietnameseHour,
       });
       const withCompline = applyComplineHymnSelectionToHourItems(
@@ -1611,8 +1610,9 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
     prefs.bilingualEnabled,
     prefs.secondaryLanguage,
     currentHour,
-    skippedInvitatoryHours,
+    firstHourOfDay,
     verbatimPdfHour?.invitatoryAntiphon,
+    englishPdfHour?.invitatoryAntiphon,
   ]);
 
   const activeDateParts = useMemo(
@@ -2570,7 +2570,11 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
           <div className="order-first lg:order-last lg:col-span-5 relative h-36 sm:h-48 lg:h-auto lg:min-h-full bg-stone-900">
             <img
               src={liturgyHeroImage}
-              alt="Sách Các Giờ Kinh Phụng Vụ mở trên bàn gỗ trong ánh nắng sớm nguyện đường"
+              alt={
+                lang === 'vi'
+                  ? 'Sách Các Giờ Kinh Phụng Vụ mở trên bàn gỗ trong ánh nắng sớm nguyện đường'
+                  : 'Liturgy of the Hours breviary open on a wooden chapel desk in morning light'
+              }
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
@@ -2630,7 +2634,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
         <div
           className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5"
           role="tablist"
-          aria-label="Phân hệ Phụng vụ"
+          aria-label={lang === 'vi' ? 'Phân hệ Phụng vụ' : 'Liturgy sections'}
         >
           {cms.moduleVisibility.liturgyHours && (
             <button
@@ -2959,6 +2963,65 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                         : (verbatimPdfHour?.sourceLabel ?? englishPdfHour?.sourceLabel ?? '')}
                   </button>
                 </p>
+              )}
+              {(currentHour === 'OFFICE_OF_READINGS' || currentHour === 'MORNING_PRAYER') && (
+                <div
+                  data-testid="first-hour-of-day-toggle"
+                  role="group"
+                  aria-label={
+                    lang === 'vi' ? 'Kinh đầu tiên trong ngày' : 'First hour of the day'
+                  }
+                  className="flex flex-wrap items-center gap-2 pt-1"
+                >
+                  <span
+                    className="text-xs font-semibold uppercase tracking-wider"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    {lang === 'vi' ? 'Kinh đầu tiên trong ngày:' : 'First hour of the day:'}
+                  </span>
+                  <div
+                    className="inline-flex items-center rounded-lg border p-0.5 gap-1"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-secondary)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      data-testid="first-hour-btn-oor"
+                      aria-pressed={firstHourOfDay === 'OFFICE_OF_READINGS'}
+                      onClick={() => handleSelectFirstHourOfDay('OFFICE_OF_READINGS')}
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+                      style={
+                        firstHourOfDay === 'OFFICE_OF_READINGS'
+                          ? {
+                              backgroundColor: 'var(--v-accent)',
+                              color: 'var(--v-accent-contrast)',
+                            }
+                          : { color: 'var(--v-text-muted)' }
+                      }
+                    >
+                      {lang === 'vi' ? 'Kinh Sách' : 'Office of Readings'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="first-hour-btn-mp"
+                      aria-pressed={firstHourOfDay === 'MORNING_PRAYER'}
+                      onClick={() => handleSelectFirstHourOfDay('MORNING_PRAYER')}
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer"
+                      style={
+                        firstHourOfDay === 'MORNING_PRAYER'
+                          ? {
+                              backgroundColor: 'var(--v-accent)',
+                              color: 'var(--v-accent-contrast)',
+                            }
+                          : { color: 'var(--v-text-muted)' }
+                      }
+                    >
+                      {lang === 'vi' ? 'Kinh Sáng' : 'Morning Prayer'}
+                    </button>
+                  </div>
+                </div>
               )}
               {isShowingVietnameseFallbackForNonVi && (
                 <div
@@ -3332,7 +3395,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                           >
                             {(currentHour === 'OFFICE_OF_READINGS' ||
                               currentHour === 'MORNING_PRAYER') &&
-                              !skippedInvitatoryHours[currentHour] &&
+                              firstHourOfDay === currentHour &&
                               (isInvitatoryPsalmSection ||
                                 (!invitatoryPsalmSectionId && sectionIdx === 0)) && (
                                 <button
@@ -3353,7 +3416,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                               )}
                             {(currentHour === 'OFFICE_OF_READINGS' ||
                               currentHour === 'MORNING_PRAYER') &&
-                              Boolean(skippedInvitatoryHours[currentHour]) &&
+                              firstHourOfDay !== currentHour &&
                               sectionIdx === 0 && (
                                 <button
                                   type="button"
@@ -3420,12 +3483,26 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                         </div>
                       );
                     })()}
-                    {altVariants && (
+                    {altVariants && (() => {
+                      const isHymnVariantSwitcher = /^thánh\s*thi\b|^hymn\b/i.test(sectionTitle);
+                      return (
                       <div
-                        data-testid="collect-variant-switcher"
+                        data-testid={
+                          isHymnVariantSwitcher
+                            ? 'hymn-variant-switcher'
+                            : 'collect-variant-switcher'
+                        }
                         role="group"
-                        aria-label={lang === 'vi' ? 'Chọn mẫu lời nguyện' : 'Select collect sample'}
-                        className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                        aria-label={
+                          isHymnVariantSwitcher
+                            ? lang === 'vi'
+                              ? 'Chọn bài thánh thi'
+                              : 'Select hymn'
+                            : lang === 'vi'
+                              ? 'Chọn mẫu lời nguyện'
+                              : 'Select collect sample'
+                        }
+                        className="flex flex-wrap items-center gap-2 pt-1 pb-1"
                       >
                         {altVariants.map((variant, vIdx) => {
                           const isSelectedVariant = vIdx === activeVariantIdx;
@@ -3440,7 +3517,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                                   [section.id]: vIdx,
                                 }))
                               }
-                              className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors min-h-[34px]"
+                              className="px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors min-h-[34px] cursor-pointer"
                               style={{
                                 borderColor: isSelectedVariant
                                   ? 'var(--v-accent)'
@@ -3458,7 +3535,8 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                           );
                         })}
                       </div>
-                    )}
+                      );
+                    })()}
                     <StructuredLiturgyRenderer
                       primaryBlocks={pBlocks}
                       secondaryBlocks={sBlocks}

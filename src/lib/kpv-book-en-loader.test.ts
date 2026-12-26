@@ -397,18 +397,22 @@ test('Graceful null fallback for Office of Readings and Lent/Easter while Night 
   const { restore } = installFsFetchForKpvViAndEn();
   try {
     const ordinaryDay = resolveDay('2026-07-19', '08:00');
-    assert.equal(await assembleEnglishLiturgicalHour(ordinaryDay, 'OFFICE_OF_READINGS'), null);
+    const ordinaryOor = await assembleEnglishLiturgicalHour(ordinaryDay, 'OFFICE_OF_READINGS');
+    assert.ok(ordinaryOor && ordinaryOor.sections.length >= 5);
+    assert.match(flattenEnText(ordinaryOor.sections), /Lord, open my lips|Office of Readings/i);
 
     // Night Prayer now resolves cleanly in English!
     const compline = await assembleEnglishLiturgicalHour(ordinaryDay, 'NIGHT_PRAYER');
     assert.ok(compline && compline.sections.length >= 6);
     assert.match(flattenEnText(compline.sections), /Psalm 91|Nunc Dimittis|Canticle of Simeon/i);
 
-    // 2026-03-04 = Lent weekday (still outside current English seasonal scope -> null fallback)
+    // 2026-03-04 = Lent weekday (now fully supported in English!)
     const lentDay = resolveDay('2026-03-04', '08:00');
     assert.equal(lentDay.season, 'LENT');
     const lentSeasonalOpt = lentDay.availableOptions.find((o) => o.optionType === 'SEASONAL_WEEKDAY') ?? null;
-    assert.equal(await assembleEnglishLiturgicalHour(lentDay, 'MORNING_PRAYER', lentSeasonalOpt), null);
+    const lentMp = await assembleEnglishLiturgicalHour(lentDay, 'MORNING_PRAYER', lentSeasonalOpt);
+    assert.ok(lentMp && lentMp.sections.length >= 6);
+    assert.match(flattenEnText(lentMp.sections), /Lent|Concluding Prayer|Benedictus|Psalm/i);
 
     // Informative English notices (Lent/Easter & Office of Readings)
     assert.match(getEnglishKpvUnavailableNotice('OFFICE_OF_READINGS', 'ORDINARY_2'), /Office of Readings/i);

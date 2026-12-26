@@ -44,20 +44,23 @@ export interface InvitatoryPsalmDef {
   citation: string;
   epigraphVi: string[];
   versesVi: StructuredLiturgyBlock[];
+  epigraphEn: string[];
+  versesEn: StructuredLiturgyBlock[];
 }
 
 /**
  * Four official Invitatory Psalms permitted for Morning Prayer / Office of Readings
  * under the General Instruction of the Liturgy of the Hours (GILH #34).
  * All Vietnamese psalm texts are 100% verbatim from the official Vietnamese
- * 'Các Giờ Kinh Phụng Vụ' PDF archive.
+ * 'Các Giờ Kinh Phụng Vụ' PDF archive, and English psalm texts match
+ * `/public/data/kpv-book-en/ordinary-rites.json` (ICEL / Grail Psalter).
  */
 export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = {
   '94': {
     id: '94',
     shortLabelByLang: {
       vi: 'Tv 94 (95)',
-      en: 'Ps 95 (94)',
+      en: 'Psalm 95',
       fr: 'Ps 94 (95)',
       es: 'Sal 94 (95)',
       it: 'Sal 94 (95)',
@@ -137,12 +140,97 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
     ],
+    epigraphEn: ['Venite, exultemus · A call to praise God'],
+    versesEn: [
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 1,
+        lines: [
+          'Come, let us sing to the Lord',
+          'and shout with joy to the Rock who saves us.',
+          'Let us approach him with praise and thanksgiving',
+          'and sing joyful songs to the Lord.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 2,
+        lines: [
+          'The Lord is God, the mighty God,',
+          'the great king over all the gods.',
+          'He holds in his hands the depths of the earth',
+          'and the highest mountains as well.',
+          'He made the sea; it belongs to him,',
+          'the dry land, too, for it was formed by his hands.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 3,
+        lines: [
+          'Come, then, let us bow down and worship,',
+          'bending the knee before the Lord, our maker.',
+          'For he is our God and we are his people,',
+          'the flock he shepherds.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 4,
+        lines: [
+          'Today, listen to the voice of the Lord:',
+          'Do not grow stubborn, as your fathers did in the wilderness,',
+          'when at Meriba and Massah they challenged me and provoked me,',
+          'although they had seen all of my works.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 5,
+        lines: [
+          'Forty years I endured that generation.',
+          'I said, “They are a people whose hearts go astray',
+          'and they do not know my ways.”',
+          'So I swore in my anger,',
+          '“They shall not enter into my rest.”',
+        ],
+      },
+    ],
   },
   '99': {
     id: '99',
     shortLabelByLang: {
       vi: 'Tv 99 (100)',
-      en: 'Ps 100 (99)',
+      en: 'Psalm 100',
       fr: 'Ps 99 (100)',
       es: 'Sal 99 (100)',
       it: 'Sal 99 (100)',
@@ -198,12 +286,60 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
     ],
+    epigraphEn: ['Jubilate Deo · The joy of those who enter the temple'],
+    versesEn: [
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 1,
+        lines: [
+          'Cry out with joy to the Lord, all the earth.',
+          'Serve the Lord with gladness.',
+          'Come before him, singing for joy.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 2,
+        lines: [
+          'Know that he, the Lord, is God.',
+          'He made us, we belong to him,',
+          'we are his people, the sheep of his flock.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 3,
+        lines: [
+          'Go within his gates, giving thanks.',
+          'Enter his courts with songs of praise.',
+          'Give thanks to him and bless his name.',
+          'Indeed, how good is the Lord,',
+          'eternal his merciful love.',
+          'He is faithful from age to age.',
+        ],
+      },
+    ],
   },
   '66': {
     id: '66',
     shortLabelByLang: {
       vi: 'Tv 66 (67)',
-      en: 'Ps 67 (66)',
+      en: 'Psalm 67',
       fr: 'Ps 66 (67)',
       es: 'Sal 66 (67)',
       it: 'Sal 66 (67)',
@@ -270,12 +406,78 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
     ],
+    epigraphEn: ['Deus misereatur · Let the peoples praise God'],
+    versesEn: [
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 1,
+        lines: [
+          'O God, be gracious and bless us',
+          'and let your face shed its light upon us.',
+          'So will your ways be known upon earth',
+          'and all nations learn your saving help.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 2,
+        lines: [
+          'Let the peoples praise you, O God;',
+          'let all the peoples praise you.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 3,
+        lines: [
+          'Let the nations be glad and exult',
+          'for you rule the world with justice.',
+          'With fairness you rule the peoples,',
+          'you guide the nations on earth.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 4,
+        lines: [
+          'Let the peoples praise you, O God;',
+          'let all the peoples praise you.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 5,
+        lines: [
+          'The earth has yielded its fruit',
+          'for God, our God, has blessed us.',
+          'May God still give us his blessing',
+          'till the ends of the earth revere him.',
+        ],
+      },
+    ],
   },
   '23': {
     id: '23',
     shortLabelByLang: {
       vi: 'Tv 23 (24)',
-      en: 'Ps 24 (23)',
+      en: 'Psalm 24',
       fr: 'Ps 23 (24)',
       es: 'Sal 23 (24)',
       it: 'Sal 23 (24)',
@@ -365,13 +567,109 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
     ],
+    epigraphEn: ['Domini est terra · The Lord’s entry into his temple'],
+    versesEn: [
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 1,
+        lines: [
+          'The Lord’s is the earth and its fullness,',
+          'the world and all its peoples.',
+          'It is he who set it on the seas;',
+          'on the waters he made it firm.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 2,
+        lines: [
+          'Who shall climb the mountain of the Lord?',
+          'Who shall stand in his holy place?',
+          'The man with clean hands and pure heart,',
+          'who desires not worthless things,',
+          'who has not sworn so as to deceive his neighbor.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 3,
+        lines: [
+          'He shall receive blessings from the Lord',
+          'and reward from the God who saves him.',
+          'Such are the men who seek him,',
+          'seek the face of the God of Jacob.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 4,
+        lines: [
+          'O gates, lift high your heads;',
+          'grow higher, ancient doors.',
+          'Let him enter, the king of glory!',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 5,
+        lines: [
+          'Who is the king of glory?',
+          'The Lord, the mighty, the valiant,',
+          'the Lord, the valiant in war.',
+        ],
+      },
+      {
+        type: 'antiphon',
+        role: 'ALL',
+        label: 'Ant.',
+        text: '(Repeat Invitatory Antiphon)',
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 6,
+        lines: [
+          'O gates, lift high your heads;',
+          'grow higher, ancient doors.',
+          'Let him enter, the king of glory!',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_1',
+        stanza: 7,
+        lines: [
+          'Who is he, the king of glory?',
+          'He, the Lord of armies,',
+          'he is the king of glory.',
+        ],
+      },
+    ],
   },
 };
 
 export const INVITATORY_PSALM_ORDER: InvitatoryPsalmId[] = ['94', '99', '66', '23'];
 
-const GIAO_DAU_RE = /^giáo\s+đầu\b|^invitatory\b/i;
-const INVITATORY_PSALM_TITLE_RE = /^(?:tv|thánh\s+vịnh|ps|psalm)\s*(?:94|95|99|100|66|67|23|24)\b/i;
+const GIAO_DAU_RE = /^giáo\s+đầu\b|^invitatory\b|^introduction\b/i;
+const INVITATORY_PSALM_TITLE_RE =
+  /^(?:invitatory\s*[·–—-]\s*)?(?:tv|thánh\s+vịnh|ps|psalm)\s*(?:94|95|99|100|66|67|23|24)\b|^invitatory$/i;
 const HYMN_TITLE_RE = /^thánh\s+thi\b|^hymn\b/i;
 
 /**
@@ -445,14 +743,56 @@ function sanitizeInlineInvitatoryGiaoDauBlocks(
   return out;
 }
 
+export function buildEnInvitatoryPsalmBlocks(
+  def: InvitatoryPsalmDef,
+  antiphonEn?: string
+): StructuredLiturgyBlock[] {
+  const cleanAnt = antiphonEn?.trim() || '';
+  const bodyBlocks: StructuredLiturgyBlock[] = def.versesEn.map((blk) => {
+    if (blk.type === 'antiphon' && cleanAnt) {
+      return {
+        ...blk,
+        text: cleanAnt,
+      };
+    }
+    return {
+      ...blk,
+      ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+    };
+  });
+
+  const out: StructuredLiturgyBlock[] = [
+    { type: 'rubric', label: 'EPIGRAPH', lines: def.epigraphEn },
+    ...bodyBlocks,
+    {
+      type: 'doxology',
+      role: 'ALL',
+      lines: [
+        'Glory to the Father, and to the Son, and to the Holy Spirit:',
+        'as it was in the beginning, is now, and will be for ever. Amen.',
+      ],
+    },
+  ];
+  if (cleanAnt) {
+    out.push({
+      type: 'antiphon',
+      role: 'ALL',
+      label: 'Ant.',
+      text: cleanAnt,
+    });
+  }
+  return out;
+}
+
 /**
- * Applies the user's chosen Invitatory Psalm (Tv 94, Tv 99, Tv 66, or Tv 23) to a Morning Prayer
- * or Office of Readings hour section list, preserving the day's verbatim Giáo đầu antiphon.
+ * Applies the user's chosen Invitatory Psalm (Tv 94/Ps 95, Tv 99/Ps 100, Tv 66/Ps 67, or Tv 23/Ps 24)
+ * to a Morning Prayer or Office of Readings hour section list, preserving the day's verbatim antiphon.
  */
 export function applyInvitatoryPsalmSelectionToHourItems(
   sections: HourSectionItem[],
   selectedId: InvitatoryPsalmId,
-  isMorningOrReadings: boolean
+  isMorningOrReadings: boolean,
+  options?: { hasEnBlocks?: boolean; hasViBlocks?: boolean; invitatoryAntiphonEn?: string }
 ): { sections: HourSectionItem[]; invitatoryPsalmSectionId: string | null } {
   if (!isMorningOrReadings || sections.length === 0) {
     return { sections, invitatoryPsalmSectionId: null };
@@ -462,8 +802,8 @@ export function applyInvitatoryPsalmSelectionToHourItems(
     .filter((s): s is HourSectionItem => Boolean(s && typeof s === 'object'))
     .map((s) => ({
       ...s,
-      titleByLang: s.titleByLang ?? {},
-      blocksByLang: s.blocksByLang ?? {},
+      titleByLang: { ...(s.titleByLang ?? {}) },
+      blocksByLang: { ...(s.blocksByLang ?? {}) },
     }));
 
   const gdIdx = findGiaoDauIndex(cloned);
@@ -473,11 +813,32 @@ export function applyInvitatoryPsalmSelectionToHourItems(
     return { sections: cloned, invitatoryPsalmSectionId: null };
   }
 
+  const includeVi =
+    options?.hasViBlocks ??
+    cloned.some((s) => Array.isArray(s.blocksByLang?.vi) && s.blocksByLang.vi.length > 0);
+  const includeEn =
+    options?.hasEnBlocks ??
+    cloned.some((s) => Array.isArray(s.blocksByLang?.en) && s.blocksByLang.en.length > 0);
+
   const def = INVITATORY_PSALMS[selectedId];
-  const psalmBlocks: StructuredLiturgyBlock[] = [
+  const psalmBlocksVi: StructuredLiturgyBlock[] = [
     { type: 'rubric', label: 'EPIGRAPH', lines: def.epigraphVi },
     ...def.versesVi,
   ];
+  const detectedAntEn =
+    options?.invitatoryAntiphonEn?.trim() ||
+    cloned
+      .slice(0, 3)
+      .flatMap((s) => s.blocksByLang?.en ?? [])
+      .find(
+        (b) =>
+          b.type === 'antiphon' &&
+          Boolean(b.text?.trim()) &&
+          !/Repeat\s+Invitatory/i.test(b.text ?? '')
+      )
+      ?.text?.trim() ||
+    '';
+  const psalmBlocksEn = buildEnInvitatoryPsalmBlocks(def, detectedAntEn);
 
   if (psalmIdx >= 0 && cloned[psalmIdx]) {
     const existing = cloned[psalmIdx];
@@ -487,7 +848,7 @@ export function applyInvitatoryPsalmSelectionToHourItems(
       id,
       titleByLang: {
         ...(existing.titleByLang ?? {}),
-        vi: def.titleByLang.vi,
+        ...(includeVi ? { vi: def.titleByLang.vi } : {}),
         en: def.titleByLang.en,
         fr: def.titleByLang.fr,
         es: def.titleByLang.es,
@@ -496,13 +857,14 @@ export function applyInvitatoryPsalmSelectionToHourItems(
       citation: def.citation,
       blocksByLang: {
         ...(existing.blocksByLang ?? {}),
-        vi: psalmBlocks,
+        ...(includeVi ? { vi: psalmBlocksVi } : {}),
+        ...(includeEn ? { en: psalmBlocksEn } : {}),
       },
     };
     return { sections: cloned, invitatoryPsalmSectionId: id };
   }
 
-  // Case: Giáo đầu exists without a separate Invitatory Psalm section (e.g., Sunday Week 1 Morning Prayer)
+  // Case: Giáo đầu / Introduction exists without a separate Invitatory Psalm section
   const gdSec = cloned[gdIdx];
   if (!gdSec) {
     return { sections: cloned, invitatoryPsalmSectionId: null };
@@ -513,7 +875,7 @@ export function applyInvitatoryPsalmSelectionToHourItems(
     ...gdSec,
     blocksByLang: {
       ...(gdSec.blocksByLang ?? {}),
-      vi: cleanedVi,
+      ...(includeVi ? { vi: cleanedVi } : {}),
     },
   };
 
@@ -523,7 +885,8 @@ export function applyInvitatoryPsalmSelectionToHourItems(
     titleByLang: def.titleByLang,
     citation: def.citation,
     blocksByLang: {
-      vi: psalmBlocks,
+      ...(includeVi ? { vi: psalmBlocksVi } : {}),
+      ...(includeEn ? { en: psalmBlocksEn } : {}),
     },
   };
 
@@ -805,10 +1168,20 @@ export function applyFirstHourOfDayToHourItems(params: {
   }
 
   // CASE 2: Current hour IS the first hour of the day -> full Invitatory Opening + Antiphon + Invitatory Psalm
-  // If purely English-only Morning Prayer already has its native Invitatory & Psalm intact, keep it untouched
-  if (!hasViBlocks && hasEnBlocks && activeHour === 'MORNING_PRAYER') {
-    return { sections: cloned, invitatoryPsalmSectionId: null };
-  }
+  const preHymnEnBlocks = cloned
+    .slice(0, preHymnEnd)
+    .flatMap((sec) => sec.blocksByLang?.en ?? []);
+  const detectedAntiphonEn =
+    preHymnEnBlocks
+      .find(
+        (b) =>
+          b.type === 'antiphon' &&
+          Boolean(b.text?.trim()) &&
+          !/Repeat\s+Invitatory/i.test(b.text ?? '')
+      )
+      ?.text?.trim() ||
+    invitatoryAntiphonEn?.trim() ||
+    '';
 
   const gdIdx = findGiaoDauIndex(cloned);
   if (gdIdx >= 0 && gdIdx < preHymnEnd) {
@@ -819,31 +1192,35 @@ export function applyFirstHourOfDayToHourItems(params: {
       ...existingGd,
       titleByLang: {
         ...(existingGd.titleByLang ?? {}),
-        vi: existingGd.titleByLang?.vi || 'Giáo đầu',
+        ...(hasViBlocks ? { vi: existingGd.titleByLang?.vi || 'Giáo đầu' } : {}),
         en: existingGd.titleByLang?.en || 'Invitatory',
       },
       blocksByLang: {
         ...(existingGd.blocksByLang ?? {}),
-        vi: buildInvitatoryOpeningBlocksVi(existingVi, invitatoryAntiphonVi),
-        en: buildInvitatoryOpeningBlocksEn(existingEn, invitatoryAntiphonEn),
+        ...(hasViBlocks ? { vi: buildInvitatoryOpeningBlocksVi(existingVi, invitatoryAntiphonVi) } : {}),
+        ...(hasEnBlocks ? { en: buildInvitatoryOpeningBlocksEn(existingEn, detectedAntiphonEn) } : {}),
       },
     };
   } else {
     const insertedGd: HourSectionItem = {
       id: `invitatory-opening-${activeHour.toLowerCase()}`,
       titleByLang: {
-        vi: 'Giáo đầu',
+        ...(hasViBlocks ? { vi: 'Giáo đầu' } : {}),
         en: 'Invitatory',
       },
       blocksByLang: {
-        vi: buildInvitatoryOpeningBlocksVi([], invitatoryAntiphonVi),
-        en: buildInvitatoryOpeningBlocksEn([], invitatoryAntiphonEn),
+        ...(hasViBlocks ? { vi: buildInvitatoryOpeningBlocksVi([], invitatoryAntiphonVi) } : {}),
+        ...(hasEnBlocks ? { en: buildInvitatoryOpeningBlocksEn([], detectedAntiphonEn) } : {}),
       },
     };
     cloned.unshift(insertedGd);
   }
 
-  return applyInvitatoryPsalmSelectionToHourItems(cloned, selectedPsalmId, hasViBlocks);
+  return applyInvitatoryPsalmSelectionToHourItems(cloned, selectedPsalmId, hasViBlocks || hasEnBlocks, {
+    hasViBlocks,
+    hasEnBlocks,
+    invitatoryAntiphonEn: detectedAntiphonEn,
+  });
 }
 
 

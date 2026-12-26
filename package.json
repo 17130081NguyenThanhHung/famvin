@@ -12,6 +12,7 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test src/engine/*.test.ts src/lib/*.test.ts src/services/*.test.ts src/data/*.test.ts",
     "parse:liturgy": "tsx scripts/process-kpv-liturgy.ts",
+    "parse:kml-presence": "node scripts/parse-kml-presence.mjs",
     "audit:kpv": "tsx scripts/audit-kpv-all.mjs"
   },
   "dependencies": {

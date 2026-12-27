@@ -361,7 +361,131 @@ test('4. Intercessions two-part petition splitter handles :, —, –, -, \\n, a
   assert.ok(petHtml.includes('℟.'));
 });
 
-test('5. Schema & branch guardrails — DATA_SCHEMA_VERSION is 2026.12.26.3 and BRANCH_MIGRATION_SCHEMA_VERSION remains 2026.12.17.1', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.26.3');
+test('5. Compline Nunc Dimittis (EN & VI) — all 7 days have proper separated stanzas, single Doxology, closing Antiphon, and 0 <em> tags', () => {
+  const enComplinePath = path.resolve(process.cwd(), 'public/data/kpv-book-en/compline.json');
+  const enCompline = JSON.parse(fs.readFileSync(enComplinePath, 'utf8'));
+
+  const expectedEnStanzas: string[][] = [
+    ['Lord, now you let your servant go in peace;', 'your word has been fulfilled:'],
+    [
+      'my own eyes have seen the salvation',
+      'which you have prepared in the sight of every people:',
+    ],
+    ['a light to reveal you to the nations', 'and the glory of your people Israel.'],
+  ];
+
+  for (const dayKey of ['0', '1', '2', '3', '4', '5', '6']) {
+    const day = enCompline.days[dayKey];
+    assert.ok(day, `EN compline.json must include day ${dayKey}`);
+    const nunc = day.sections.find((s: { title?: string }) =>
+      /Canticle\s+of\s+Simeon|Nunc\s+Dimittis/i.test(s.title ?? '')
+    );
+    assert.ok(nunc, `EN compline.json day ${dayKey} must include Canticle of Simeon (Nunc Dimittis)`);
+
+    // Verify raw JSON blocks have exact 3 verse stanzas (2 lines each), verbatim text, 1 Doxology, 2 Antiphons
+    const rawVerses = (nunc.blocks as StructuredLiturgyBlock[]).filter((b) => b.type === 'verse');
+    assert.equal(rawVerses.length, 3, `EN day ${dayKey} Nunc Dimittis must have exactly 3 verse stanzas`);
+    assert.deepEqual(
+      rawVerses.map((v) => v.stanza),
+      [1, 2, 3],
+      `EN day ${dayKey} Nunc Dimittis stanzas must be numbered 1, 2, 3`
+    );
+    assert.deepEqual(
+      rawVerses.map((v) => v.lines),
+      expectedEnStanzas,
+      `EN day ${dayKey} Nunc Dimittis must keep 100% verbatim lines split 2-2-2`
+    );
+
+    // Verify normalized + closed blocks preserve 3 stanzas with alternating CHOIR_1 / CHOIR_2 / CHOIR_1
+    const normalized = normalizeDisplayBlocks(nunc.blocks, nunc.title);
+    const closed = enrichPsalmCanticleClosingBlocks(normalized, {
+      sectionTitle: nunc.title,
+      sectionCitation: nunc.citation,
+      lang: 'en',
+    });
+
+    const normVerses = closed.filter((b) => b.type === 'verse');
+    assert.equal(normVerses.length, 3, `Normalized EN day ${dayKey} Nunc Dimittis must have 3 stanzas`);
+    assert.deepEqual(
+      normVerses.map((v) => v.role),
+      ['CHOIR_1', 'CHOIR_2', 'CHOIR_1'],
+      `EN day ${dayKey} Nunc Dimittis must alternate CHOIR_1 / CHOIR_2 / CHOIR_1`
+    );
+    for (const v of normVerses) {
+      assert.equal(v.lines?.length, 2, `Each EN day ${dayKey} Nunc Dimittis stanza must have 2 lines`);
+    }
+
+    // Exactly 1 Glory to the Father + opening and closing Antiphon
+    const doxologies = closed.filter(
+      (b) =>
+        b.type === 'doxology' ||
+        /Glory\s+(?:be\s+)?to\s+the\s+Father/i.test([b.text, ...(b.lines ?? [])].filter(Boolean).join(' '))
+    );
+    assert.equal(doxologies.length, 1, `EN day ${dayKey} Nunc Dimittis must have exactly 1 Glory to the Father`);
+    assert.equal(closed[0]?.type, 'antiphon', `EN day ${dayKey} Nunc Dimittis must open with Antiphon`);
+    assert.equal(closed[closed.length - 1]?.type, 'antiphon', `EN day ${dayKey} Nunc Dimittis must close with repeated Antiphon`);
+
+    // Render every stanza via React SSR SingleBlockView: 0 <em> or <i> tags and alternating choir shading
+    const renderedStanzas = normVerses.map((v) =>
+      renderToStaticMarkup(
+        React.createElement(SingleBlockView, {
+          block: v,
+          lang: 'en',
+          showRubrics: true,
+          readingLayout: 'CHOIR',
+        })
+      )
+    );
+    for (const html of renderedStanzas) {
+      assert.equal(/<em\b|<i\b/i.test(html), false, `EN day ${dayKey} Nunc Dimittis stanza must emit 0 <em>/<i> tags`);
+      assert.ok(html.includes('data-liturgy-block="stanza"'));
+    }
+    assert.ok(renderedStanzas[0].includes('data-choir-role="CHOIR_1"'));
+    assert.ok(renderedStanzas[1].includes('data-choir-role="CHOIR_2"'));
+    assert.ok(renderedStanzas[1].includes('background-color:var(--v-bg-secondary)'));
+    assert.ok(renderedStanzas[2].includes('data-choir-role="CHOIR_1"'));
+  }
+
+  // Verify VI compline.json across all 7 days keeps its 2 clean stanzas, preserves '*', and renders 0 <em> tags
+  const viComplinePath = path.resolve(process.cwd(), 'public/data/kpv-book/compline.json');
+  const viCompline = JSON.parse(fs.readFileSync(viComplinePath, 'utf8'));
+  for (const dayKey of ['0', '1', '2', '3', '4', '5', '6']) {
+    const day = viCompline.days[dayKey];
+    assert.ok(day, `VI compline.json must include day ${dayKey}`);
+    const nunc = day.sections.find((s: { title?: string }) =>
+      /Nunc\s+dimittis|Muôn\s+lạy\s+Chúa/i.test(s.title ?? '')
+    );
+    assert.ok(nunc, `VI compline.json day ${dayKey} must include Nunc Dimittis`);
+
+    const verses = (nunc.blocks as StructuredLiturgyBlock[]).filter((b) => b.type === 'verse');
+    assert.equal(verses.length, 2, `VI day ${dayKey} Nunc Dimittis must keep 2 separated stanzas`);
+    assert.deepEqual(
+      verses.map((v) => v.role),
+      ['CHOIR_1', 'CHOIR_2']
+    );
+    assert.ok(
+      verses[1].lines?.some((ln) => ln.includes('*')),
+      `VI day ${dayKey} Nunc Dimittis stanza 2 must preserve liturgical pause '*'`
+    );
+    for (const blk of nunc.blocks as StructuredLiturgyBlock[]) {
+      const html = renderToStaticMarkup(
+        React.createElement(SingleBlockView, {
+          block: blk,
+          lang: 'vi',
+          showRubrics: true,
+          readingLayout: 'CHOIR',
+        })
+      );
+      assert.equal(
+        /<em\b|<i\b/i.test(html),
+        false,
+        `VI day ${dayKey} Nunc Dimittis block must emit 0 <em>/<i> tags from '*'`
+      );
+    }
+  }
+});
+
+test('6. Schema & branch guardrails — DATA_SCHEMA_VERSION is 2026.12.27.1 and BRANCH_MIGRATION_SCHEMA_VERSION remains 2026.12.17.1', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.27.1');
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 });

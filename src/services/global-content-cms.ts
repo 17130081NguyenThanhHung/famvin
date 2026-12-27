@@ -102,6 +102,7 @@ const GENERAL_NAV_KEYS = new Set([
   'brandTitle',
   'brandMotto',
   'footerSubtitle',
+  'footerCreditsLink',
   'navLiturgy',
   'navHeritage',
   'navPrayers',

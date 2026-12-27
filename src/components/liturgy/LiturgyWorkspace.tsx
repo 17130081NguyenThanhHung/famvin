@@ -155,7 +155,6 @@ import {
 import {
   ensureUniqueHourSectionIds,
   getEnglishKpvUnavailableNotice,
-  loadKpvEnIndex,
   mergeBilingualViAndEnHourSections,
   mergeCmsProperOverridesIntoBaseSections,
   parseLocalDateParts,
@@ -310,7 +309,6 @@ export function LiturgyWorkspace({
     loading: boolean;
     error: string | null;
   }>({ key: '', data: null, loading: false, error: null });
-  const [enCopyrightNotice, setEnCopyrightNotice] = useState<string | null>(null);
   const [verbatimRetryNonce, setVerbatimRetryNonce] = useState(0);
   const [invitatoryPsalm, setInvitatoryPsalm] = useState<InvitatoryPsalmId>('94');
   const [invitatoryManualChoice, setInvitatoryManualChoice] = useState<InvitatoryPsalmId | null>(null);
@@ -1101,23 +1099,6 @@ export function LiturgyWorkspace({
     activeOption?.title,
     isViewingFirstVespers,
   ]);
-
-  useEffect(() => {
-    if (!needsEnglishKpv || enCopyrightNotice) return;
-    let active = true;
-    loadKpvEnIndex()
-      .then((index) => {
-        if (active && typeof index.copyrightNotice === 'string' && index.copyrightNotice.trim()) {
-          setEnCopyrightNotice(index.copyrightNotice.trim());
-        }
-      })
-      .catch(() => {
-        // Non-fatal: omit footer if English index metadata cannot be read
-      });
-    return () => {
-      active = false;
-    };
-  }, [needsEnglishKpv, enCopyrightNotice]);
 
   useEffect(() => {
     setSelectedCollectVariants({});
@@ -3573,15 +3554,6 @@ export function LiturgyWorkspace({
                 );
               })}
             </div>
-            )}
-            {needsEnglishKpv && hasEnglishKpvHour && enCopyrightNotice && (
-              <footer
-                data-testid="en-icel-copyright-footer"
-                className="mt-8 pt-4 border-t text-xs leading-relaxed opacity-75"
-                style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}
-              >
-                {enCopyrightNotice}
-              </footer>
             )}
           </>
         ) : (

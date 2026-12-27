@@ -11,6 +11,7 @@ import {
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { AutoUpdateToast } from './components/common/AutoUpdateToast';
 import { CopyLinkToast } from './components/common/CopyLinkToast';
+import { CreditsCopyrightModal } from './components/common/CreditsCopyrightModal';
 import { HeaderLanguageSwitcher } from './components/common/HeaderLanguageSwitcher';
 import { OfflineBanner } from './components/common/PWAInstallControl';
 import { NotificationToastBanner } from './components/common/NotificationToastBanner';
@@ -144,6 +145,7 @@ function VincentianShell() {
     return 'LITURGY';
   });
   const [distractionFree, setDistractionFree] = useState(false);
+  const [creditsModalOpen, setCreditsModalOpen] = useState(false);
   const [adminLoginModalOpen, setAdminLoginModalOpen] = useState(false);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
   const [pathnameTick, setPathnameTick] = useState(0);
@@ -1250,9 +1252,20 @@ function VincentianShell() {
                   </p>
                 </div>
               </div>
-              <p className="text-xs text-center sm:text-right" style={{ color: 'var(--v-text-muted)' }}>
-                {t('footerSubtitle', prefs.primaryLanguage)}
-              </p>
+              <div className="flex flex-col sm:items-end items-center gap-1 text-center sm:text-right">
+                <p className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
+                  {t('footerSubtitle', prefs.primaryLanguage)}
+                </p>
+                <button
+                  type="button"
+                  data-testid="footer-credits-copyright-btn"
+                  aria-haspopup="dialog"
+                  onClick={() => setCreditsModalOpen(true)}
+                  className="text-xs text-[var(--v-text-muted)] hover:text-[var(--v-text-primary)] underline-offset-4 hover:underline transition-colors cursor-pointer"
+                >
+                  {t('footerCreditsLink', prefs.primaryLanguage)}
+                </button>
+              </div>
             </div>
           </footer>
 
@@ -1322,6 +1335,11 @@ function VincentianShell() {
         onLogout={logoutAdmin}
         busy={cloudSyncStatus === 'syncing'}
         errorMessage={cloudSyncStatus === 'error' ? cloudSyncMessage : null}
+      />
+      <CreditsCopyrightModal
+        open={creditsModalOpen}
+        onClose={() => setCreditsModalOpen(false)}
+        lang={prefs.primaryLanguage}
       />
       <NotificationToastBanner onOpenTarget={openNotificationTarget} />
       <AutoUpdateToast />

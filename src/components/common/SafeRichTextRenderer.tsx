@@ -17,6 +17,7 @@ function isLiturgicalRedColor(color?: string): boolean {
   return (
     norm === '#991b1b' ||
     norm === '#8b1e1e' ||
+    norm === '#8b1e24' ||
     norm === '#b91c1c' ||
     norm === '#dc2626' ||
     norm === 'var(--v-rubric)'
@@ -67,7 +68,7 @@ function renderAstNode(
       );
     case 'em':
       return (
-        <em key={key} className="italic" style={inlineStyle}>
+        <em key={key} className="italic font-normal" style={inlineStyle}>
           {children}
         </em>
       );
@@ -105,7 +106,7 @@ function renderAstNode(
       );
     case 'li':
       return (
-        <li key={key} className="leading-relaxed" style={inlineStyle}>
+        <li key={key} className="leading-[var(--v-reader-lh)]" style={inlineStyle}>
           {children}
         </li>
       );
@@ -113,7 +114,7 @@ function renderAstNode(
       return (
         <blockquote
           key={key}
-          className="my-3 rounded-r-xl border-l-4 px-4 py-3 italic leading-relaxed"
+          className="my-3 rounded-r-xl border-l-4 px-4 py-3 italic font-normal leading-[var(--v-reader-lh)]"
           style={{
             borderLeftColor: 'var(--v-accent)',
             backgroundColor: 'var(--v-bg-secondary)',
@@ -125,14 +126,14 @@ function renderAstNode(
       );
     case 'div':
       return (
-        <div key={key} className="leading-relaxed" style={inlineStyle}>
+        <div key={key} className="leading-[var(--v-reader-lh)]" style={inlineStyle}>
           {children}
         </div>
       );
     case 'p':
     default:
       return (
-        <p key={key} className="leading-relaxed" style={inlineStyle}>
+        <p key={key} className="leading-[var(--v-reader-lh)]" style={inlineStyle}>
           {children}
         </p>
       );

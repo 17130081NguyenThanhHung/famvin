@@ -55,7 +55,7 @@ export function OurFatherSectionBlock({
       <div className="flex flex-wrap items-baseline justify-between gap-2.5">
         <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           <h3
-            className="font-reader-subheading font-semibold uppercase tracking-wide"
+            className="font-reader-subheading"
             style={{ color: 'var(--v-rubric)' }}
           >
             {content.heading}
@@ -107,7 +107,7 @@ export function OurFatherSectionBlock({
             {content.stanzas.map((lines, stanzaIdx) => (
               <div
                 key={stanzaIdx}
-                className="font-reader leading-relaxed space-y-0.5"
+                className="font-reader leading-[var(--v-reader-lh)] space-y-0.5"
                 style={{ color: 'var(--v-text-primary)' }}
               >
                 {lines.map((line, lineIdx) => (
@@ -126,7 +126,7 @@ export function OurFatherSectionBlock({
               {secondaryContent.stanzas.map((lines, stanzaIdx) => (
                 <div
                   key={stanzaIdx}
-                  className="font-reader leading-relaxed space-y-0.5"
+                  className="font-reader leading-[var(--v-reader-lh)] space-y-0.5"
                   style={{ color: 'var(--v-text-primary)' }}
                 >
                   {lines.map((line, lineIdx) => (
@@ -177,7 +177,7 @@ export function ClosingRiteSectionBlock({
       style={{ borderColor: 'var(--v-border)' }}
     >
       <h3
-        className="font-reader-subheading font-semibold uppercase tracking-wide"
+        className="font-reader-subheading"
         style={{ color: 'var(--v-rubric)' }}
       >
         {content.heading}
@@ -257,7 +257,7 @@ export function ClosingRiteSectionBlock({
                 {line.speakerLabel}
               </span>
               <p
-                className="font-reader m-0 leading-relaxed"
+                className="font-reader m-0 leading-[var(--v-reader-lh)]"
                 style={{ color: 'var(--v-text-primary)' }}
               >
                 <CadenceText text={line.text} />
@@ -282,7 +282,7 @@ export function ClosingRiteSectionBlock({
                   {line.speakerLabel}
                 </span>
                 <p
-                  className="font-reader m-0 leading-relaxed"
+                  className="font-reader m-0 leading-[var(--v-reader-lh)]"
                   style={{ color: 'var(--v-text-primary)' }}
                 >
                   <CadenceText text={line.text} />

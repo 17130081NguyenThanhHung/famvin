@@ -1,12 +1,22 @@
+import {
+  DATA_SCHEMA_VERSION,
+  needsDataSchemaUpgrade,
+} from './data-schema-version';
+
 export const MIN_PRAYER_FONT_SIZE_PX = 10;
 export const MAX_PRAYER_FONT_SIZE_PX = 28;
 export const PRAYER_FONT_SIZE_STEP_PX = 0.5;
 export const DEFAULT_PRAYER_FONT_SIZE_PX = 18;
+export const DEFAULT_MOBILE_PRAYER_FONT_SIZE_PX = 17;
 
 export const MIN_PRAYER_LINE_HEIGHT = 1.4;
 export const MAX_PRAYER_LINE_HEIGHT = 2.2;
-export const DEFAULT_PRAYER_LINE_HEIGHT = 1.78;
-export const DEFAULT_PRAYER_FONT_SLUG = 'eb-garamond';
+export const DEFAULT_PRAYER_LINE_HEIGHT = 1.75;
+export const DEFAULT_PRAYER_FONT_SLUG = 'lora';
+export const DEFAULT_PRAYER_FONT_FAMILY = '"Lora", Georgia, serif';
+
+export const DEFAULT_LIGHT_TEXT_PRIMARY = '#1f1d1a';
+export const DEFAULT_LIGHT_RUBRIC_COLOR = '#8b1e24';
 
 export const PRAYER_FONT_SCALE_RATIOS = {
   title: 1.35,
@@ -53,6 +63,28 @@ export function computeProportionalPrayerSizes(baseFontSizePx: number): Proporti
     notePx: Number((bodyPx * PRAYER_FONT_SCALE_RATIOS.note).toFixed(2)),
     tagPx: Number((bodyPx * PRAYER_FONT_SCALE_RATIOS.tag).toFixed(2)),
   };
+}
+
+/**
+ * One-time gentle font migration during schema upgrade:
+ * Returning users who previously had the old default `eb-garamond` stored under
+ * a `branchSchemaVersion` older than `DATA_SCHEMA_VERSION` are upgraded once to `lora`.
+ * Users who explicitly pick `eb-garamond` on the current schema version keep their choice.
+ */
+export function resolveMigratedFontSlug(input: {
+  savedFontSlug?: string | null;
+  savedSchemaVersion?: string | null;
+  targetSchemaVersion?: string;
+}): { fontSlug: string; migratedToLora: boolean } {
+  const rawSlug = typeof input.savedFontSlug === 'string' ? input.savedFontSlug.trim() : '';
+  if (!rawSlug) {
+    return { fontSlug: DEFAULT_PRAYER_FONT_SLUG, migratedToLora: false };
+  }
+  const targetSchema = input.targetSchemaVersion ?? DATA_SCHEMA_VERSION;
+  if (rawSlug === 'eb-garamond' && needsDataSchemaUpgrade(input.savedSchemaVersion, targetSchema)) {
+    return { fontSlug: DEFAULT_PRAYER_FONT_SLUG, migratedToLora: true };
+  }
+  return { fontSlug: rawSlug, migratedToLora: false };
 }
 
 export function getDefaultTypographyPatch() {

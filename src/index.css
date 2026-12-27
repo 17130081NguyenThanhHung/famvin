@@ -5,19 +5,25 @@
   --v-bg-primary: #FBF9F5;
   --v-bg-secondary: #F2ECE1;
   --v-bg-elevated: #FFFFFF;
-  --v-text-primary: #1C1917;
+  --v-text-primary: #1f1d1a;
   --v-text-muted: #57534E;
-  --v-rubric: #9F1239;
+  --v-rubric: #8b1e24;
   --v-border: #E5DDD0;
   --v-accent: #15803D;
   --v-accent-soft: rgba(21, 128, 61, 0.1);
   --v-accent-contrast: #FFFFFF;
-  --v-reader-font: "EB Garamond", Georgia, serif;
-  --v-display-font: "Cormorant Garamond", "EB Garamond", Georgia, serif;
-  --v-ui-font: "Be Vietnam Pro", "Plus Jakarta Sans", system-ui, sans-serif;
+  --v-reader-font: "Lora", Georgia, serif;
+  --v-display-font: "Lora", Georgia, serif;
+  --v-ui-font: "Inter", "Be Vietnam Pro", system-ui, sans-serif;
   --prayer-font-size: 18px;
-  --v-reader-size: var(--prayer-font-size);
-  --v-reader-lh: 1.78;
+  --v-reader-size: calc(var(--prayer-font-size) - 1px);
+  --v-reader-lh: 1.75;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --v-reader-size: var(--prayer-font-size);
+  }
 }
 
 @layer base {
@@ -49,35 +55,39 @@
 
 .font-reader {
   font-family: var(--v-reader-font);
-  font-size: var(--prayer-font-size);
+  font-size: var(--v-reader-size);
   line-height: var(--v-reader-lh);
 }
 
 .font-reader-title {
   font-family: var(--v-display-font);
-  font-size: calc(var(--prayer-font-size) * 1.35);
+  font-size: calc(var(--v-reader-size) * 1.35);
   line-height: 1.25;
 }
 
 .font-reader-subheading {
-  font-family: var(--v-display-font);
-  font-size: calc(var(--prayer-font-size) * 1.12);
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: calc(var(--v-reader-size) * 0.95);
   line-height: 1.35;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--v-rubric);
 }
 
 .font-reader-rubric {
   font-family: var(--v-reader-font);
-  font-size: calc(var(--prayer-font-size) * 0.88);
+  font-size: calc(var(--v-reader-size) * 0.88);
   line-height: var(--v-reader-lh);
 }
 
 .font-reader-tag {
-  font-size: calc(var(--prayer-font-size) * 0.78);
+  font-size: calc(var(--v-reader-size) * 0.78);
   line-height: 1.35;
 }
 
 .font-reader-note {
-  font-size: calc(var(--prayer-font-size) * 0.82);
+  font-size: calc(var(--v-reader-size) * 0.82);
   line-height: 1.45;
 }
 

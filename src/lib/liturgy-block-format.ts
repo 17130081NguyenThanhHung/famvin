@@ -1027,7 +1027,20 @@ function normalizePsalmAndCanticleStanzaBlocks(
   if (GOSPEL_CANTICLE_ANTIPHON_SECTION_RE.test(sectionTitle.trim())) return blocks;
 
   const isCanticle = CANTICLE_SECTION_TITLE_RE.test(sectionTitle.trim());
+  const isDan35788 = /(?:Đn|Dn)\s*3\s*,\s*57\s*[-–—]\s*88/i.test(sectionTitle.trim());
   const hasAnyVerse = blocks.some((b) => b.type === 'verse' && b.label !== 'PETITION');
+  const hasDan35788Merged8Line =
+    isDan35788 &&
+    blocks.some((b) => {
+      if (b.type !== 'verse' || b.label === 'PETITION') return false;
+      const lines =
+        b.lines && b.lines.length > 0
+          ? b.lines
+          : b.text
+            ? b.text.split(/\r?\n/)
+            : [];
+      return lines.filter((ln) => ln.trim().length > 0).length === 8;
+    });
 
   // Identify closing boundary (doxology or closing antiphon after body) so trailing Psalm Prayers stay paragraphs
   let closingBoundaryIdx = blocks.length;
@@ -1091,10 +1104,26 @@ function normalizePsalmAndCanticleStanzaBlocks(
         )
         .filter((ln) => ln.trim().length > 0);
 
+      // Defensive guard: if any Tc Đn 3,57-88.56 stanza slips in with 8 merged lines,
+      // split it into two 4-line stanzas and re-alternate CHOIR_1 / CHOIR_2 cleanly.
+      if (isDan35788 && cleanedLines.length === 8) {
+        for (let offset = 0; offset < 8; offset += 4) {
+          stanzaCounter += 1;
+          seenVerseInUnit = true;
+          out.push({
+            ...block,
+            role: stanzaCounter % 2 === 1 ? 'CHOIR_1' : 'CHOIR_2',
+            stanza: stanzaCounter,
+            lines: cleanedLines.slice(offset, offset + 4),
+          });
+        }
+        continue;
+      }
+
       stanzaCounter += 1;
       seenVerseInUnit = true;
       const role =
-        block.role === 'CHOIR_1' || block.role === 'CHOIR_2'
+        !hasDan35788Merged8Line && (block.role === 'CHOIR_1' || block.role === 'CHOIR_2')
           ? block.role
           : stanzaCounter % 2 === 1
             ? 'CHOIR_1'
@@ -1103,7 +1132,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
       out.push({
         ...block,
         role,
-        stanza: block.stanza ?? stanzaCounter,
+        stanza: hasDan35788Merged8Line ? stanzaCounter : block.stanza ?? stanzaCounter,
         lines: cleanedLines.length > 0 ? cleanedLines : block.lines,
       });
       continue;

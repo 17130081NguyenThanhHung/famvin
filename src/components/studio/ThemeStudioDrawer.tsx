@@ -21,6 +21,7 @@ import {
   MAX_PRAYER_FONT_SIZE_PX,
   MIN_PRAYER_FONT_SIZE_PX,
   PRAYER_FONT_SIZE_STEP_PX,
+  clampPrayerFontSizePx,
   formatPrayerFontSizePx,
 } from '../../services/typography-preferences';
 import {
@@ -273,7 +274,7 @@ export function ThemeStudioDrawer() {
             </div>
 
             <div>
-              <div className="flex justify-between text-xs mb-1 tabular-nums">
+              <div className="flex justify-between text-xs mb-1.5 tabular-nums">
                 <label htmlFor="studio-font-size">
                   {uiLabel(lang, 'studioFontSize')}: {formatPrayerFontSizePx(prefs.fontSizePx)}
                 </label>
@@ -281,16 +282,56 @@ export function ThemeStudioDrawer() {
                   {MIN_PRAYER_FONT_SIZE_PX}px – {MAX_PRAYER_FONT_SIZE_PX}px
                 </span>
               </div>
-              <input
-                id="studio-font-size"
-                type="range"
-                min={MIN_PRAYER_FONT_SIZE_PX}
-                max={MAX_PRAYER_FONT_SIZE_PX}
-                step={PRAYER_FONT_SIZE_STEP_PX}
-                value={prefs.fontSizePx}
-                onChange={(e) => updatePrefs({ fontSizePx: Number(e.target.value) })}
-                className="w-full"
-              />
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="font-size-decrease-btn"
+                  disabled={prefs.fontSizePx <= MIN_PRAYER_FONT_SIZE_PX}
+                  onClick={() =>
+                    updatePrefs({
+                      fontSizePx: clampPrayerFontSizePx(prefs.fontSizePx - 1),
+                    })
+                  }
+                  aria-label={uiLabel(lang, 'fabDecreaseFont')}
+                  className="shrink-0 min-h-[38px] min-w-[42px] px-2.5 rounded-lg border text-xs font-semibold tabular-nums transition-colors hover:opacity-85 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  A-
+                </button>
+                <input
+                  id="studio-font-size"
+                  type="range"
+                  min={MIN_PRAYER_FONT_SIZE_PX}
+                  max={MAX_PRAYER_FONT_SIZE_PX}
+                  step={PRAYER_FONT_SIZE_STEP_PX}
+                  value={prefs.fontSizePx}
+                  onChange={(e) => updatePrefs({ fontSizePx: Number(e.target.value) })}
+                  className="flex-1 min-w-0"
+                />
+                <button
+                  type="button"
+                  data-testid="font-size-increase-btn"
+                  disabled={prefs.fontSizePx >= MAX_PRAYER_FONT_SIZE_PX}
+                  onClick={() =>
+                    updatePrefs({
+                      fontSizePx: clampPrayerFontSizePx(prefs.fontSizePx + 1),
+                    })
+                  }
+                  aria-label={uiLabel(lang, 'fabIncreaseFont')}
+                  className="shrink-0 min-h-[38px] min-w-[42px] px-2.5 rounded-lg border text-sm font-semibold tabular-nums transition-colors hover:opacity-85 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  A+
+                </button>
+              </div>
             </div>
 
             <div>

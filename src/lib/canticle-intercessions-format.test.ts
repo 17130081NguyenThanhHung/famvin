@@ -485,7 +485,7 @@ test('5. Compline Nunc Dimittis (EN & VI) — all 7 days have proper separated s
   }
 });
 
-test('6. Schema & branch guardrails — DATA_SCHEMA_VERSION is 2026.12.27.1 and BRANCH_MIGRATION_SCHEMA_VERSION remains 2026.12.17.1', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.27.1');
+test('6. Schema & branch guardrails — DATA_SCHEMA_VERSION is 2026.12.27.3 and BRANCH_MIGRATION_SCHEMA_VERSION remains 2026.12.17.1', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.27.3');
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 });

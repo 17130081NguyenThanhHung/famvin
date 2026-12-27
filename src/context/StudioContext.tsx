@@ -9,12 +9,16 @@ import {
   isRouteLangSegment,
 } from '../services/app-router';
 import {
+  DEFAULT_LIGHT_RUBRIC_COLOR,
+  DEFAULT_LIGHT_TEXT_PRIMARY,
+  DEFAULT_PRAYER_FONT_FAMILY,
   DEFAULT_PRAYER_FONT_SIZE_PX,
   DEFAULT_PRAYER_FONT_SLUG,
   DEFAULT_PRAYER_LINE_HEIGHT,
   clampPrayerFontSizePx,
   clampPrayerLineHeight,
   getDefaultTypographyPatch,
+  resolveMigratedFontSlug,
 } from '../services/typography-preferences';
 import {
   DATA_SCHEMA_VERSION,
@@ -71,14 +75,14 @@ interface ThemePalette {
   isDark: boolean;
 }
 
-const THEME_PALETTES: Record<StudioPreferences['themePresetSlug'], ThemePalette> = {
+export const THEME_PALETTES: Record<StudioPreferences['themePresetSlug'], ThemePalette> = {
   'pure-light': {
     bgPrimary: '#FFFFFF',
     bgSecondary: '#F6F6F4',
     bgElevated: '#FFFFFF',
-    textPrimary: '#141413',
+    textPrimary: DEFAULT_LIGHT_TEXT_PRIMARY,
     textMuted: '#57534E',
-    rubric: '#A61B29',
+    rubric: DEFAULT_LIGHT_RUBRIC_COLOR,
     border: '#E7E5E4',
     isDark: false,
   },
@@ -86,9 +90,9 @@ const THEME_PALETTES: Record<StudioPreferences['themePresetSlug'], ThemePalette>
     bgPrimary: '#FBF9F5',
     bgSecondary: '#F2ECE1',
     bgElevated: '#FFFDF9',
-    textPrimary: '#1C1917',
+    textPrimary: DEFAULT_LIGHT_TEXT_PRIMARY,
     textMuted: '#57534E',
-    rubric: '#9F1239',
+    rubric: DEFAULT_LIGHT_RUBRIC_COLOR,
     border: '#E5DDD0',
     isDark: false,
   },
@@ -165,16 +169,23 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
           savedBranchSchemaVersion: parsed.branchSchemaVersion,
           validBranchCodes,
         });
+        const resolvedFont = resolveMigratedFontSlug({
+          savedFontSlug: parsed.fontSlug,
+          savedSchemaVersion: parsed.branchSchemaVersion,
+          targetSchemaVersion: DATA_SCHEMA_VERSION,
+        });
         const nextPrefs: StudioPreferences = {
           ...DEFAULT_PREFERENCES,
           ...parsed,
           branchCode: resolvedBranch.branchCode,
           primaryLanguage: urlLang,
+          fontSlug: resolvedFont.fontSlug,
           fontSizePx: clampPrayerFontSizePx(parsed.fontSizePx ?? DEFAULT_PREFERENCES.fontSizePx),
           lineHeight: clampPrayerLineHeight(parsed.lineHeight ?? DEFAULT_PREFERENCES.lineHeight),
         };
         if (
           resolvedBranch.migratedToDefault ||
+          resolvedFont.migratedToLora ||
           parsed.branchSchemaVersion !== DATA_SCHEMA_VERSION
         ) {
           try {
@@ -245,7 +256,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const activeAccent = accentTable[effectiveColor] ?? accentTable.GREEN;
 
   const fontRecord = cms.customFonts.find((f) => f.slug === prefs.fontSlug) ?? cms.customFonts[0];
-  const fontFamily = fontRecord?.fontFamily ?? '"EB Garamond", Georgia, serif';
+  const fontFamily = fontRecord?.fontFamily ?? DEFAULT_PRAYER_FONT_FAMILY;
   const effectiveFontSize = clampPrayerFontSizePx(prefs.fontSizePx);
 
   useEffect(() => {
@@ -268,7 +279,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     root.style.setProperty('--v-accent-contrast', palette.isDark ? '#141312' : '#FFFFFF');
     root.style.setProperty('--v-reader-font', fontFamily);
     root.style.setProperty('--prayer-font-size', `${effectiveFontSize}px`);
-    root.style.setProperty('--v-reader-size', `${effectiveFontSize}px`);
+    root.style.removeProperty('--v-reader-size');
     root.style.setProperty('--v-reader-lh', String(prefs.lineHeight));
 
     // Update theme-color meta tag for PWA chrome

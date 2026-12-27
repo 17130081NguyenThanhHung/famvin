@@ -135,9 +135,9 @@ const PREVIEW_THEMES = {
     '--v-bg-primary': '#FBF9F5',
     '--v-bg-secondary': '#F2ECE1',
     '--v-bg-elevated': '#FFFFFF',
-    '--v-text-primary': '#1C1917',
+    '--v-text-primary': '#1f1d1a',
     '--v-text-muted': '#57534E',
-    '--v-rubric': '#9F1239',
+    '--v-rubric': '#8b1e24',
     '--v-border': '#E5DDD0',
   } as React.CSSProperties,
   softDark: {

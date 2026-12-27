@@ -21,15 +21,15 @@ export const INITIAL_LANGUAGES: LanguageItem[] = [
 
 export const INITIAL_CUSTOM_FONTS: CustomFontConfig[] = [
   {
-    slug: 'eb-garamond',
-    displayName: 'EB Garamond (Serif Cổ điển)',
-    fontFamily: '"EB Garamond", Georgia, serif',
-    category: 'SERIF',
-  },
-  {
     slug: 'lora',
     displayName: 'Lora (Serif Sách lễ)',
     fontFamily: '"Lora", Georgia, serif',
+    category: 'SERIF',
+  },
+  {
+    slug: 'eb-garamond',
+    displayName: 'EB Garamond (Serif Cổ điển)',
+    fontFamily: '"EB Garamond", Georgia, serif',
     category: 'SERIF',
   },
   {

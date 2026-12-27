@@ -1074,7 +1074,7 @@
                 "lines": [
                   "Chúc tụng Chúa đi, nào mưa sương tất cả,",
                   "chúc tụng Chúa đi, mọi luồng gió cơn dông, *",
-                  "chúc tụng Chúa đi, sức nóng với lửa hồng,",
+                  "Chúc tụng Chúa đi, sức nóng với lửa hồng,",
                   "chúc tụng Chúa đi, trời nồng và khí lạnh."
                 ]
               },
@@ -1084,7 +1084,7 @@
                 "stanza": 4,
                 "lines": [
                   "Chúc tụng Chúa đi, nào sương đọng mưa tuôn,",
-                  "chúc tụng Chúa đi, kìa thời đông tiết giá. *",
+                  "chúc tụng Chúa đi, kìa thời đông tiết giá, *",
                   "Chúc tụng Chúa đi, này băng phủ tuyết rơi,",
                   "chúc tụng Chúa đi, hỡi đêm ngày đắp đổi."
                 ]
@@ -1096,7 +1096,7 @@
                 "lines": [
                   "Chúc tụng Chúa đi, ánh sáng và bóng tối,",
                   "chúc tụng Chúa đi, chớp giật với mây trôi, *",
-                  "chúc tụng Chúa đi, tất cả mười phương đất,",
+                  "Chúc tụng Chúa đi, tất cả mười phương đất,",
                   "muôn ngàn đời, hãy ca tụng suy tôn."
                 ]
               },
@@ -1107,7 +1107,7 @@
                 "lines": [
                   "Chúc tụng Chúa đi, này đồi xanh núi biếc,",
                   "chúc tụng Chúa đi, kìa hoa lá cỏ cây, *",
-                  "chúc tụng Chúa đi, hỡi suối nước tràn đầy,",
+                  "Chúc tụng Chúa đi, hỡi suối nước tràn đầy,",
                   "chúc tụng Chúa đi, nào sông sâu biển cả."
                 ]
               },
@@ -1116,9 +1116,9 @@
                 "role": "CHOIR_1",
                 "stanza": 7,
                 "lines": [
-                  "Chúc tụng Chúa đi, kình ngư cùng thủy tộc,",
+                  "Chúc tụng Chúa đi, kình ngư cùng thuỷ tộc,",
                   "chúc tụng Chúa đi, hết mọi loài chim chóc, *",
-                  "chúc tụng Chúa đi, gia súc lẫn thú rừng,",
+                  "Chúc tụng Chúa đi, gia súc lẫn thú rừng,",
                   "muôn ngàn đời, hãy ca tụng suy tôn."
                 ]
               },
@@ -1128,8 +1128,8 @@
                 "stanza": 8,
                 "lines": [
                   "Chúc tụng Chúa đi, hỡi phàm nhân dương thế,",
-                  "chúc tụng Chúa đi, dòng dõi Ítraen, *",
-                  "chúc tụng Chúa đi, tư tế phụng thờ Chúa,",
+                  "chúc tụng Chúa đi, dòng dõi Ít-ra-en, *",
+                  "Chúc tụng Chúa đi, tư tế phụng thờ Chúa,",
                   "chúc tụng Chúa đi, tôi tớ phục vụ Người."
                 ]
               },
@@ -1140,8 +1140,8 @@
                 "lines": [
                   "Chúc tụng Chúa đi, hồn thiêng hàng công chính,",
                   "chúc tụng Chúa đi, người thánh kẻ khiêm nhường. *",
-                  "Chúc tụng Chúa đi, này Khanania,",
-                  "Adaria và Misaen hỡi,",
+                  "Chúc tụng Chúa đi, này Kha-na-ni-a,",
+                  "A-da-ri-a và Mi-sa-en hỡi,",
                   "muôn ngàn đời, hãy ca tụng suy tôn."
                 ]
               },
@@ -1162,9 +1162,7 @@
                 "lines": [
                   "Lạy Chúa,",
                   "chúc tụng Chúa trên cõi trời cao thẳm, *",
-                  "muôn ngàn đời, xin ca tụng suy tôn.",
-                  "(Chú ý: không đọc kinh \"Vinh danh\" cuối thánh ca",
-                  "này.)"
+                  "muôn ngàn đời, xin ca tụng suy tôn."
                 ]
               }
             ],

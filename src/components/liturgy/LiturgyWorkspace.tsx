@@ -41,6 +41,7 @@ import {
 } from '../../services/liturgical-bookmarks';
 import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
 import {
+  isPsalmOrCanticleTitle,
   isScriptureReadingTitle,
   normalizeHourSectionItemReadings,
   realignHourSectionItemAntiphons,
@@ -3303,11 +3304,28 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                 const isBookmarked = bookmarkedIdSet.has(bookmarkId);
                 const hourContextLabel = getHourLabel(currentHour, lang);
 
+                const prevSection = sectionIdx > 0 ? displayedHourSections[sectionIdx - 1] : null;
+                const currentCanonicalTitle = section.titleByLang?.vi ?? sectionTitle;
+                const prevCanonicalTitle = prevSection
+                  ? (prevSection.titleByLang?.vi ??
+                      pickLocalized(prevSection.titleByLang, lang) ??
+                      prevSection.id)
+                  : '';
+                const showPsalmodyDivider =
+                  sectionIdx > 0 &&
+                  (isPsalmOrCanticleTitle(currentCanonicalTitle) ||
+                    isPsalmOrCanticleTitle(prevCanonicalTitle));
+
                 return (
                   <section
                     key={section.id}
                     id={`hour-section-${section.id}`}
-                    className="space-y-3 scroll-mt-24"
+                    data-psalmody-divider={showPsalmodyDivider ? 'true' : undefined}
+                    className={
+                      showPsalmodyDivider
+                        ? 'space-y-3 scroll-mt-24 pt-7 mt-2 border-t border-[var(--v-border)]/70'
+                        : 'space-y-3 scroll-mt-24'
+                    }
                   >
                     {isInvitatoryPsalmSection && (
                       <InvitatoryPsalmSelector
@@ -3361,7 +3379,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                           {isMagnificatSection ? (
                             <div className="min-w-0 flex-1">
                               <h3
-                                className="font-reader-subheading font-semibold uppercase tracking-wide flex items-start gap-1.5 leading-snug"
+                                className="font-reader-subheading flex items-start gap-1.5 leading-snug"
                                 style={{ color: 'var(--v-rubric)' }}
                                 data-testid="magnificat-section-heading"
                               >
@@ -3384,7 +3402,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                             </div>
                           ) : (
                             <h3
-                              className={`font-reader-subheading font-semibold${isReadingSection ? ' shrink-0' : ''}`}
+                              className={`font-reader-subheading${isReadingSection ? ' shrink-0' : ''}`}
                               style={{ color: 'var(--v-rubric)' }}
                             >
                               {sectionTitle}
@@ -3752,7 +3770,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3
-                        className="font-reader-subheading font-semibold"
+                        className="font-reader-subheading"
                         style={{ color: 'var(--v-rubric)' }}
                       >
                         {label}
@@ -3906,7 +3924,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                         >
                           <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <h4
-                              className="font-reader-subheading font-semibold"
+                              className="font-reader-subheading"
                               style={{ color: 'var(--v-rubric)' }}
                             >
                               {part.label}
@@ -3927,7 +3945,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                           )}
                           {part.lines && part.lines.length > 0 && (
                             <div
-                              className="font-reader leading-relaxed space-y-1 pl-4 border-l-2"
+                              className="font-reader leading-[var(--v-reader-lh)] space-y-1 pl-4 border-l-2"
                               style={{ borderColor: 'var(--v-accent)' }}
                             >
                               {part.lines.map((ln, lIdx) => (
@@ -3936,7 +3954,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                             </div>
                           )}
                           {part.paragraphs && part.paragraphs.length > 0 && (
-                            <div className="space-y-2.5 font-reader leading-relaxed">
+                            <div className="space-y-2.5 font-reader leading-[var(--v-reader-lh)]">
                               {part.paragraphs.map((p, pIdx) => (
                                 <p key={pIdx}>{p}</p>
                               ))}

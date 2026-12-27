@@ -80,7 +80,7 @@ function SafeInlineText({
         }
         if (run.italic) {
           return (
-            <em key={idx} className="italic">
+            <em key={idx} className="italic font-normal">
               {run.text}
             </em>
           );
@@ -95,15 +95,63 @@ function SafeInlineText({
  * Centered bold liturgical crimson (#8b1e24) Roman numeral psalm division header
  * (`I`, `II`, `III`, etc.) displayed on its own line immediately above each division's `ĐC:` box.
  */
-function RomanDivisionHeading({ numeral }: { numeral: string }) {
+function RomanDivisionHeading({
+  numeral,
+  withUnitDividerTop = false,
+}: {
+  numeral: string;
+  withUnitDividerTop?: boolean;
+}) {
   return (
     <div
       data-liturgy-block="roman-division"
-      className="mt-5 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[#8b1e24] dark:text-[var(--v-rubric)]"
+      data-liturgy-unit-divider={withUnitDividerTop ? 'true' : undefined}
+      className={
+        withUnitDividerTop
+          ? 'mt-7 pt-6 border-t border-[var(--v-border)]/70 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[#8b1e24] dark:text-[var(--v-rubric)]'
+          : 'mt-5 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[#8b1e24] dark:text-[var(--v-rubric)]'
+      }
     >
       {numeral}
     </div>
   );
+}
+
+/**
+ * Returns true when `blocks[idx]` begins a new Psalm division (`RomanDivisionHeading`) or
+ * subsequent Psalm/Canticle heading immediately after a closing repeated `AntiphonBox`
+ * within the same renderer.
+ */
+export function shouldRenderUnitDividerBefore(
+  blocks: StructuredLiturgyBlock[],
+  idx: number
+): boolean {
+  if (idx <= 0 || idx >= blocks.length) return false;
+  const prev = blocks[idx - 1];
+  const curr = blocks[idx];
+  if (!prev || !curr) return false;
+
+  // Must follow a closing antiphon (i.e. an antiphon preceded earlier by spoken verses/doxology)
+  if (prev.type !== 'antiphon') return false;
+  const hadSpokenBodyBeforePrev = blocks
+    .slice(0, idx - 1)
+    .some(
+      (b) =>
+        (b.type === 'verse' && b.label !== 'PETITION') ||
+        b.type === 'doxology' ||
+        (b.type === 'rubric' && b.label === 'NO_DOXOLOGY_RUBRIC')
+    );
+  if (!hadSpokenBodyBeforePrev) return false;
+
+  if (curr.type === 'rubric') {
+    if (curr.label === 'ROMAN_DIVISION' && Boolean(curr.text)) return true;
+    if (curr.label === 'HEADING' || isLiturgicalRedHeading(curr.text)) return true;
+  }
+  if (curr.type === 'antiphon') {
+    const parsed = parseRomanDivisionFromAntiphon(curr.label, curr.text);
+    if (parsed.romanNumeral) return true;
+  }
+  return false;
 }
 
 /**
@@ -119,16 +167,23 @@ export function AntiphonBox({
   text,
   html,
   showRubrics,
+  withUnitDividerTop = false,
 }: {
   label?: string;
   text?: string;
   html?: string;
   showRubrics: boolean;
+  withUnitDividerTop?: boolean;
 }) {
   const { romanNumeral, antiphonLabel, antiphonText } = parseRomanDivisionFromAntiphon(label, text);
   return (
     <>
-      {romanNumeral && <RomanDivisionHeading numeral={romanNumeral} />}
+      {romanNumeral && (
+        <RomanDivisionHeading
+          numeral={romanNumeral}
+          withUnitDividerTop={withUnitDividerTop}
+        />
+      )}
       <div
         data-liturgy-block="antiphon"
         className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
@@ -138,23 +193,27 @@ export function AntiphonBox({
           borderRightColor: 'var(--v-border)',
           borderBottomColor: 'var(--v-border)',
           borderLeftColor: 'var(--v-rubric)',
+          color: 'var(--v-text-primary)',
         }}
       >
         {html ? (
           <SafeRichTextRenderer
             html={html}
-            className="font-reader space-y-1.5 leading-relaxed"
+            className="font-reader font-normal space-y-1.5 leading-[var(--v-reader-lh)]"
             hideRubrics={!showRubrics}
           />
         ) : (
-          <p className="font-reader m-0 leading-relaxed">
+          <p
+            className="font-reader m-0 leading-[var(--v-reader-lh)]"
+            style={{ color: 'var(--v-text-primary)' }}
+          >
             <span
               className="font-semibold tracking-wide mr-2 not-italic"
               style={{ color: 'var(--v-rubric)' }}
             >
               {antiphonLabel}
             </span>
-            <span className="italic">
+            <span className="italic font-normal" style={{ color: 'var(--v-text-primary)' }}>
               <SafeInlineText
                 text={antiphonText}
                 showRubrics={showRubrics}
@@ -174,28 +233,37 @@ export function SingleBlockView({
   showRubrics,
   readingLayout,
   fallbackIntercessionResponse,
+  withUnitDividerTop = false,
 }: {
   block: StructuredLiturgyBlock;
   lang: string;
   showRubrics: boolean;
   readingLayout: 'FOCUS' | 'CHOIR' | 'STUDY';
   fallbackIntercessionResponse?: string;
+  withUnitDividerTop?: boolean;
 }) {
   if (block.html) {
     if (block.type === 'antiphon') {
-      return <AntiphonBox label={block.label} html={block.html} showRubrics={showRubrics} />;
+      return (
+        <AntiphonBox
+          label={block.label}
+          html={block.html}
+          showRubrics={showRubrics}
+          withUnitDividerTop={withUnitDividerTop}
+        />
+      );
     }
 
     if (block.type === 'doxology') {
       return (
         <div
           data-liturgy-block="doxology"
-          className="mt-4 mb-3 pt-3 border-t font-reader italic space-y-2"
-          style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}
+          className="mt-4 mb-3 pt-3 border-t font-reader italic font-normal leading-[var(--v-reader-lh)] space-y-2"
+          style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-primary)' }}
         >
           <SafeRichTextRenderer
             html={block.html}
-            className="space-y-1.5 leading-relaxed"
+            className="space-y-1.5 leading-[var(--v-reader-lh)]"
             hideRubrics={!showRubrics}
           />
         </div>
@@ -205,7 +273,7 @@ export function SingleBlockView({
     return (
       <SafeRichTextRenderer
         html={block.html}
-        className="font-reader my-2.5 space-y-2 leading-relaxed"
+        className="font-reader my-2.5 space-y-2 leading-[var(--v-reader-lh)]"
         hideRubrics={!showRubrics}
       />
     );
@@ -222,7 +290,7 @@ export function SingleBlockView({
       if (epigraphLines.length === 0) return null;
       return (
         <div
-          className="my-2 pl-3 border-l-2 space-y-0.5 font-reader-rubric font-light italic"
+          className="my-2 pl-3 border-l-2 space-y-0.5 font-reader-rubric font-normal italic"
           style={{
             color: 'var(--v-text-muted)',
             borderColor: 'var(--v-border)',
@@ -242,7 +310,7 @@ export function SingleBlockView({
       return (
         <p
           data-liturgy-block="no-doxology-rubric"
-          className="text-red-700 dark:text-red-400 italic text-sm my-2.5 leading-relaxed"
+          className="text-red-700 dark:text-red-400 italic font-normal text-sm my-2.5 leading-[var(--v-reader-lh)]"
         >
           {block.text}
         </p>
@@ -253,7 +321,7 @@ export function SingleBlockView({
       if (!block.text) return null;
       return (
         <p
-          className="font-reader-rubric font-light italic my-2"
+          className="font-reader-rubric font-normal italic my-2"
           style={{ color: 'var(--v-text-muted)' }}
         >
           {block.text}
@@ -266,13 +334,14 @@ export function SingleBlockView({
       return (
         <div
           data-liturgy-block="intercession-response"
-          className="my-2.5 px-3.5 py-2 rounded-lg border font-reader italic"
+          className="my-2.5 px-3.5 py-2 rounded-lg border font-reader italic font-normal"
           style={{
             backgroundColor: 'var(--v-bg-secondary)',
             borderColor: 'var(--v-border)',
+            color: 'var(--v-text-primary)',
           }}
         >
-          <p className="m-0 leading-relaxed">
+          <p className="m-0 leading-[var(--v-reader-lh)]">
             <span
               data-liturgy-tag="intercession-response-label"
               className="font-semibold not-italic mr-2 text-[#8b1e24] dark:text-[var(--v-rubric)]"
@@ -280,7 +349,7 @@ export function SingleBlockView({
             >
               {respTag}
             </span>
-            <span className="italic">
+            <span className="italic font-normal" style={{ color: 'var(--v-text-primary)' }}>
               <SafeInlineText
                 text={block.text}
                 showRubrics={showRubrics}
@@ -321,13 +390,24 @@ export function SingleBlockView({
           >
             {tag}
           </span>
-          <span>{block.text}</span>
+          <span>
+            <SafeInlineText
+              text={block.text}
+              showRubrics={showRubrics}
+              preserveLiturgicalPause
+            />
+          </span>
         </p>
       );
     }
 
     if (block.label === 'ROMAN_DIVISION' && block.text) {
-      return <RomanDivisionHeading numeral={block.text} />;
+      return (
+        <RomanDivisionHeading
+          numeral={block.text}
+          withUnitDividerTop={withUnitDividerTop}
+        />
+      );
     }
 
     const isHeading =
@@ -335,7 +415,12 @@ export function SingleBlockView({
     if (isHeading) {
       return (
         <h4
-          className="font-reader-subheading font-semibold tracking-tight mt-5 mb-2"
+          data-liturgy-unit-divider={withUnitDividerTop ? 'true' : undefined}
+          className={
+            withUnitDividerTop
+              ? 'font-reader-subheading mt-7 pt-6 border-t border-[var(--v-border)]/70 mb-2'
+              : 'font-reader-subheading mt-5 mb-2'
+          }
           style={{ color: 'var(--v-rubric)' }}
         >
           {block.text}
@@ -354,7 +439,14 @@ export function SingleBlockView({
   }
 
   if (block.type === 'antiphon') {
-    return <AntiphonBox label={block.label} text={block.text} showRubrics={showRubrics} />;
+    return (
+      <AntiphonBox
+        label={block.label}
+        text={block.text}
+        showRubrics={showRubrics}
+        withUnitDividerTop={withUnitDividerTop}
+      />
+    );
   }
 
   if (block.type === 'response') {
@@ -437,7 +529,7 @@ export function SingleBlockView({
           {firstPart && (
             <p
               data-liturgy-block="petition-part-1"
-              className="m-0 leading-relaxed not-italic"
+              className="m-0 leading-[var(--v-reader-lh)] not-italic"
             >
               <SafeInlineText
                 text={firstPart}
@@ -449,11 +541,11 @@ export function SingleBlockView({
           {secondParts.length > 0 && (
             <div
               data-liturgy-block="petition-part-2"
-              className="ml-2 pl-3.5 border-l-2 italic space-y-1"
-              style={{ borderColor: 'var(--v-border)' }}
+              className="ml-2 pl-3.5 border-l-2 italic font-normal space-y-1"
+              style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-primary)' }}
             >
               {secondParts.map((line, idx) => (
-                <p key={idx} className="m-0 leading-relaxed italic">
+                <p key={idx} className="m-0 leading-[var(--v-reader-lh)] italic font-normal">
                   <SafeInlineText
                     text={line}
                     showRubrics={showRubrics}
@@ -466,8 +558,8 @@ export function SingleBlockView({
           {repeatedResponse && (
             <p
               data-liturgy-block="petition-response"
-              className="m-0 pt-0.5 pl-2 italic leading-relaxed"
-              style={{ color: 'var(--v-text-muted)' }}
+              className="m-0 pt-0.5 pl-2 italic font-normal leading-[var(--v-reader-lh)]"
+              style={{ color: 'var(--v-text-primary)' }}
             >
               <span
                 className="font-semibold not-italic mr-1.5 text-[#8b1e24] dark:text-[var(--v-rubric)]"
@@ -475,7 +567,7 @@ export function SingleBlockView({
               >
                 {respTag}
               </span>
-              <span className="italic">{repeatedResponse}</span>
+              <span className="italic font-normal">{repeatedResponse}</span>
             </p>
           )}
         </div>
@@ -505,7 +597,7 @@ export function SingleBlockView({
         <div className="font-reader space-y-1">
           {block.lines && block.lines.length > 0 ? (
             block.lines.map((line, idx) => (
-              <p key={idx} className="m-0 leading-relaxed">
+              <p key={idx} className="m-0 leading-[var(--v-reader-lh)]">
                 <SafeInlineText
                   text={line}
                   showRubrics={showRubrics}
@@ -514,7 +606,7 @@ export function SingleBlockView({
               </p>
             ))
           ) : (
-            <p className="m-0 leading-relaxed">
+            <p className="m-0 leading-[var(--v-reader-lh)]">
               <SafeInlineText
                 text={block.text}
                 showRubrics={showRubrics}
@@ -552,14 +644,14 @@ export function SingleBlockView({
     return (
       <div
         data-liturgy-block="doxology"
-        className="mt-4 mb-3 pt-3 border-t font-reader italic space-y-2.5"
-        style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-muted)' }}
+        className="mt-4 mb-3 pt-3 border-t font-reader italic font-normal leading-[var(--v-reader-lh)] space-y-2.5"
+        style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-primary)' }}
       >
         {stanzas.length > 0 ? (
           stanzas.map((stanzaLines, sIdx) => (
             <div key={sIdx} className="space-y-0.5">
               {stanzaLines.map((line, lIdx) => (
-                <p key={lIdx} className="m-0 leading-relaxed">
+                <p key={lIdx} className="m-0 leading-[var(--v-reader-lh)]">
                   <SafeInlineText
                     text={line}
                     showRubrics={showRubrics}
@@ -570,7 +662,7 @@ export function SingleBlockView({
             </div>
           ))
         ) : (
-          <p className="m-0 leading-relaxed">
+          <p className="m-0 leading-[var(--v-reader-lh)]">
             <SafeInlineText
               text={block.text}
               showRubrics={showRubrics}
@@ -595,7 +687,7 @@ export function SingleBlockView({
         >
           {lang === 'vi' ? 'Lời nguyện Thánh vịnh' : 'Psalm Prayer'}
         </p>
-        <p className="m-0 leading-relaxed">
+        <p className="m-0 leading-[var(--v-reader-lh)]">
           <SafeInlineText text={block.text} showRubrics={showRubrics} />
         </p>
       </div>
@@ -604,7 +696,7 @@ export function SingleBlockView({
 
   // Default: paragraph
   return (
-    <p className="font-reader my-3">
+    <p className="font-reader my-3 leading-[var(--v-reader-lh)]">
       {block.label && (
         <span
           className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
@@ -732,6 +824,7 @@ export function StructuredLiturgyRenderer({
             showRubrics={effectiveShowRubrics}
             readingLayout={prefs.readingLayout}
             fallbackIntercessionResponse={primaryIntercessionResp}
+            withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
           />
         ))}
       </div>
@@ -759,6 +852,7 @@ export function StructuredLiturgyRenderer({
                 showRubrics={prefs.showRubrics}
                 readingLayout={prefs.readingLayout}
                 fallbackIntercessionResponse={primaryIntercessionResp}
+                withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
               />
             ))}
           </div>
@@ -786,6 +880,7 @@ export function StructuredLiturgyRenderer({
                   showRubrics={prefs.showRubrics}
                   readingLayout={prefs.readingLayout}
                   fallbackIntercessionResponse={secondaryIntercessionResp}
+                  withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedSecondary ?? [], idx)}
                 />
               ))}
             </div>
@@ -816,6 +911,7 @@ export function StructuredLiturgyRenderer({
               showRubrics={prefs.showRubrics}
               readingLayout={prefs.readingLayout}
               fallbackIntercessionResponse={primaryIntercessionResp}
+              withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
             />
           ))}
         </div>

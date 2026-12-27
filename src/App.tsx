@@ -16,7 +16,11 @@ import { HeaderLanguageSwitcher } from './components/common/HeaderLanguageSwitch
 import { OfflineBanner } from './components/common/PWAInstallControl';
 import { NotificationToastBanner } from './components/common/NotificationToastBanner';
 import { initPwaAutoUpdater } from './services/pwa-auto-update';
-import { AppDataProvider, useAppData } from './context/AppDataContext';
+import {
+  AppDataProvider,
+  normalizeBrandingLogoUrl,
+  useAppData,
+} from './context/AppDataContext';
 import { StudioProvider, useStudio } from './context/StudioContext';
 import { ThemeStudioDrawer } from './components/studio/ThemeStudioDrawer';
 import { BranchSelectorModal } from './components/studio/BranchSelectorModal';
@@ -976,6 +980,7 @@ function VincentianShell() {
   }, []);
 
   const isDistractionFreeActive = distractionFree && activeRoute === 'LITURGY';
+  const activeLogoUrl = normalizeBrandingLogoUrl(cms.branding?.logoUrl);
 
   return (
     <div
@@ -996,7 +1001,7 @@ function VincentianShell() {
         }}
       >
         <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-14 lg:h-16 flex items-center justify-between gap-2 sm:gap-6 lg:gap-8">
-          {/* Zone 1: Official CM Seal + Single-line Brand Wordmark (resets to Today's Liturgy Home; supports discreet 5-click / hold Admin entry) */}
+          {/* Zone 1: Vincentian Cross Logo + Single-line Brand Wordmark (resets to Today's Liturgy Home; supports discreet 5-click / hold Admin entry) */}
           <button
             type="button"
             data-testid="brand-logo-trigger"
@@ -1010,19 +1015,14 @@ function VincentianShell() {
             onPointerUp={clearLogoHoldTimer}
             onPointerLeave={clearLogoHoldTimer}
             onPointerCancel={clearLogoHoldTimer}
-            className="inline-flex items-center gap-1.5 sm:gap-3 min-w-0 text-left group select-none min-h-[44px] cursor-pointer"
+            className="inline-flex items-center gap-2 sm:gap-2.5 min-w-0 text-left group select-none min-h-[44px] cursor-pointer"
             style={{ color: 'var(--v-text-primary)' }}
           >
-            <span
-              className="w-8 h-9 sm:w-10 sm:h-11 lg:w-11 lg:h-12 overflow-hidden flex items-center justify-center shrink-0"
-              aria-hidden="true"
-            >
-              <img
-                src="/assets/aistudio/Logo_CM_081c2e08.png"
-                alt={localizedBrandTitle}
-                className="w-full h-full object-contain scale-[1.48] drop-shadow-xs transition-transform group-hover:scale-[1.54]"
-              />
-            </span>
+            <img
+              src={activeLogoUrl}
+              alt={localizedBrandTitle}
+              className="h-8 sm:h-9 w-auto object-contain shrink-0 transition-transform group-hover:scale-105"
+            />
             <span className="font-editorial text-[16px] sm:text-xl lg:text-2xl font-semibold tracking-tight truncate">
               {localizedBrandTitle}
             </span>
@@ -1236,13 +1236,11 @@ function VincentianShell() {
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <span className="w-9 h-10 overflow-hidden flex items-center justify-center shrink-0">
-                  <img
-                    src="/assets/aistudio/Logo_CM_081c2e08.png"
-                    alt={localizedBrandTitle}
-                    className="w-full h-full object-contain scale-[1.48]"
-                  />
-                </span>
+                <img
+                  src={activeLogoUrl}
+                  alt={localizedBrandTitle}
+                  className="h-8 sm:h-9 w-auto object-contain shrink-0"
+                />
                 <div>
                   <p className="font-editorial text-base font-semibold leading-tight">
                     {localizedBrandTitle}

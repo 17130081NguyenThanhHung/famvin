@@ -23,7 +23,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { useAppData } from '../../context/AppDataContext';
+import {
+  DEFAULT_LOGO_URL,
+  normalizeBrandingLogoUrl,
+  useAppData,
+} from '../../context/AppDataContext';
+import {
+  isCustomBrandingLogo,
+  resetBrandingSettings,
+} from '../../services/branding';
 import { formatPublishedTimeHHmm } from '../../services/firestore-chunked-cms';
 import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDay } from '../../engine/precedence-engine';
@@ -369,11 +377,18 @@ export function AdminCmsWorkspace({
 
   // 5. Global Content & Multilingual state is managed inside AdminGlobalContentPanel
 
-  // 6. Custom Font & Backup state
+  // 6. Custom Font, Branding & Backup state
   const [fontName, setFontName] = useState('');
   const [fontFamily, setFontFamily] = useState('');
   const [fontUrl, setFontUrl] = useState('');
   const [backupInput, setBackupInput] = useState('');
+  const [brandingLogoInput, setBrandingLogoInput] = useState(() =>
+    normalizeBrandingLogoUrl(cms.branding?.logoUrl)
+  );
+
+  useEffect(() => {
+    setBrandingLogoInput(normalizeBrandingLogoUrl(cms.branding?.logoUrl));
+  }, [cms.branding?.logoUrl]);
 
   const showToast = (msg: string) => {
     setFeedback(msg);
@@ -741,6 +756,39 @@ export function AdminCmsWorkspace({
       ...prev,
       pageBanners: resetPageBannerInBundle(prev.pageBanners, bannerId),
     }));
+  };
+
+  const handleSaveBrandingLogo = (e: React.FormEvent) => {
+    e.preventDefault();
+    const normalized = normalizeBrandingLogoUrl(brandingLogoInput);
+    updateCms((prev) => ({
+      ...prev,
+      branding: {
+        logoUrl: normalized,
+      },
+    }));
+    setBrandingLogoInput(normalized);
+    showToast(
+      bi(
+        'Đã cập nhật logo thương hiệu. Nhấn "Xuất bản Cloud" để đồng bộ.',
+        'Updated brand logo. Click "Publish to Cloud" to sync.'
+      )
+    );
+  };
+
+  const handleResetBrandingLogo = () => {
+    const defaults = resetBrandingSettings();
+    updateCms((prev) => ({
+      ...prev,
+      branding: defaults,
+    }));
+    setBrandingLogoInput(defaults.logoUrl);
+    showToast(
+      bi(
+        'Đã khôi phục logo mặc định Thánh Giá Vinh Sơn (/logo-sv.png).',
+        'Restored default Vincentian Cross logo (/logo-sv.png).'
+      )
+    );
   };
 
   const handleDownloadJsonBackup = () => {
@@ -2014,8 +2062,80 @@ export function AdminCmsWorkspace({
         />
       )}
 
-      {/* TAB 6: CUSTOM FONTS, MODULE VISIBILITY & JSON BACKUP */}
+      {/* TAB 6: BRANDING, CUSTOM FONTS, MODULE VISIBILITY & JSON BACKUP */}
       {adminAccess.canEditCms && safeActiveTab === 'SYSTEM_CLOUD' && (
+        <div className="space-y-6">
+          <section
+            data-testid="admin-branding-settings"
+            className="rounded-2xl border p-6 space-y-4"
+            style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold">
+                  {bi('Logo & Nhận diện Thương hiệu (Branding)', 'Brand Logo & Identity')}
+                </h2>
+                <p className="text-xs mt-1" style={{ color: 'var(--v-text-muted)' }}>
+                  {bi(
+                    `Mặc định sử dụng logo Thánh Giá Vinh Sơn (${DEFAULT_LOGO_URL}). Bạn có thể nhập URL logo tùy chỉnh hoặc khôi phục mặc định bất cứ lúc nào.`,
+                    `Defaults to the Vincentian Cross logo (${DEFAULT_LOGO_URL}). You can set a custom logo URL or restore default anytime.`
+                  )}
+                </p>
+              </div>
+              <div
+                className="inline-flex items-center gap-3 rounded-xl border px-4 py-2.5 shrink-0"
+                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+              >
+                <img
+                  src={normalizeBrandingLogoUrl(brandingLogoInput)}
+                  alt={bi('Xem trước logo', 'Logo preview')}
+                  className="h-9 w-auto object-contain shrink-0"
+                />
+                <span className="font-editorial text-base font-semibold">
+                  {bi('Phụng Vụ Vinh Sơn', 'Vincentian Liturgy')}
+                </span>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveBrandingLogo} className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                data-testid="branding-logo-url-input"
+                value={brandingLogoInput}
+                onChange={(e) => setBrandingLogoInput(e.target.value)}
+                placeholder={DEFAULT_LOGO_URL}
+                aria-label={bi('Đường dẫn URL Logo', 'Logo URL')}
+                className="flex-1 rounded-lg border px-3 py-2 text-sm font-mono min-h-[44px]"
+                style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  data-testid="save-branding-logo-btn"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold min-h-[44px]"
+                  style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-contrast)' }}
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{bi('Lưu Logo', 'Save Logo')}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="reset-branding-logo-btn"
+                  onClick={handleResetBrandingLogo}
+                  disabled={
+                    !isCustomBrandingLogo(cms.branding) &&
+                    normalizeBrandingLogoUrl(brandingLogoInput) === DEFAULT_LOGO_URL
+                  }
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold min-h-[44px] disabled:opacity-50"
+                  style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>{bi('Khôi phục mặc định', 'Reset to default')}</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section
             className="rounded-2xl border p-6 space-y-5"
@@ -2189,6 +2309,7 @@ export function AdminCmsWorkspace({
               </button>
             </div>
           </section>
+        </div>
         </div>
       )}
 

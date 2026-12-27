@@ -4,6 +4,7 @@ import {
   detectDeviceTimezone,
   getLocalClockSnapshot,
 } from '../engine/timezone-clock';
+import { DEFAULT_LOGO_URL } from './branding';
 
 export type NotificationTargetKind = 'MORNING_PRAYER' | 'MASS_READINGS';
 export type NotificationMode = 'MORNING_PRAYER' | 'MASS_READINGS' | 'BOTH';
@@ -40,7 +41,7 @@ export interface LiturgicalNotificationPayload {
 }
 
 export const NOTIFICATION_STORAGE_KEY = 'vincentian_daily_notifications_v1';
-export const CM_LOGO_ICON_PATH = '/assets/aistudio/Logo_CM_081c2e08.png';
+export const CM_LOGO_ICON_PATH = DEFAULT_LOGO_URL;
 const DUE_WINDOW_MINUTES = 15;
 
 export function createDefaultNotificationSchedule(

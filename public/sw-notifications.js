@@ -89,8 +89,8 @@ self.addEventListener('push', (event) => {
   let payload = {
     title: 'Phụng Vụ Vinh Sơn',
     body: 'Đã đến giờ cầu nguyện hôm nay.',
-    icon: '/assets/aistudio/Logo_CM_081c2e08.png',
-    badge: '/assets/aistudio/Logo_CM_081c2e08.png',
+    icon: '/logo-sv.png',
+    badge: '/logo-sv.png',
     tag: 'vincentian-daily-liturgy',
     data: { url: '/?open=morning-prayer' },
   };
@@ -135,8 +135,8 @@ self.addEventListener('message', (event) => {
     event.waitUntil(
       self.registration.showNotification(p.title || 'Phụng Vụ Vinh Sơn', {
         body: p.body || '',
-        icon: p.icon || '/assets/aistudio/Logo_CM_081c2e08.png',
-        badge: p.badge || '/assets/aistudio/Logo_CM_081c2e08.png',
+        icon: p.icon || '/logo-sv.png',
+        badge: p.badge || '/logo-sv.png',
         tag: p.tag || 'vincentian-daily-liturgy',
         renotify: true,
         data: p.data || { url: '/' },

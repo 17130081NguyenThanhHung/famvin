@@ -22,7 +22,7 @@ export default defineConfig(({command}) => {
             VitePWA({
               registerType: 'autoUpdate',
               injectRegister: null,
-              includeAssets: ['sw-notifications.js'],
+              includeAssets: ['sw-notifications.js', 'logo-sv.png'],
               manifest: {
                 id: '/',
                 lang: 'vi',
@@ -37,28 +37,16 @@ export default defineConfig(({command}) => {
                 scope: '/',
                 icons: [
                   {
-                    src: '/pwa-192x192.png',
-                    sizes: '192x192',
-                    type: 'image/png',
-                    purpose: 'any',
-                  },
-                  {
-                    src: '/pwa-512x512.png',
+                    src: '/logo-sv.png',
                     sizes: '512x512',
                     type: 'image/png',
                     purpose: 'any',
                   },
                   {
-                    src: '/pwa-maskable-512x512.png',
+                    src: '/logo-sv.png',
                     sizes: '512x512',
                     type: 'image/png',
                     purpose: 'maskable',
-                  },
-                  {
-                    src: '/assets/aistudio/Logo_CM_081c2e08.png',
-                    sizes: '1313x1313',
-                    type: 'image/png',
-                    purpose: 'any',
                   },
                 ],
               },

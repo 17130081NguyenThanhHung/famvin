@@ -43,6 +43,7 @@ import {
   makePrayerCategoryDeletionId,
   sanitizePrayerCategories,
 } from './prayer-categories';
+import { sanitizeBrandingSettings, type BrandingSettings } from './branding';
 
 export const CURRENT_CATALOG_REVISION = 5;
 
@@ -177,6 +178,8 @@ export interface PersistentCmsState {
   prayerCategories?: PrayerCategoryRecord[];
   /** Admin-customizable editorial hero banners (Heritage & Prayers pages) */
   pageBanners?: PageBannersBundle;
+  /** Admin-customizable application branding (defaults to /logo-sv.png) */
+  branding?: BrandingSettings;
 }
 
 export type DeletableCollectionKey =
@@ -673,6 +676,7 @@ export function hydrateCmsSnapshot(
       dataSchemaVersion: DATA_SCHEMA_VERSION,
       isInitialized: Boolean(defaults.isInitialized),
       deletedIds: normalizeDeletedIds(defaults.deletedIds),
+      branding: sanitizeBrandingSettings(defaults.branding),
     };
   }
 
@@ -862,6 +866,7 @@ export function hydrateCmsSnapshot(
       snap.uiTranslations
     ),
     pageBanners: sanitizePageBannersBundle(snap.pageBanners ?? defaults.pageBanners),
+    branding: sanitizeBrandingSettings(snap.branding ?? defaults.branding),
   };
 }
 
@@ -897,6 +902,7 @@ export function serializeCmsPayload(state: PersistentCmsState): Record<string, u
       DEFAULT_PRAYER_CATEGORIES
     ),
     pageBanners: sanitizePageBannersBundle(state.pageBanners),
+    branding: sanitizeBrandingSettings(state.branding),
   };
 }
 

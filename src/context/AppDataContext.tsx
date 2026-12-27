@@ -144,6 +144,24 @@ import {
   saveStoredAppBuildId,
   saveStoredDataSchemaVersion,
 } from '../services/data-schema-version';
+import {
+  DEFAULT_BRANDING_SETTINGS,
+  DEFAULT_LOGO_URL,
+  loadStoredBrandingSettings,
+  migrateLegacyLogoInStorage,
+  normalizeBrandingLogoUrl,
+  sanitizeBrandingSettings,
+  saveStoredBrandingSettings,
+  type BrandingSettings,
+} from '../services/branding';
+
+export {
+  DEFAULT_BRANDING_SETTINGS,
+  DEFAULT_LOGO_URL,
+  normalizeBrandingLogoUrl,
+  sanitizeBrandingSettings,
+};
+export type { BrandingSettings };
 
 export type CmsDataState = PersistentCmsState;
 
@@ -171,6 +189,7 @@ const DEFAULT_CMS_STATE: CmsDataState = {
   prayers: INITIAL_PRAYERS,
   prayerCategories: DEFAULT_PRAYER_CATEGORIES,
   pageBanners: {},
+  branding: { ...DEFAULT_BRANDING_SETTINGS },
 };
 
 export interface CloudMutationResult {
@@ -253,7 +272,10 @@ interface AppDataContextValue {
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 export function AppDataProvider({ children }: { children: React.ReactNode }) {
-  const [cms, setCms] = useState<CmsDataState>(DEFAULT_CMS_STATE);
+  const [cms, setCms] = useState<CmsDataState>(() => ({
+    ...DEFAULT_CMS_STATE,
+    branding: loadStoredBrandingSettings(),
+  }));
   const [bookmarks, setBookmarks] = useState<ReadingBookmarkRecord[]>([]);
   const [cachedDaysCount, setCachedDaysCount] = useState<number>(7);
   const [user, setUser] = useState<User | null>(null);
@@ -366,6 +388,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   // Boot: record daily reader activity, anonymous session write (0 reads), hydrate local IndexedDB & manifest-first Firestore CMS snapshots
   useEffect(() => {
     let active = true;
+    migrateLegacyLogoInStorage();
     const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('USER_ACTIVITY');
     setLocalAnalyticsMap(nextAnalyticsMap);
 
@@ -489,6 +512,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           });
           cmsRef.current = hydratedLocal;
           setCms(hydratedLocal);
+          saveStoredBrandingSettings(hydratedLocal.branding);
         }
         const savedBookmarks = await getAllLocalBookmarks();
         if (active) setBookmarks(savedBookmarks);
@@ -535,6 +559,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             cloudApplied = true;
             cmsRef.current = hydratedCloud;
             setCms(hydratedCloud);
+            saveStoredBrandingSettings(hydratedCloud.branding);
             await saveLocalCmsSnapshot(
               'core_state',
               serializeCmsPayload(hydratedCloud),
@@ -809,12 +834,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       const nextRaw = updater(prev);
       const next: CmsDataState = {
         ...nextRaw,
+        branding: sanitizeBrandingSettings(nextRaw.branding ?? prev.branding),
         isInitialized: true,
         deletedIds: normalizeDeletedIds(nextRaw.deletedIds),
         version: prev.version + 1,
       };
       cmsRef.current = next;
       setCms(next);
+      saveStoredBrandingSettings(next.branding);
       void saveLocalCmsSnapshot(
         'core_state',
         serializeCmsPayload(next),
@@ -955,12 +982,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     }
     const next: CmsDataState = {
       ...DEFAULT_CMS_STATE,
+      branding: { ...DEFAULT_BRANDING_SETTINGS },
       isInitialized: true,
       deletedIds: [],
       version: Math.max(1, cmsRef.current.version + 1),
     };
     cmsRef.current = next;
     setCms(next);
+    saveStoredBrandingSettings(next.branding);
     return persistStateToCloudImmediate(
       next,
       'Đã khôi phục toàn bộ dữ liệu gốc mặc định và đồng bộ lên Firestore Cloud.'
@@ -1083,6 +1112,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           });
           cmsRef.current = nextCms;
           setCms(nextCms);
+          saveStoredBrandingSettings(nextCms.branding);
           await saveLocalCmsSnapshot(
             'core_state',
             serializeCmsPayload(nextCms),
@@ -1097,6 +1127,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           });
           cmsRef.current = nextCms;
           setCms(nextCms);
+          saveStoredBrandingSettings(nextCms.branding);
           await saveLocalCmsSnapshot(
             'core_state',
             serializeCmsPayload(nextCms),

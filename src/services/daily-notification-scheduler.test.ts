@@ -101,7 +101,8 @@ test('buildNotificationPayload produces localized Morning Prayer and Mass Readin
   assert.match(morningVi.title, /Kinh Sáng/);
   assert.match(morningVi.body, /Thánh Vinh Sơn Phaolô/);
   assert.equal(morningVi.data.url, '/?open=morning-prayer');
-  assert.equal(morningVi.icon, '/assets/aistudio/Logo_CM_081c2e08.png');
+  assert.equal(morningVi.icon, '/logo-sv.png');
+  assert.equal(morningVi.badge, '/logo-sv.png');
 
   const massEn = buildNotificationPayload({
     target: 'MASS_READINGS',
@@ -111,6 +112,8 @@ test('buildNotificationPayload produces localized Morning Prayer and Mass Readin
   assert.match(massEn.title, /Mass Readings/);
   assert.match(massEn.body, /Saint Vincent de Paul/);
   assert.equal(massEn.data.url, '/?open=mass-readings');
+  assert.equal(massEn.icon, '/logo-sv.png');
+  assert.equal(massEn.badge, '/logo-sv.png');
 });
 
 test('parseDeepLinkNotificationTarget and formatReminderCountdown work accurately', () => {

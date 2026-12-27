@@ -146,9 +146,15 @@ import {
 } from '../services/data-schema-version';
 import {
   DEFAULT_BRANDING_SETTINGS,
+  DEFAULT_HERO_IMAGE_URL,
+  DEFAULT_HERO_QUOTE,
   DEFAULT_LOGO_URL,
+  DEFAULT_SHOW_HERO_OVERLAY,
+  formatHeroQuoteDisplay,
   loadStoredBrandingSettings,
   migrateLegacyLogoInStorage,
+  normalizeBrandingHeroImageUrl,
+  normalizeBrandingHeroQuote,
   normalizeBrandingLogoUrl,
   sanitizeBrandingSettings,
   saveStoredBrandingSettings,
@@ -157,7 +163,13 @@ import {
 
 export {
   DEFAULT_BRANDING_SETTINGS,
+  DEFAULT_HERO_IMAGE_URL,
+  DEFAULT_HERO_QUOTE,
   DEFAULT_LOGO_URL,
+  DEFAULT_SHOW_HERO_OVERLAY,
+  formatHeroQuoteDisplay,
+  normalizeBrandingHeroImageUrl,
+  normalizeBrandingHeroQuote,
   normalizeBrandingLogoUrl,
   sanitizeBrandingSettings,
 };
@@ -507,7 +519,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
         let hydratedLocal: CmsDataState | null = null;
         if (active && (localSnap || schemaUpgradeNeeded)) {
-          hydratedLocal = hydrateCmsSnapshot(DEFAULT_CMS_STATE, localSnap, {
+          const bootLocalSnap: Partial<CmsDataState> | null = localSnap
+            ? localSnap
+            : { branding: loadStoredBrandingSettings() };
+          hydratedLocal = hydrateCmsSnapshot(DEFAULT_CMS_STATE, bootLocalSnap, {
             forceCatalogRefresh: schemaUpgradeNeeded,
           });
           cmsRef.current = hydratedLocal;
@@ -1270,11 +1285,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     }
     const latestState: CmsDataState = {
       ...cmsRef.current,
+      branding: sanitizeBrandingSettings(cmsRef.current.branding),
       isInitialized: true,
       deletedIds: normalizeDeletedIds(cmsRef.current.deletedIds),
     };
     cmsRef.current = latestState;
     setCms(latestState);
+    saveStoredBrandingSettings(latestState.branding);
     await persistStateToCloudImmediate(
       latestState,
       '✓ Đã đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!'

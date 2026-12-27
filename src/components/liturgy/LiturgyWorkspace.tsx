@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import liturgyHeroImage from '../../assets/images/vincentian_liturgy_hero_1795740437486.jpg';
+import {
+  DEFAULT_HERO_IMAGE_URL,
+  formatHeroQuoteDisplay,
+  sanitizeBrandingSettings,
+} from '../../services/branding';
 import {
   AlertCircle,
   ArrowRight,
@@ -284,6 +288,21 @@ export function LiturgyWorkspace({
 
   const [nowInstant, setNowInstant] = useState<Date>(() => new Date());
   const [deviceTz, setDeviceTz] = useState<string>(() => detectDeviceTimezone());
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
+
+  const heroBranding = useMemo(
+    () => sanitizeBrandingSettings(cms.branding),
+    [cms.branding]
+  );
+
+  useEffect(() => {
+    setHeroImageFailed(false);
+  }, [heroBranding.heroImageUrl]);
+
+  const activeHeroImageUrl = heroImageFailed
+    ? DEFAULT_HERO_IMAGE_URL
+    : heroBranding.heroImageUrl;
+  const formattedHeroQuote = formatHeroQuoteDisplay(heroBranding.heroQuote);
   const [activeSubModule, setActiveSubModule] = useState<LiturgySubModule>(
     () => routeLiturgyState?.subModule ?? 'HOURS'
   );
@@ -2548,19 +2567,34 @@ export function LiturgyWorkspace({
             </div>
           </div>
 
-          <div className="order-first lg:order-last lg:col-span-5 relative h-36 sm:h-48 lg:h-auto lg:min-h-full bg-stone-900">
+          <div
+            data-testid="homepage-hero-banner"
+            className="order-first lg:order-last lg:col-span-5 relative h-36 sm:h-48 lg:h-auto lg:min-h-full bg-stone-900"
+          >
             <img
-              src={liturgyHeroImage}
+              src={activeHeroImageUrl}
               alt={
                 lang === 'vi'
                   ? 'Sách Các Giờ Kinh Phụng Vụ mở trên bàn gỗ trong ánh nắng sớm nguyện đường'
                   : 'Liturgy of the Hours breviary open on a wooden chapel desk in morning light'
               }
               referrerPolicy="no-referrer"
+              onError={() => {
+                if (activeHeroImageUrl !== DEFAULT_HERO_IMAGE_URL) {
+                  setHeroImageFailed(true);
+                }
+              }}
               className="w-full h-full object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-end p-4 sm:p-5">
-              <div className="text-white space-y-0.5">
+            <div
+              data-testid="homepage-hero-overlay"
+              className={`absolute inset-0 ${
+                heroBranding.showHeroOverlay
+                  ? 'bg-gradient-to-t from-black/70 via-black/20 to-transparent'
+                  : ''
+              } flex items-end p-4 sm:p-5`}
+            >
+              <div className="text-white space-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
                 <p className="text-[11px] sm:text-xs uppercase tracking-widest opacity-85">
                   {t('sundayCycle', prefs.primaryLanguage)} {resolvedDay.sundayCycle} ·{' '}
                   {t('weekdayCycle', prefs.primaryLanguage)}{' '}
@@ -2568,9 +2602,14 @@ export function LiturgyWorkspace({
                     ? t('cycleOdd', prefs.primaryLanguage)
                     : t('cycleEven', prefs.primaryLanguage)}
                 </p>
-                <p className="font-editorial text-base sm:text-lg italic opacity-95">
-                  “Evangelizare pauperibus misit me”
-                </p>
+                {formattedHeroQuote && (
+                  <p
+                    data-testid="homepage-hero-quote"
+                    className="font-editorial text-base sm:text-lg italic opacity-95"
+                  >
+                    {formattedHeroQuote}
+                  </p>
+                )}
               </div>
             </div>
           </div>

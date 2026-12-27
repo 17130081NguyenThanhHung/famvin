@@ -178,7 +178,7 @@ export interface PersistentCmsState {
   prayerCategories?: PrayerCategoryRecord[];
   /** Admin-customizable editorial hero banners (Heritage & Prayers pages) */
   pageBanners?: PageBannersBundle;
-  /** Admin-customizable application branding (defaults to /logo-sv.png) */
+  /** Admin-customizable application branding (logo + homepage Hero Banner) */
   branding?: BrandingSettings;
 }
 

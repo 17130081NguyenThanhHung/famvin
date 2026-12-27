@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   Database,
   Download,
   HeartHandshake,
+  Image as ImageIcon,
   Languages,
   Loader2,
   LogOut,
@@ -29,8 +30,21 @@ import {
   useAppData,
 } from '../../context/AppDataContext';
 import {
+  DEFAULT_HERO_IMAGE_URL,
+  DEFAULT_HERO_QUOTE,
+  DEFAULT_SHOW_HERO_OVERLAY,
+  compressHeroImageFile,
+  formatHeroQuoteDisplay,
+  getDataUrlByteLength,
   isCustomBrandingLogo,
-  resetBrandingSettings,
+  isCustomHeroBanner,
+  normalizeBrandingHeroImageUrl,
+  normalizeBrandingHeroQuote,
+  normalizeShowHeroOverlay,
+  resetHeroBannerSettings,
+  resetLogoBrandingSettings,
+  sanitizeBrandingSettings,
+  validateHeroImageUrl,
 } from '../../services/branding';
 import { formatPublishedTimeHHmm } from '../../services/firestore-chunked-cms';
 import { useStudio } from '../../context/StudioContext';
@@ -385,10 +399,36 @@ export function AdminCmsWorkspace({
   const [brandingLogoInput, setBrandingLogoInput] = useState(() =>
     normalizeBrandingLogoUrl(cms.branding?.logoUrl)
   );
+  const [heroImageInput, setHeroImageInput] = useState(() =>
+    normalizeBrandingHeroImageUrl(cms.branding?.heroImageUrl)
+  );
+  const [heroQuoteInput, setHeroQuoteInput] = useState(() =>
+    normalizeBrandingHeroQuote(cms.branding?.heroQuote)
+  );
+  const [heroOverlayInput, setHeroOverlayInput] = useState(() =>
+    normalizeShowHeroOverlay(cms.branding?.showHeroOverlay)
+  );
+  const [heroUploadBusy, setHeroUploadBusy] = useState(false);
+  const [heroUploadMeta, setHeroUploadMeta] = useState<string | null>(null);
+  const [heroUrlError, setHeroUrlError] = useState<string | null>(null);
+  const [heroPreviewFailed, setHeroPreviewFailed] = useState(false);
+  const [heroSaving, setHeroSaving] = useState(false);
+  const heroFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setBrandingLogoInput(normalizeBrandingLogoUrl(cms.branding?.logoUrl));
   }, [cms.branding?.logoUrl]);
+
+  useEffect(() => {
+    setHeroImageInput(normalizeBrandingHeroImageUrl(cms.branding?.heroImageUrl));
+    setHeroQuoteInput(normalizeBrandingHeroQuote(cms.branding?.heroQuote));
+    setHeroOverlayInput(normalizeShowHeroOverlay(cms.branding?.showHeroOverlay));
+    setHeroUrlError(null);
+  }, [cms.branding?.heroImageUrl, cms.branding?.heroQuote, cms.branding?.showHeroOverlay]);
+
+  useEffect(() => {
+    setHeroPreviewFailed(false);
+  }, [heroImageInput]);
 
   const showToast = (msg: string) => {
     setFeedback(msg);
@@ -764,6 +804,7 @@ export function AdminCmsWorkspace({
     updateCms((prev) => ({
       ...prev,
       branding: {
+        ...sanitizeBrandingSettings(prev.branding),
         logoUrl: normalized,
       },
     }));
@@ -777,18 +818,138 @@ export function AdminCmsWorkspace({
   };
 
   const handleResetBrandingLogo = () => {
-    const defaults = resetBrandingSettings();
     updateCms((prev) => ({
       ...prev,
-      branding: defaults,
+      branding: resetLogoBrandingSettings(prev.branding),
     }));
-    setBrandingLogoInput(defaults.logoUrl);
+    setBrandingLogoInput(DEFAULT_LOGO_URL);
     showToast(
       bi(
         'Đã khôi phục logo mặc định Thánh Giá Vinh Sơn (/logo-sv.png).',
         'Restored default Vincentian Cross logo (/logo-sv.png).'
       )
     );
+  };
+
+  const handleHeroImageUrlChange = (value: string) => {
+    setHeroImageInput(value);
+    setHeroUploadMeta(null);
+    const check = validateHeroImageUrl(value);
+    setHeroUrlError(check.valid ? null : check.reason ?? null);
+  };
+
+  const handleHeroImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setHeroUploadBusy(true);
+    setHeroUrlError(null);
+    try {
+      const compressed = await compressHeroImageFile(file);
+      const formatLabel = compressed.mimeType === 'image/webp' ? 'WebP' : 'JPEG';
+      setHeroImageInput(compressed.dataUrl);
+      setHeroPreviewFailed(false);
+      setHeroUploadMeta(
+        bi(
+          `Đã nén ảnh bìa: ${compressed.sizeKB} KB · ${compressed.width}×${compressed.height}px (${formatLabel})`,
+          `Compressed hero image: ${compressed.sizeKB} KB · ${compressed.width}×${compressed.height}px (${formatLabel})`
+        )
+      );
+    } catch (err) {
+      setHeroUrlError(
+        err instanceof Error
+          ? err.message
+          : bi('Không thể nén tệp ảnh đã chọn.', 'Unable to compress the selected image.')
+      );
+    } finally {
+      setHeroUploadBusy(false);
+    }
+  };
+
+  const handleSaveBrandingHero = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const check = validateHeroImageUrl(heroImageInput);
+    if (!check.valid) {
+      setHeroUrlError(
+        check.reason ?? bi('Đường dẫn ảnh bìa không hợp lệ.', 'Invalid hero banner image URL.')
+      );
+      return;
+    }
+
+    const normalizedQuote = normalizeBrandingHeroQuote(heroQuoteInput);
+    const normalizedOverlay = normalizeShowHeroOverlay(heroOverlayInput);
+
+    updateCms((prev) => ({
+      ...prev,
+      branding: {
+        ...sanitizeBrandingSettings(prev.branding),
+        heroImageUrl: check.normalized,
+        heroQuote: normalizedQuote,
+        showHeroOverlay: normalizedOverlay,
+      },
+    }));
+    setHeroImageInput(check.normalized);
+    setHeroQuoteInput(normalizedQuote);
+    setHeroOverlayInput(normalizedOverlay);
+    setHeroUrlError(null);
+
+    if (user) {
+      setHeroSaving(true);
+      try {
+        await publishCmsToCloud();
+        showToast(
+          bi(
+            'Đã lưu Ảnh bìa trang chủ và đồng bộ lên Firestore Cloud thành công.',
+            'Saved Homepage Hero Banner and synced to Firestore Cloud.'
+          )
+        );
+      } finally {
+        setHeroSaving(false);
+      }
+    } else {
+      showToast(
+        bi(
+          'Đã lưu Ảnh bìa trang chủ vào bộ nhớ cục bộ. Nhấn "Xuất bản Cloud" để đồng bộ.',
+          'Saved Homepage Hero Banner locally. Click "Publish to Cloud" to sync.'
+        )
+      );
+    }
+  };
+
+  const handleResetBrandingHero = async () => {
+    updateCms((prev) => ({
+      ...prev,
+      branding: resetHeroBannerSettings(prev.branding),
+    }));
+    setHeroImageInput(DEFAULT_HERO_IMAGE_URL);
+    setHeroQuoteInput(DEFAULT_HERO_QUOTE);
+    setHeroOverlayInput(DEFAULT_SHOW_HERO_OVERLAY);
+    setHeroUploadMeta(null);
+    setHeroUrlError(null);
+    setHeroPreviewFailed(false);
+
+    if (user) {
+      setHeroSaving(true);
+      try {
+        await publishCmsToCloud();
+        showToast(
+          bi(
+            'Đã khôi phục Ảnh bìa trang chủ về mặc định (giữ nguyên logo) và đồng bộ Cloud.',
+            'Reset Homepage Hero Banner to defaults (logo preserved) and synced to Cloud.'
+          )
+        );
+      } finally {
+        setHeroSaving(false);
+      }
+    } else {
+      showToast(
+        bi(
+          'Đã khôi phục Ảnh bìa trang chủ về mặc định (giữ nguyên logo thương hiệu).',
+          'Reset Homepage Hero Banner to defaults (brand logo preserved).'
+        )
+      );
+    }
   };
 
   const handleDownloadJsonBackup = () => {
@@ -2135,6 +2296,296 @@ export function AdminCmsWorkspace({
               </div>
             </form>
           </section>
+
+          {(() => {
+            const heroUrlValidation = validateHeroImageUrl(heroImageInput);
+            const livePreviewSrc =
+              heroPreviewFailed || !heroUrlValidation.valid
+                ? DEFAULT_HERO_IMAGE_URL
+                : heroUrlValidation.normalized;
+            const livePreviewQuote = formatHeroQuoteDisplay(heroQuoteInput);
+            const embeddedHeroSizeKB = heroImageInput.trim().startsWith('data:image/')
+              ? Math.max(1, Math.round(getDataUrlByteLength(heroImageInput.trim()) / 1024))
+              : null;
+            const isHeroAtDefault =
+              !isCustomHeroBanner(cms.branding) &&
+              normalizeBrandingHeroImageUrl(heroImageInput) === DEFAULT_HERO_IMAGE_URL &&
+              normalizeBrandingHeroQuote(heroQuoteInput) === DEFAULT_HERO_QUOTE &&
+              heroOverlayInput === DEFAULT_SHOW_HERO_OVERLAY;
+
+            return (
+              <section
+                data-testid="admin-branding-hero-settings"
+                className="rounded-2xl border p-6 space-y-5"
+                style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
+              >
+                <div>
+                  <h2 className="text-xl font-semibold inline-flex items-center gap-2">
+                    <ImageIcon className="w-5 h-5" style={{ color: 'var(--v-accent)' }} />
+                    <span>{bi('Ảnh bìa trang chủ (Hero Banner)', 'Homepage Hero Banner')}</span>
+                  </h2>
+                  <p className="text-xs mt-1" style={{ color: 'var(--v-text-muted)' }}>
+                    {bi(
+                      'Tùy chỉnh ảnh nền, câu trích dẫn và lớp phủ tối cho khung Hero Banner trên trang chủ Phụng Vụ. Ảnh tải từ máy được tự động thu gọn (≤ 1200px) và nén ≤ 300 KB để đồng bộ nhanh với Firestore.',
+                      'Customize the background image, quote, and dark overlay for the homepage Liturgy Hero Banner. Uploaded photos are automatically resized (≤ 1200px) and compressed to ≤ 300 KB for fast Firestore sync.'
+                    )}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+                  <form onSubmit={handleSaveBrandingHero} className="xl:col-span-7 space-y-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="branding-hero-url-input"
+                        className="block text-xs font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        {bi('Đường dẫn URL ảnh bìa hoặc tải từ máy', 'Hero Image URL or Device Upload')}
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="branding-hero-url-input"
+                          type="text"
+                          data-testid="branding-hero-url-input"
+                          value={heroImageInput}
+                          onChange={(e) => handleHeroImageUrlChange(e.target.value)}
+                          placeholder={bi(
+                            'Dán URL ảnh trực tiếp (https://...) hoặc /images/...',
+                            'Paste direct image URL (https://...) or /images/...'
+                          )}
+                          aria-label={bi('URL ảnh bìa trang chủ', 'Homepage Hero Banner URL')}
+                          className="flex-1 rounded-lg border px-3 py-2 text-sm font-mono min-h-[44px]"
+                          style={{
+                            backgroundColor: 'var(--v-bg-secondary)',
+                            borderColor: heroUrlError ? '#dc2626' : 'var(--v-border)',
+                          }}
+                        />
+                        <input
+                          ref={heroFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          data-testid="branding-hero-file-input"
+                          onChange={handleHeroImageFileChange}
+                          className="sr-only"
+                        />
+                        <button
+                          type="button"
+                          data-testid="branding-hero-upload-btn"
+                          disabled={heroUploadBusy}
+                          onClick={() => heroFileInputRef.current?.click()}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold min-h-[44px] shrink-0 disabled:opacity-60"
+                          style={{
+                            borderColor: 'var(--v-border)',
+                            backgroundColor: 'var(--v-bg-secondary)',
+                          }}
+                        >
+                          {heroUploadBusy ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Upload className="w-4 h-4" />
+                          )}
+                          <span>
+                            {heroUploadBusy
+                              ? bi('Đang nén...', 'Compressing...')
+                              : bi('Tải ảnh từ máy', 'Upload from device')}
+                          </span>
+                        </button>
+                      </div>
+                      <p className="text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
+                        {bi(
+                          'Gợi ý: Dán trực tiếp URL ảnh (https://...) hoặc chọn ảnh từ thiết bị — hệ thống tự nén dưới 300 KB.',
+                          'Tip: Paste a direct image URL (https://...) or upload from your device — automatically compressed under 300 KB.'
+                        )}
+                      </p>
+                      {(heroUploadMeta || embeddedHeroSizeKB !== null) && !heroUrlError && (
+                        <p
+                          data-testid="branding-hero-size-meta"
+                          className="text-xs font-medium inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {heroUploadMeta ??
+                              bi(
+                                `Ảnh nhúng hiện tại: ${embeddedHeroSizeKB} KB (đạt chuẩn ≤ 300 KB)`,
+                                `Embedded image size: ${embeddedHeroSizeKB} KB (within ≤ 300 KB limit)`
+                              )}
+                          </span>
+                        </p>
+                      )}
+                      {heroUrlError && (
+                        <p
+                          role="alert"
+                          data-testid="branding-hero-url-error"
+                          className="text-xs font-medium inline-flex items-center gap-1.5 text-red-600 dark:text-red-400"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{heroUrlError}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="branding-hero-quote-input"
+                        className="block text-xs font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        {bi('Câu trích dẫn trên ảnh bìa', 'Hero Banner Quote')}
+                      </label>
+                      <input
+                        id="branding-hero-quote-input"
+                        type="text"
+                        data-testid="branding-hero-quote-input"
+                        value={heroQuoteInput}
+                        onChange={(e) => setHeroQuoteInput(e.target.value)}
+                        maxLength={280}
+                        placeholder={DEFAULT_HERO_QUOTE}
+                        aria-label={bi('Câu trích dẫn ảnh bìa', 'Hero banner quote')}
+                        className="w-full rounded-lg border px-3 py-2 text-sm min-h-[44px]"
+                        style={{
+                          backgroundColor: 'var(--v-bg-secondary)',
+                          borderColor: 'var(--v-border)',
+                        }}
+                      />
+                      <p className="text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
+                        {bi(
+                          'Hiển thị ở góc dưới bên trái ảnh bìa (tự động bọc ngoặc kép “...”). Để trống nếu muốn ẩn câu trích dẫn.',
+                          'Displayed at the bottom-left of the hero banner (automatically wrapped in “...”). Leave blank to hide.'
+                        )}
+                      </p>
+                    </div>
+
+                    <div
+                      className="flex items-center justify-between gap-3 rounded-xl border px-3.5 py-3"
+                      style={{
+                        backgroundColor: 'var(--v-bg-secondary)',
+                        borderColor: 'var(--v-border)',
+                      }}
+                    >
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-medium">
+                          {bi('Lớp phủ gradient tối phía dưới', 'Bottom dark gradient overlay')}
+                        </p>
+                        <p className="text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
+                          {bi(
+                            'Giúp dòng chu kỳ năm phụng vụ và câu trích dẫn luôn nổi bật, dễ đọc trên ảnh sáng.',
+                            'Improves legibility of the liturgical cycle and quote text over bright images.'
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={heroOverlayInput}
+                        aria-label={bi('Bật hoặc tắt lớp phủ gradient tối', 'Toggle bottom dark gradient overlay')}
+                        data-testid="branding-hero-overlay-toggle"
+                        onClick={() => setHeroOverlayInput((prev) => !prev)}
+                        className="relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none"
+                        style={{
+                          backgroundColor: heroOverlayInput ? 'var(--v-accent)' : 'var(--v-border)',
+                        }}
+                      >
+                        <span
+                          className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                            heroOverlayInput ? 'translate-x-5' : 'translate-x-0.5'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                      <button
+                        type="submit"
+                        data-testid="save-branding-hero-btn"
+                        disabled={heroSaving || heroUploadBusy || Boolean(heroUrlError)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold min-h-[44px] disabled:opacity-50"
+                        style={{
+                          backgroundColor: 'var(--v-accent)',
+                          color: 'var(--v-accent-contrast)',
+                        }}
+                      >
+                        {heroSaving ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Save className="w-4 h-4" />
+                        )}
+                        <span>{bi('Lưu thay đổi', 'Save changes')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="reset-branding-hero-btn"
+                        disabled={heroSaving || isHeroAtDefault}
+                        onClick={handleResetBrandingHero}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border text-xs font-semibold min-h-[44px] disabled:opacity-50"
+                        style={{
+                          borderColor: 'var(--v-border)',
+                          backgroundColor: 'var(--v-bg-secondary)',
+                        }}
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span>{bi('Khôi phục mặc định', 'Reset to default')}</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="xl:col-span-5 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="text-xs font-semibold uppercase tracking-wide"
+                        style={{ color: 'var(--v-text-muted)' }}
+                      >
+                        {bi('Xem trước trực tiếp (Trang chủ)', 'Live Preview (Homepage)')}
+                      </span>
+                      {heroPreviewFailed && (
+                        <span className="text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                          {bi('URL lỗi — dùng ảnh mặc định', 'URL error — fallback active')}
+                        </span>
+                      )}
+                    </div>
+                    <div
+                      data-testid="branding-hero-live-preview"
+                      className="relative flex-1 min-h-[190px] sm:min-h-[220px] rounded-xl overflow-hidden border bg-stone-900"
+                      style={{ borderColor: 'var(--v-border)' }}
+                    >
+                      <img
+                        src={livePreviewSrc}
+                        alt={bi('Xem trước ảnh bìa trang chủ', 'Homepage Hero Banner preview')}
+                        referrerPolicy="no-referrer"
+                        onError={() => {
+                          if (livePreviewSrc !== DEFAULT_HERO_IMAGE_URL) {
+                            setHeroPreviewFailed(true);
+                          }
+                        }}
+                        className="w-full h-full object-cover absolute inset-0"
+                      />
+                      <div
+                        data-testid="branding-hero-preview-overlay"
+                        className={`absolute inset-0 ${
+                          heroOverlayInput
+                            ? 'bg-gradient-to-t from-black/70 via-black/20 to-transparent'
+                            : ''
+                        } flex items-end p-4 sm:p-5 transition-colors`}
+                      >
+                        <div className="text-white space-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
+                          <p className="text-[11px] sm:text-xs uppercase tracking-widest opacity-85">
+                            {bi('NĂM PHỤNG VỤ C · NĂM LẺ', 'SUNDAY CYCLE C · ODD YEAR')}
+                          </p>
+                          {livePreviewQuote && (
+                            <p
+                              data-testid="branding-hero-preview-quote"
+                              className="font-editorial text-base sm:text-lg italic opacity-95"
+                            >
+                              {livePreviewQuote}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <section

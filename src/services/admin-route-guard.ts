@@ -20,7 +20,12 @@ export const SECRET_LOGO_WINDOW_MS = 2500;
 export function resolveAdminPathIntent(pathname: string): AdminPathIntent {
   const { strippedPathname } = extractLangFromPathname(pathname);
   const normalized = strippedPathname.trim().toLowerCase().replace(/\/+$/, '') || '/';
-  if (normalized === '/admin' || normalized.startsWith('/admin/')) {
+  if (
+    normalized === '/admin' ||
+    normalized.startsWith('/admin/') ||
+    normalized === '/quan-tri' ||
+    normalized.startsWith('/quan-tri/')
+  ) {
     return 'ADMIN';
   }
   if (normalized === '/login' || normalized === '/admin-login') {

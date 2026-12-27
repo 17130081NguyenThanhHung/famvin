@@ -48,8 +48,8 @@ import {
   detectBrowserNavigationType,
   extractLangFromPathname,
   parseAppPathname,
-  resolveCanonicalLiveLiturgyPath,
   resolveInitialBootRoute,
+  resolveLiturgyPopState,
   stripLangQueryParam,
   syncBrowserUrl,
   translateAppPathname,
@@ -60,6 +60,7 @@ import {
   type ParsedAppRoute,
 } from './services/app-router';
 import {
+  buildInstantForLocalDateTime,
   detectDeviceTimezone,
   getLocalClockSnapshot,
   isValidLocalDateISO,
@@ -229,6 +230,15 @@ function VincentianShell() {
         setPrayerRouteNonce((n) => n + 1);
       }
       if (nextRoute === 'LITURGY') {
+        const tz = detectDeviceTimezone();
+        const snap = getLocalClockSnapshot(new Date(), tz);
+        setSimulation({
+          enabled: false,
+          dateISO: snap.localDateISO,
+          timeHHMM: snap.localTimeDisplay,
+          ianaTimezone: tz,
+        });
+        setDeepLinkRequest(null);
         setRouteLiturgyState((prev) => ({
           subModule: 'HOURS',
           hour: null,
@@ -247,13 +257,7 @@ function VincentianShell() {
           } else if (nextRoute === 'PRAYERS') {
             syncBrowserUrl(buildPrayersPath({ lang }), 'push');
           } else {
-            syncBrowserUrl(
-              resolveCanonicalLiveLiturgyPath({
-                timezone: detectDeviceTimezone(),
-                lang,
-              }),
-              'push'
-            );
+            syncBrowserUrl(buildHomePath(lang), 'push');
           }
         }
         window.scrollTo({ top: 0, behavior: 'auto' });
@@ -400,16 +404,20 @@ function VincentianShell() {
         return;
       }
 
-      // LITURGY route
+      // LITURGY route (never rewrite URL on popstate — preserve clean `/` or deep link)
       setActiveRoute('LITURGY');
       setSelectedSaint(null);
       const tz = detectDeviceTimezone();
       const snap = getLocalClockSnapshot(new Date(), tz);
       if (parsed.main === 'LITURGY') {
-        if (parsed.dateISO && parsed.dateISO !== snap.localDateISO) {
+        const popResolution = resolveLiturgyPopState({
+          parsed,
+          todayDateISO: snap.localDateISO,
+        });
+        if (popResolution.useSimulation) {
           setSimulation({
             enabled: true,
-            dateISO: parsed.dateISO,
+            dateISO: popResolution.dateISO,
             timeHHMM: '07:30',
             ianaTimezone: tz,
           });
@@ -422,15 +430,17 @@ function VincentianShell() {
           });
         }
         setRouteLiturgyState((prev) => ({
-          subModule: parsed.subModule,
-          hour: parsed.hour,
-          missalSaintSlug: parsed.missalSaintSlug ?? null,
+          subModule: popResolution.subModule,
+          hour: popResolution.hour,
+          missalSaintSlug: popResolution.missalSaintSlug,
           nonce: (prev?.nonce ?? 0) + 1,
         }));
       }
       const deepLink = parseShareDeepLink(search, pathname);
       if (deepLink && (deepLink.kind === 'HOUR' || deepLink.kind === 'MASS')) {
         setDeepLinkRequest((prev) => ({ target: deepLink, nonce: (prev?.nonce ?? 0) + 1 }));
+      } else {
+        setDeepLinkRequest(null);
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -551,14 +561,7 @@ function VincentianShell() {
       missalSaintSlug: null,
       nonce: (prev?.nonce ?? 0) + 1,
     }));
-    syncBrowserUrl(
-      resolveCanonicalLiveLiturgyPath({
-        now: new Date(),
-        timezone: tz,
-        lang: prefs.primaryLanguage,
-      }),
-      'push'
-    );
+    syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -905,20 +908,14 @@ function VincentianShell() {
       ianaTimezone: tz,
     });
     if (activeRoute === 'LITURGY') {
+      setDeepLinkRequest(null);
       setRouteLiturgyState((prev) => ({
         subModule: 'HOURS',
         hour: null,
         missalSaintSlug: null,
         nonce: (prev?.nonce ?? 0) + 1,
       }));
-      syncBrowserUrl(
-        resolveCanonicalLiveLiturgyPath({
-          now: new Date(),
-          timezone: tz,
-          lang: prefs.primaryLanguage,
-        }),
-        'push'
-      );
+      syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
     }
   }, [activeRoute, prefs.primaryLanguage]);
 
@@ -938,6 +935,12 @@ function VincentianShell() {
     });
     setSelectedSaint(null);
     setActiveRoute('LITURGY');
+    setRouteLiturgyState((prev) => ({
+      subModule: 'HOURS',
+      hour: 'MORNING_PRAYER',
+      missalSaintSlug: null,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
     syncBrowserUrl(
       buildLiturgyPath({
         dateISO: targetDateISO,
@@ -1182,13 +1185,36 @@ function VincentianShell() {
             onApplySimulation={(nextSim) => {
               setSimulation(nextSim);
               setActiveRoute('LITURGY');
-              syncBrowserUrl(
-                buildLiturgyPath({
-                  dateISO: nextSim.enabled ? nextSim.dateISO : null,
-                  lang: prefs.primaryLanguage,
-                }),
-                'push'
-              );
+              setRouteLiturgyState((prev) => ({
+                subModule: 'HOURS',
+                hour: null,
+                missalSaintSlug: null,
+                nonce: (prev?.nonce ?? 0) + 1,
+              }));
+              if (nextSim.enabled && isValidLocalDateISO(nextSim.dateISO)) {
+                let simHour: LiturgicalHourType = 'MORNING_PRAYER';
+                try {
+                  const simInstant = buildInstantForLocalDateTime(
+                    nextSim.dateISO,
+                    nextSim.timeHHMM,
+                    nextSim.ianaTimezone
+                  );
+                  simHour = getLocalClockSnapshot(simInstant, nextSim.ianaTimezone).detectedHour;
+                } catch {
+                  simHour = 'MORNING_PRAYER';
+                }
+                syncBrowserUrl(
+                  buildLiturgyPath({
+                    dateISO: nextSim.dateISO,
+                    subModule: 'HOURS',
+                    hour: simHour,
+                    lang: prefs.primaryLanguage,
+                  }),
+                  'push'
+                );
+              } else {
+                syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
+              }
             }}
             onResetSimulation={handleResetSimulation}
             onLogoutAdmin={handleLogoutAdminAndExit}

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   buildAdminPath,
   buildHeritagePath,
@@ -12,7 +14,9 @@ import {
   localizeAppPath,
   parseAppPathname,
   resolveInitialBootRoute,
+  resolveLiturgyPopState,
   stripLangQueryParam,
+  syncBrowserUrl,
   translateAppPathname,
 } from './app-router';
 import { INITIAL_SAINTS } from '../data/saints-seed';
@@ -494,4 +498,271 @@ test('Localized Vincentian Missal routes build, parse, and translate across lang
     '/phung-vu/sach-le/thanh-vinh-son-phaolo'
   );
 });
+
+test('Initial load on /, /phung-vu, /en, and /en/liturgy preserves clean URL without appending date or hour', () => {
+  for (const navType of ['navigate', 'reload'] as const) {
+    for (const [pathname, expectedLang] of [
+      ['/', 'vi'],
+      ['/phung-vu', 'vi'],
+      ['/en', 'en'],
+      ['/en/liturgy', 'en'],
+    ] as const) {
+      const boot = resolveInitialBootRoute({
+        pathname,
+        search: '',
+        navigationType: navType,
+      });
+      assert.equal(boot.effectiveLang, expectedLang, `${pathname} (${navType}) lang`);
+      assert.equal(boot.shouldReplaceUrl, null, `${pathname} (${navType}) must not rewrite URL`);
+      assert.equal(boot.redirectedFromReload, false);
+      assert.equal(boot.isUnknownRoute, false);
+      assert.deepEqual(boot.parsed, {
+        main: 'LITURGY',
+        subModule: 'HOURS',
+        dateISO: null,
+        hour: null,
+        lang: expectedLang === 'vi' ? null : expectedLang,
+      });
+    }
+  }
+});
+
+test('Explicit hour selection and date change push detailed VI/EN URLs, while returning home restores clean URL', () => {
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  const pushed: string[] = [];
+  const replaced: string[] = [];
+  let currentPathname = '/';
+  let currentSearch = '';
+
+  const mockWindow = {
+    location: {
+      get pathname() {
+        return currentPathname;
+      },
+      get search() {
+        return currentSearch;
+      },
+    },
+    history: {
+      pushState(_state: unknown, _title: string, url?: string | URL | null) {
+        const next = String(url ?? '/');
+        pushed.push(next);
+        const [p, q] = next.split('?');
+        currentPathname = p || '/';
+        currentSearch = q ? `?${q}` : '';
+      },
+      replaceState(_state: unknown, _title: string, url?: string | URL | null) {
+        const next = String(url ?? '/');
+        replaced.push(next);
+        const [p, q] = next.split('?');
+        currentPathname = p || '/';
+        currentSearch = q ? `?${q}` : '';
+      },
+    },
+  };
+
+  (globalThis as { window?: unknown }).window = mockWindow;
+  try {
+    // 1. Initial load on `/` performs zero history mutations
+    const bootRoot = resolveInitialBootRoute({
+      pathname: currentPathname,
+      search: currentSearch,
+      navigationType: 'navigate',
+    });
+    if (bootRoot.shouldReplaceUrl) {
+      syncBrowserUrl(bootRoot.shouldReplaceUrl, 'replace');
+    }
+    assert.equal(currentPathname, '/');
+    assert.equal(pushed.length, 0);
+    assert.equal(replaced.length, 0);
+
+    // 2. Explicit hour click (VI) -> pushes /phung-vu/2026-12-27/kinh-toi
+    syncBrowserUrl(
+      buildLiturgyPath({
+        dateISO: '2026-12-27',
+        subModule: 'HOURS',
+        hour: 'NIGHT_PRAYER',
+        lang: 'vi',
+      }),
+      'push'
+    );
+    assert.equal(currentPathname, '/phung-vu/2026-12-27/kinh-toi');
+
+    // 3. Explicit date change (VI) -> pushes /phung-vu/2026-12-25/kinh-sang
+    syncBrowserUrl(
+      buildLiturgyPath({
+        dateISO: '2026-12-25',
+        subModule: 'HOURS',
+        hour: 'MORNING_PRAYER',
+        lang: 'vi',
+      }),
+      'push'
+    );
+    assert.equal(currentPathname, '/phung-vu/2026-12-25/kinh-sang');
+
+    // 4. Returning to Liturgy tab / logo home (VI) -> pushes clean `/`
+    syncBrowserUrl(buildHomePath('vi'), 'push');
+    assert.equal(currentPathname, '/');
+
+    // 5. Switch to EN home -> `/en`, then explicit hour/date -> `/en/liturgy/2026-12-27/night-prayer`
+    syncBrowserUrl(buildHomePath('en'), 'push');
+    assert.equal(currentPathname, '/en');
+    syncBrowserUrl(
+      buildLiturgyPath({
+        dateISO: '2026-12-27',
+        subModule: 'HOURS',
+        hour: 'NIGHT_PRAYER',
+        lang: 'en',
+      }),
+      'push'
+    );
+    assert.equal(currentPathname, '/en/liturgy/2026-12-27/night-prayer');
+
+    // 6. Returning to Liturgy tab / logo home (EN) -> pushes clean `/en`
+    syncBrowserUrl(buildHomePath('en'), 'push');
+    assert.equal(currentPathname, '/en');
+    assert.equal(replaced.length, 0);
+  } finally {
+    (globalThis as { window?: unknown }).window = originalWindow;
+  }
+});
+
+test('Shared deep links, /login, /quan-tri, /di-san, /kinh-nguyen, and /en/* routes parse and preserve accurately', () => {
+  // VI deep link
+  const viDeep = resolveInitialBootRoute({
+    pathname: '/phung-vu/2026-12-25/kinh-sang',
+    search: '',
+    navigationType: 'navigate',
+  });
+  assert.equal(viDeep.shouldReplaceUrl, null);
+  assert.deepEqual(viDeep.parsed, {
+    main: 'LITURGY',
+    subModule: 'HOURS',
+    dateISO: '2026-12-25',
+    hour: 'MORNING_PRAYER',
+    lang: null,
+  });
+
+  // EN deep link
+  const enDeep = resolveInitialBootRoute({
+    pathname: '/en/liturgy/2026-12-27/night-prayer',
+    search: '',
+    navigationType: 'navigate',
+  });
+  assert.equal(enDeep.effectiveLang, 'en');
+  assert.equal(enDeep.shouldReplaceUrl, null);
+  assert.deepEqual(enDeep.parsed, {
+    main: 'LITURGY',
+    subModule: 'HOURS',
+    dateISO: '2026-12-27',
+    hour: 'NIGHT_PRAYER',
+    lang: 'en',
+  });
+
+  // /login stays /login (and /en/login stays /en/login)
+  const loginBoot = resolveInitialBootRoute({
+    pathname: '/login',
+    search: '',
+    navigationType: 'navigate',
+  });
+  assert.equal(loginBoot.shouldReplaceUrl, null);
+  assert.equal(loginBoot.isUnknownRoute, false);
+
+  const enLoginBoot = resolveInitialBootRoute({
+    pathname: '/en/login',
+    search: '',
+    navigationType: 'navigate',
+  });
+  assert.equal(enLoginBoot.effectiveLang, 'en');
+  assert.equal(enLoginBoot.shouldReplaceUrl, null);
+  assert.equal(enLoginBoot.isUnknownRoute, false);
+
+  // /quan-tri is recognized as ADMIN (no 404 recovery)
+  assert.equal(isKnownAppPathname('/quan-tri'), true);
+  assert.deepEqual(parseAppPathname('/quan-tri'), {
+    main: 'ADMIN',
+    adminTab: null,
+    lang: null,
+  });
+
+  // /di-san and /kinh-nguyen direct navigation preserve exact paths
+  const heritageBoot = resolveInitialBootRoute({
+    pathname: '/di-san',
+    search: '',
+    navigationType: 'navigate',
+  });
+  assert.equal(heritageBoot.parsed.main, 'HERITAGE');
+  assert.equal(heritageBoot.shouldReplaceUrl, null);
+
+  const prayersBoot = resolveInitialBootRoute({
+    pathname: '/kinh-nguyen',
+    search: '',
+    navigationType: 'navigate',
+  });
+  assert.equal(prayersBoot.parsed.main, 'PRAYERS');
+  assert.equal(prayersBoot.shouldReplaceUrl, null);
+});
+
+test('popstate back to /, /phung-vu, /en, or /en/liturgy restores live today + default hour without mutating URL', () => {
+  for (const cleanPath of ['/', '/phung-vu', '/en', '/en/liturgy'] as const) {
+    const parsed = parseAppPathname(cleanPath);
+    assert.equal(parsed.main, 'LITURGY');
+    if (parsed.main !== 'LITURGY') continue;
+
+    const pop = resolveLiturgyPopState({
+      parsed,
+      todayDateISO: '2026-12-27',
+    });
+    assert.equal(pop.useSimulation, false);
+    assert.equal(pop.dateISO, '2026-12-27');
+    assert.equal(pop.subModule, 'HOURS');
+    assert.equal(pop.hour, null);
+    assert.equal(pop.shouldResetToLiveDefault, true);
+  }
+
+  // popstate forward/back to a historical deep link restores exact simulated date and hour
+  const deepParsed = parseAppPathname('/phung-vu/2026-12-25/kinh-sang');
+  assert.equal(deepParsed.main, 'LITURGY');
+  if (deepParsed.main === 'LITURGY') {
+    const deepPop = resolveLiturgyPopState({
+      parsed: deepParsed,
+      todayDateISO: '2026-12-27',
+    });
+    assert.equal(deepPop.useSimulation, true);
+    assert.equal(deepPop.dateISO, '2026-12-25');
+    assert.equal(deepPop.subModule, 'HOURS');
+    assert.equal(deepPop.hour, 'MORNING_PRAYER');
+    assert.equal(deepPop.shouldResetToLiveDefault, false);
+  }
+});
+
+test('Regression guard: LiturgyWorkspace and App never auto-rewrite bare home URL on mount or return-to-home', () => {
+  const workspaceSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/liturgy/LiturgyWorkspace.tsx'),
+    'utf8'
+  );
+  const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+
+  // LiturgyWorkspace must NOT contain any auto-sync useEffect that rewrites URL to date/hour with mode: 'replace'
+  assert.equal(
+    /useEffect\(\(\)\s*=>\s*\{[\s\S]{0,600}onLiturgyUrlSync\(\{[\s\S]{0,200}mode:\s*'replace'/.test(
+      workspaceSource
+    ),
+    false,
+    'LiturgyWorkspace must not auto-replace URL in useEffect'
+  );
+
+  // Explicit date & hour handlers must still call onLiturgyUrlSync with mode: 'push'
+  assert.match(workspaceSource, /handleExplicitDateChange[\s\S]{0,900}onLiturgyUrlSync\?\.\(\{[\s\S]{0,200}mode:\s*'push'/);
+  assert.match(workspaceSource, /handleSelectHour[\s\S]{0,300}onLiturgyUrlSync\?\.\(\{[\s\S]{0,200}mode:\s*'push'/);
+
+  // App.tsx must NOT force resolveCanonicalLiveLiturgyPath on navigateRoute / handleLogoResetToHome / handleResetSimulation
+  assert.equal(
+    appSource.includes('resolveCanonicalLiveLiturgyPath'),
+    false,
+    'App.tsx must use buildHomePath instead of resolveCanonicalLiveLiturgyPath'
+  );
+  assert.match(appSource, /handleLogoResetToHome[\s\S]{0,900}syncBrowserUrl\(buildHomePath\(/);
+});
+
 

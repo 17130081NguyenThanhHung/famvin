@@ -14,6 +14,8 @@ test('resolveAdminPathIntent classifies /admin, /login, localized /:lang/admin, 
   assert.equal(resolveAdminPathIntent('/admin'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/admin/'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/admin/prayers'), 'ADMIN');
+  assert.equal(resolveAdminPathIntent('/quan-tri'), 'ADMIN');
+  assert.equal(resolveAdminPathIntent('/quan-tri/'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/en/admin'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/fr/admin/di-san'), 'ADMIN');
   assert.equal(resolveAdminPathIntent('/login'), 'LOGIN');

@@ -358,7 +358,9 @@ function resolveDictLang(lang?: string | null): LocalizedDictLang {
 }
 
 // Build complete multi-language reverse lookup maps + legacy aliases
-const ROOT_SLUG_TO_MAIN: Record<string, MainRoute> = {};
+const ROOT_SLUG_TO_MAIN: Record<string, MainRoute> = {
+  'quan-tri': 'ADMIN',
+};
 for (const table of Object.values(ROOT_SEGMENTS_BY_LANG)) {
   for (const [routeKey, slug] of Object.entries(table)) {
     ROOT_SLUG_TO_MAIN[slug] = routeKey as MainRoute;
@@ -1214,10 +1216,18 @@ export function resolveInitialBootRoute(options: {
   }
 
   // 3. Reload (F5) on a non-detail main listing page -> smoothly redirect to clean language home
+  //    (keep clean bare home `/` / `/en` and clean liturgy root `/phung-vu` / `/en/liturgy` untouched)
   const isAtBareHome = strippedNorm === '/';
+  const isAtCleanLiturgyRoot =
+    parsed.main === 'LITURGY' &&
+    parsed.subModule === 'HOURS' &&
+    !parsed.dateISO &&
+    !parsed.hour &&
+    !parsed.missalSaintSlug;
   if (
     navigationType === 'reload' &&
     !isAtBareHome &&
+    !isAtCleanLiturgyRoot &&
     !isDetailDeepLinkRoute(parsed, search)
   ) {
     const home = buildHomePath(effectiveLang);
@@ -1255,6 +1265,39 @@ export function resolveInitialBootRoute(options: {
     shouldReplaceUrl: desired !== current ? desired : null,
     redirectedFromReload: false,
     isUnknownRoute: false,
+  };
+}
+
+export interface LiturgyPopStateResolution {
+  useSimulation: boolean;
+  dateISO: string;
+  subModule: LiturgySubModule;
+  hour: LiturgicalHourType | null;
+  missalSaintSlug: string | null;
+  shouldResetToLiveDefault: boolean;
+}
+
+/**
+ * Resolves the Liturgy workspace state for a browser `popstate` (Back / Forward) navigation
+ * without mutating the browser URL. When returning to a clean home/liturgy root (`/`,
+ * `/phung-vu`, `/en`, `/en/liturgy`), clears simulated date and manual hour override so
+ * real-time today + current liturgical hour are restored.
+ */
+export function resolveLiturgyPopState(options: {
+  parsed: Extract<ParsedAppRoute, { main: 'LITURGY' }>;
+  todayDateISO: string;
+}): LiturgyPopStateResolution {
+  const { parsed, todayDateISO } = options;
+  const useSimulation = Boolean(parsed.dateISO && parsed.dateISO !== todayDateISO);
+  const shouldResetToLiveDefault =
+    !useSimulation && parsed.subModule === 'HOURS' && parsed.hour === null;
+  return {
+    useSimulation,
+    dateISO: useSimulation && parsed.dateISO ? parsed.dateISO : todayDateISO,
+    subModule: parsed.subModule,
+    hour: parsed.hour,
+    missalSaintSlug: parsed.missalSaintSlug ?? null,
+    shouldResetToLiveDefault,
   };
 }
 

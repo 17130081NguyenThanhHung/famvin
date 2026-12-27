@@ -86,8 +86,6 @@ import {
   resolveRomanSaintBiography,
 } from '../../data/roman-saints-biographies';
 
-import { resolveAdminPathIntent } from '../../services/admin-route-guard';
-import { parseAppPathname } from '../../services/app-router';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDaySafe } from '../../engine/precedence-engine';
@@ -551,9 +549,7 @@ export function LiturgyWorkspace({
     if (routeLiturgyState.subModule === 'MISSAL') {
       setSelectedMissalSaintSlug(routeLiturgyState.missalSaintSlug ?? null);
     }
-    if (routeLiturgyState.hour) {
-      skipNextDayHourResetRef.current = true;
-    } else {
+    if (!routeLiturgyState.hour) {
       setNowInstant(new Date());
       setDeviceTz(detectDeviceTimezone());
     }
@@ -584,6 +580,7 @@ export function LiturgyWorkspace({
   }, [deepLinkRequest]);
 
   const handleOpenBookmark = (bookmark: LiturgicalBookmark) => {
+    const targetDateISO = bookmark.dateISO || resolvedDay.localDateISO;
     if (bookmark.dateISO && bookmark.dateISO !== resolvedDay.localDateISO && onJumpToDateISO) {
       skipNextDayHourResetRef.current = true;
       onJumpToDateISO(bookmark.dateISO);
@@ -594,7 +591,14 @@ export function LiturgyWorkspace({
         setMassReadingMode(bookmark.massMode);
       }
       setPendingScrollReadingId(bookmark.readingId ?? null);
+      onLiturgyUrlSync?.({
+        dateISO: targetDateISO,
+        subModule: 'MASS',
+        hour: null,
+        mode: 'push',
+      });
     } else {
+      const targetHour = bookmark.hour ?? currentHour;
       setActiveSubModule('HOURS');
       if (bookmark.hour) {
         setManualHourOverride(bookmark.hour);
@@ -606,6 +610,12 @@ export function LiturgyWorkspace({
         setComplineHymnOverride(bookmark.complineHymn);
       }
       setPendingScrollSectionId(bookmark.sectionId ?? null);
+      onLiturgyUrlSync?.({
+        dateISO: targetDateISO,
+        subModule: 'HOURS',
+        hour: targetHour,
+        mode: 'push',
+      });
     }
   };
 
@@ -820,30 +830,36 @@ export function LiturgyWorkspace({
     }
   };
 
-  // Keep browser URL 100% synchronized with displayed date & active liturgical hour
-  // (canonicalizes bare `/` or `/phung-vu` -> `/phung-vu/YYYY-MM-DD/:hourSlug`,
-  // and immediately heals stale URLs like `/phung-vu/2026-12-13/kinh-chieu` on midnight/hour rollover).
-  useEffect(() => {
-    if (typeof window === 'undefined' || !onLiturgyUrlSync) return;
-
-
-if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
-        if (activeSubModule !== 'HOURS') return;
-    const parsed = parseAppPathname(window.location.pathname);
-    if (parsed.main !== 'LITURGY') return;
-    if (
-      parsed.subModule !== 'HOURS' ||
-      parsed.dateISO !== resolvedDay.localDateISO ||
-      parsed.hour !== currentHour
-    ) {
-      onLiturgyUrlSync({
-        dateISO: resolvedDay.localDateISO,
-        subModule: 'HOURS',
-        hour: currentHour,
-        mode: 'replace',
-      });
+  const handleExplicitDateChange = (nextISO: string) => {
+    if (!onJumpToDateISO || !isValidLocalDateISO(nextISO)) return;
+    onJumpToDateISO(nextISO);
+    let targetHour: LiturgicalHourType | null = null;
+    if (activeSubModule === 'HOURS') {
+      const tz = detectDeviceTimezone();
+      const todaySnap = getLocalClockSnapshot(new Date(), tz);
+      if (nextISO === todaySnap.localDateISO) {
+        const { day: liveToday } = resolveLiturgicalDaySafe({
+          instant: new Date(),
+          ianaTimezone: tz,
+          branchCode: prefs.branchCode,
+          celebrations: cms.celebrations,
+          branchOverrides: cms.overrides,
+          ranks: cms.ranks,
+          languageCode: prefs.primaryLanguage,
+        });
+        targetHour = liveToday.activeHour;
+      } else {
+        targetHour = 'MORNING_PRAYER';
+      }
     }
-  }, [activeSubModule, resolvedDay.localDateISO, currentHour, onLiturgyUrlSync]);
+    onLiturgyUrlSync?.({
+      dateISO: nextISO,
+      subModule: activeSubModule,
+      hour: targetHour,
+      missalSaintSlug: activeSubModule === 'MISSAL' ? selectedMissalSaintSlug : null,
+      mode: 'push',
+    });
+  };
 
   const handleSelectHour = (hourId: LiturgicalHourType) => {
     setManualHourOverride(hourId);
@@ -861,6 +877,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
   };
 
   const handleSelectSubModule = (nextSubModule: LiturgySubModule) => {
+    if (nextSubModule === activeSubModule) return;
     setActiveSubModule(nextSubModule);
     onLiturgyUrlSync?.({
       dateISO: resolvedDay.localDateISO,
@@ -2278,13 +2295,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                         const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
                         const prev = new Date(Date.UTC(y, m - 1, d - 1));
                         const nextISO = prev.toISOString().slice(0, 10);
-                        onJumpToDateISO(nextISO);
-                        onLiturgyUrlSync?.({
-                          dateISO: nextISO,
-                          subModule: activeSubModule,
-                          hour: activeSubModule === 'HOURS' ? currentHour : null,
-                          mode: 'push',
-                        });
+                        handleExplicitDateChange(nextISO);
                       }}
                       aria-label={lang === 'vi' ? 'Ngày trước' : 'Previous day'}
                       className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
@@ -2307,13 +2318,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                         value={resolvedDay.localDateISO}
                         onChange={(e) => {
                           if (e.target.value) {
-                            onJumpToDateISO(e.target.value);
-                            onLiturgyUrlSync?.({
-                              dateISO: e.target.value,
-                              subModule: activeSubModule,
-                              hour: activeSubModule === 'HOURS' ? currentHour : null,
-                              mode: 'push',
-                            });
+                            handleExplicitDateChange(e.target.value);
                           }
                         }}
                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
@@ -2327,13 +2332,7 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                         const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
                         const next = new Date(Date.UTC(y, m - 1, d + 1));
                         const nextISO = next.toISOString().slice(0, 10);
-                        onJumpToDateISO(nextISO);
-                        onLiturgyUrlSync?.({
-                          dateISO: nextISO,
-                          subModule: activeSubModule,
-                          hour: activeSubModule === 'HOURS' ? currentHour : null,
-                          mode: 'push',
-                        });
+                        handleExplicitDateChange(nextISO);
                       }}
                       aria-label={lang === 'vi' ? 'Ngày kế tiếp' : 'Next day'}
                       className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
@@ -2615,13 +2614,15 @@ if (resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') return;
                 setSelectedMissalSaintSlug(nextMissalSlug);
               }
             }
-            onLiturgyUrlSync?.({
-              dateISO: resolvedDay.localDateISO,
-              subModule: activeSubModule,
-              hour: activeSubModule === 'HOURS' ? currentHour : null,
-              missalSaintSlug: activeSubModule === 'MISSAL' ? nextMissalSlug : null,
-              mode: 'replace',
-            });
+            if (activeSubModule === 'MISSAL') {
+              onLiturgyUrlSync?.({
+                dateISO: resolvedDay.localDateISO,
+                subModule: 'MISSAL',
+                hour: null,
+                missalSaintSlug: nextMissalSlug,
+                mode: 'replace',
+              });
+            }
           }}
         />
       )}

@@ -71,7 +71,7 @@ export const LITURGICAL_SLOT_DEFINITIONS: Record<LiturgicalSlotId, LiturgicalSlo
     order: 1,
     labelVi: 'Giáo đầu & Điệp ca Mời gọi',
     labelEn: 'Invitatory Antiphon & Psalm',
-    descriptionVi: 'Điệp ca Giáo đầu và chọn Thánh vịnh Giáo đầu mặc định (Tv 94, 99, 66, 23).',
+    descriptionVi: 'Điệp ca Giáo đầu và chọn Thánh vịnh giáo đầu mặc định (Tv 94, 99, 66, 23).',
     placeholderVi: 'ĐC: Hãy đến, ta cùng suy tôn Chúa là Vua các Thánh...',
     isInvitatory: true,
     applicableHours: ['OFFICE_OF_READINGS', 'MORNING_PRAYER'],
@@ -732,7 +732,7 @@ export function classifyHourSectionToSlot(
   if (/te\s*deum|tạ ơn thiên chúa|ca tụng thiên chúa/.test(title) || /te-deum|tedeum/.test(id)) {
     return 'slot_te_deum';
   }
-  if (/giáo\s*đầu|invitatory|thánh\s*vịnh\s*mời\s*gọi|mở\s*đầu/.test(title) || /invitatory/.test(id)) {
+  if (/giáo\s*đầu|invitatory|thánh\s*vịnh\s*giáo\s*đầu|thánh\s*vịnh\s*mời\s*gọi|kinh\s*mời\s*gọi|mở\s*đầu/.test(title) || /invitatory/.test(id)) {
     // Only map invitatory antiphon/psalm (skip generic opening versicle if Morning/Readings has separate invitatory)
     if (
       hourType === 'OFFICE_OF_READINGS' ||

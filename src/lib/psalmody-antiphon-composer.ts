@@ -48,12 +48,12 @@ export function isPsalmodyHour(hour: LiturgicalHourType): boolean {
 
 const PSALMODY_HYMN_RE =
   /^(?:thánh\s*thi|giờ\s+(?:ba|sáu|chín)\s*[·•:\-–—]?\s*thánh\s*thi)/i;
-const PSALMODY_INVITATORY_HEADER_RE = /^(?:giáo\s*đầu|thánh\s*vịnh\s*mời\s*gọi)/i;
+const PSALMODY_INVITATORY_HEADER_RE = /^(?:giáo\s*đầu|thánh\s*vịnh\s*giáo\s*đầu|thánh\s*vịnh\s*mời\s*gọi|kinh\s*mời\s*gọi)/i;
 const PSALMODY_INVITATORY_PSALM_RE = /^tv\s*(?:94|99|66|23)\b/i;
 
 /**
  * Matches psalm/canticle section titles while excluding Gospel Canticles
- * (Benedictus / Magnificat) and Invitatory headers (Giáo đầu / Thánh vịnh mời gọi).
+ * (Benedictus / Magnificat) and Invitatory headers (Giáo đầu / Thánh vịnh giáo đầu).
  *
  * NOTE: Does NOT blindly reject `Tv 99` or `Tv 94` by title alone, because `Tv 99`
  * (Ps 99/100) is the 3rd Psalmody Psalm of Friday Morning Prayer in Psalter Weeks I & III.

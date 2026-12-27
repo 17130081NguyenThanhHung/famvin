@@ -177,3 +177,37 @@ test('rich HTML prayer and hour content parses, sanitizes, and round-trips lossl
   assert.ok(serializedHour.includes('text-align: justify'));
 });
 
+test('smartFormatLiturgicalHour canonicalizes Vietnamese invitatory headings to "Thánh vịnh giáo đầu" and preserves English "Invitatory Psalm"', () => {
+  const viFromStandard = smartFormatLiturgicalHour(
+    'Thánh vịnh giáo đầu\nĐC: Hãy đến, ta cùng suy tôn Chúa.',
+    'vi'
+  );
+  assert.equal(viFromStandard.sections[0].id, 'invitatory');
+  assert.equal(viFromStandard.sections[0].titleByLang.vi, 'Thánh vịnh giáo đầu');
+  assert.equal(viFromStandard.sections[0].titleByLang.en, 'Invitatory Psalm');
+
+  const viFromLegacy = smartFormatLiturgicalHour(
+    'Kinh Mời Gọi\nĐC: Hãy đến, ta cùng suy tôn Chúa.',
+    'vi'
+  );
+  assert.equal(viFromLegacy.sections[0].id, 'invitatory');
+  assert.equal(viFromLegacy.sections[0].titleByLang.vi, 'Thánh vịnh giáo đầu');
+  assert.equal(viFromLegacy.sections[0].titleByLang.en, 'Invitatory Psalm');
+
+  const viFromRedundant = smartFormatLiturgicalHour(
+    'Giáo đầu Kinh Mời Gọi\nĐC: Hãy đến, ta cùng suy tôn Chúa.',
+    'vi'
+  );
+  assert.equal(viFromRedundant.sections[0].id, 'invitatory');
+  assert.equal(viFromRedundant.sections[0].titleByLang.vi, 'Thánh vịnh giáo đầu');
+  assert.equal(viFromRedundant.sections[0].titleByLang.en, 'Invitatory Psalm');
+
+  const enFormatted = smartFormatLiturgicalHour(
+    'Invitatory\nAnt. Come, let us worship the Lord.',
+    'en'
+  );
+  assert.equal(enFormatted.sections[0].id, 'invitatory');
+  assert.equal(enFormatted.sections[0].titleByLang.en, 'Invitatory');
+});
+
+

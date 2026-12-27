@@ -164,9 +164,9 @@ const SECTION_HEADING_PATTERNS: { re: RegExp; id: string; canonicalVi: string; c
     canonicalEn: 'Opening',
   },
   {
-    re: /^(?:thánh\s+vịnh\s+đáp\s+ca|thánh\s+vịnh\s+mời\s+gọi|invitatory)(?:\s*[:.\-–—].*)?$/i,
+    re: /^(?:thánh\s+vịnh\s+giáo\s+đầu|thánh\s+vịnh\s+đáp\s+ca|thánh\s+vịnh\s+mời\s+gọi|(?:giáo\s+đầu\s+)?kinh\s+mời\s+gọi(?:\s*\(giáo\s+đầu\))?|invitatory)(?:\s*[:.\-–—].*)?$/i,
     id: 'invitatory',
-    canonicalVi: 'Thánh vịnh Mời gọi',
+    canonicalVi: 'Thánh vịnh giáo đầu',
     canonicalEn: 'Invitatory Psalm',
   },
   {
@@ -314,7 +314,14 @@ export function matchSectionHeading(
   if (!trimmed || trimmed.length > 88) return null;
   for (const spec of SECTION_HEADING_PATTERNS) {
     if (spec.re.test(trimmed)) {
-      return { id: spec.id, title: trimmed, canonicalEn: spec.canonicalEn };
+      const normalizedTitle =
+        spec.id === 'invitatory' &&
+        /^(?:thánh\s+vịnh\s+mời\s+gọi|(?:giáo\s+đầu\s+)?kinh\s+mời\s+gọi(?:\s*\(giáo\s+đầu\))?)$/i.test(
+          trimmed
+        )
+          ? spec.canonicalVi
+          : trimmed;
+      return { id: spec.id, title: normalizedTitle, canonicalEn: spec.canonicalEn };
     }
   }
   return null;

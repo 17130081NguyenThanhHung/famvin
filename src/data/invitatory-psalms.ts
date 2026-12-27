@@ -37,6 +37,24 @@ export function saveFirstHourOfDay(value: FirstHourOfDay): void {
   }
 }
 
+export interface InvitatoryToggleLabels {
+  skipLabel: string;
+  restoreLabel: string;
+}
+
+export function getInvitatoryToggleLabels(lang: string): InvitatoryToggleLabels {
+  if (lang === 'vi') {
+    return {
+      skipLabel: 'Thu gọn / Bỏ qua nếu đã đọc',
+      restoreLabel: 'Mở lại Thánh vịnh giáo đầu',
+    };
+  }
+  return {
+    skipLabel: 'Skip if already prayed',
+    restoreLabel: 'Show Invitatory',
+  };
+}
+
 export interface InvitatoryPsalmDef {
   id: InvitatoryPsalmId;
   shortLabelByLang: Record<string, string>;
@@ -669,7 +687,7 @@ export const INVITATORY_PSALM_ORDER: InvitatoryPsalmId[] = ['94', '99', '66', '2
 
 const GIAO_DAU_RE = /^giáo\s+đầu\b|^invitatory\b|^introduction\b/i;
 const INVITATORY_PSALM_TITLE_RE =
-  /^(?:invitatory\s*[·–—-]\s*)?(?:tv|thánh\s+vịnh|ps|psalm)\s*(?:94|95|99|100|66|67|23|24)\b|^invitatory$/i;
+  /^(?:invitatory\s*[·–—-]\s*)?(?:tv|thánh\s+vịnh|ps|psalm)\s*(?:94|95|99|100|66|67|23|24)\b|^thánh\s+vịnh\s+giáo\s+đầu\b|^invitatory$/i;
 const HYMN_TITLE_RE = /^thánh\s+thi\b|^hymn\b/i;
 
 /**
@@ -960,7 +978,8 @@ export function applyInvitatoryPsalmSelectionToPdfSections<T extends SimplePdfSe
   return { sections: cloned, invitatoryPsalmSectionId: insertedId };
 }
 
-const INTRO_OR_INVITATORY_TITLE_RE = /^(?:giáo\s+đầu|mời\s+gọi|invitatory|introduction|opening)\b/i;
+const INTRO_OR_INVITATORY_TITLE_RE =
+  /^(?:giáo\s+đầu|thánh\s+vịnh\s+giáo\s+đầu|kinh\s+mời\s+gọi|mời\s+gọi|invitatory|introduction|opening)\b/i;
 
 function buildStandardNonFirstHourBlocksVi(isLent: boolean): StructuredLiturgyBlock[] {
   return [

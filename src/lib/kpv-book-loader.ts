@@ -8256,7 +8256,7 @@ function classifyBilingualSlot(
   if (!title) return null;
 
   if (/^(?:Giáo\s+đầu|Introduction)\b/i.test(title)) return 'INTRO';
-  if (/^(?:Thánh\s+vịnh\s+Mời\s+gọi|Mời\s+gọi|Invitatory)\b/i.test(title)) return 'INVITATORY';
+  if (/^(?:Thánh\s+vịnh\s+giáo\s+đầu|Thánh\s+vịnh\s+Mời\s+gọi|Kinh\s+Mời\s+gọi|Mời\s+gọi|Invitatory)\b/i.test(title)) return 'INVITATORY';
   if (/^(?:Thánh\s+thi|Hymn)\b/i.test(title)) return 'HYMN';
   if (/^(?:Lời\s+Chúa|Bài\s+đọc\s+ngắn|Short\s+Reading)\b/i.test(title)) {
     passedReading.value = true;

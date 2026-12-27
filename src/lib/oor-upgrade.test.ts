@@ -7,10 +7,12 @@ import {
   applyFirstHourOfDayToHourItems,
   DEFAULT_FIRST_HOUR_OF_DAY,
   FIRST_HOUR_OF_DAY_STORAGE_KEY,
+  getInvitatoryToggleLabels,
   INVITATORY_PSALMS,
   loadFirstHourOfDay,
   saveFirstHourOfDay,
 } from '../data/invitatory-psalms';
+import { UI_LABELS } from './i18n';
 import { enforceStrictHourSlotUniqueness } from '../data/hour-slot-integrity';
 import {
   applyResolvedSlotsToHourSections,
@@ -594,3 +596,43 @@ test('Preservation guardrails — DATA_SCHEMA_VERSION bumped to 2026.12.27.3 and
   assert.equal(DATA_SCHEMA_VERSION, '2026.12.27.3');
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 });
+
+test('Vietnamese Invitatory UI labels use "Thánh vịnh giáo đầu" / "Mở lại Thánh vịnh giáo đầu" while English keeps "Invitatory"', () => {
+  // 1. Toggle button labels (VI vs EN)
+  const viLabels = getInvitatoryToggleLabels('vi');
+  assert.equal(viLabels.restoreLabel, 'Mở lại Thánh vịnh giáo đầu');
+  assert.equal(viLabels.skipLabel, 'Thu gọn / Bỏ qua nếu đã đọc');
+
+  const enLabels = getInvitatoryToggleLabels('en');
+  assert.equal(enLabels.restoreLabel, 'Show Invitatory');
+  assert.equal(enLabels.skipLabel, 'Skip if already prayed');
+
+  // 2. i18n dictionary labels
+  assert.equal(UI_LABELS.vi.invitatorySelectLabel, 'Chọn Thánh vịnh giáo đầu:');
+  assert.equal(UI_LABELS.en.invitatorySelectLabel, 'Invitatory Psalm:');
+
+  // 3. No stale "Kinh Mời Gọi" in Vietnamese UI components / i18n
+  const srcRoot = path.resolve(process.cwd(), 'src');
+  const uiFiles = [
+    'components/liturgy/LiturgyWorkspace.tsx',
+    'components/liturgy/InvitatoryPsalmSelector.tsx',
+    'components/admin/SlotBasedLiturgyEditor.tsx',
+    'lib/i18n.ts',
+  ];
+  for (const rel of uiFiles) {
+    const content = fs.readFileSync(path.join(srcRoot, rel), 'utf8');
+    assert.equal(
+      /kinh\s+mời\s+gọi/i.test(content),
+      false,
+      `${rel} must not contain stale "Kinh Mời Gọi" label`
+    );
+  }
+
+  const selectorSrc = fs.readFileSync(
+    path.join(srcRoot, 'components/liturgy/InvitatoryPsalmSelector.tsx'),
+    'utf8'
+  );
+  assert.ok(selectorSrc.includes("vi: 'THÁNH VỊNH GIÁO ĐẦU'"));
+  assert.ok(selectorSrc.includes("en: 'INVITATORY PSALM'"));
+});
+

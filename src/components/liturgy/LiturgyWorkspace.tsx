@@ -121,6 +121,7 @@ import { KpvBookBrowserModal } from './KpvBookBrowserModal';
 import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
 import {
   applyFirstHourOfDayToHourItems,
+  getInvitatoryToggleLabels,
   loadFirstHourOfDay,
   saveFirstHourOfDay,
   type FirstHourOfDay,
@@ -3448,9 +3449,7 @@ export function LiturgyWorkspace({
                                     color: 'var(--v-text-muted)',
                                   }}
                                 >
-                                  {lang === 'vi'
-                                    ? 'Thu gọn / Bỏ qua nếu đã đọc'
-                                    : 'Skip if already prayed'}
+                                  {getInvitatoryToggleLabels(lang).skipLabel}
                                 </button>
                               )}
                             {(currentHour === 'OFFICE_OF_READINGS' ||
@@ -3468,7 +3467,7 @@ export function LiturgyWorkspace({
                                     color: 'var(--v-accent)',
                                   }}
                                 >
-                                  {lang === 'vi' ? 'Mở lại Kinh Mời Gọi' : 'Show Invitatory'}
+                                  {getInvitatoryToggleLabels(lang).restoreLabel}
                                 </button>
                               )}
                             {section.citation && !isMagnificatSection && (

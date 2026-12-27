@@ -2201,7 +2201,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                               className="text-[11px] font-medium"
                               style={{ color: 'var(--v-text-muted)' }}
                             >
-                              Thánh vịnh Giáo đầu: Tv {entry.effectiveValue.invitatoryPsalmId}
+                              Thánh vịnh giáo đầu: Tv {entry.effectiveValue.invitatoryPsalmId}
                             </div>
                           )}
                           {entry?.effectiveValue?.citation && (
@@ -2321,7 +2321,7 @@ export function SlotBasedLiturgyEditor({ lang, onNotify }: SlotBasedLiturgyEdito
                                 className="text-xs font-medium"
                                 style={{ color: 'var(--v-text-muted)' }}
                               >
-                                Thánh vịnh Giáo đầu mặc định:
+                                Thánh vịnh giáo đầu mặc định:
                               </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {INVITATORY_PSALM_CHOICES.map((p) => {

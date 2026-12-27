@@ -380,7 +380,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     kpvNoResults: 'Không tìm thấy mục nào phù hợp.',
     openVincentianMissal: 'Sách Lễ Vinh Sơn',
     missalModalTitle: 'Sách Lễ Gia Đình Vinh Sơn',
-    invitatorySelectLabel: 'Chọn Thánh vịnh Giáo đầu:',
+    invitatorySelectLabel: 'Chọn Thánh vịnh giáo đầu:',
     invitatorySelectNote: 'Kinh Sáng có thể chọn 1 trong 4 Thánh vịnh: Tv 94, Tv 99, Tv 66 hoặc Tv 23',
     complineHymnSelectLabel: 'Chọn Thánh thi Kinh Tối:',
     complineHymnSelectNote: 'Chọn 1 trong 2 bài Thánh thi (hoặc bài Mùa Phục Sinh)',

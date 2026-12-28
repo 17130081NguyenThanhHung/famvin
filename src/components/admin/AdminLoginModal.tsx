@@ -11,6 +11,7 @@ interface AdminLoginModalProps {
   onLoginGoogle: () => Promise<void>;
   onLogout: () => Promise<void>;
   busy?: boolean;
+  redirectPending?: boolean;
   errorMessage?: string | null;
 }
 
@@ -22,6 +23,7 @@ export function AdminLoginModal({
   onLoginGoogle,
   onLogout,
   busy = false,
+  redirectPending = false,
   errorMessage,
 }: AdminLoginModalProps) {
   const [copiedUid, setCopiedUid] = useState(false);
@@ -39,6 +41,7 @@ export function AdminLoginModal({
 
   const isVi = lang === 'vi';
   const bi = (vi: string, en: string) => (isVi ? vi : en);
+  const isBusy = Boolean(busy || redirectPending || access.status === 'loading');
 
   const handleCopyUid = async () => {
     if (!access.uid) return;
@@ -174,9 +177,9 @@ export function AdminLoginModal({
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={isBusy}
                 onClick={() => void onLogout()}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold min-h-[40px]"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold min-h-[40px] disabled:opacity-60"
                 style={{
                   backgroundColor: 'var(--v-accent)',
                   color: 'var(--v-accent-contrast)',
@@ -197,14 +200,23 @@ export function AdminLoginModal({
             </p>
 
             {errorMessage && (
-              <p className="text-xs font-medium" style={{ color: 'var(--v-rubric)' }}>
+              <div
+                role="alert"
+                data-testid="admin-login-error"
+                className="rounded-xl border px-3.5 py-2.5 text-xs font-medium leading-relaxed"
+                style={{
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  borderColor: 'var(--v-rubric)',
+                  color: 'var(--v-rubric)',
+                }}
+              >
                 {errorMessage}
-              </p>
+              </div>
             )}
 
             <button
               type="button"
-              disabled={busy}
+              disabled={isBusy}
               onClick={() => void onLoginGoogle()}
               className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold min-h-[46px] transition-opacity hover:opacity-90 disabled:opacity-60"
               style={{
@@ -214,9 +226,11 @@ export function AdminLoginModal({
             >
               <LogIn className="w-4 h-4" aria-hidden="true" />
               <span>
-                {busy
-                  ? bi('Đang xác thực...', 'Authenticating...')
-                  : uiLabel(lang, 'adminGateLoginBtn')}
+                {redirectPending
+                  ? bi('Đang hoàn tất đăng nhập Google...', 'Completing Google sign-in...')
+                  : isBusy
+                    ? bi('Đang xác thực...', 'Authenticating...')
+                    : uiLabel(lang, 'adminGateLoginBtn')}
               </span>
             </button>
           </div>

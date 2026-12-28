@@ -1,5 +1,13 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  getAuth,
+  getRedirectResult,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signInWithRedirect,
+  signOut,
+  type UserCredential,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -80,6 +88,11 @@ import {
   type ChurchSaintBioInput,
   type ChurchSaintBioRecord,
 } from '../services/church-saint-bios';
+import {
+  consumeGoogleRedirectResult,
+  signInWithGoogleWithFallback,
+  type GoogleAuthSignInOutcome,
+} from '../services/google-auth-fallback';
 
 export const FIRESTORE_UPGRADE_CONSOLE_URL = buildFirestoreUpgradeUrl(
   firebaseConfig.projectId,
@@ -222,8 +235,20 @@ export async function testFirestoreConnection(): Promise<boolean> {
   }
 }
 
-export async function signInWithGoogle() {
-  return signInWithPopup(auth, googleProvider);
+export async function signInWithGoogle(): Promise<GoogleAuthSignInOutcome<UserCredential>> {
+  return signInWithGoogleWithFallback({
+    auth,
+    provider: googleProvider,
+    signInWithPopup,
+    signInWithRedirect,
+  });
+}
+
+export async function resolveGoogleRedirectSignIn(): Promise<UserCredential | null> {
+  return consumeGoogleRedirectResult({
+    auth,
+    getRedirectResult,
+  });
 }
 
 export async function signOutAccount() {

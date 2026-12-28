@@ -85,6 +85,9 @@ function VincentianShell() {
     cms,
     t,
     adminAccess,
+    authRedirectPending,
+    authErrorMessage,
+    clearAuthError,
     loginAdminGoogle,
     logoutAdmin,
     cloudSyncStatus,
@@ -153,6 +156,7 @@ function VincentianShell() {
   const [adminLoginModalOpen, setAdminLoginModalOpen] = useState(false);
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
   const [pathnameTick, setPathnameTick] = useState(0);
+  const hadAuthRedirectOnBootRef = useRef<boolean>(authRedirectPending);
   const logoClicksRef = useRef<number[]>([]);
   const logoHoldTimerRef = useRef<number | null>(null);
   const logoHoldTriggeredRef = useRef<boolean>(false);
@@ -504,6 +508,20 @@ function VincentianShell() {
     }
   }, [adminAccess, pathnameTick, activeRoute, adminRouteTab, prefs.primaryLanguage, activeLangCodes]);
 
+  // Surface redirect-return progress or redirect auth errors cleanly in AdminLoginModal
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (adminAccess.canEditCms) return;
+    const intent = resolveAdminPathIntent(window.location.pathname);
+    if (authRedirectPending && intent !== 'ADMIN') {
+      setAdminLoginModalOpen(true);
+      return;
+    }
+    if (authErrorMessage && (hadAuthRedirectOnBootRef.current || intent === 'LOGIN')) {
+      setAdminLoginModalOpen(true);
+    }
+  }, [authRedirectPending, authErrorMessage, adminAccess.canEditCms]);
+
   // Auto-open Admin workspace once Google sign-in succeeds inside the discreet login modal
   useEffect(() => {
     if (adminLoginModalOpen && adminAccess.canEditCms) {
@@ -589,10 +607,11 @@ function VincentianShell() {
 
   const handleCloseAdminLoginModal = useCallback(() => {
     setAdminLoginModalOpen(false);
+    clearAuthError();
     if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) === 'LOGIN') {
       syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'replace');
     }
-  }, [prefs.primaryLanguage]);
+  }, [clearAuthError, prefs.primaryLanguage]);
 
   const handleLogoutAdminAndExit = useCallback(async () => {
     await logoutAdmin();
@@ -1331,8 +1350,9 @@ function VincentianShell() {
         lang={prefs.primaryLanguage}
         onLoginGoogle={loginAdminGoogle}
         onLogout={logoutAdmin}
-        busy={cloudSyncStatus === 'syncing'}
-        errorMessage={cloudSyncStatus === 'error' ? cloudSyncMessage : null}
+        busy={cloudSyncStatus === 'syncing' || authRedirectPending}
+        redirectPending={authRedirectPending}
+        errorMessage={authErrorMessage ?? (cloudSyncStatus === 'error' ? cloudSyncMessage : null)}
       />
       <CreditsCopyrightModal
         open={creditsModalOpen}

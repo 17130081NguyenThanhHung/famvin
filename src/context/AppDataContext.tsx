@@ -53,12 +53,18 @@ import {
   publishChunkedCmsToFirestore,
   recordGlobalVisitorSessionToCloud,
   resolveAndAutoLinkAdminRole,
+  resolveGoogleRedirectSignIn,
   saveChurchSaintBioToCloud,
   sendPresenceHeartbeatToCloud,
   signInWithGoogle,
   signOutAccount,
   upsertDailyAnalyticsRecord,
 } from '../lib/firebase';
+import {
+  clearGoogleAuthRedirectPending,
+  formatGoogleAuthErrorMessage,
+  hasPendingGoogleAuthRedirect,
+} from '../services/google-auth-fallback';
 import {
   FIRESTORE_PUBLISH_TIMEOUT_MS,
   formatPublishErrorMessage,
@@ -302,6 +308,9 @@ interface AppDataContextValue {
   // Firebase Auth, Admin RBAC & Cloud Sync
   user: User | null;
   authReady: boolean;
+  authRedirectPending: boolean;
+  authErrorMessage: string | null;
+  clearAuthError: () => void;
   adminAccess: AdminAccessState;
   unsavedChangesCount: number;
   isPublishing: boolean;
@@ -354,6 +363,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [cachedDaysCount, setCachedDaysCount] = useState<number>(7);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [bootRedirectPending] = useState<boolean>(() => hasPendingGoogleAuthRedirect());
+  const [redirectCheckDone, setRedirectCheckDone] = useState<boolean>(false);
+  const [loginRedirectInFlight, setLoginRedirectInFlight] = useState<boolean>(false);
+  const [authErrorMessage, setAuthErrorMessage] = useState<string | null>(null);
   const [adminRoleDoc, setAdminRoleDoc] = useState<AdminRoleRecord | null>(null);
   const [adminInviteDoc, setAdminInviteDoc] = useState<AdminInviteRecord | null>(null);
   const [roleChecked, setRoleChecked] = useState(false);
@@ -438,6 +451,12 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const lastBackgroundCheckMsRef = useRef<number>(0);
   const lastAnalyticsFetchMsRef = useRef<number>(0);
   const isPublishingRef = useRef<boolean>(false);
+  const redirectCheckedRef = useRef<boolean>(false);
+  const isMountedRef = useRef<boolean>(true);
+  const currentUserUidRef = useRef<string | null>(null);
+
+  const authRedirectPending =
+    loginRedirectInFlight || (bootRedirectPending && (!redirectCheckDone || !authReady));
 
   const commitCloudSyncCheckpoint = useCallback(
     (next: {
@@ -606,12 +625,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     const unsub = onAuthStateChanged(auth, (u) => {
       if (!active) return;
+      const prevUid = currentUserUidRef.current;
+      currentUserUidRef.current = u?.uid ?? null;
       setUser(u);
       setAuthReady(true);
       if (!u) {
         setAdminRoleDoc(null);
+        setAdminInviteDoc(null);
         setRoleChecked(true);
-      } else {
+      } else if (prevUid !== u.uid) {
         setRoleChecked(false);
       }
     });
@@ -813,6 +835,45 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Consume Google redirect sign-in result strictly once per page load (React StrictMode safe)
+  useEffect(() => {
+    isMountedRef.current = true;
+    if (!redirectCheckedRef.current) {
+      redirectCheckedRef.current = true;
+      void resolveGoogleRedirectSignIn()
+        .then((credential) => {
+          if (!isMountedRef.current) return;
+          if (credential?.user) {
+            const redirectUser = credential.user;
+            const prevUid = currentUserUidRef.current;
+            currentUserUidRef.current = redirectUser.uid;
+            setAuthErrorMessage(null);
+            setUser(redirectUser);
+            setAuthReady(true);
+            if (prevUid !== redirectUser.uid) {
+              const isSuper = isBootstrappedSuperAdminUser({
+                uid: redirectUser.uid,
+                email: redirectUser.email,
+                emailVerified: redirectUser.emailVerified,
+              });
+              setRoleChecked(isSuper);
+            }
+          }
+        })
+        .catch((err) => {
+          if (!isMountedRef.current) return;
+          setAuthErrorMessage(formatGoogleAuthErrorMessage(err));
+        })
+        .finally(() => {
+          if (!isMountedRef.current) return;
+          setRedirectCheckDone(true);
+        });
+    }
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   // Resolve Firestore /admins/{uid} and /admin_invites/{email} (auto-linking UID on first Google sign-in)
   useEffect(() => {
     if (!authReady) return;
@@ -872,10 +933,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     return resolveAdminAccessState(
       authUserSnapshot,
       adminRoleDoc,
-      authReady && roleChecked,
+      authReady && roleChecked && !authRedirectPending,
       adminInviteDoc
     );
-  }, [user, adminRoleDoc, adminInviteDoc, authReady, roleChecked]);
+  }, [user, adminRoleDoc, adminInviteDoc, authReady, roleChecked, authRedirectPending]);
 
   const refreshAnalytics = useCallback(
     async (options?: { force?: boolean }) => {
@@ -1628,21 +1689,36 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     setBookmarks((prev) => prev.filter((b) => b.id !== id));
   }, []);
 
+  const clearAuthError = useCallback(() => {
+    setAuthErrorMessage(null);
+  }, []);
+
   const loginAdminGoogle = useCallback(async () => {
+    setAuthErrorMessage(null);
     setCloudSyncStatus('syncing');
     setCloudSyncMessage(null);
     try {
-      await signInWithGoogle();
+      const outcome = await signInWithGoogle();
+      if (outcome.method === 'redirect') {
+        setLoginRedirectInFlight(true);
+        return;
+      }
       setCloudSyncStatus('idle');
     } catch (err) {
+      const message = formatGoogleAuthErrorMessage(err);
+      setLoginRedirectInFlight(false);
+      setAuthErrorMessage(message);
       setCloudSyncStatus('error');
-      setCloudSyncMessage(err instanceof Error ? err.message : 'Đăng nhập Google thất bại.');
+      setCloudSyncMessage(message);
     } finally {
       setCloudSyncStatus((prev) => (prev === 'syncing' ? 'idle' : prev));
     }
   }, []);
 
   const logoutAdmin = useCallback(async () => {
+    clearGoogleAuthRedirectPending();
+    setLoginRedirectInFlight(false);
+    setAuthErrorMessage(null);
     await signOutAccount();
     setCloudSyncStatus('idle');
     setCloudSyncMessage(null);
@@ -1944,6 +2020,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       removeBookmark,
       user,
       authReady,
+      authRedirectPending,
+      authErrorMessage,
+      clearAuthError,
       adminAccess,
       unsavedChangesCount,
       isPublishing,
@@ -2004,6 +2083,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       removeBookmark,
       user,
       authReady,
+      authRedirectPending,
+      authErrorMessage,
+      clearAuthError,
       adminAccess,
       unsavedChangesCount,
       isPublishing,

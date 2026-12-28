@@ -1074,6 +1074,7 @@ export function LiturgyWorkspace({
       resolvedDay,
       activeHour: currentHour,
       branchCode: prefs.branchCode,
+      languageCode: lang,
       displayedSlug: displayedCelebration.slug,
       displayedTitle: displayedCelebration.title,
       displayedRankCode: displayedCelebration.rankCode,
@@ -1114,6 +1115,7 @@ export function LiturgyWorkspace({
     };
   }, [
     needsEnglishKpv,
+    lang,
     verbatimRequestKey,
     resolvedDay,
     currentHour,

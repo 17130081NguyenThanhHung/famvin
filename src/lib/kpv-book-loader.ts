@@ -2933,6 +2933,92 @@ export function resolveComplineDayKey(
 }
 
 /**
+ * Formats the Night Prayer (Compline) source label across all 5 UI languages (`vi`, `en`, `fr`, `es`, `it`).
+ * When a Solemnity Vigil falls on a weekday other than Saturday (`complineDayKey === '6' && todayDayOfWeek !== 6`,
+ * e.g., Thursday Dec 24 or Thursday Dec 31), NEVER print "Thứ Bảy" / "Saturday" — instead display
+ * `"Kinh Tối · Vọng Lễ Trọng (<tên lễ>)"` (localized for `en`/`fr`/`es`/`it`).
+ */
+export function formatComplineSourceLabel(params: {
+  resolvedDay: ResolvedLiturgicalDay;
+  complineDayKey: '0' | '1' | '2' | '3' | '4' | '5' | '6';
+  todayDayOfWeek: number;
+  dayName: string;
+  lang?: string;
+}): string {
+  const { resolvedDay, complineDayKey, todayDayOfWeek, dayName } = params;
+  const lang = (params.lang || 'vi').trim().toLowerCase();
+
+  const todayRankCode =
+    resolvedDay.todayOwnContext?.celebration.rankCode ??
+    resolvedDay.primaryCelebration.rankCode ??
+    '';
+  const fvCeleb = resolvedDay.firstVespersContext?.celebration;
+  const fvTitle = fvCeleb?.title?.trim() ?? '';
+  const isVigilSolemnityOrFeastLord = Boolean(
+    resolvedDay.hasFirstVespersEve &&
+      fvCeleb &&
+      (fvCeleb.rankCode.includes('SOLEMNITY') || fvCeleb.rankCode === 'FEAST_LORD')
+  );
+
+  // Non-Saturday Eve of Solemnity (complineDayKey === '6' on Mon..Fri): NEVER print "Thứ Bảy" / "Saturday"
+  if (complineDayKey === '6' && todayDayOfWeek !== 6) {
+    if (lang === 'vi') {
+      const vigilCore = fvTitle
+        ? `Kinh Tối · Vọng Lễ Trọng (${fvTitle})`
+        : 'Kinh Tối · Vọng Lễ Trọng';
+      return `${vigilCore} — Các Giờ Kinh Phụng Vụ`;
+    }
+    if (lang === 'fr') {
+      const vigilCore = fvTitle
+        ? `Complies · Vigile de Solennité (${fvTitle})`
+        : 'Complies · Vigile de Solennité';
+      return `${vigilCore} — Liturgie des Heures`;
+    }
+    if (lang === 'es') {
+      const vigilCore = fvTitle
+        ? `Completas · Vigilia de Solemnidad (${fvTitle})`
+        : 'Completas · Vigilia de Solemnidad';
+      return `${vigilCore} — Liturgia de las Horas`;
+    }
+    if (lang === 'it') {
+      const vigilCore = fvTitle
+        ? `Compieta · Vigilia di Solennità (${fvTitle})`
+        : 'Compieta · Vigilia di Solennità';
+      return `${vigilCore} — Liturgia delle Ore`;
+    }
+    const vigilCore = fvTitle
+      ? `Night Prayer · Vigil of Solemnity (${fvTitle})`
+      : 'Night Prayer · Vigil of Solemnity';
+    return `${vigilCore} — Liturgy of the Hours (English)`;
+  }
+
+  if (lang === 'vi') {
+    const cleanName = cleanKpvSourceLabel(`Kinh Tối ${dayName}`);
+    const ritualSuffix =
+      isVigilSolemnityOrFeastLord && fvTitle
+        ? ` (Vọng ${fvTitle})`
+        : complineDayKey === '0' && todayDayOfWeek !== 0
+          ? COMPLINE_SOLEMNITY_RANK_CODES.has(todayRankCode)
+            ? ' (Lễ Trọng)'
+            : ' (Tuần Bát Nhật Giáng Sinh)'
+          : '';
+    return `${cleanName}${ritualSuffix} — Các Giờ Kinh Phụng Vụ`;
+  }
+
+  const vigilSuffix = isVigilSolemnityOrFeastLord && fvTitle ? ` (${fvTitle})` : '';
+  if (lang === 'fr') {
+    return `Complies · ${dayName}${vigilSuffix} — Liturgie des Heures`;
+  }
+  if (lang === 'es') {
+    return `Completas · ${dayName}${vigilSuffix} — Liturgia de las Horas`;
+  }
+  if (lang === 'it') {
+    return `Compieta · ${dayName}${vigilSuffix} — Liturgia delle Ore`;
+  }
+  return `Night Prayer · ${dayName}${vigilSuffix} — Liturgy of the Hours (English)`;
+}
+
+/**
  * Resolves the exact verbatim Vietnamese Liturgy of the Hours sections
  * from the extracted PDF book for the given liturgical day, hour, and active option.
  */
@@ -3845,7 +3931,6 @@ export async function resolveVerbatimPdfHourSections(params: {
       const complineDayKey = resolveComplineDayKey(resolvedDay, todayDayOfWeek);
       const dayEntry = compline.days[complineDayKey] ?? compline.days['0'];
       if (!dayEntry) return null;
-      const cleanName = cleanKpvSourceLabel(`Kinh Tối ${dayEntry.dayName}`);
       const defaultComplineHymnId = effectiveSeason === 'EASTER' ? 'easter' : '1';
       const { sections: hymnFilteredSections } = applyComplineHymnSelectionToPdfSections(
         dayEntry.sections,
@@ -3923,29 +4008,17 @@ export async function resolveVerbatimPdfHourSections(params: {
         return sec;
       });
 
-      const todayRankCode =
-        resolvedDay.todayOwnContext?.celebration.rankCode ??
-        resolvedDay.primaryCelebration.rankCode ??
-        '';
-      const fvCeleb = resolvedDay.firstVespersContext?.celebration;
-      const isVigilSolemnityOrFeastLord = Boolean(
-        resolvedDay.hasFirstVespersEve &&
-          fvCeleb &&
-          (fvCeleb.rankCode.includes('SOLEMNITY') || fvCeleb.rankCode === 'FEAST_LORD')
-      );
-      const ritualSuffix = isVigilSolemnityOrFeastLord && fvCeleb
-        ? ` (Vọng ${fvCeleb.title})`
-        : complineDayKey === '0' && todayDayOfWeek !== 0
-          ? COMPLINE_SOLEMNITY_RANK_CODES.has(todayRankCode)
-            ? ' (Lễ Trọng)'
-            : ' (Tuần Bát Nhật Giáng Sinh)'
-          : complineDayKey === '6' && todayDayOfWeek !== 6
-            ? ' (Áp Lễ Trọng)'
-            : '';
+      const complineSourceLabel = formatComplineSourceLabel({
+        resolvedDay,
+        complineDayKey,
+        todayDayOfWeek,
+        dayName: dayEntry.dayName,
+        lang: 'vi',
+      });
       return finalize(
         resolvedComplineSections,
         `compline-d${complineDayKey}`,
-        `${cleanName}${ritualSuffix} — Các Giờ Kinh Phụng Vụ`
+        complineSourceLabel
       );
     }
 
@@ -6880,6 +6953,7 @@ export async function resolveEnglishKpvHourSections(params: {
   resolvedDay: ResolvedLiturgicalDay;
   activeHour: LiturgicalHourType;
   branchCode?: string;
+  languageCode?: string;
   displayedSlug?: string;
   displayedTitle?: string;
   displayedRankCode?: string;
@@ -6957,10 +7031,17 @@ export async function resolveEnglishKpvHourSections(params: {
           month: todayMonth,
           day: todayDay,
         });
+        const complineSourceLabel = formatComplineSourceLabel({
+          resolvedDay,
+          complineDayKey: dayKey,
+          todayDayOfWeek,
+          dayName: dayEntry.dayName,
+          lang: params.languageCode ?? 'en',
+        });
         return finalizeEn(
           filteredCompline,
           `en-compline-d${dayKey}`,
-          `Night Prayer · ${dayEntry.dayName} — Liturgy of the Hours (English)`
+          complineSourceLabel
         );
       }
     } catch (err) {

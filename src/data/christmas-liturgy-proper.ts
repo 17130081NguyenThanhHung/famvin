@@ -935,25 +935,25 @@ const OCTAVE_MIDDAY_PROPER_BY_DAY: Record<number, Record<MiddayHourType, OctaveM
   },
   28: {
     MIDDAY_TERCE: {
-      citation: 'Gr 31,15',
+      citation: 'x. Ac 1,16',
       reading:
-        'Đức Chúa phán như sau: Tại Ra-ma, vẳng nghe tiếng khóc than rên rỉ, tiếng bà Ra-khen khóc thương con cái, không chịu để cho ai an ủi, vì chúng không còn nữa.',
+        'Tôi khóc ròng khóc rã, cặp mắt tôi suối lệ tuôn trào. Con cái tôi phải mồ côi cô độc, bởi chưng thù địch quá hung tàn.',
       responsory:
-        'X Họ là những người đầu mùa được chuộc về. Đ Dâng lên Thiên Chúa và Con Chiên.',
+        'X: Chúa đã mặc cho các ngài áo choàng rực rỡ, Đ: và đội cho các ngài triều thiên vinh quang.',
     },
     MIDDAY_SEXT: {
-      citation: 'Kh 14,4b-5',
+      citation: 'Ac 2,11',
       reading:
-        'Họ là những người đã được chuộc từ giữa loài người làm trái đầu mùa dâng lên Thiên Chúa và Con Chiên. Miệng họ không hề nói dối; họ là những người không tì vết.',
+        'Suối lệ tuôn trào đến mòn đôi mắt, ruột gan tôi đòi đoạn, tâm can tôi rối bời ; vì con gái dân tôi rã rời tan nát, còn lũ sơ sinh và bầy trẻ dại gục ngã khắp quảng trường.',
       responsory:
-        'X Lạy Chúa, Ngài cho miệng con thơ trẻ nhỏ. Đ Cất tiếng ngợi khen uy danh Ngài.',
+        'X: Người công chính được sống mãi muôn đời, Đ: vì Thiên Chúa là phần thưởng của họ.',
     },
     MIDDAY_NONE: {
-      citation: 'Kh 6,9-10',
+      citation: 'Gr 31,16a.17a',
       reading:
-        'Tôi thấy dưới bàn thờ, linh hồn những người đã bị giết vì lời Thiên Chúa và vì lời chứng họ đã giữ. Họ lớn tiếng kêu rằng: Lạy Chúa chí thánh và chân thật, cho đến bao giờ Ngài mới xét xử?',
+        'Đức Chúa phán thế này : Thôi đừng than khóc nữa, hãy lau khô dòng lệ trên đôi mắt, vì công lao của ngươi sẽ được đền bù, tương lai ngươi sẽ tràn trề hy vọng.',
       responsory:
-        'X Các thánh Anh Hài theo Con Chiên. Đ Bất cứ nơi nào Con Chiên đi tới.',
+        'X: Kẻ hiếu trung hãy vui mừng rạng rỡ, Đ: nào phủ phục mà cất tiếng reo hò.',
     },
   },
   29: {

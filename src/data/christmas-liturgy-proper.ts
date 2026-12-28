@@ -1980,8 +1980,12 @@ export function buildAfterEpiphanyDaySections(params: {
     return out;
   }
 
-  // 4. Evening Prayer II (Kinh Chiều) — Mon..Fri (dow 1..5)
-  if (activeHour === 'EVENING_PRAYER_2' && dayOfWeek >= 1 && dayOfWeek <= 5) {
+  // 4. Evening Prayer II (Kinh Chiều) — Mon..Sat (dow 1..6)
+  //    On Saturday after Epiphany (dow 6), Evening Prayer is First Vespers of Baptism of the Lord.
+  if (activeHour === 'EVENING_PRAYER_2' && dayOfWeek >= 1 && dayOfWeek <= 6) {
+    if (dayOfWeek === 6) {
+      return buildBaptismOfLordFirstVespersSections({ advent46 });
+    }
     const ep2 = advent46.hours.EVENING_PRAYER_2 ?? [];
     const sliceByDow: Record<number, [number, number]> = {
       1: [28, 36],
@@ -2020,11 +2024,128 @@ export function buildAfterEpiphanyDaySections(params: {
   return null;
 }
 
+/**
+ * Builds clean First Vespers of the Baptism of the Lord (`advent-46.hours.EVENING_PRAYER_1`),
+ * splitting the embedded `Tc 1Tm 3,16` canticle out of `Tv 134, II` into its own dedicated
+ * 3rd psalmody section and applying the Year A / B / C Gospel Canticle antiphon when supplied.
+ */
+export function buildBaptismOfLordFirstVespersSections(params: {
+  advent46: KpvSeasonEntry;
+  sundayCycle?: 'A' | 'B' | 'C';
+}): PdfHourSection[] | null {
+  const { advent46, sundayCycle } = params;
+  const rawEp1 = advent46.hours.EVENING_PRAYER_1 ?? [];
+  if (rawEp1.length < 4) return null;
+
+  const out: PdfHourSection[] = [
+    cloneSection(STANDARD_GIAO_DAU_EP, 'baptism-ep1-giao-dau'),
+  ];
+
+  const cycleAntiphon = sundayCycle
+    ? getYearCycleGospelAntiphon({
+        key: 'BAPTISM_OF_LORD',
+        sundayCycle,
+        activeHour: 'EVENING_PRAYER_1',
+      })
+    : null;
+
+  for (let i = 0; i < rawEp1.length; i++) {
+    const sec = cloneSection(rawEp1[i], `baptism-ep1-s${i + 1}`);
+    const title = (sec.title ?? '').trim();
+
+    if (/^Ca\s+vịnh\s*·\s*Tv\s*134\s*,\s*I\b/i.test(title)) {
+      out.push({
+        ...sec,
+        id: 'baptism-ep1-tv134-1',
+        title: 'Ca vịnh · Tv 134 (135), I',
+        citation: 'Tv 134 (135), I',
+      });
+      continue;
+    }
+
+    if (/^Tv\s*134\s*(?:\(135\))?\s*,\s*II\b/i.test(title)) {
+      const tcMarkerIdx = sec.blocks.findIndex(
+        (b) => b.type === 'paragraph' && /^Tc\s*1\s*Tm\s*3,\s*16/i.test((b.text ?? '').trim())
+      );
+      if (tcMarkerIdx >= 0) {
+        out.push({
+          id: 'baptism-ep1-tv134-2',
+          title: 'Tv 134 (135), II',
+          citation: 'Tv 134 (135), II',
+          blocks: sec.blocks.slice(0, tcMarkerIdx).map((b) => ({
+            ...b,
+            ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+          })),
+        });
+        let stanzaNo = 1;
+        const tcBlocks = sec.blocks.slice(tcMarkerIdx + 1).map((b) => {
+          if (b.type === 'verse') {
+            const role = stanzaNo % 2 === 1 ? ('CHOIR_1' as const) : ('CHOIR_2' as const);
+            return {
+              ...b,
+              role,
+              stanza: stanzaNo++,
+              ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+            };
+          }
+          return {
+            ...b,
+            ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+          };
+        });
+        out.push({
+          id: 'baptism-ep1-tc-1tm-3-16',
+          title: 'Tc 1 Tm 3,16',
+          citation: '1 Tm 3,16',
+          blocks: tcBlocks,
+        });
+        continue;
+      }
+      out.push({
+        ...sec,
+        id: 'baptism-ep1-tv134-2',
+        title: 'Tv 134 (135), II',
+        citation: 'Tv 134 (135), II',
+      });
+      continue;
+    }
+
+    if (/^Tc\s+Tin\s+Mừng$/i.test(title) && cycleAntiphon) {
+      out.push({
+        ...sec,
+        id: 'baptism-ep1-gospel-ant',
+        title: 'Tc Tin Mừng',
+        blocks: [
+          {
+            type: 'antiphon',
+            role: 'ALL',
+            label: 'ĐC:',
+            text: cycleAntiphon,
+          },
+        ],
+      });
+      continue;
+    }
+
+    out.push(sec);
+  }
+
+  if (!out.some((s) => /^kết\s+thúc/i.test((s.title ?? '').trim()))) {
+    out.push(cloneSection(KET_THUC_MAJOR_SECTION, 'baptism-ep1-ket-thuc'));
+  }
+
+  return out;
+}
+
 export function buildBaptismOfLordDaySections(params: {
   advent46: KpvSeasonEntry;
   activeHour: LiturgicalHourType;
+  sundayCycle?: 'A' | 'B' | 'C';
 }): PdfHourSection[] | null {
-  const { advent46, activeHour } = params;
+  const { advent46, activeHour, sundayCycle } = params;
+  if (activeHour === 'EVENING_PRAYER_1') {
+    return buildBaptismOfLordFirstVespersSections({ advent46, sundayCycle });
+  }
   if (activeHour !== 'OFFICE_OF_READINGS') return null;
 
   const oor = advent46.hours.OFFICE_OF_READINGS ?? [];

@@ -695,9 +695,10 @@ function substituteSaintPlaceholdersInSections(
  * 1. Non-psalmody parts (Giáo đầu, Thánh thi, Bài đọc ngắn, Xướng đáp, Điệp ca Tin Mừng, Lời cầu, Lời nguyện):
  *    100% from Proper (if available) -> matched Common of Saints (NEVER mixing Advent/Seasonal Weekday parts!).
  * 2. Ca vịnh (3 Psalms/Canticles + Antiphons):
- *    - For MEMORIAL_FULL & FEAST_SAINT: ALWAYS taken from the Weekday 4-Week Psalter
- *      (e.g., Monday W3 -> Tv 83, Tc Is 2, Tv 95 with Week 3 Monday antiphons).
- *    - For SOLEMNITY & FEAST_LORD: Keeps Proper / Common Sunday W1 psalmody.
+ *    - For MORNING_PRAYER of SOLEMNITY, FEAST_LORD, and FEAST_SAINT: ALWAYS keeps Sunday Week I
+ *      psalmody (Tv 62 (63),2-9, Tc Đn 3,57-88.56, Tv 149) from Proper / Common of Saints (GILH §§227-228).
+ *    - For MEMORIAL_FULL (all hours) and FEAST_SAINT Midday (without proper/common psalmody stub):
+ *      uses the Weekday 4-Week Psalter.
  */
 export function composeSaintHourWithPsalterPsalmody(
   params: ComposeSaintHourParams
@@ -972,13 +973,17 @@ function extractNumberedStubAntiphons(
     }
   }
 
-  // 2. CORE RUBRIC: Swap Ca vịnh (Psalmody) to Weekday 4-Week Psalter for MEMORIAL_FULL & FEAST_SAINT
-  //    (unless a Feast explicitly references Sunday W1 or Common psalmody, e.g. St. Andrew MP/EP2,
-  //     in which case the Common already holds the canonical Sunday W1 / Common of Apostles psalms!)
+  // 2. CORE RUBRIC (GILH §§227–230):
+  //    - Morning Prayer (Kinh Sáng) of FEAST_SAINT, FEAST_LORD, and SOLEMNITY ALWAYS uses
+  //      Sunday Week I psalmody (Tv 62 (63),2-9, Tc Đn 3,57-88.56, Tv 149) already present
+  //      in the Common of Saints — never falling back to the weekday 4-week psalter when
+  //      a sanctorale entry omits a "Ca vịnh tuần I" stub.
+  //    - Only MEMORIAL_FULL (and FEAST_SAINT outside Morning Prayer without a proper/common
+  //      psalmody stub, e.g. Midday) uses the Weekday 4-Week Psalter.
   const properUsesSundayOrCommonPsalmody =
     assemblyMode === 'FEAST_SAINT' &&
-    Array.isArray(properHour) &&
-    properHour.some((sec) => isStubPsalmodySection(sec));
+    (activeHour === 'MORNING_PRAYER' ||
+      (Array.isArray(properHour) && properHour.some((sec) => isStubPsalmodySection(sec))));
 
   const shouldUseWeekdayPsalterPsalmody =
     assemblyMode === 'MEMORIAL_FULL' ||

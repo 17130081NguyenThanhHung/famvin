@@ -8665,6 +8665,31 @@
           },
           {
             "id": "common-en-thanh_tien_si-morning_prayer-s4",
+            "title": "Psalmody",
+            "blocks": [
+              {
+                "type": "rubric",
+                "text": "Psalms and canticle from Sunday, Week I, p. 23."
+              },
+              {
+                "type": "antiphon",
+                "label": "Ant. 1",
+                "text": "You are the light of the world; a city set on a hill cannot be hidden (alleluia)."
+              },
+              {
+                "type": "antiphon",
+                "label": "Ant. 2",
+                "text": "Let your light shine before all, that they may see your good works and give glory to your Father (alleluia)."
+              },
+              {
+                "type": "antiphon",
+                "label": "Ant. 3",
+                "text": "God's word is alive; it strikes to the heart. It pierces more surely than a two-edged sword (alleluia)."
+              }
+            ]
+          },
+          {
+            "id": "common-en-thanh_tien_si-morning_prayer-s5",
             "title": "Short Reading",
             "blocks": [
               {
@@ -8674,7 +8699,7 @@
             ]
           },
           {
-            "id": "common-en-thanh_tien_si-morning_prayer-s5",
+            "id": "common-en-thanh_tien_si-morning_prayer-s6",
             "title": "Responsory",
             "blocks": [
               {
@@ -8698,7 +8723,7 @@
             ]
           },
           {
-            "id": "common-en-thanh_tien_si-morning_prayer-s6",
+            "id": "common-en-thanh_tien_si-morning_prayer-s7",
             "title": "Canticle of Zechariah (Benedictus)",
             "blocks": [
               {
@@ -8841,7 +8866,7 @@
             ]
           },
           {
-            "id": "common-en-thanh_tien_si-morning_prayer-s7",
+            "id": "common-en-thanh_tien_si-morning_prayer-s8",
             "title": "Dismissal",
             "blocks": [
               {

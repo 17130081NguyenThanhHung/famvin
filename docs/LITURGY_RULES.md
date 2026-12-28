@@ -153,3 +153,44 @@ Khi bổ sung gói dữ liệu bản địa mới (`/public/data/kpv-book-fr/`, 
    - Mọi bản ghi tiểu sử Thánh Lịch Chung (`church_saint_bios`, tách biệt hoàn toàn với `saints_records` / `VincentianSaintRecord`) phải giữ đúng cấu trúc `translations: Partial<Record<'vi' | 'en' | 'fr' | 'es' | 'it', ...>>`, tra cứu theo thứ tự 3 tầng (`Tier 1 Vinh Sơn > Tier 2 church_saint_bios > Tier 3 Roman fallback`) và luôn sanitize khi hợp nhất (`{ merge: true }`).
 7. **Bảo toàn dữ liệu cục bộ (`IndexedDB`) khi gặp `429` hoặc tải thiếu**:
    - Khi Firestore trả về lỗi hạn mức (`HTTP 429` / `resource-exhausted`), mất mạng, hoặc thiếu shard/document (`fetchChunkedCmsFromServer` trả `status: 'error'`), hệ thống **tuyệt đối không xóa hoặc ghi đè `IndexedDB` (`core_state`) và `localStorage`**, giữ nguyên 100% dữ liệu đang hoạt động ngoại tuyến cho người dùng.
+
+---
+
+## 4. Quy chuẩn bổ sung về Ca vịnh Lễ Kính, Tuần Bát Nhật Giáng Sinh, Biến thể Ấn bản & Lịch Địa phương
+
+### 4.1 Ca vịnh Kinh Sáng của Lễ Kính (`FEAST_SAINT` & `FEAST_LORD`) trên cả 5 ngôn ngữ (`vi / en / fr / es / it`)
+- Trong **Kinh Sáng (`MORNING_PRAYER`)**, mọi **Lễ Trọng (`SOLEMNITY_*`)**, **Lễ Kính của Chúa (`FEAST_LORD`)**, và **Lễ Kính Đức Mẹ & Các Thánh (`FEAST_SAINT`)** (ví dụ `24/08` Thánh Batôlômêô, `21/09` Thánh Mátthêu, `01/10` Thánh Têrêxa Hài Đồng Giêsu tại VN, `28/10` Thánh Simon & Giuđa, `30/11` Thánh Anrê…) **luôn dùng Ca vịnh Chúa Nhật Tuần I (`Tv 62 (63),2-9`, `Tc Đn 3,57-88.56`, `Tv 149`)** trên cả 5 ngôn ngữ (`vi`, `en`, `fr`, `es`, `it`).
+- Bộ lắp ghép **không bao giờ** rơi về Ca vịnh ngày thường 4 tuần ở Kinh Sáng chỉ vì mục lễ trong `sanctorale-*.json` thiếu stub `"Ca vịnh tuần I"`.
+- Chỉ các bậc **Lễ Nhớ Bắt Buộc (`MEMORIAL_OBLIGATORY`)**, **Lễ Nhớ Tự Do (`MEMORIAL_OPTIONAL`)**, **Kỷ niệm (`COMMEMORATION`)**, và **Ngày Thường (`FERIA`)** mới dùng Ca vịnh ngày thường theo chu kỳ 4 tuần Thánh Vịnh.
+
+### 4.2 Lễ Kính trong Tuần Bát Nhật Giáng Sinh (`26–28/12`)
+Các Lễ Kính trong Tuần Bát Nhật Giáng Sinh (`26/12` Thánh Têphanô, `27/12` Thánh Gioan Tông Đồ, `28/12` Các Thánh Anh Hài) tuân thủ cấu trúc giờ kinh kết hợp chuẩn GILH:
+- **Kinh Sáng (`MORNING_PRAYER`)**: Phần riêng của Thánh (Điệp ca Giáo đầu, Thánh thi, Điệp ca Ca vịnh, Bài đọc ngắn, Xướng đáp, Điệp ca *Benedictus*, Lời cầu, Lời nguyện) + **Ca vịnh Chúa Nhật Tuần I** (`Tv 62 (63),2-9`, `Tc Đn 3,57-88.56`, `Tv 149`).
+- **Giờ Trưa (`MIDDAY_TERCE` / `MIDDAY_SEXT` / `MIDDAY_NONE`)**: Phần riêng (Điệp ca, Bài đọc ngắn, Xướng đáp, Lời nguyện của ngày lễ) + **Ca vịnh ngày thường Tuần I** (đúng thứ trong tuần của Tuần Thánh Vịnh I).
+- **Kinh Chiều (`EVENING_PRAYER_2`)**: **Ca vịnh, Bài đọc ngắn, Xướng đáp, Điệp ca *Magnificat* và Lời cầu của Tuần Bát Nhật Giáng Sinh** + **Lời nguyện riêng của Thánh** trong ngày.
+- **Kinh Tối (`NIGHT_PRAYER`)**: Dùng **Kinh Tối Chúa Nhật** (`dayKey = '0'`: `Tv 90 (91)`, Bài đọc `Kh 22,4-5`, Lời nguyện tối Chúa Nhật).
+
+### 4.3 Phân biệt Biến thể Hợp lệ giữa các Ấn bản với Bất biến Cấu trúc Bắt buộc
+Khi đối chiếu dữ liệu giữa các ấn bản Phụng Vụ (HĐGMVN, US/ICEL, Liturgie des Heures, Liturgia de las Horas, Liturgia delle Ore), cần phân biệt rõ:
+- **Biến thể hợp lệ giữa các ấn bản (không phải lỗi)**:
+  1. Lựa chọn **Thánh thi** bản địa/tùy chọn theo từng Hội đồng Giám mục hoặc ấn bản.
+  2. **Thánh vịnh Giáo đầu** tùy chọn giữa 4 Thánh vịnh chuẩn (`Tv 95 [94]`, `Tv 24 [23]`, `Tv 67 [66]`, `Tv 100 [99]`).
+  3. **Bộ Thánh vịnh Bổ túc Giờ Trưa** (Thánh vịnh Bậc Thang `Tv 119–127` theo GILH §128) thay cho Thánh vịnh ngày hiện tại ở các giờ phụ.
+  4. **Lời nguyện Thánh vịnh (`Psalm Prayer`)** tùy chọn sau mỗi Thánh vịnh (có trong một số ấn bản như EN/IT, không bắt buộc trong mọi ấn bản).
+  5. **Lời nguyện Kinh Tối tùy chọn 1 / 2** theo ngày trong tuần hoặc theo ấn bản.
+- **Bất biến cấu trúc bắt buộc (mọi sai lệch đều là lỗi cần sửa)**:
+  1. Đúng bậc lễ, thứ tự ưu tiên GNLYC §59, luật chuyển Lễ Trọng, và kích hoạt Kinh Chiều I.
+  2. Đúng mùa phụng vụ, chu kỳ năm `A / B / C` & `Lẻ / Chẵn`, và Tuần Thánh Vịnh `I–IV`.
+  3. Đúng quy tắc chọn Ca vịnh theo bậc lễ (CN Tuần I cho Kinh Sáng Lễ Trọng/Lễ Kính; 4 tuần cho Lễ Nhớ/Ngày thường), không gộp dính 2 Thánh vịnh/Thánh ca vào cùng một mục, không rò rỉ ngôn ngữ chéo vào `vi`.
+  4. Đúng quy tắc *Te Deum* (GILH §68), không thêm Vinh Danh sau `Tc Đn 3,57-88.56`, không thêm `"Amen."` sau Kinh Lạy Cha trong Giờ Kinh, đúng Kinh Tối theo bối cảnh (Vọng / Chúa Nhật / Ngày thường).
+
+### 4.4 Khác biệt Lịch Địa phương (`VN` vs Lịch Chung Rôma / `US`)
+- **`24/11` — Các Thánh Tử Đạo Việt Nam**:
+  - Tại locale **`vi` (Lịch Riêng Việt Nam)**: bậc **Lễ Trọng (`SOLEMNITY_GENERAL`)** (có Kinh Chiều I vào chiều `23/11`).
+  - Tại locale **`en / fr / es / it` (Lịch Chung Rôma)**: bậc **Lễ Nhớ Bắt Buộc (`MEMORIAL_OBLIGATORY`)** (trừ khi có override riêng theo nhánh).
+- **`01/10` — Thánh Têrêxa Hài Đồng Giêsu, Trinh nữ, Tiến sĩ Hội Thánh**:
+  - Tại locale **`vi` (Lịch Riêng Việt Nam — Bổn mạng các Xứ Truyền Giáo)**: bậc **Lễ Kính (`FEAST`)** (Kinh Sáng dùng Ca vịnh Chúa Nhật Tuần I).
+  - Tại locale **`en` (Lịch Chung Rôma)**: bậc **Lễ Nhớ Bắt Buộc (`MEMORIAL_OBLIGATORY`)**.
+- **Lễ Hiển Linh & Lễ Mình Máu Thánh Chúa**:
+  - Đều được chuyển sang **Chúa Nhật** (Hiển Linh: Chúa Nhật trong khoảng `02/01–08/01`; Mình Máu Thánh Chúa: Chúa Nhật sau Lễ Chúa Ba Ngôi, `E + 63`) — áp dụng đồng nhất cho cả **Việt Nam (`VN`) và Hoa Kỳ (`US`)**.
+

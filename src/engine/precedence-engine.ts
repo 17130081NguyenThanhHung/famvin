@@ -441,6 +441,36 @@ export function resolveFixedCelebrationDateForYear(
   return { observedDateISO: originalISO, month: parsed.month, day: parsed.day };
 }
 
+function normalizeCanonicalRankCode(
+  rawCode: string | undefined,
+  cel: CelebrationRecord
+): string {
+  const normalized = (rawCode ?? '').trim().toUpperCase();
+  if (!normalized) return 'WEEKDAY';
+  switch (normalized) {
+    case 'OBL_MEMORIAL':
+    case 'OBLIGATORY_MEMORIAL':
+    case 'MEMORIAL':
+      return 'MEMORIAL_OBLIGATORY';
+    case 'OPT_MEMORIAL':
+    case 'OPTIONAL_MEMORIAL':
+      return 'MEMORIAL_OPTIONAL';
+    case 'COMMEMORATION':
+      return 'MEMORIAL_COMMEMORATION';
+    case 'SOLEMNITY':
+      return cel.calendarScope === 'VINCENTIAN_FAMILY' ||
+        cel.calendarScope === 'BRANCH_SPECIFIC'
+        ? 'SOLEMNITY_PROPER'
+        : 'SOLEMNITY_GENERAL';
+    case 'FEAST_OF_THE_LORD':
+      return 'FEAST_LORD';
+    case 'SUNDAY':
+      return 'SUNDAY_ORDINARY';
+    default:
+      return normalized;
+  }
+}
+
 function evaluateCandidatesForDate(
   dateISO: string,
   branchCode: string,
@@ -493,7 +523,10 @@ function evaluateCandidatesForDate(
       continue;
     }
 
-    const baseEffectiveRankCode = ov?.overrideRankCode ?? cel.baseRankCode ?? 'WEEKDAY';
+    const baseEffectiveRankCode = normalizeCanonicalRankCode(
+      ov?.overrideRankCode ?? cel.baseRankCode ?? 'WEEKDAY',
+      cel
+    );
     let matches = false;
     let transferredFromISO: string | undefined;
     let resolvedSourceMonth = cel.fixedMonth;

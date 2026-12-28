@@ -180,13 +180,95 @@
       },
       "hasTeDeum": true,
       "concludingPrayer": "O God, who were pleased to give us the shining example of the Holy Family, graciously grant that we may imitate them in practicing the virtues of family life and in the bonds of charity, and so, in the joy of your house, delight one day in eternal rewards. Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever."
+    },
+    "12-28": {
+      "feast": "The Holy Innocents, Martyrs",
+      "invitatoryAntiphon": "Come, let us worship the newborn Christ who crowns with joy these children who died for him.",
+      "hymn": {
+        "text": "Flowers of martyrdom, all hail!\nSmitten by the tyrant foe\nOn life’s threshold—as the gale\nStrews the roses ere they blow.\n\nFirst to bleed for Christ, sweet lambs!\nWhat a simple death ye died!\nPlaying with your wreaths and palms\nAt the very altar’s side!\n\nHonor, glory, virtue, merit,\nBe to Thee, O Virgin’s Son,\nWith the Father and the Spirit,\nWhile eternal ages run. Amen.",
+        "credit": "Text: Salvete, flores martyrum, Prudentius (348–c. 410), trans. Edward Caswall (1849), Public Domain"
+      },
+      "psalms": [
+        {
+          "ref": "Psalm 2",
+          "antiphon": "The kings of the earth rise up and the princes plot together against the Lord and against his Anointed.",
+          "psalmPrayer": "Lord God, you gave the nations of the earth as the heritage of your only-begotten Son, and crowned him King upon Zion, your holy mountain. Grant that, as we celebrate the triumph of the Holy Innocents, we may serve Christ faithfully and share in his eternal kingdom."
+        },
+        {
+          "ref": "Psalm 33 (Part I)",
+          "antiphon": "The Lord frustrates the designs of the nations, but the plans of his heart stand firm for ever.",
+          "psalmPrayer": "Almighty Father, whose word created the heavens and whose counsel endures from age to age, look upon your Church with steadfast love, that we may sing to you a new song of praise with pure and upright hearts."
+        },
+        {
+          "ref": "Psalm 33 (Part II)",
+          "antiphon": "The souls of the saints rejoice in heaven, for they followed in the footsteps of Christ, and because they shed their blood for love of him, they reign with Christ for ever.",
+          "psalmPrayer": "Lord, our help and our shield, you look with compassion upon all who place their hope in you. Keep us in your mercy and bring us to share the everlasting joy of the Holy Innocents in your presence."
+        }
+      ],
+      "transitionResponsory": {
+        "leader": "The saints sing a new song before the throne of God and the Lamb,",
+        "people": "and the whole earth resounds with their voices."
+      },
+      "reading1": {
+        "citation": "Exodus 1:8-16, 22",
+        "heading": "The slaughter of the Hebrew children in Egypt",
+        "source": "From the Book of Exodus (World English Bible, Public Domain)",
+        "paragraphs": [
+          "Now there arose a new king over Egypt, who didn’t know Joseph. He said to his people, “Behold, the people of the children of Israel are more and mightier than we. Come, let’s deal wisely with them, lest they multiply, and it happen that when any war breaks out, they also join themselves to our enemies and fight against us, and escape out of the land.” Therefore they set taskmasters over them to afflict them with their burdens. They built storage cities for Pharaoh: Pithom and Raamses. But the more they afflicted them, the more they multiplied and the more they spread out. They started to dread the children of Israel. The Egyptians ruthlessly made the children of Israel serve, and they made their lives bitter with hard service in mortar and in brick, and in all kinds of service in the field, all their service, in which they ruthlessly made them serve.",
+          "The king of Egypt spoke to the Hebrew midwives, of whom the name of the one was Shiphrah, and the name of the other Puah, and he said, “When you perform the duty of a midwife to the Hebrew women, and see them on the birth stool, if it is a son, then you shall kill him; but if it is a daughter, then she shall live.”",
+          "Pharaoh commanded all his people, saying, “You shall cast every son who is born into the river, and every daughter you shall save alive.”"
+        ]
+      },
+      "responsory1": {
+        "citation": "Isaiah 65:19; Revelation 21:4, 5",
+        "pairs": [
+          {
+            "leader": "I will rejoice in Jerusalem and be glad in my people;",
+            "people": "the sound of weeping and the cry of distress will be heard in her no more."
+          },
+          {
+            "leader": "God will wipe away every tear from their eyes, and death shall be no more; behold, I make all things new.",
+            "people": "The sound of weeping and the cry of distress will be heard in her no more."
+          }
+        ]
+      },
+      "reading2": {
+        "heading": "They cannot speak, yet they bear witness to Christ",
+        "source": "From a sermon by Saint Quodvultdeus, bishop (Sermo 2 de Symbolo: PL 40, 655)",
+        "paragraphs": [
+          "A tiny child is born, who is a great King. Wise men are led to him from afar; they come to adore the One who lies in a manger and yet reigns in heaven and on earth. When the wise men announce that a King has been born, Herod is troubled. Lest he lose his kingdom, he seeks to kill him; yet if he had believed in him, he would have reigned securely in this life and without end in the life to come.",
+          "Why are you afraid, Herod, when you hear that a King is born? He has not come to drive you from your throne, but to conquer the devil. You do not understand why he has come, and therefore you are troubled and filled with fury; to destroy the one whom you seek, you rage cruelly against the deaths of so many little children.",
+          "You are not restrained by the love of weeping mothers, nor by the grief of fathers mourning their sons, nor by the cries and sobbing of the infants themselves. You destroy the bodies of little children because fear has already destroyed your own heart. You imagine that if you accomplish your desire, you will live a long life, when in truth you are seeking to slay Life itself.",
+          "Yet your fountain of grace, though small and great at once, is lying in a manger and causing your throne to tremble; without your knowing it, he works his own design through you, freeing souls from the captivity of the devil. He takes the sons of the enemy into the number of his adopted children.",
+          "The little ones die for Christ without knowing it; their parents mourn the martyrs who are dying. Those who cannot yet speak are made worthy of Christ. How great is the grace of the One who reigns! Before they can even use their tongues, he makes them his witnesses. He who came to set free has already found those whom he frees; look how the infant lying in the manger sends his infant witnesses ahead into heaven.",
+          "You think, O cruel tyrant, that you have won a victory over those whom you have slain; yet their deaths have been their triumph, and your cruelty has only prepared their crowns. They could not speak, yet they confessed Christ; they could not yet use their limbs to engage in battle, yet they already bore away the palm of victory.",
+          "Let us therefore rejoice in the Lord, dearly beloved, and praise the wondrous mercy of our Savior, who chose these innocent children as the firstfruits offered to God and to the Lamb. They follow the Lamb wherever he goes, washed clean and radiant in the glory of heaven, proclaiming for ever the power of the newborn King."
+        ]
+      },
+      "responsory2": {
+        "citation": "Cf. Revelation 5:14; 4:10; 7:11",
+        "pairs": [
+          {
+            "leader": "The elders fell down before the Lamb and worshipped him who lives for ever and ever,",
+            "people": "and they cast their crowns before the throne of the Lord their God."
+          },
+          {
+            "leader": "All the angels stood around the throne and fell on their faces before the throne and worshipped God.",
+            "people": "And they cast their crowns before the throne of the Lord their God."
+          }
+        ]
+      },
+      "hasTeDeum": true,
+      "concludingPrayer": "O God, whom the Holy Innocents confessed and proclaimed on this day, not by speaking but by dying, grant, we pray, that the faith in you which we confess with our lips may also speak through our manner of life. Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, one God, for ever and ever."
     }
   },
   "byFixedMmDd": {
-    "12-26": "12-26"
+    "12-26": "12-26",
+    "12-28": "12-28"
   },
   "bySlug": {
     "saint-stephen": "12-26",
-    "holy-family": "holy-family"
+    "holy-family": "holy-family",
+    "holy-innocents": "12-28"
   }
 }

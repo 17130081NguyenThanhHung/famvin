@@ -3338,6 +3338,28 @@ export async function resolveVerbatimPdfHourSections(params: {
           }
         }
       }
+
+      if (
+        previewSlug === 'baptism-of-the-lord' ||
+        displayedSlug === 'baptism-of-the-lord'
+      ) {
+        const seasonData = await loadSeason('ADVENT');
+        const advent46 = seasonData.entries.find((e) => e.id === 'advent-46');
+        if (advent46) {
+          const sections = buildBaptismOfLordDaySections({
+            advent46,
+            activeHour: 'EVENING_PRAYER_1',
+            sundayCycle: effectiveSeasonal.sundayCycle,
+          });
+          if (sections) {
+            return {
+              sections,
+              idPrefix: `baptism-of-the-lord-ep1-${effectiveSeasonal.sundayCycle}`,
+              sourceLabel: 'Kinh Chiều I · Lễ Chúa Giêsu Chịu Phép Rửa — Các Giờ Kinh Phụng Vụ',
+            };
+          }
+        }
+      }
       return null;
     }
 
@@ -3500,11 +3522,19 @@ export async function resolveVerbatimPdfHourSections(params: {
     }
 
     // H. Baptism of the Lord — Office of Readings (Kinh Sách) proper resolution
-    if (displayedSlug === 'baptism-of-the-lord' && activeHour === 'OFFICE_OF_READINGS') {
+    //    (First Vespers / EVENING_PRAYER_1 is handled earlier in block A.)
+    if (
+      displayedSlug === 'baptism-of-the-lord' &&
+      activeHour === 'OFFICE_OF_READINGS'
+    ) {
       const seasonData = await loadSeason('ADVENT');
       const advent46 = seasonData.entries.find((e) => e.id === 'advent-46');
       if (advent46) {
-        const sections = buildBaptismOfLordDaySections({ advent46, activeHour });
+        const sections = buildBaptismOfLordDaySections({
+          advent46,
+          activeHour,
+          sundayCycle: effectiveSeasonal.sundayCycle,
+        });
         if (sections) {
           return {
             sections,
@@ -4485,6 +4515,11 @@ export async function resolveVerbatimPdfHourSections(params: {
             const labelParts: string[] = [];
             if (commonLabel) labelParts.push(commonLabel);
             if (
+              effectiveSaintMode === 'FEAST_SAINT' &&
+              activeHour === 'MORNING_PRAYER'
+            ) {
+              labelParts.push('Ca vịnh Chúa Nhật Tuần I');
+            } else if (
               (effectiveSaintMode === 'MEMORIAL_FULL' || effectiveSaintMode === 'FEAST_SAINT') &&
               psalterBase.label
             ) {
@@ -4600,6 +4635,11 @@ export async function resolveVerbatimPdfHourSections(params: {
           const labelParts: string[] = [];
           if (commonLabel) labelParts.push(commonLabel);
           if (
+            effectiveSaintMode === 'FEAST_SAINT' &&
+            activeHour === 'MORNING_PRAYER'
+          ) {
+            labelParts.push('Ca vịnh Chúa Nhật Tuần I');
+          } else if (
             (effectiveSaintMode === 'MEMORIAL_FULL' || effectiveSaintMode === 'FEAST_SAINT') &&
             psalterBase.label
           ) {
@@ -4724,6 +4764,9 @@ const EN_OOR_SLUG_ALIASES: Record<string, string> = {
   'holy-family': 'holy-family',
   'feast-of-the-holy-family': 'holy-family',
   'the-holy-family': 'holy-family',
+  'holy-innocents': 'holy-innocents',
+  'the-holy-innocents': 'holy-innocents',
+  'feast-of-the-holy-innocents': 'holy-innocents',
 };
 
 function isEnDoxologyLikeBlock(blk: StructuredLiturgyBlock): boolean {
@@ -4766,6 +4809,31 @@ function findEnglishPsalmVersesByRef(
         ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
       }));
 
+  const partMatch = psalmRef.match(/\(\s*Part\s+(I{1,3})\s*\)/i);
+  const requestedPart = partMatch?.[1]?.toUpperCase() as 'I' | 'II' | 'III' | undefined;
+
+  const slicePsalmPartIfNeeded = (verses: StructuredLiturgyBlock[]): StructuredLiturgyBlock[] => {
+    if (!requestedPart || verses.length < 4) return verses;
+    // Canonical liturgical split for Psalm 33: Part I = vv. 1–11 (through "from age to age"),
+    // Part II = vv. 12–22 (starting at "They are happy, whose God is the Lord").
+    if (psalmNum === '33') {
+      const splitIdx = verses.findIndex((b) =>
+        (b.lines ?? []).some((ln) => /They are happy,\s*whose God is the Lord/i.test(ln))
+      );
+      if (splitIdx > 0) {
+        return requestedPart === 'I'
+          ? verses.slice(0, splitIdx)
+          : requestedPart === 'II'
+            ? verses.slice(splitIdx)
+            : verses;
+      }
+    }
+    const mid = Math.ceil(verses.length / 2);
+    if (requestedPart === 'I') return verses.slice(0, mid);
+    if (requestedPart === 'II') return verses.slice(mid);
+    return verses;
+  };
+
   let partialCandidate: StructuredLiturgyBlock[] | null = null;
   for (const weekData of psalterWeeks) {
     for (const dayEntry of Object.values(weekData.days ?? {})) {
@@ -4775,7 +4843,7 @@ function findEnglishPsalmVersesByRef(
           const title = (sec.title ?? '').trim();
           if (exactRe.test(title)) {
             const verses = extractCleanVerses(sec.blocks ?? []);
-            if (verses.length > 0) return verses;
+            if (verses.length > 0) return slicePsalmPartIfNeeded(verses);
           } else if (!partialCandidate && prefixRe.test(title)) {
             const verses = extractCleanVerses(sec.blocks ?? []);
             if (verses.length > 0) partialCandidate = verses;
@@ -4786,20 +4854,22 @@ function findEnglishPsalmVersesByRef(
   }
 
   if (partialCandidate && partialCandidate.length > 0) {
-    return partialCandidate;
+    return slicePsalmPartIfNeeded(partialCandidate);
   }
 
   if (psalmNum === '24' && ordinaryRites?.invitatoryPsalms?.PSALM_24?.blocks?.length) {
     const verses = extractCleanVerses(ordinaryRites.invitatoryPsalms.PSALM_24.blocks);
-    if (verses.length > 0) return verses;
+    if (verses.length > 0) return slicePsalmPartIfNeeded(verses);
   }
 
   const fallback = EN_OOR_PSALM_FALLBACKS[psalmNum];
   return fallback
-    ? fallback.map((b) => ({
-        ...b,
-        ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
-      }))
+    ? slicePsalmPartIfNeeded(
+        fallback.map((b) => ({
+          ...b,
+          ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+        }))
+      )
     : [];
 }
 

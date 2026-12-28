@@ -3156,7 +3156,7 @@ export function LiturgyWorkspace({
 
               return (
                 <SaintShortBioCard
-                  key={`${resolvedDay.localDateISO}-${bioTargetSlug}-${bioResolution.tier}`}
+                  key={`${resolvedDay.localDateISO}-${bioTargetSlug}-${bioResolution.tier}-${lang}`}
                   lang={lang}
                   vincentianSaints={bioResolution.vincentianSaints}
                   churchSaintBio={bioResolution.churchSaintBio}

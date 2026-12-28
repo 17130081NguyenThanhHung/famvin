@@ -12,7 +12,10 @@ import { cleanVietnameseOcrText } from '../../services/cms-persistence';
 import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
 import {
   CHURCH_SAINT_BIO_SOURCE_URL_REGEX,
+  normalizeChurchSaintBioLocale,
+  resolveLocalizedChurchSaintBio,
   splitChurchSaintFullBioParagraphs,
+  type ChurchSaintBioLocale,
   type ChurchSaintBioRecord,
 } from '../../services/church-saint-bios';
 import type { SaintProfile } from '../../types/heritage';
@@ -51,18 +54,66 @@ export function SaintShortBioCard({
   if (!hasVincentian && !hasChurchBio && !romanSaintBio) return null;
 
   const isVi = lang === 'vi';
-  const toggleLabel = expanded
-    ? isVi
-      ? 'Thu gọn'
-      : 'Show less'
-    : isVi
-      ? 'Xem đầy đủ'
-      : 'Read more';
+  const uiLocale: ChurchSaintBioLocale = normalizeChurchSaintBioLocale(lang);
+  const UI_COPY: Record<
+    ChurchSaintBioLocale,
+    {
+      readMore: string;
+      showLess: string;
+      commemoration: string;
+      todaysSaint: string;
+      generalCalendar: string;
+      sourceReference: string;
+    }
+  > = {
+    vi: {
+      readMore: 'Xem đầy đủ',
+      showLess: 'Thu gọn',
+      commemoration: 'Kỷ niệm vị Thánh trong ngày',
+      todaysSaint: 'Tiểu sử vị Thánh hôm nay',
+      generalCalendar: 'Lịch Chung Rô-ma',
+      sourceReference: 'Nguồn tham khảo',
+    },
+    en: {
+      readMore: 'Read more',
+      showLess: 'Show less',
+      commemoration: 'Saint Commemoration',
+      todaysSaint: 'Today’s Saint',
+      generalCalendar: 'General Roman Calendar',
+      sourceReference: 'Source reference',
+    },
+    fr: {
+      readMore: 'Lire la suite',
+      showLess: 'Réduire',
+      commemoration: 'Commémoration du saint',
+      todaysSaint: 'Saint du jour',
+      generalCalendar: 'Calendrier romain général',
+      sourceReference: 'Source de référence',
+    },
+    es: {
+      readMore: 'Leer más',
+      showLess: 'Mostrar menos',
+      commemoration: 'Conmemoración del santo',
+      todaysSaint: 'Santo del día',
+      generalCalendar: 'Calendario Romano General',
+      sourceReference: 'Fuente de referencia',
+    },
+    it: {
+      readMore: 'Leggi tutto',
+      showLess: 'Riduci',
+      commemoration: 'Commemorazione del santo',
+      todaysSaint: 'Santo del giorno',
+      generalCalendar: 'Calendario Romano Generale',
+      sourceReference: 'Fonte di riferimento',
+    },
+  };
+  const copy = UI_COPY[uiLocale];
+  const toggleLabel = expanded ? copy.showLess : copy.readMore;
 
   return (
     <section
       data-testid="daily-saint-summary-card"
-      aria-label={isVi ? 'Tiểu sử ngắn vị Thánh hôm nay' : 'Short Biography of Today’s Saint'}
+      aria-label={isVi ? 'Tiểu sử ngắn vị Thánh hôm nay' : copy.todaysSaint}
       className="rounded-xl border p-4 sm:p-5 space-y-3"
       style={{
         borderColor: 'color-mix(in srgb, var(--v-accent) 32%, var(--v-border))',
@@ -76,13 +127,7 @@ export function SaintShortBioCard({
             className="text-xs font-bold uppercase tracking-wider"
             style={{ color: 'var(--v-accent)' }}
           >
-            {isCommemoration
-              ? isVi
-                ? 'Kỷ niệm vị Thánh trong ngày'
-                : 'Saint Commemoration'
-              : isVi
-                ? 'Tiểu sử vị Thánh hôm nay'
-                : 'Today’s Saint'}
+            {isCommemoration ? copy.commemoration : copy.todaysSaint}
           </span>
         </div>
         <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
@@ -91,10 +136,8 @@ export function SaintShortBioCard({
               ? 'Di Sản Gia Đình Vinh Sơn'
               : 'Vincentian Family Heritage'
             : hasChurchBio
-              ? isVi
-                ? 'Lịch Chung Rô-ma'
-                : 'General Roman Calendar'
-              : rankLabel || (isVi ? 'Lịch Chung Rô-ma' : 'General Roman Calendar')}
+              ? copy.generalCalendar
+              : rankLabel || copy.generalCalendar}
         </span>
       </div>
 
@@ -267,7 +310,8 @@ export function SaintShortBioCard({
         </div>
       ) : churchSaintBio ? (
         (() => {
-          const fullBioParagraphs = splitChurchSaintFullBioParagraphs(churchSaintBio.fullBio);
+          const localizedBio = resolveLocalizedChurchSaintBio(churchSaintBio, lang);
+          const fullBioParagraphs = splitChurchSaintFullBioParagraphs(localizedBio.fullBio);
           const trimmedSourceUrl = (churchSaintBio.sourceUrl ?? '').trim();
           const safeSourceUrl =
             trimmedSourceUrl && CHURCH_SAINT_BIO_SOURCE_URL_REGEX.test(trimmedSourceUrl)
@@ -278,6 +322,7 @@ export function SaintShortBioCard({
           return (
             <div
               data-testid="church-saint-bio-card-body"
+              data-resolved-locale={localizedBio.resolvedLocale}
               className="rounded-lg border p-3.5 sm:p-4 space-y-2.5"
               style={{
                 borderColor: 'var(--v-border)',
@@ -293,15 +338,15 @@ export function SaintShortBioCard({
                     color: 'var(--v-accent)',
                   }}
                 >
-                  {churchSaintBio.rank}
+                  {localizedBio.rank}
                 </span>
                 <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
-                  {churchSaintBio.title}
+                  {localizedBio.title}
                 </h3>
               </div>
 
               <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
-                {churchSaintBio.summary}
+                {localizedBio.summary}
               </p>
 
               {expanded && canExpand && (
@@ -329,7 +374,7 @@ export function SaintShortBioCard({
                         style={{ color: 'var(--v-accent)' }}
                       >
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{isVi ? 'Nguồn tham khảo' : 'Source reference'}</span>
+                        <span>{copy.sourceReference}</span>
                       </a>
                     </div>
                   )}

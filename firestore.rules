@@ -216,10 +216,29 @@ service cloud.firestore {
         && dateKey.matches('^((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|[12][0-9]))$');
     }
 
+    function isValidChurchSaintBioTranslation(t) {
+      return t is map
+        && t.keys().hasOnly(['title', 'rank', 'summary', 'fullBio'])
+        && (!('title' in t) || (t.title is string && t.title.size() <= 200))
+        && (!('rank' in t) || (t.rank is string && t.rank.size() <= 80))
+        && (!('summary' in t) || (t.summary is string && t.summary.size() <= 2000))
+        && (!('fullBio' in t) || (t.fullBio is string && t.fullBio.size() <= 30000));
+    }
+
+    function isValidChurchSaintBioTranslations(tr) {
+      return tr is map
+        && tr.keys().hasOnly(['vi', 'en', 'fr', 'es', 'it'])
+        && (!('vi' in tr) || isValidChurchSaintBioTranslation(tr.vi))
+        && (!('en' in tr) || isValidChurchSaintBioTranslation(tr.en))
+        && (!('fr' in tr) || isValidChurchSaintBioTranslation(tr.fr))
+        && (!('es' in tr) || isValidChurchSaintBioTranslation(tr.es))
+        && (!('it' in tr) || isValidChurchSaintBioTranslation(tr.it));
+    }
+
     function isValidChurchSaintBioDoc(data, dateKey) {
       return data is map
         && data.keys().hasAll(['dateKey', 'title', 'rank', 'summary', 'fullBio', 'visibility', 'updatedBy', 'updatedAt'])
-        && data.keys().hasOnly(['dateKey', 'title', 'rank', 'summary', 'fullBio', 'sourceUrl', 'visibility', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'title', 'rank', 'summary', 'fullBio', 'sourceUrl', 'translations', 'visibility', 'updatedBy', 'updatedAt'])
         && data.dateKey is string
         && data.dateKey == dateKey
         && isValidMonthDayKey(data.dateKey)
@@ -228,6 +247,7 @@ service cloud.firestore {
         && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 2000 && data.summary.trim().size() >= 1
         && data.fullBio is string && data.fullBio.size() <= 30000
         && (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 500 && (data.sourceUrl == '' || data.sourceUrl.matches('^https?://[^\\s]+$'))))
+        && (!('translations' in data) || isValidChurchSaintBioTranslations(data.translations))
         && data.visibility is string && data.visibility == 'PUBLIC'
         && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy == request.auth.uid
         && data.updatedAt is timestamp && data.updatedAt == request.time;

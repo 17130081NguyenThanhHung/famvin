@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
   CalendarDays,
   CheckCircle2,
   ExternalLink,
+  Languages,
   Loader2,
   Pencil,
   Plus,
@@ -15,18 +16,28 @@ import {
   X,
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
+import { isSessionReadQuotaExhausted } from '../../lib/firebase';
 import {
   CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN,
+  CHURCH_SAINT_BIO_LOCALE_LABELS,
+  CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS,
+  CHURCH_SAINT_BIO_LOCALES,
+  CHURCH_SAINT_BIO_RANK_LABELS,
   CHURCH_SAINT_BIO_RANKS,
   CHURCH_SAINT_BIO_SOURCE_URL_MAX_LEN,
   CHURCH_SAINT_BIO_SUMMARY_MAX_LEN,
   CHURCH_SAINT_BIO_TITLE_MAX_LEN,
+  CHURCH_SAINT_BIO_TRANSLATION_RANK_MAX_LEN,
   filterChurchSaintBios,
+  getChurchSaintBioPopulatedLocales,
+  getLocalizedChurchSaintBioRank,
   mapLiturgicalRankToChurchSaintBioRank,
   sortChurchSaintBioRecords,
   validateChurchSaintBioInput,
+  type ChurchSaintBioLocale,
   type ChurchSaintBioRank,
   type ChurchSaintBioRecord,
+  type ChurchSaintBioTranslationsMap,
 } from '../../services/church-saint-bios';
 import { detectDeviceTimezone, getLocalClockSnapshot } from '../../engine/timezone-clock';
 import { ROMAN_VIETNAM_CELEBRATIONS } from '../../data/roman-vietnam-sanctorale';
@@ -37,14 +48,20 @@ interface AdminChurchSaintBiosEditorProps {
   onNotify: (msg: string) => void;
 }
 
-interface BioFormState {
-  mode: 'create' | 'edit';
-  dateKey: string;
+interface LocaleDraftFields {
   title: string;
-  rank: ChurchSaintBioRank;
+  rank: string;
   summary: string;
   fullBio: string;
+}
+
+interface BioFormState {
+  mode: 'create' | 'edit';
+  activeLocale: ChurchSaintBioLocale;
+  dateKey: string;
+  rank: ChurchSaintBioRank;
   sourceUrl: string;
+  locales: Record<ChurchSaintBioLocale, LocaleDraftFields>;
 }
 
 const MONTH_OPTIONS = [
@@ -62,16 +79,65 @@ const MONTH_OPTIONS = [
   '12',
 ] as const;
 
+const ALL_STANDARD_RANK_LABELS = new Set<string>(
+  CHURCH_SAINT_BIO_RANKS.flatMap((rank) => Object.values(CHURCH_SAINT_BIO_RANK_LABELS[rank]))
+);
+
+function createEmptyLocaleDrafts(
+  defaultRank: ChurchSaintBioRank = 'Lễ Nhớ'
+): Record<ChurchSaintBioLocale, LocaleDraftFields> {
+  return {
+    vi: { title: '', rank: defaultRank, summary: '', fullBio: '' },
+    en: { title: '', rank: '', summary: '', fullBio: '' },
+    fr: { title: '', rank: '', summary: '', fullBio: '' },
+    es: { title: '', rank: '', summary: '', fullBio: '' },
+    it: { title: '', rank: '', summary: '', fullBio: '' },
+  };
+}
+
 function createEmptyFormState(defaultDateKey = ''): BioFormState {
   return {
     mode: 'create',
+    activeLocale: 'vi',
     dateKey: defaultDateKey,
-    title: '',
     rank: 'Lễ Nhớ',
-    summary: '',
-    fullBio: '',
     sourceUrl: '',
+    locales: createEmptyLocaleDrafts('Lễ Nhớ'),
   };
+}
+
+function createEditFormState(record: ChurchSaintBioRecord): BioFormState {
+  const locales = createEmptyLocaleDrafts(record.rank);
+  locales.vi = {
+    title: record.title,
+    rank: record.rank,
+    summary: record.summary,
+    fullBio: record.fullBio,
+  };
+  for (const loc of CHURCH_SAINT_BIO_LOCALES) {
+    if (loc === 'vi') continue;
+    const tr = record.translations?.[loc];
+    if (tr) {
+      locales[loc] = {
+        title: tr.title ?? '',
+        rank: tr.rank ?? '',
+        summary: tr.summary ?? '',
+        fullBio: tr.fullBio ?? '',
+      };
+    }
+  }
+  return {
+    mode: 'edit',
+    activeLocale: 'vi',
+    dateKey: record.dateKey,
+    rank: record.rank,
+    sourceUrl: record.sourceUrl ?? '',
+    locales,
+  };
+}
+
+function hasLocaleDraftContent(fields: LocaleDraftFields): boolean {
+  return Boolean(fields.title.trim() || fields.summary.trim() || fields.fullBio.trim());
 }
 
 function getRankBadgeStyle(rank: ChurchSaintBioRank): React.CSSProperties {
@@ -127,6 +193,15 @@ export function AdminChurchSaintBiosEditor({
   const [refreshing, setRefreshing] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<ChurchSaintBioRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const didInitialAdminRefreshRef = useRef(false);
+
+  // Lazy Cloud refresh when Admin explicitly opens "Tiểu sử Lịch Chung" (respects quota flag)
+  useEffect(() => {
+    if (didInitialAdminRefreshRef.current) return;
+    didInitialAdminRefreshRef.current = true;
+    if (isSessionReadQuotaExhausted()) return;
+    void refreshChurchSaintBios({ silent: true, force: true });
+  }, [refreshChurchSaintBios]);
 
   const allRecords = useMemo(
     () => sortChurchSaintBioRecords(Object.values(churchSaintBios)),
@@ -147,6 +222,71 @@ export function AdminChurchSaintBiosEditor({
     setFormState(createEmptyFormState(''));
   };
 
+  const handleSwitchLocaleTab = (nextLocale: ChurchSaintBioLocale) => {
+    setFormState((prev) => {
+      if (!prev || prev.activeLocale === nextLocale) return prev;
+      const nextLocales = { ...prev.locales };
+      // Auto-suggest localized rank label when switching to EN/FR/ES/IT if blank
+      if (nextLocale !== 'vi' && !nextLocales[nextLocale].rank.trim()) {
+        nextLocales[nextLocale] = {
+          ...nextLocales[nextLocale],
+          rank: getLocalizedChurchSaintBioRank(prev.rank, nextLocale),
+        };
+      }
+      return {
+        ...prev,
+        activeLocale: nextLocale,
+        locales: nextLocales,
+      };
+    });
+  };
+
+  const handleChangeCanonicalRank = (nextRank: ChurchSaintBioRank) => {
+    setFormState((prev) => {
+      if (!prev) return prev;
+      const nextLocales: Record<ChurchSaintBioLocale, LocaleDraftFields> = {
+        ...prev.locales,
+        vi: { ...prev.locales.vi, rank: nextRank },
+      };
+      // Keep non-VI suggested ranks in sync if they were auto-suggested (or match a standard rank label)
+      for (const loc of CHURCH_SAINT_BIO_LOCALES) {
+        if (loc === 'vi') continue;
+        const currentRank = nextLocales[loc].rank.trim();
+        if (currentRank && ALL_STANDARD_RANK_LABELS.has(currentRank)) {
+          nextLocales[loc] = {
+            ...nextLocales[loc],
+            rank: getLocalizedChurchSaintBioRank(nextRank, loc),
+          };
+        }
+      }
+      return {
+        ...prev,
+        rank: nextRank,
+        locales: nextLocales,
+      };
+    });
+  };
+
+  const updateActiveLocaleField = (
+    field: keyof LocaleDraftFields,
+    value: string
+  ) => {
+    setFormState((prev) => {
+      if (!prev) return prev;
+      const loc = prev.activeLocale;
+      return {
+        ...prev,
+        locales: {
+          ...prev.locales,
+          [loc]: {
+            ...prev.locales[loc],
+            [field]: value,
+          },
+        },
+      };
+    });
+  };
+
   const handleFillToday = () => {
     setFormError(null);
     const tz = detectDeviceTimezone();
@@ -159,15 +299,7 @@ export function AdminChurchSaintBiosEditor({
     // If an entry already exists for today's MM-DD, open it for editing
     const existing = churchSaintBios[todayKey];
     if (existing) {
-      setFormState({
-        mode: 'edit',
-        dateKey: existing.dateKey,
-        title: existing.title,
-        rank: existing.rank,
-        summary: existing.summary,
-        fullBio: existing.fullBio,
-        sourceUrl: existing.sourceUrl ?? '',
-      });
+      setFormState(createEditFormState(existing));
       onNotify(
         bi(
           `Đã mở mục Tiểu sử Lịch Chung ngày hôm nay (${todayKey}) để chỉnh sửa.`,
@@ -182,12 +314,17 @@ export function AdminChurchSaintBiosEditor({
       (cel) => cel.fixedMonth === monthNum && cel.fixedDay === dayNum
     );
 
-    let prefillTitle = romanFixed?.translations?.vi?.title ?? romanFixed?.translations?.en?.title ?? '';
+    let prefillTitleVi = romanFixed?.translations?.vi?.title ?? romanFixed?.translations?.en?.title ?? '';
+    const prefillTitleEn = romanFixed?.translations?.en?.title ?? '';
+    const prefillTitleFr = romanFixed?.translations?.fr?.title ?? '';
+    const prefillTitleEs = romanFixed?.translations?.es?.title ?? '';
+    const prefillTitleIt = romanFixed?.translations?.it?.title ?? '';
+
     let prefillRank: ChurchSaintBioRank = romanFixed
       ? mapLiturgicalRankToChurchSaintBioRank(romanFixed.baseRankCode)
       : 'Lễ Nhớ';
 
-    if (!prefillTitle) {
+    if (!prefillTitleVi) {
       const resolved = resolveLiturgicalDaySafe({
         instant: now,
         ianaTimezone: tz,
@@ -201,7 +338,7 @@ export function AdminChurchSaintBiosEditor({
         (opt) => opt.optionType === 'GENERAL_MEMORIAL' || opt.optionType === 'VIETNAM_TRADITIONAL'
       );
       if (generalOpt) {
-        prefillTitle = generalOpt.title;
+        prefillTitleVi = generalOpt.title;
         prefillRank = mapLiturgicalRankToChurchSaintBioRank(
           generalOpt.rankCode,
           generalOpt.rankLabel
@@ -210,7 +347,7 @@ export function AdminChurchSaintBiosEditor({
         resolved.day.primaryCelebration &&
         resolved.day.primaryCelebration.slug !== 'seasonal-default'
       ) {
-        prefillTitle = resolved.day.primaryCelebration.title;
+        prefillTitleVi = resolved.day.primaryCelebration.title;
         prefillRank = mapLiturgicalRankToChurchSaintBioRank(
           resolved.day.primaryCelebration.rankCode,
           resolved.day.primaryCelebration.rankLabel
@@ -218,40 +355,50 @@ export function AdminChurchSaintBiosEditor({
       }
     }
 
+    const locales = createEmptyLocaleDrafts(prefillRank);
+    locales.vi.title = prefillTitleVi;
+    if (prefillTitleEn) {
+      locales.en.title = prefillTitleEn;
+      locales.en.rank = getLocalizedChurchSaintBioRank(prefillRank, 'en');
+    }
+    if (prefillTitleFr) {
+      locales.fr.title = prefillTitleFr;
+      locales.fr.rank = getLocalizedChurchSaintBioRank(prefillRank, 'fr');
+    }
+    if (prefillTitleEs) {
+      locales.es.title = prefillTitleEs;
+      locales.es.rank = getLocalizedChurchSaintBioRank(prefillRank, 'es');
+    }
+    if (prefillTitleIt) {
+      locales.it.title = prefillTitleIt;
+      locales.it.rank = getLocalizedChurchSaintBioRank(prefillRank, 'it');
+    }
+
     setFormState({
       mode: 'create',
+      activeLocale: 'vi',
       dateKey: todayKey,
-      title: prefillTitle,
       rank: prefillRank,
-      summary: '',
-      fullBio: '',
       sourceUrl: '',
+      locales,
     });
     onNotify(
       bi(
-        `Đã điền sẵn ngày hôm nay (${todayKey})${prefillTitle ? `: ${prefillTitle}` : ''}.`,
-        `Prefilled today (${todayKey})${prefillTitle ? `: ${prefillTitle}` : ''}.`
+        `Đã điền sẵn ngày hôm nay (${todayKey})${prefillTitleVi ? `: ${prefillTitleVi}` : ''}.`,
+        `Prefilled today (${todayKey})${prefillTitleVi ? `: ${prefillTitleVi}` : ''}.`
       )
     );
   };
 
   const handleOpenEdit = (record: ChurchSaintBioRecord) => {
     setFormError(null);
-    setFormState({
-      mode: 'edit',
-      dateKey: record.dateKey,
-      title: record.title,
-      rank: record.rank,
-      summary: record.summary,
-      fullBio: record.fullBio,
-      sourceUrl: record.sourceUrl ?? '',
-    });
+    setFormState(createEditFormState(record));
   };
 
   const handleRefreshFromCloud = async () => {
     setRefreshing(true);
     try {
-      const res = await refreshChurchSaintBios();
+      const res = await refreshChurchSaintBios({ silent: false, force: true });
       if (res.ok) {
         setCloudWarning(null);
         onNotify(
@@ -285,29 +432,51 @@ export function AdminChurchSaintBiosEditor({
     if (!formState) return;
     setFormError(null);
 
-    const check = validateChurchSaintBioInput({
+    const viFields = formState.locales.vi;
+    const translationsPayload: ChurchSaintBioTranslationsMap = {
+      vi: {
+        title: viFields.title,
+        rank: formState.rank,
+        summary: viFields.summary,
+        ...(viFields.fullBio.trim() ? { fullBio: viFields.fullBio } : {}),
+      },
+    };
+    for (const loc of CHURCH_SAINT_BIO_LOCALES) {
+      if (loc === 'vi') continue;
+      const draft = formState.locales[loc];
+      if (!hasLocaleDraftContent(draft)) continue;
+      translationsPayload[loc] = {
+        ...(draft.title.trim() ? { title: draft.title } : {}),
+        ...(draft.rank.trim()
+          ? { rank: draft.rank }
+          : { rank: getLocalizedChurchSaintBioRank(formState.rank, loc) }),
+        ...(draft.summary.trim() ? { summary: draft.summary } : {}),
+        ...(draft.fullBio.trim() ? { fullBio: draft.fullBio } : {}),
+      };
+    }
+
+    const inputPayload = {
       dateKey: formState.dateKey,
-      title: formState.title,
+      title: viFields.title,
       rank: formState.rank,
-      summary: formState.summary,
-      fullBio: formState.fullBio,
+      summary: viFields.summary,
+      fullBio: viFields.fullBio,
       sourceUrl: formState.sourceUrl,
-    });
+      translations: translationsPayload as Record<string, unknown>,
+    };
+
+    const check = validateChurchSaintBioInput(inputPayload);
     if (!check.ok) {
+      if (check.field === 'title' || check.field === 'summary' || check.field === 'fullBio') {
+        setFormState((prev) => (prev ? { ...prev, activeLocale: 'vi' } : prev));
+      }
       setFormError(check.error);
       return;
     }
 
     setSaving(true);
     try {
-      const result = await saveChurchSaintBio({
-        dateKey: formState.dateKey,
-        title: formState.title,
-        rank: formState.rank,
-        summary: formState.summary,
-        fullBio: formState.fullBio,
-        sourceUrl: formState.sourceUrl,
-      });
+      const result = await saveChurchSaintBio(inputPayload);
 
       if (!result.ok) {
         setFormError(result.error ?? bi('Không thể lưu dữ liệu.', 'Unable to save entry.'));
@@ -377,6 +546,12 @@ export function AdminChurchSaintBiosEditor({
     }
   };
 
+  const activeLocale = formState?.activeLocale ?? 'vi';
+  const activeDraft = formState ? formState.locales[activeLocale] : null;
+  const suggestedRankForActiveLocale = formState
+    ? getLocalizedChurchSaintBioRank(formState.rank, activeLocale)
+    : '';
+
   return (
     <div className="space-y-6" data-testid="admin-church-saint-bios-editor">
       {/* Header & Action Bar */}
@@ -391,7 +566,7 @@ export function AdminChurchSaintBiosEditor({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--v-accent)' }}>
               <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{bi('Collection: church_saint_bios', 'Collection: church_saint_bios')}</span>
+              <span>{bi('Collection: church_saint_bios · 5 Ngôn ngữ', 'Collection: church_saint_bios · 5 Languages')}</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-semibold">
               {bi(
@@ -401,8 +576,8 @@ export function AdminChurchSaintBiosEditor({
             </h2>
             <p className="text-xs sm:text-sm" style={{ color: 'var(--v-text-muted)' }}>
               {bi(
-                'Quản lý tiểu sử các Thánh theo Lịch Chung Rô-ma (khóa MM-DD, tách biệt hoàn toàn với Hồ sơ các Thánh Gia Đình Vinh Sơn). Hiển thị ở Tầng 2 khi ngày đó không phải lễ riêng Gia Đình Vinh Sơn.',
-                'Manage General Roman Calendar saint biographies (keyed by MM-DD, strictly separate from Vincentian Family Saint records). Displayed at Tier 2 when today is not a Vincentian proper feast.'
+                'Quản lý tiểu sử các Thánh theo Lịch Chung Rô-ma (khóa MM-DD, hỗ trợ đầy đủ 5 ngôn ngữ VI / EN / FR / ES / IT, tách biệt hoàn toàn với Hồ sơ các Thánh Gia Đình Vinh Sơn).',
+                'Manage General Roman Calendar saint biographies (keyed by MM-DD, supporting 5 languages VI / EN / FR / ES / IT, strictly separate from Vincentian Family Saint records).'
               )}
             </p>
           </div>
@@ -503,8 +678,8 @@ export function AdminChurchSaintBiosEditor({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={bi(
-                'Tìm theo tên lễ, tiểu sử ngắn hoặc MM-DD (vd: 12-28)...',
-                'Search by title, summary, or MM-DD (e.g. 12-28)...'
+                'Tìm theo tên lễ (5 ngôn ngữ), tiểu sử ngắn hoặc MM-DD (vd: 12-28)...',
+                'Search by title (5 languages), summary, or MM-DD (e.g. 12-28)...'
               )}
               className="w-full rounded-lg border pl-9 pr-3 py-2.5 text-sm"
               style={{
@@ -541,7 +716,7 @@ export function AdminChurchSaintBiosEditor({
       </section>
 
       {/* Add / Edit Form */}
-      {formState && (
+      {formState && activeDraft && (
         <form
           onSubmit={handleSubmit}
           data-testid="church-bio-form"
@@ -618,14 +793,12 @@ export function AdminChurchSaintBiosEditor({
 
             <label className="space-y-1.5 block sm:col-span-2">
               <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--v-text-muted)' }}>
-                {bi('Bậc lễ *', 'Liturgical Rank *')}
+                {bi('Bậc lễ chuẩn (Tiếng Việt) *', 'Canonical Liturgical Rank (VI) *')}
               </span>
               <select
                 value={formState.rank}
                 onChange={(e) =>
-                  setFormState((prev) =>
-                    prev ? { ...prev, rank: e.target.value as ChurchSaintBioRank } : prev
-                  )
+                  handleChangeCanonicalRank(e.target.value as ChurchSaintBioRank)
                 }
                 className="w-full rounded-lg border px-3 py-2 text-sm"
                 style={{
@@ -636,34 +809,163 @@ export function AdminChurchSaintBiosEditor({
               >
                 {CHURCH_SAINT_BIO_RANKS.map((r) => (
                   <option key={r} value={r}>
-                    {r}
+                    {r} · {CHURCH_SAINT_BIO_RANK_LABELS[r].en}
                   </option>
                 ))}
               </select>
             </label>
           </div>
 
+          {/* 5-Language Tabs Bar */}
+          <div
+            className="rounded-xl border p-3 space-y-2.5"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              borderColor: 'var(--v-border)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--v-text-muted)' }}>
+                <Languages className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                <span>{bi('Ngôn ngữ nội dung (5 ngôn ngữ)', 'Content Language (5 Languages)')}</span>
+              </div>
+              <span className="text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
+                {bi(
+                  'Chấm sáng = đã có nội dung · Chuyển tab không làm mất dữ liệu đang nhập',
+                  'Lit dot = populated · Switching tabs preserves all unsaved entries'
+                )}
+              </span>
+            </div>
+
+            <div
+              role="tablist"
+              aria-label={bi('Chọn ngôn ngữ tiểu sử', 'Select biography language')}
+              className="flex flex-wrap items-center gap-2"
+            >
+              {CHURCH_SAINT_BIO_LOCALES.map((loc) => {
+                const isSelected = activeLocale === loc;
+                const populated = hasLocaleDraftContent(formState.locales[loc]);
+                return (
+                  <button
+                    key={loc}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    data-testid={`church-bio-lang-tab-${loc}`}
+                    onClick={() => handleSwitchLocaleTab(loc)}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs sm:text-sm font-semibold min-h-[38px] transition-colors"
+                    style={
+                      isSelected
+                        ? {
+                            backgroundColor: 'var(--v-accent)',
+                            color: 'var(--v-accent-contrast)',
+                            borderColor: 'var(--v-accent)',
+                          }
+                        : {
+                            backgroundColor: 'var(--v-bg-elevated)',
+                            color: 'var(--v-text-primary)',
+                            borderColor: 'var(--v-border)',
+                          }
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: populated
+                          ? isSelected
+                            ? 'var(--v-accent-contrast)'
+                            : '#16a34a'
+                          : isSelected
+                            ? 'color-mix(in srgb, var(--v-accent-contrast) 45%, transparent)'
+                            : 'color-mix(in srgb, var(--v-text-muted) 40%, transparent)',
+                      }}
+                    />
+                    <span>
+                      {CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[loc]} · {CHURCH_SAINT_BIO_LOCALE_LABELS[loc]}
+                    </span>
+                    {loc === 'vi' && (
+                      <span className="text-[10px] opacity-80">*</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Localized Rank Label for EN / FR / ES / IT */}
+          {activeLocale !== 'vi' && (
+            <label className="space-y-1.5 block">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--v-text-muted)' }}>
+                  {bi(
+                    `Nhãn bậc lễ (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`,
+                    `Localized Rank Label (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`
+                  )}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => updateActiveLocaleField('rank', suggestedRankForActiveLocale)}
+                    className="text-[11px] font-semibold underline underline-offset-2 hover:opacity-80"
+                    style={{ color: 'var(--v-accent)' }}
+                  >
+                    {bi(`Gợi ý chuẩn: ${suggestedRankForActiveLocale}`, `Use standard: ${suggestedRankForActiveLocale}`)}
+                  </button>
+                  <span className="text-[11px] tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                    {activeDraft.rank.trim().length}/{CHURCH_SAINT_BIO_TRANSLATION_RANK_MAX_LEN}
+                  </span>
+                </div>
+              </div>
+              <input
+                type="text"
+                data-testid={`church-bio-rank-input-${activeLocale}`}
+                maxLength={CHURCH_SAINT_BIO_TRANSLATION_RANK_MAX_LEN}
+                value={activeDraft.rank}
+                onChange={(e) => updateActiveLocaleField('rank', e.target.value)}
+                placeholder={suggestedRankForActiveLocale}
+                className="w-full rounded-lg border px-3 py-2 text-sm"
+                style={{
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  borderColor: 'var(--v-border)',
+                  color: 'var(--v-text-primary)',
+                }}
+              />
+            </label>
+          )}
+
           <label className="space-y-1.5 block">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--v-text-muted)' }}>
-                {bi('Tên lễ / vị Thánh *', 'Feast / Saint Title *')}
+                {activeLocale === 'vi'
+                  ? bi('Tên lễ / vị Thánh (VI) *', 'Feast / Saint Title (VI) *')
+                  : bi(
+                      `Tên lễ / vị Thánh (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`,
+                      `Feast / Saint Title (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`
+                    )}
               </span>
               <span className="text-[11px] tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                {formState.title.trim().length}/{CHURCH_SAINT_BIO_TITLE_MAX_LEN}
+                {activeDraft.title.trim().length}/{CHURCH_SAINT_BIO_TITLE_MAX_LEN}
               </span>
             </div>
             <input
               type="text"
-              required
+              data-testid={`church-bio-title-input-${activeLocale}`}
+              required={activeLocale === 'vi'}
               maxLength={CHURCH_SAINT_BIO_TITLE_MAX_LEN}
-              value={formState.title}
-              onChange={(e) =>
-                setFormState((prev) => (prev ? { ...prev, title: e.target.value } : prev))
+              value={activeDraft.title}
+              onChange={(e) => updateActiveLocaleField('title', e.target.value)}
+              placeholder={
+                activeLocale === 'vi'
+                  ? 'Ví dụ: Các Thánh Anh Hài, Tử đạo'
+                  : activeLocale === 'en'
+                    ? 'e.g. The Holy Innocents, Martyrs'
+                    : activeLocale === 'fr'
+                      ? 'ex. Les Saints Innocents, martyrs'
+                      : activeLocale === 'es'
+                        ? 'ej. Los Santos Inocentes, mártires'
+                        : 'es. Santi Innocenti, martiri'
               }
-              placeholder={bi(
-                'Ví dụ: Các Thánh Anh Hài, Tử đạo',
-                'e.g. The Holy Innocents, Martyrs'
-              )}
               className="w-full rounded-lg border px-3 py-2 text-sm"
               style={{
                 backgroundColor: 'var(--v-bg-secondary)',
@@ -676,24 +978,29 @@ export function AdminChurchSaintBiosEditor({
           <label className="space-y-1.5 block">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--v-text-muted)' }}>
-                {bi('Tiểu sử ngắn (hiển thị mặc định) *', 'Short Summary (default view) *')}
+                {activeLocale === 'vi'
+                  ? bi('Tiểu sử ngắn (VI · hiển thị mặc định) *', 'Short Summary (VI · default view) *')
+                  : bi(
+                      `Tiểu sử ngắn (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`,
+                      `Short Summary (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`
+                    )}
               </span>
               <span className="text-[11px] tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                {formState.summary.trim().length}/{CHURCH_SAINT_BIO_SUMMARY_MAX_LEN}
+                {activeDraft.summary.trim().length}/{CHURCH_SAINT_BIO_SUMMARY_MAX_LEN}
               </span>
             </div>
             <textarea
-              required
+              data-testid={`church-bio-summary-input-${activeLocale}`}
+              required={activeLocale === 'vi'}
               rows={3}
               maxLength={CHURCH_SAINT_BIO_SUMMARY_MAX_LEN}
-              value={formState.summary}
-              onChange={(e) =>
-                setFormState((prev) => (prev ? { ...prev, summary: e.target.value } : prev))
+              value={activeDraft.summary}
+              onChange={(e) => updateActiveLocaleField('summary', e.target.value)}
+              placeholder={
+                activeLocale === 'vi'
+                  ? 'Tóm tắt ngắn gọn về cuộc đời và chứng tá đức tin của vị Thánh...'
+                  : 'Concise summary of the saint’s life and witness of faith...'
               }
-              placeholder={bi(
-                'Tóm tắt ngắn gọn về cuộc đời và chứng tá đức tin của vị Thánh...',
-                'Concise summary of the saint’s life and witness of faith...'
-              )}
               className="w-full rounded-lg border px-3 py-2 text-sm leading-relaxed"
               style={{
                 backgroundColor: 'var(--v-bg-secondary)',
@@ -706,23 +1013,28 @@ export function AdminChurchSaintBiosEditor({
           <label className="space-y-1.5 block">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--v-text-muted)' }}>
-                {bi('Tiểu sử đầy đủ (khi bấm "Xem đầy đủ")', 'Full Biography (shown on "Read more")')}
+                {activeLocale === 'vi'
+                  ? bi('Tiểu sử đầy đủ (VI · khi bấm "Xem đầy đủ")', 'Full Biography (VI · shown on "Read more")')
+                  : bi(
+                      `Tiểu sử đầy đủ (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`,
+                      `Full Biography (${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[activeLocale]} · ${CHURCH_SAINT_BIO_LOCALE_LABELS[activeLocale]})`
+                    )}
               </span>
               <span className="text-[11px] tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                {formState.fullBio.length}/{CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN}
+                {activeDraft.fullBio.length}/{CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN}
               </span>
             </div>
             <textarea
+              data-testid={`church-bio-fullbio-input-${activeLocale}`}
               rows={7}
               maxLength={CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN}
-              value={formState.fullBio}
-              onChange={(e) =>
-                setFormState((prev) => (prev ? { ...prev, fullBio: e.target.value } : prev))
+              value={activeDraft.fullBio}
+              onChange={(e) => updateActiveLocaleField('fullBio', e.target.value)}
+              placeholder={
+                activeLocale === 'vi'
+                  ? 'Nhập các đoạn tiểu sử chi tiết (dùng dòng trống để tách đoạn)...'
+                  : 'Enter full biography paragraphs (separate paragraphs with blank lines)...'
               }
-              placeholder={bi(
-                'Nhập các đoạn tiểu sử chi tiết (dùng dòng trống để tách đoạn)...',
-                'Enter full biography paragraphs (separate paragraphs with blank lines)...'
-              )}
               className="w-full rounded-lg border px-3 py-2 text-sm leading-relaxed"
               style={{
                 backgroundColor: 'var(--v-bg-secondary)',
@@ -812,7 +1124,7 @@ export function AdminChurchSaintBiosEditor({
           </span>
           <span className="inline-flex items-center gap-1">
             <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
-            {bi('Đồng bộ 2 lớp: localStorage + IndexedDB + Firestore', '2-layer cache: localStorage + IndexedDB + Firestore')}
+            {bi('Đồng bộ 2 lớp: localStorage + IndexedDB + Firestore (TTL 6h)', '2-layer cache: localStorage + IndexedDB + Firestore (6h TTL)')}
           </span>
         </div>
 
@@ -844,92 +1156,130 @@ export function AdminChurchSaintBiosEditor({
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredRecords.map((item) => (
-              <article
-                key={item.dateKey}
-                data-testid={`church-bio-row-${item.dateKey}`}
-                className="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-                style={{
-                  borderColor: 'var(--v-border)',
-                  backgroundColor: 'var(--v-bg-secondary)',
-                }}
-              >
-                <div className="space-y-1.5 min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="text-xs font-mono font-bold px-2 py-0.5 rounded border tabular-nums"
-                      style={{
-                        borderColor: 'color-mix(in srgb, var(--v-accent) 40%, var(--v-border))',
-                        backgroundColor: 'var(--v-accent-soft)',
-                        color: 'var(--v-accent)',
-                      }}
+            {filteredRecords.map((item) => {
+              const populatedLocales = new Set(getChurchSaintBioPopulatedLocales(item));
+              return (
+                <article
+                  key={item.dateKey}
+                  data-testid={`church-bio-row-${item.dateKey}`}
+                  className="rounded-xl border p-4 flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                  }}
+                >
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="text-xs font-mono font-bold px-2 py-0.5 rounded border tabular-nums"
+                        style={{
+                          borderColor: 'color-mix(in srgb, var(--v-accent) 40%, var(--v-border))',
+                          backgroundColor: 'var(--v-accent-soft)',
+                          color: 'var(--v-accent)',
+                        }}
+                      >
+                        {item.dateKey}
+                      </span>
+                      <span
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded border"
+                        style={getRankBadgeStyle(item.rank)}
+                      >
+                        {item.rank}
+                      </span>
+                      <h4 className="font-editorial text-base font-semibold leading-snug">
+                        {item.title}
+                      </h4>
+                    </div>
+
+                    {/* 5-Language Coverage Badges */}
+                    <div
+                      className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                      data-testid={`church-bio-locales-${item.dateKey}`}
                     >
-                      {item.dateKey}
-                    </span>
-                    <span
-                      className="text-[11px] font-semibold px-2 py-0.5 rounded border"
-                      style={getRankBadgeStyle(item.rank)}
+                      {CHURCH_SAINT_BIO_LOCALES.map((loc) => {
+                        const hasLoc = populatedLocales.has(loc);
+                        return (
+                          <span
+                            key={loc}
+                            title={`${CHURCH_SAINT_BIO_LOCALE_LABELS[loc]}: ${
+                              hasLoc ? bi('Đã dịch', 'Translated') : bi('Chưa có', 'Missing')
+                            }`}
+                            className="text-[10px] font-bold tracking-wider px-1.5 py-0.5 rounded border"
+                            style={
+                              hasLoc
+                                ? {
+                                    borderColor: 'color-mix(in srgb, var(--v-accent) 45%, var(--v-border))',
+                                    backgroundColor: 'var(--v-accent-soft)',
+                                    color: 'var(--v-accent)',
+                                  }
+                                : {
+                                    borderColor: 'var(--v-border)',
+                                    backgroundColor: 'var(--v-bg-elevated)',
+                                    color: 'var(--v-text-muted)',
+                                    opacity: 0.55,
+                                  }
+                            }
+                          >
+                            {CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[loc]}
+                          </span>
+                        );
+                      })}
+                    </div>
+
+                    <p
+                      className="text-xs sm:text-sm leading-relaxed line-clamp-3"
+                      style={{ color: 'var(--v-text-primary)' }}
                     >
-                      {item.rank}
-                    </span>
-                    <h4 className="font-editorial text-base font-semibold leading-snug">
-                      {item.title}
-                    </h4>
+                      {item.summary}
+                    </p>
+
+                    {item.sourceUrl && (
+                      <a
+                        href={item.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-medium underline underline-offset-2 break-all hover:opacity-80"
+                        style={{ color: 'var(--v-accent)' }}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{item.sourceUrl}</span>
+                      </a>
+                    )}
                   </div>
 
-                  <p
-                    className="text-xs sm:text-sm leading-relaxed line-clamp-3"
-                    style={{ color: 'var(--v-text-primary)' }}
-                  >
-                    {item.summary}
-                  </p>
-
-                  {item.sourceUrl && (
-                    <a
-                      href={item.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium underline underline-offset-2 break-all hover:opacity-80"
-                      style={{ color: 'var(--v-accent)' }}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      data-testid={`church-bio-edit-${item.dateKey}`}
+                      onClick={() => handleOpenEdit(item)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] hover:opacity-85"
+                      style={{
+                        borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-elevated)',
+                        color: 'var(--v-text-primary)',
+                      }}
                     >
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>{item.sourceUrl}</span>
-                    </a>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    data-testid={`church-bio-edit-${item.dateKey}`}
-                    onClick={() => handleOpenEdit(item)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] hover:opacity-85"
-                    style={{
-                      borderColor: 'var(--v-border)',
-                      backgroundColor: 'var(--v-bg-elevated)',
-                      color: 'var(--v-text-primary)',
-                    }}
-                  >
-                    <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{bi('Sửa', 'Edit')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid={`church-bio-delete-${item.dateKey}`}
-                    onClick={() => setPendingDelete(item)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] hover:opacity-85"
-                    style={{
-                      borderColor: 'color-mix(in srgb, var(--v-rubric) 40%, var(--v-border))',
-                      backgroundColor: 'var(--v-bg-elevated)',
-                      color: 'var(--v-rubric)',
-                    }}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{bi('Xóa', 'Delete')}</span>
-                  </button>
-                </div>
-              </article>
-            ))}
+                      <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{bi('Sửa', 'Edit')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`church-bio-delete-${item.dateKey}`}
+                      onClick={() => setPendingDelete(item)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[36px] hover:opacity-85"
+                      style={{
+                        borderColor: 'color-mix(in srgb, var(--v-rubric) 40%, var(--v-border))',
+                        backgroundColor: 'var(--v-bg-elevated)',
+                        color: 'var(--v-rubric)',
+                      }}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{bi('Xóa', 'Delete')}</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

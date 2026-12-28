@@ -2,6 +2,27 @@ import type { SaintProfile } from '../types/heritage';
 import type { RomanSaintBioEntry } from '../data/roman-saints-biographies';
 
 export const CHURCH_SAINT_BIOS_STORAGE_KEY = 'vincentian_church_saint_bios_v1';
+export const CHURCH_SAINT_BIOS_LAST_SYNC_STORAGE_KEY = 'vincentian_church_saint_bios_last_sync_ms_v1';
+export const CHURCH_SAINT_BIOS_SYNC_TTL_MS = 6 * 60 * 60 * 1000;
+
+export const CHURCH_SAINT_BIO_LOCALES = ['vi', 'en', 'fr', 'es', 'it'] as const;
+export type ChurchSaintBioLocale = (typeof CHURCH_SAINT_BIO_LOCALES)[number];
+
+export const CHURCH_SAINT_BIO_LOCALE_LABELS: Record<ChurchSaintBioLocale, string> = {
+  vi: 'Tiếng Việt',
+  en: 'English',
+  fr: 'Français',
+  es: 'Español',
+  it: 'Italiano',
+};
+
+export const CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS: Record<ChurchSaintBioLocale, string> = {
+  vi: 'VI',
+  en: 'EN',
+  fr: 'FR',
+  es: 'ES',
+  it: 'IT',
+};
 
 export const CHURCH_SAINT_BIO_RANKS = [
   'Lễ Trọng',
@@ -11,6 +32,40 @@ export const CHURCH_SAINT_BIO_RANKS = [
 ] as const;
 
 export type ChurchSaintBioRank = (typeof CHURCH_SAINT_BIO_RANKS)[number];
+
+export const CHURCH_SAINT_BIO_RANK_LABELS: Record<
+  ChurchSaintBioRank,
+  Record<ChurchSaintBioLocale, string>
+> = {
+  'Lễ Trọng': {
+    vi: 'Lễ Trọng',
+    en: 'Solemnity',
+    fr: 'Solennité',
+    es: 'Solemnidad',
+    it: 'Solennità',
+  },
+  'Lễ Kính': {
+    vi: 'Lễ Kính',
+    en: 'Feast',
+    fr: 'Fête',
+    es: 'Fiesta',
+    it: 'Festa',
+  },
+  'Lễ Nhớ': {
+    vi: 'Lễ Nhớ',
+    en: 'Memorial',
+    fr: 'Mémoire',
+    es: 'Memoria',
+    it: 'Memoria',
+  },
+  'Lễ Nhớ Tự Do': {
+    vi: 'Lễ Nhớ Tự Do',
+    en: 'Optional Memorial',
+    fr: 'Mémoire facultative',
+    es: 'Memoria libre',
+    it: 'Memoria facoltativa',
+  },
+};
 
 export const CHURCH_SAINT_BIO_ALLOWED_KEYS = [
   'dateKey',
@@ -24,7 +79,20 @@ export const CHURCH_SAINT_BIO_ALLOWED_KEYS = [
   'updatedAt',
 ] as const;
 
+export const CHURCH_SAINT_BIO_ALLOWED_KEYS_WITH_TRANSLATIONS = [
+  ...CHURCH_SAINT_BIO_ALLOWED_KEYS,
+  'translations',
+] as const;
+
+export const CHURCH_SAINT_BIO_TRANSLATION_ALLOWED_KEYS = [
+  'title',
+  'rank',
+  'summary',
+  'fullBio',
+] as const;
+
 export const CHURCH_SAINT_BIO_TITLE_MAX_LEN = 200;
+export const CHURCH_SAINT_BIO_TRANSLATION_RANK_MAX_LEN = 80;
 export const CHURCH_SAINT_BIO_SUMMARY_MAX_LEN = 2000;
 export const CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN = 30000;
 export const CHURCH_SAINT_BIO_SOURCE_URL_MAX_LEN = 500;
@@ -35,6 +103,17 @@ export const MONTH_DAY_KEY_REGEX =
 
 export const CHURCH_SAINT_BIO_SOURCE_URL_REGEX = /^https?:\/\/[^\s]+$/;
 
+export interface ChurchSaintBioTranslation {
+  title?: string;
+  rank?: string;
+  summary?: string;
+  fullBio?: string;
+}
+
+export type ChurchSaintBioTranslationsMap = Partial<
+  Record<ChurchSaintBioLocale, ChurchSaintBioTranslation>
+>;
+
 export interface ChurchSaintBioRecord {
   dateKey: string;
   title: string;
@@ -42,6 +121,7 @@ export interface ChurchSaintBioRecord {
   summary: string;
   fullBio: string;
   sourceUrl?: string;
+  translations?: ChurchSaintBioTranslationsMap;
   visibility?: 'PUBLIC';
   updatedBy?: string;
   updatedAt?: string | null;
@@ -54,6 +134,7 @@ export interface ChurchSaintBioInput {
   summary: string;
   fullBio?: string;
   sourceUrl?: string;
+  translations?: Record<string, unknown>;
 }
 
 export interface ChurchSaintBioFirestorePayload<TTimestamp = unknown> {
@@ -63,9 +144,19 @@ export interface ChurchSaintBioFirestorePayload<TTimestamp = unknown> {
   summary: string;
   fullBio: string;
   sourceUrl: string;
+  translations?: ChurchSaintBioTranslationsMap;
   visibility: 'PUBLIC';
   updatedBy: string;
   updatedAt: TTimestamp;
+}
+
+export interface ResolvedLocalizedChurchSaintBio {
+  title: string;
+  rank: string;
+  summary: string;
+  fullBio: string;
+  resolvedLocale: ChurchSaintBioLocale;
+  isFallback: boolean;
 }
 
 export type ChurchSaintBioValidationResult =
@@ -76,8 +167,39 @@ export type ChurchSaintBioValidationResult =
   | {
       ok: false;
       error: string;
-      field?: 'dateKey' | 'title' | 'rank' | 'summary' | 'fullBio' | 'sourceUrl' | 'updatedBy';
+      field?:
+        | 'dateKey'
+        | 'title'
+        | 'rank'
+        | 'summary'
+        | 'fullBio'
+        | 'sourceUrl'
+        | 'translations'
+        | 'updatedBy';
     };
+
+/**
+ * Normalizes any app language tag (e.g. 'en', 'en-US', 'FR') into one of the 5 supported locales.
+ */
+export function normalizeChurchSaintBioLocale(lang?: string | null): ChurchSaintBioLocale {
+  const base = (lang ?? 'vi').trim().toLowerCase().split(/[-_]/)[0];
+  if ((CHURCH_SAINT_BIO_LOCALES as readonly string[]).includes(base)) {
+    return base as ChurchSaintBioLocale;
+  }
+  return 'vi';
+}
+
+/**
+ * Returns the standard localized rank label for any of the 4 liturgical ranks across all 5 languages.
+ */
+export function getLocalizedChurchSaintBioRank(
+  rank: ChurchSaintBioRank,
+  lang?: string | null
+): string {
+  const locale = normalizeChurchSaintBioLocale(lang);
+  const table = CHURCH_SAINT_BIO_RANK_LABELS[rank];
+  return table ? table[locale] : rank;
+}
 
 /**
  * Validates MM-DD date key matching firestore.rules `isValidMonthDayKey`.
@@ -114,7 +236,153 @@ export function isValidChurchSaintBioSourceUrl(url: unknown): boolean {
 }
 
 /**
+ * Sanitizes a single locale translation object, stripping unknown keys, `undefined`, `null`,
+ * and non-string values while enforcing `firestore.rules` length limits.
+ */
+export function sanitizeChurchSaintBioTranslationEntry(
+  raw: unknown,
+  options?: { strictLimits?: boolean }
+): { ok: true; entry: ChurchSaintBioTranslation | null } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: true, entry: null };
+  }
+  const obj = raw as Record<string, unknown>;
+  const cleaned: ChurchSaintBioTranslation = {};
+
+  if (typeof obj.title === 'string') {
+    const val = obj.title.normalize('NFC').trim();
+    if (val.length > CHURCH_SAINT_BIO_TITLE_MAX_LEN) {
+      if (options?.strictLimits) {
+        return {
+          ok: false,
+          error: `Tên lễ / vị Thánh bản dịch vượt quá ${CHURCH_SAINT_BIO_TITLE_MAX_LEN} ký tự.`,
+        };
+      }
+      cleaned.title = val.slice(0, CHURCH_SAINT_BIO_TITLE_MAX_LEN);
+    } else if (val.length > 0) {
+      cleaned.title = val;
+    }
+  }
+
+  if (typeof obj.rank === 'string') {
+    const val = obj.rank.normalize('NFC').trim();
+    if (val.length > CHURCH_SAINT_BIO_TRANSLATION_RANK_MAX_LEN) {
+      if (options?.strictLimits) {
+        return {
+          ok: false,
+          error: `Nhãn bậc lễ bản dịch vượt quá ${CHURCH_SAINT_BIO_TRANSLATION_RANK_MAX_LEN} ký tự.`,
+        };
+      }
+      cleaned.rank = val.slice(0, CHURCH_SAINT_BIO_TRANSLATION_RANK_MAX_LEN);
+    } else if (val.length > 0) {
+      cleaned.rank = val;
+    }
+  }
+
+  if (typeof obj.summary === 'string') {
+    const val = obj.summary.normalize('NFC').trim();
+    if (val.length > CHURCH_SAINT_BIO_SUMMARY_MAX_LEN) {
+      if (options?.strictLimits) {
+        return {
+          ok: false,
+          error: `Tiểu sử ngắn bản dịch vượt quá ${CHURCH_SAINT_BIO_SUMMARY_MAX_LEN} ký tự.`,
+        };
+      }
+      cleaned.summary = val.slice(0, CHURCH_SAINT_BIO_SUMMARY_MAX_LEN);
+    } else if (val.length > 0) {
+      cleaned.summary = val;
+    }
+  }
+
+  if (typeof obj.fullBio === 'string') {
+    const val = obj.fullBio.normalize('NFC');
+    if (val.length > CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN) {
+      if (options?.strictLimits) {
+        return {
+          ok: false,
+          error: `Tiểu sử đầy đủ bản dịch vượt quá ${CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN} ký tự.`,
+        };
+      }
+      cleaned.fullBio = val.slice(0, CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN);
+    } else if (val.trim().length > 0) {
+      cleaned.fullBio = val;
+    }
+  }
+
+  // Only keep locale entry if it has actual content (or meaningful title/summary/fullBio/rank)
+  const hasAnyText = Boolean(cleaned.title || cleaned.summary || cleaned.fullBio);
+  if (!hasAnyText) {
+    return { ok: true, entry: null };
+  }
+
+  return { ok: true, entry: cleaned };
+}
+
+/**
+ * Sanitizes the `translations` map strictly to keys `vi|en|fr|es|it` and fields `title|rank|summary|fullBio`,
+ * dropping unknown keys, `undefined`, and `null` to satisfy `isValidChurchSaintBioTranslations` in `firestore.rules`.
+ */
+export function sanitizeChurchSaintBioTranslations(
+  rawTranslations: unknown,
+  options?: {
+    strictLimits?: boolean;
+    viSync?: {
+      title: string;
+      rank: ChurchSaintBioRank;
+      summary: string;
+      fullBio: string;
+    };
+  }
+): { ok: true; translations: ChurchSaintBioTranslationsMap | undefined } | { ok: false; error: string } {
+  if (rawTranslations === undefined || rawTranslations === null) {
+    return { ok: true, translations: undefined };
+  }
+  if (typeof rawTranslations !== 'object' || Array.isArray(rawTranslations)) {
+    return { ok: true, translations: undefined };
+  }
+
+  const source = rawTranslations as Record<string, unknown>;
+  const result: ChurchSaintBioTranslationsMap = {};
+
+  for (const locale of CHURCH_SAINT_BIO_LOCALES) {
+    if (locale === 'vi' && options?.viSync) {
+      const viEntry: ChurchSaintBioTranslation = {
+        title: options.viSync.title,
+        rank: options.viSync.rank,
+        summary: options.viSync.summary,
+      };
+      if (options.viSync.fullBio.trim().length > 0) {
+        viEntry.fullBio = options.viSync.fullBio;
+      }
+      result.vi = viEntry;
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(source, locale)) continue;
+    const rawEntry = source[locale];
+    if (rawEntry === undefined || rawEntry === null) continue;
+    const checked = sanitizeChurchSaintBioTranslationEntry(rawEntry, {
+      strictLimits: options?.strictLimits,
+    });
+    if (!checked.ok) {
+      return {
+        ok: false,
+        error: `[${CHURCH_SAINT_BIO_LOCALE_SHORT_LABELS[locale]}] ${checked.error}`,
+      };
+    }
+    if (checked.entry) {
+      result[locale] = checked.entry;
+    }
+  }
+
+  if (Object.keys(result).length === 0) {
+    return { ok: true, translations: undefined };
+  }
+  return { ok: true, translations: result };
+}
+
+/**
  * Client-side validation matching `isValidChurchSaintBioDoc` in firestore.rules.
+ * Always keeps top-level `title`, `rank`, `summary`, `fullBio` synced with `vi`.
  */
 export function validateChurchSaintBioInput(
   input: ChurchSaintBioInput
@@ -128,7 +396,22 @@ export function validateChurchSaintBioInput(
     };
   }
 
-  const title = typeof input?.title === 'string' ? input.title.normalize('NFC').trim() : '';
+  const rawViTranslation =
+    input?.translations &&
+    typeof input.translations === 'object' &&
+    !Array.isArray(input.translations) &&
+    input.translations.vi &&
+    typeof input.translations.vi === 'object'
+      ? (input.translations.vi as Record<string, unknown>)
+      : null;
+
+  const rawTitle =
+    typeof input?.title === 'string' && input.title.trim()
+      ? input.title
+      : typeof rawViTranslation?.title === 'string'
+        ? rawViTranslation.title
+        : '';
+  const title = rawTitle.normalize('NFC').trim();
   if (title.length < 1 || title.length > CHURCH_SAINT_BIO_TITLE_MAX_LEN) {
     return {
       ok: false,
@@ -146,7 +429,13 @@ export function validateChurchSaintBioInput(
     };
   }
 
-  const summary = typeof input?.summary === 'string' ? input.summary.normalize('NFC').trim() : '';
+  const rawSummary =
+    typeof input?.summary === 'string' && input.summary.trim()
+      ? input.summary
+      : typeof rawViTranslation?.summary === 'string'
+        ? rawViTranslation.summary
+        : '';
+  const summary = rawSummary.normalize('NFC').trim();
   if (summary.length < 1 || summary.length > CHURCH_SAINT_BIO_SUMMARY_MAX_LEN) {
     return {
       ok: false,
@@ -155,8 +444,13 @@ export function validateChurchSaintBioInput(
     };
   }
 
-  const fullBio =
-    typeof input?.fullBio === 'string' ? input.fullBio.normalize('NFC') : '';
+  const rawFullBio =
+    typeof input?.fullBio === 'string'
+      ? input.fullBio
+      : typeof rawViTranslation?.fullBio === 'string'
+        ? rawViTranslation.fullBio
+        : '';
+  const fullBio = rawFullBio.normalize('NFC');
   if (fullBio.length > CHURCH_SAINT_BIO_FULL_BIO_MAX_LEN) {
     return {
       ok: false,
@@ -175,6 +469,22 @@ export function validateChurchSaintBioInput(
     };
   }
 
+  let sanitizedTranslations: ChurchSaintBioTranslationsMap | undefined;
+  if (input?.translations !== undefined) {
+    const trChecked = sanitizeChurchSaintBioTranslations(input.translations, {
+      strictLimits: true,
+      viSync: { title, rank, summary, fullBio },
+    });
+    if (!trChecked.ok) {
+      return {
+        ok: false,
+        field: 'translations',
+        error: trChecked.error,
+      };
+    }
+    sanitizedTranslations = trChecked.translations;
+  }
+
   return {
     ok: true,
     record: {
@@ -184,13 +494,17 @@ export function validateChurchSaintBioInput(
       summary,
       fullBio,
       sourceUrl,
+      ...(sanitizedTranslations ? { translations: sanitizedTranslations } : {}),
       visibility: 'PUBLIC',
     },
   };
 }
 
 /**
- * Builds the exact 9-key payload accepted by `firestore.rules` for `church_saint_bios/{dateKey}`.
+ * Builds the exact Firestore payload accepted by `firestore.rules` for `church_saint_bios/{dateKey}`.
+ * - Legacy calls without `translations` emit the exact 9 base keys.
+ * - Multilingual calls sanitize `translations` strictly to `vi|en|fr|es|it` and `title|rank|summary|fullBio`,
+ *   stripping any unknown keys / `undefined` / `null`, while keeping top-level fields synced with `vi`.
  */
 export function buildChurchSaintBioFirestorePayload<TTimestamp>(
   input: ChurchSaintBioInput,
@@ -206,7 +520,7 @@ export function buildChurchSaintBioFirestorePayload<TTimestamp>(
     throw new Error('Thiếu mã định danh Quản trị viên (UID) hợp lệ để đồng bộ lên Cloud.');
   }
 
-  return {
+  const payload: ChurchSaintBioFirestorePayload<TTimestamp> = {
     dateKey: validated.record.dateKey,
     title: validated.record.title,
     rank: validated.record.rank,
@@ -217,6 +531,12 @@ export function buildChurchSaintBioFirestorePayload<TTimestamp>(
     updatedBy: safeUid,
     updatedAt,
   };
+
+  if (validated.record.translations && Object.keys(validated.record.translations).length > 0) {
+    payload.translations = validated.record.translations;
+  }
+
+  return payload;
 }
 
 /**
@@ -243,6 +563,22 @@ export function sanitizeChurchSaintBioDoc(
   });
   if (!validated.ok) return null;
 
+  let sanitizedTranslations: ChurchSaintBioTranslationsMap | undefined;
+  if (obj.translations && typeof obj.translations === 'object' && !Array.isArray(obj.translations)) {
+    const trChecked = sanitizeChurchSaintBioTranslations(obj.translations, {
+      strictLimits: false,
+      viSync: {
+        title: validated.record.title,
+        rank: validated.record.rank,
+        summary: validated.record.summary,
+        fullBio: validated.record.fullBio,
+      },
+    });
+    if (trChecked.ok && trChecked.translations) {
+      sanitizedTranslations = trChecked.translations;
+    }
+  }
+
   let updatedAt: string | null = null;
   const rawUpdatedAt = obj.updatedAt;
   if (rawUpdatedAt && typeof (rawUpdatedAt as { toDate?: unknown }).toDate === 'function') {
@@ -257,6 +593,7 @@ export function sanitizeChurchSaintBioDoc(
 
   return {
     ...validated.record,
+    ...(sanitizedTranslations ? { translations: sanitizedTranslations } : {}),
     visibility: 'PUBLIC',
     updatedBy:
       typeof obj.updatedBy === 'string' && obj.updatedBy.trim()
@@ -264,6 +601,114 @@ export function sanitizeChurchSaintBioDoc(
         : undefined,
     updatedAt,
   };
+}
+
+/**
+ * Resolves localized `title`, `rank`, `summary`, and `fullBio` for a `ChurchSaintBioRecord`.
+ * Priority: requested `lang` (`vi|en|fr|es|it`) -> `en` -> `vi` (top-level fields).
+ */
+export function resolveLocalizedChurchSaintBio(
+  record: ChurchSaintBioRecord,
+  lang?: string | null
+): ResolvedLocalizedChurchSaintBio {
+  const requestedLocale = normalizeChurchSaintBioLocale(lang);
+  const translations = record.translations;
+
+  const hasContent = (entry?: ChurchSaintBioTranslation | null): boolean => {
+    if (!entry) return false;
+    return Boolean(
+      (entry.title && entry.title.trim()) ||
+        (entry.summary && entry.summary.trim()) ||
+        (entry.fullBio && entry.fullBio.trim())
+    );
+  };
+
+  const buildFromLocale = (
+    locale: ChurchSaintBioLocale,
+    entry?: ChurchSaintBioTranslation | null
+  ): ResolvedLocalizedChurchSaintBio => {
+    if (locale === 'vi') {
+      const viEntry = entry ?? translations?.vi;
+      return {
+        title: (viEntry?.title && viEntry.title.trim()) || record.title,
+        rank: (viEntry?.rank && viEntry.rank.trim()) || record.rank,
+        summary: (viEntry?.summary && viEntry.summary.trim()) || record.summary,
+        fullBio:
+          viEntry?.fullBio && viEntry.fullBio.trim() ? viEntry.fullBio : record.fullBio,
+        resolvedLocale: 'vi',
+        isFallback: requestedLocale !== 'vi',
+      };
+    }
+
+    const fallbackEn = locale !== 'en' && hasContent(translations?.en) ? translations?.en : null;
+    const resolvedTitle =
+      (entry?.title && entry.title.trim()) ||
+      (fallbackEn?.title && fallbackEn.title.trim()) ||
+      record.title;
+    const resolvedRank =
+      (entry?.rank && entry.rank.trim()) ||
+      getLocalizedChurchSaintBioRank(record.rank, locale);
+    const resolvedSummary =
+      (entry?.summary && entry.summary.trim()) ||
+      (fallbackEn?.summary && fallbackEn.summary.trim()) ||
+      record.summary;
+    const resolvedFullBio =
+      (entry?.fullBio && entry.fullBio.trim() ? entry.fullBio : '') ||
+      (fallbackEn?.fullBio && fallbackEn.fullBio.trim() ? fallbackEn.fullBio : '') ||
+      record.fullBio;
+
+    return {
+      title: resolvedTitle,
+      rank: resolvedRank,
+      summary: resolvedSummary,
+      fullBio: resolvedFullBio,
+      resolvedLocale: locale,
+      isFallback: locale !== requestedLocale,
+    };
+  };
+
+  if (requestedLocale === 'vi') {
+    return buildFromLocale('vi', translations?.vi);
+  }
+
+  const directEntry = translations?.[requestedLocale];
+  if (hasContent(directEntry)) {
+    return buildFromLocale(requestedLocale, directEntry);
+  }
+
+  if (requestedLocale !== 'en' && hasContent(translations?.en)) {
+    return buildFromLocale('en', translations?.en);
+  }
+
+  return buildFromLocale('vi', translations?.vi);
+}
+
+/**
+ * Returns the ordered list of locales that have populated content on a `ChurchSaintBioRecord`.
+ * `vi` is always included when top-level `title` or `summary` is populated.
+ */
+export function getChurchSaintBioPopulatedLocales(
+  record: ChurchSaintBioRecord
+): ChurchSaintBioLocale[] {
+  const populated: ChurchSaintBioLocale[] = [];
+  for (const locale of CHURCH_SAINT_BIO_LOCALES) {
+    if (locale === 'vi') {
+      if (record.title.trim() || record.summary.trim() || record.fullBio.trim()) {
+        populated.push('vi');
+      }
+      continue;
+    }
+    const entry = record.translations?.[locale];
+    if (
+      entry &&
+      ((entry.title && entry.title.trim()) ||
+        (entry.summary && entry.summary.trim()) ||
+        (entry.fullBio && entry.fullBio.trim()))
+    ) {
+      populated.push(locale);
+    }
+  }
+  return populated;
 }
 
 /**
@@ -367,17 +812,34 @@ export function mapLiturgicalRankToChurchSaintBioRank(
   const code = (rankCode ?? '').trim().toUpperCase();
   const label = (rankLabel ?? '').normalize('NFC').trim().toLowerCase();
 
-  if (code.includes('SOLEMNITY') || label.includes('lễ trọng') || label.includes('solemnity')) {
+  if (
+    code.includes('SOLEMNITY') ||
+    label.includes('lễ trọng') ||
+    label.includes('solemnity') ||
+    label.includes('solennité') ||
+    label.includes('solemnidad') ||
+    label.includes('solennità')
+  ) {
     return 'Lễ Trọng';
   }
-  if (code.includes('FEAST') || label.includes('lễ kính') || label.includes('feast')) {
+  if (
+    code.includes('FEAST') ||
+    label.includes('lễ kính') ||
+    label.includes('feast') ||
+    label.includes('fête') ||
+    label.includes('fiesta') ||
+    label.includes('festa')
+  ) {
     return 'Lễ Kính';
   }
   if (
     code.includes('OPT_MEMORIAL') ||
     code.includes('OPTIONAL') ||
     label.includes('tự do') ||
-    label.includes('optional')
+    label.includes('optional') ||
+    label.includes('facultative') ||
+    label.includes('libre') ||
+    label.includes('facoltativa')
   ) {
     return 'Lễ Nhớ Tự Do';
   }
@@ -486,6 +948,105 @@ export function resolveDailySaintBiographyTier(
 }
 
 /**
+ * Loads the last successful `church_saint_bios` cloud sync timestamp (epoch ms) from `localStorage`.
+ */
+export function loadChurchSaintBiosLastSyncMs(
+  storage?: Pick<Storage, 'getItem'> | null
+): number | null {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return null;
+  try {
+    const raw = target.getItem(CHURCH_SAINT_BIOS_LAST_SYNC_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Persists the last successful `church_saint_bios` cloud sync timestamp (epoch ms) in `localStorage`.
+ */
+export function saveChurchSaintBiosLastSyncMs(
+  timestampMs: number = Date.now(),
+  storage?: Pick<Storage, 'setItem'> | null
+): void {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return;
+  try {
+    if (Number.isFinite(timestampMs) && timestampMs > 0) {
+      target.setItem(CHURCH_SAINT_BIOS_LAST_SYNC_STORAGE_KEY, String(Math.floor(timestampMs)));
+    }
+  } catch {
+    // Ignore restricted storage errors
+  }
+}
+
+/**
+ * Checks whether `church_saint_bios` has already been stored in `localStorage` (even if `{}`).
+ */
+export function hasChurchSaintBiosStoredCache(
+  storage?: Pick<Storage, 'getItem'> | null
+): boolean {
+  const target =
+    storage !== undefined
+      ? storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (!target) return false;
+  try {
+    return target.getItem(CHURCH_SAINT_BIOS_STORAGE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Quota-saving TTL decision for fetching `church_saint_bios` from Firestore:
+ * - If `sessionReadQuotaExhausted` is true and not forced -> skip (0 reads).
+ * - If `force` or `manifestChanged` -> fetch.
+ * - If no stored cache or `lastSyncedMs` is missing -> fetch.
+ * - If cache is fresher than `ttlMs` (default 6h) -> skip (0 reads).
+ */
+export function shouldFetchChurchSaintBiosFromCloud(params: {
+  lastSyncedMs: number | null;
+  hasStoredCache: boolean;
+  nowMs?: number;
+  ttlMs?: number;
+  force?: boolean;
+  manifestChanged?: boolean;
+  quotaExhausted?: boolean;
+}): boolean {
+  if (params.quotaExhausted && !params.force) {
+    return false;
+  }
+  if (params.force || params.manifestChanged) {
+    return true;
+  }
+  if (!params.hasStoredCache) {
+    return true;
+  }
+  if (typeof params.lastSyncedMs !== 'number' || !Number.isFinite(params.lastSyncedMs) || params.lastSyncedMs <= 0) {
+    return true;
+  }
+  const nowMs = params.nowMs ?? Date.now();
+  const ttlMs = params.ttlMs ?? CHURCH_SAINT_BIOS_SYNC_TTL_MS;
+  return nowMs - params.lastSyncedMs >= ttlMs;
+}
+
+/**
  * Loads cached `church_saint_bios` map from `localStorage` (`vincentian_church_saint_bios_v1`).
  */
 export function loadChurchSaintBiosFromLocalStorage(
@@ -543,6 +1104,7 @@ export interface ChurchSaintBioRefreshResult {
   data: Record<string, ChurchSaintBioRecord>;
   preservedCache: boolean;
   permissionDenied: boolean;
+  skippedByTtl?: boolean;
   errorMessage?: string;
 }
 
@@ -577,7 +1139,7 @@ export async function syncChurchSaintBiosPreservingCache(options: {
 }
 
 /**
- * Searches and filters `church_saint_bios` for Admin UI (matches title, summary, MM-DD + month filter).
+ * Searches and filters `church_saint_bios` for Admin UI (matches title, summary, localized fields, MM-DD + month filter).
  */
 export function filterChurchSaintBios(
   records: ChurchSaintBioRecord[],
@@ -596,7 +1158,12 @@ export function filterChurchSaintBios(
       if (mm !== monthFilter.padStart(2, '0')) return false;
     }
     if (!q) return true;
-    const haystack = `${item.dateKey} ${item.title} ${item.summary} ${item.rank}`
+    const translatedChunks = item.translations
+      ? Object.values(item.translations)
+          .map((tr) => `${tr?.title ?? ''} ${tr?.rank ?? ''} ${tr?.summary ?? ''}`)
+          .join(' ')
+      : '';
+    const haystack = `${item.dateKey} ${item.title} ${item.summary} ${item.rank} ${translatedChunks}`
       .normalize('NFC')
       .toLowerCase();
     if (haystack.includes(q)) return true;

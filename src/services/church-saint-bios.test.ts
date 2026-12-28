@@ -4,18 +4,29 @@ import {
   buildChurchSaintBioFirestorePayload,
   buildSortedChurchSaintBioMap,
   CHURCH_SAINT_BIO_ALLOWED_KEYS,
+  CHURCH_SAINT_BIO_ALLOWED_KEYS_WITH_TRANSLATIONS,
+  CHURCH_SAINT_BIO_LOCALES,
+  CHURCH_SAINT_BIO_RANK_LABELS,
   CHURCH_SAINT_BIO_RANKS,
   CHURCH_SAINT_BIOS_STORAGE_KEY,
+  CHURCH_SAINT_BIOS_SYNC_TTL_MS,
   extractMonthDayKey,
   filterChurchSaintBios,
+  getChurchSaintBioPopulatedLocales,
+  getLocalizedChurchSaintBioRank,
+  hasChurchSaintBiosStoredCache,
   isPermissionDeniedError,
   isValidChurchSaintBioSourceUrl,
   isValidMonthDayKey,
   loadChurchSaintBiosFromLocalStorage,
+  loadChurchSaintBiosLastSyncMs,
   mapLiturgicalRankToChurchSaintBioRank,
   normalizeChurchSaintBioRank,
   resolveDailySaintBiographyTier,
+  resolveLocalizedChurchSaintBio,
+  saveChurchSaintBiosLastSyncMs,
   saveChurchSaintBiosToLocalStorage,
+  shouldFetchChurchSaintBiosFromCloud,
   splitChurchSaintFullBioParagraphs,
   syncChurchSaintBiosPreservingCache,
   validateChurchSaintBioInput,
@@ -505,3 +516,195 @@ test('6. Search/month filter, extractMonthDayKey, rank mapper & preservation gua
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
   assert.equal(DEFAULT_LOGO_URL, '/logo-sv.png');
 });
+
+test('7. 5-language church_saint_bios (vi|en|fr|es|it), rank map, { merge: true } payload sanitization, and resolveLocalizedChurchSaintBio', async () => {
+  assert.deepEqual([...CHURCH_SAINT_BIO_LOCALES], ['vi', 'en', 'fr', 'es', 'it']);
+  assert.equal(getLocalizedChurchSaintBioRank('Lễ Trọng', 'en'), 'Solemnity');
+  assert.equal(getLocalizedChurchSaintBioRank('Lễ Trọng', 'fr'), 'Solennité');
+  assert.equal(getLocalizedChurchSaintBioRank('Lễ Trọng', 'es'), 'Solemnidad');
+  assert.equal(getLocalizedChurchSaintBioRank('Lễ Trọng', 'it'), 'Solennità');
+  assert.equal(getLocalizedChurchSaintBioRank('Lễ Kính', 'fr'), 'Fête');
+  assert.equal(getLocalizedChurchSaintBioRank('Lễ Nhớ', 'es'), 'Memoria');
+  assert.equal(getLocalizedChurchSaintBioRank('Lễ Nhớ Tự Do', 'it'), 'Memoria facoltativa');
+  assert.equal(CHURCH_SAINT_BIO_RANK_LABELS['Lễ Nhớ Tự Do'].fr, 'Mémoire facultative');
+
+  const sentinelTs = { __serverTimestamp: true };
+  let capturedPayload: Record<string, unknown> | null = null;
+  let capturedOptions: { merge: true } | null = null;
+
+  const saved = await saveChurchSaintBioToCloud(
+    {
+      dateKey: '12-28',
+      title: 'Các Thánh Anh Hài, Tử đạo',
+      rank: 'Lễ Kính',
+      summary: 'Các trẻ nhỏ tại Bê-lem chịu sát hại vì Chúa Giê-su.',
+      fullBio: 'Đoạn VI chi tiết.',
+      sourceUrl: 'https://hdgmvietnam.com/anh-hai',
+      translations: {
+        vi: {
+          title: 'Sẽ được đồng bộ với top-level VI',
+          extraField: 'must be stripped',
+        },
+        en: {
+          title: 'The Holy Innocents, Martyrs',
+          rank: 'Feast',
+          summary: 'The infants of Bethlehem slain for Christ.',
+          fullBio: 'Full English biography.',
+          unknownKey: 'strip-me',
+          nullField: null,
+          undefField: undefined,
+        },
+        fr: {
+          title: 'Les Saints Innocents, martyrs',
+          rank: 'Fête',
+          summary: 'Les enfants de Bethléem mis à mort pour le Christ.',
+          fullBio: undefined,
+        },
+        es: {
+          title: 'Los Santos Inocentes, mártires',
+          summary: 'Los niños de Belén sacrificados por Cristo.',
+        },
+        it: null,
+        de: {
+          title: 'Unsupported locale must be stripped',
+        },
+      },
+    },
+    'admin-uid-5lang',
+    {
+      createDocRef: (dateKey) => ({ id: dateKey, path: `church_saint_bios/${dateKey}` } as never),
+      writeDoc: async (_ref, data, options) => {
+        capturedPayload = data;
+        capturedOptions = options;
+      },
+      getServerTimestamp: () => sentinelTs,
+    }
+  );
+
+  assert.deepEqual(capturedOptions, { merge: true });
+  assert.ok(capturedPayload);
+  const payload = capturedPayload as unknown as Record<string, unknown>;
+  assert.deepEqual(
+    Object.keys(payload).sort(),
+    [...CHURCH_SAINT_BIO_ALLOWED_KEYS_WITH_TRANSLATIONS].sort()
+  );
+  const tr = payload.translations as Record<string, Record<string, unknown>>;
+  assert.deepEqual(Object.keys(tr).sort(), ['en', 'es', 'fr', 'vi']);
+  assert.equal('de' in tr, false);
+  assert.equal('it' in tr, false);
+  assert.equal(tr.vi.title, 'Các Thánh Anh Hài, Tử đạo');
+  assert.equal(tr.vi.rank, 'Lễ Kính');
+  assert.equal('extraField' in tr.vi, false);
+  assert.deepEqual(Object.keys(tr.en).sort(), ['fullBio', 'rank', 'summary', 'title']);
+  assert.equal('unknownKey' in tr.en, false);
+  assert.equal('nullField' in tr.en, false);
+  assert.equal('undefField' in tr.en, false);
+  assert.equal('fullBio' in tr.fr, false);
+
+  // resolveLocalizedChurchSaintBio: exact match for vi/en/fr/es, fallback en -> vi for missing it
+  const resVi = resolveLocalizedChurchSaintBio(saved, 'vi');
+  assert.equal(resVi.resolvedLocale, 'vi');
+  assert.equal(resVi.isFallback, false);
+  assert.equal(resVi.title, 'Các Thánh Anh Hài, Tử đạo');
+
+  const resFr = resolveLocalizedChurchSaintBio(saved, 'fr');
+  assert.equal(resFr.resolvedLocale, 'fr');
+  assert.equal(resFr.isFallback, false);
+  assert.equal(resFr.title, 'Les Saints Innocents, martyrs');
+  assert.equal(resFr.rank, 'Fête');
+
+  const resEs = resolveLocalizedChurchSaintBio(saved, 'es');
+  assert.equal(resEs.resolvedLocale, 'es');
+  assert.equal(resEs.isFallback, false);
+  assert.equal(resEs.rank, 'Fiesta'); // auto-resolved from canonical rank
+
+  // Missing Italian falls back to English first
+  const resItFallbackEn = resolveLocalizedChurchSaintBio(saved, 'it');
+  assert.equal(resItFallbackEn.resolvedLocale, 'en');
+  assert.equal(resItFallbackEn.isFallback, true);
+  assert.equal(resItFallbackEn.title, 'The Holy Innocents, Martyrs');
+
+  // When English is also missing, falls back cleanly to Vietnamese
+  const viOnlyRecord: ChurchSaintBioRecord = {
+    dateKey: '03-19',
+    title: 'Thánh Giuse',
+    rank: 'Lễ Trọng',
+    summary: 'Bạn trăm năm Đức Maria.',
+    fullBio: 'Tiểu sử tiếng Việt.',
+  };
+  const resItFallbackVi = resolveLocalizedChurchSaintBio(viOnlyRecord, 'it');
+  assert.equal(resItFallbackVi.resolvedLocale, 'vi');
+  assert.equal(resItFallbackVi.isFallback, true);
+  assert.equal(resItFallbackVi.title, 'Thánh Giuse');
+
+  // Populated locale badges helper
+  assert.deepEqual(getChurchSaintBioPopulatedLocales(saved), ['vi', 'en', 'fr', 'es']);
+  assert.deepEqual(getChurchSaintBioPopulatedLocales(viOnlyRecord), ['vi']);
+});
+
+test('8. 6-hour TTL cache (CHURCH_SAINT_BIOS_SYNC_TTL_MS) & session quota gating', () => {
+  assert.equal(CHURCH_SAINT_BIOS_SYNC_TTL_MS, 6 * 60 * 60 * 1000);
+  const storage = createMemoryStorage();
+
+  assert.equal(hasChurchSaintBiosStoredCache(storage), false);
+  assert.equal(loadChurchSaintBiosLastSyncMs(storage), null);
+
+  // First boot with no cache -> should fetch
+  assert.equal(
+    shouldFetchChurchSaintBiosFromCloud({
+      lastSyncedMs: loadChurchSaintBiosLastSyncMs(storage),
+      hasStoredCache: hasChurchSaintBiosStoredCache(storage),
+      nowMs: 1_700_000_000_000,
+    }),
+    true
+  );
+
+  // After syncing, cache is stored and timestamp recorded -> fresh (< 6h) skips Firestore read
+  const syncedAt = 1_700_000_000_000;
+  saveChurchSaintBiosToLocalStorage({}, storage);
+  saveChurchSaintBiosLastSyncMs(syncedAt, storage);
+  assert.equal(hasChurchSaintBiosStoredCache(storage), true);
+  assert.equal(loadChurchSaintBiosLastSyncMs(storage), syncedAt);
+
+  assert.equal(
+    shouldFetchChurchSaintBiosFromCloud({
+      lastSyncedMs: syncedAt,
+      hasStoredCache: true,
+      nowMs: syncedAt + 5 * 60 * 60 * 1000, // 5h < 6h
+    }),
+    false
+  );
+
+  // Expired (>= 6h) -> fetch again
+  assert.equal(
+    shouldFetchChurchSaintBiosFromCloud({
+      lastSyncedMs: syncedAt,
+      hasStoredCache: true,
+      nowMs: syncedAt + CHURCH_SAINT_BIOS_SYNC_TTL_MS,
+    }),
+    true
+  );
+
+  // Fresh cache + Cloud manifest changed -> fetch
+  assert.equal(
+    shouldFetchChurchSaintBiosFromCloud({
+      lastSyncedMs: syncedAt,
+      hasStoredCache: true,
+      nowMs: syncedAt + 60_000,
+      manifestChanged: true,
+    }),
+    true
+  );
+
+  // Quota exhausted -> skip all non-forced reads even if expired or manifestChanged
+  assert.equal(
+    shouldFetchChurchSaintBiosFromCloud({
+      lastSyncedMs: null,
+      hasStoredCache: false,
+      manifestChanged: true,
+      quotaExhausted: true,
+    }),
+    false
+  );
+});
+

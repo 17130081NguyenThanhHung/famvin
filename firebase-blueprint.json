@@ -419,6 +419,10 @@
           "type": "string",
           "maxLength": 500
         },
+        "translations": {
+          "type": "object",
+          "description": "Optional localized translations map keyed by vi, en, fr, es, it (each containing title, rank, summary, fullBio)."
+        },
         "visibility": {
           "type": "string",
           "enum": ["PUBLIC"]

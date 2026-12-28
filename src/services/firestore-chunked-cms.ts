@@ -114,7 +114,7 @@ export function toSafeFirestoreDocId(
   return `${base}-${hash}`.slice(0, 120);
 }
 
-function isMediaShardPointer(value: unknown): value is MediaShardPointer {
+export function isMediaShardPointer(value: unknown): value is MediaShardPointer {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const candidate = value as Record<string, unknown>;
   return (
@@ -197,30 +197,205 @@ function extractLargeMediaStrings(
   return { stripped, mediaShards };
 }
 
-function hydrateMediaPointers(
+function isValidMediaUrlString(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim().length > 0 &&
+    !value.startsWith('cms-media://')
+  );
+}
+
+function isUnresolvedOrEmptyMediaUrl(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (isMediaShardPointer(value)) return true;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed.length === 0 || trimmed.startsWith('cms-media://');
+  }
+  return false;
+}
+
+/**
+ * Resolves `{ __vMediaShard, __vMediaKey }` pointers using loaded media shards.
+ * NEVER converts an unresolved pointer into an empty string `''`:
+ * - Prefers the resolved shard value when present and non-empty.
+ * - Falls back to a valid media URL string from `fallbackRoot` (e.g. IndexedDB `localSnap`) if available.
+ * - Otherwise preserves the pointer intact rather than wiping the field to `''`.
+ */
+export function hydrateMediaPointers(
   root: unknown,
-  mediaLookup: Map<string, Record<string, string>>
+  mediaLookup: Map<string, Record<string, string>>,
+  fallbackRoot?: unknown
 ): unknown {
   if (isMediaShardPointer(root)) {
     const shard = mediaLookup.get(root.__vMediaShard);
-    if (shard && typeof shard[root.__vMediaKey] === 'string') {
+    if (shard && typeof shard[root.__vMediaKey] === 'string' && shard[root.__vMediaKey].length > 0) {
       return shard[root.__vMediaKey];
     }
-    return '';
+    if (isValidMediaUrlString(fallbackRoot)) {
+      return fallbackRoot;
+    }
+    return root;
   }
   if (Array.isArray(root)) {
-    return root.map((item) => hydrateMediaPointers(item, mediaLookup));
+    const fallbackById = new Map<string, unknown>();
+    if (Array.isArray(fallbackRoot)) {
+      for (const fbItem of fallbackRoot) {
+        if (fbItem && typeof fbItem === 'object' && !Array.isArray(fbItem)) {
+          const id = (fbItem as Record<string, unknown>).id;
+          if (typeof id === 'string' && id) {
+            fallbackById.set(id, fbItem);
+          }
+        }
+      }
+    }
+    return root.map((item, idx) => {
+      let matchedFallback: unknown;
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        const id = (item as Record<string, unknown>).id;
+        if (typeof id === 'string' && id && fallbackById.has(id)) {
+          matchedFallback = fallbackById.get(id);
+        }
+      }
+      if (matchedFallback === undefined && Array.isArray(fallbackRoot)) {
+        matchedFallback = fallbackRoot[idx];
+      }
+      return hydrateMediaPointers(item, mediaLookup, matchedFallback);
+    });
   }
   if (root && typeof root === 'object') {
     const proto = Object.getPrototypeOf(root);
     if (proto !== Object.prototype && proto !== null) return root;
+    const fallbackObj =
+      fallbackRoot && typeof fallbackRoot === 'object' && !Array.isArray(fallbackRoot)
+        ? (fallbackRoot as Record<string, unknown>)
+        : undefined;
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(root as Record<string, unknown>)) {
-      out[k] = hydrateMediaPointers(v, mediaLookup);
+      out[k] = hydrateMediaPointers(v, mediaLookup, fallbackObj?.[k]);
     }
     return out;
   }
   return root;
+}
+
+/**
+ * Preserves valid portrait/banner/branding media URLs from a local IndexedDB snapshot
+ * whenever an incoming payload has missing, empty, or unresolved pointer media fields.
+ */
+export function preserveMediaUrlsFromFallback<T extends Record<string, unknown>>(
+  incoming: T,
+  fallback: Record<string, unknown> | null | undefined
+): T {
+  if (!incoming || typeof incoming !== 'object' || !fallback || typeof fallback !== 'object') {
+    return incoming;
+  }
+
+  const restoreArrayPortraits = (
+    incomingItems: unknown,
+    fallbackItems: unknown
+  ): unknown => {
+    if (!Array.isArray(incomingItems) || !Array.isArray(fallbackItems)) {
+      return incomingItems;
+    }
+    const fallbackPortraitById = new Map<string, string>();
+    for (const fb of fallbackItems) {
+      if (!fb || typeof fb !== 'object' || Array.isArray(fb)) continue;
+      const rec = fb as Record<string, unknown>;
+      if (typeof rec.id === 'string' && rec.id && isValidMediaUrlString(rec.portraitUrl)) {
+        fallbackPortraitById.set(rec.id, rec.portraitUrl);
+      }
+    }
+    if (fallbackPortraitById.size === 0) return incomingItems;
+
+    let changed = false;
+    const next = incomingItems.map((item) => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return item;
+      const rec = item as Record<string, unknown>;
+      if (
+        typeof rec.id === 'string' &&
+        rec.id &&
+        isUnresolvedOrEmptyMediaUrl(rec.portraitUrl)
+      ) {
+        const preserved = fallbackPortraitById.get(rec.id);
+        if (preserved) {
+          changed = true;
+          return { ...rec, portraitUrl: preserved };
+        }
+      }
+      return rec;
+    });
+    return changed ? next : incomingItems;
+  };
+
+  const out: Record<string, unknown> = { ...incoming };
+
+  if ('saints' in out && 'saints' in fallback) {
+    out.saints = restoreArrayPortraits(out.saints, fallback.saints);
+  }
+  if ('superiors' in out && 'superiors' in fallback) {
+    out.superiors = restoreArrayPortraits(out.superiors, fallback.superiors);
+  }
+
+  if (
+    out.pageBanners &&
+    typeof out.pageBanners === 'object' &&
+    !Array.isArray(out.pageBanners) &&
+    fallback.pageBanners &&
+    typeof fallback.pageBanners === 'object' &&
+    !Array.isArray(fallback.pageBanners)
+  ) {
+    const fbBanners = fallback.pageBanners as Record<string, unknown>;
+    const nextBanners: Record<string, unknown> = {
+      ...(out.pageBanners as Record<string, unknown>),
+    };
+    let bannerChanged = false;
+    for (const [bannerId, entry] of Object.entries(nextBanners)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const rec = entry as Record<string, unknown>;
+      const fbEntry = fbBanners[bannerId];
+      if (
+        fbEntry &&
+        typeof fbEntry === 'object' &&
+        !Array.isArray(fbEntry) &&
+        isUnresolvedOrEmptyMediaUrl(rec.imageUrl) &&
+        isValidMediaUrlString((fbEntry as Record<string, unknown>).imageUrl)
+      ) {
+        nextBanners[bannerId] = {
+          ...rec,
+          imageUrl: (fbEntry as Record<string, unknown>).imageUrl,
+        };
+        bannerChanged = true;
+      }
+    }
+    if (bannerChanged) {
+      out.pageBanners = nextBanners;
+    }
+  }
+
+  if (
+    out.branding &&
+    typeof out.branding === 'object' &&
+    !Array.isArray(out.branding) &&
+    fallback.branding &&
+    typeof fallback.branding === 'object' &&
+    !Array.isArray(fallback.branding)
+  ) {
+    const rec = { ...(out.branding as Record<string, unknown>) };
+    const fb = fallback.branding as Record<string, unknown>;
+    let brandingChanged = false;
+    for (const field of ['logoUrl', 'heroImageUrl'] as const) {
+      if (isUnresolvedOrEmptyMediaUrl(rec[field]) && isValidMediaUrlString(fb[field])) {
+        rec[field] = fb[field];
+        brandingChanged = true;
+      }
+    }
+    if (brandingChanged) {
+      out.branding = rec;
+    }
+  }
+
+  return out as T;
 }
 
 /**
@@ -555,6 +730,7 @@ export interface ReassembleCmsFirestoreInput {
   prayerCategories?: unknown[] | null;
   saintsRecords?: Array<{ orderIndex: number; record: Record<string, unknown> }>;
   prayerItemsRecords?: Array<{ orderIndex: number; record: Record<string, unknown> }>;
+  fallbackSnapshot?: Record<string, unknown> | null;
 }
 
 /**
@@ -584,8 +760,11 @@ export function reassembleCmsStateFromFirestoreChunks(
   }
 
   const hydrated =
-    mediaLookup.size > 0
-      ? (hydrateMediaPointers(merged, mediaLookup) as Record<string, unknown>)
+    mediaLookup.size > 0 || input.fallbackSnapshot
+      ? (hydrateMediaPointers(merged, mediaLookup, input.fallbackSnapshot) as Record<
+          string,
+          unknown
+        >)
       : merged;
 
   delete hydrated.__chunkedSchema;
@@ -611,7 +790,9 @@ export function reassembleCmsStateFromFirestoreChunks(
       .map((item) => item.record);
   }
 
-  return hydrated;
+  return input.fallbackSnapshot
+    ? preserveMediaUrlsFromFallback(hydrated, input.fallbackSnapshot)
+    : hydrated;
 }
 
 /**
@@ -644,14 +825,24 @@ export function isFirestoreQuotaError(error: unknown): boolean {
     typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string'
       ? (error as { code: string }).code
       : '';
+  const status =
+    typeof error === 'object' && typeof (error as { status?: unknown }).status === 'number'
+      ? (error as { status: number }).status
+      : null;
   const rawMessage = extractRawErrorMessage(error);
-  if (/quota\s*(limit\s*)?exceeded|free daily (write|read) units|quota metric/i.test(rawMessage)) {
+  const isSizeLimitErr = /maximum allowed size|1048576|1,048,576|too large/i.test(rawMessage);
+  if (isSizeLimitErr) return false;
+  if (status === 429) {
     return true;
   }
   if (
-    code === 'resource-exhausted' &&
-    !/maximum allowed size|1048576|1,048,576|too large/i.test(rawMessage)
+    /quota\s*(limit\s*)?exceeded|free daily (write|read) units|quota metric|\b429\b|too many requests|resource[-_]?exhausted/i.test(
+      rawMessage
+    )
   ) {
+    return true;
+  }
+  if (code === 'resource-exhausted') {
     return true;
   }
   return false;
@@ -665,10 +856,27 @@ export function buildFirestoreUpgradeUrl(projectId: string, databaseId: string):
 }
 
 /**
+ * Checks whether a locally cached IndexedDB snapshot is structurally valid enough
+ * to participate in manifest-first skipping (avoids skipping when cache is missing/corrupt).
+ */
+export function hasValidLocalCmsSnapshot(snap: unknown): boolean {
+  if (!snap || typeof snap !== 'object' || Array.isArray(snap)) return false;
+  const obj = snap as Record<string, unknown>;
+  const hasSaints = Array.isArray(obj.saints) && obj.saints.length > 0;
+  const hasPrayers = Array.isArray(obj.prayers) && obj.prayers.length > 0;
+  const hasBranches = Array.isArray(obj.branches) && obj.branches.length > 0;
+  return hasSaints || (Boolean(obj.isInitialized) && (hasPrayers || hasBranches));
+}
+
+/**
  * Pure manifest-first read optimization: determines whether `liturgy_config/main`
  * already matches the caller's local IndexedDB snapshot so we can skip scanning
  * `saints_records`, `prayers_items`, `prayers_categories`, and media/config shards.
- * Reduces unchanged page loads from ~200+ Firestore read units down to 1 read unit.
+ * Reduces unchanged page loads from ~110-200+ Firestore read units down to 1 read unit.
+ *
+ * Critically: `schemaUpgradeNeeded` NEVER forces a full Firestore re-fetch when
+ * Cloud `version` and `updatedAt` already match `localSnap`; local code upgrades
+ * run strictly in-memory via `hydrateCmsSnapshot` on `localSnap`.
  */
 export function shouldSkipFullChunkedCmsFetch(input: {
   hasLocalSnapshot: boolean;
@@ -677,6 +885,8 @@ export function shouldSkipFullChunkedCmsFetch(input: {
   localUpdatedAtIso: string | null;
   cloudUpdatedAtIso: string | null;
   forceFullFetch?: boolean;
+  schemaUpgradeNeeded?: boolean;
+  pullIfVersionDiffers?: boolean;
 }): boolean {
   if (input.forceFullFetch) return false;
   if (!input.hasLocalSnapshot) return false;
@@ -685,6 +895,10 @@ export function shouldSkipFullChunkedCmsFetch(input: {
   const safeLocalVersion = Math.max(0, Math.floor(Number(input.localVersion) || 0));
 
   if (safeCloudVersion > safeLocalVersion) {
+    return false;
+  }
+
+  if (input.pullIfVersionDiffers && safeCloudVersion !== safeLocalVersion) {
     return false;
   }
 

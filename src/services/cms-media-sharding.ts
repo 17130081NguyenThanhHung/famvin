@@ -233,13 +233,61 @@ export function readMediaShardManifest(
   return valid;
 }
 
+function isValidNonPointerMediaUrl(url: unknown): url is string {
+  return (
+    typeof url === 'string' &&
+    url.trim().length > 0 &&
+    !url.startsWith(CMS_MEDIA_POINTER_PREFIX)
+  );
+}
+
+function buildFallbackMediaLookup(
+  fallbackPayload: Record<string, unknown> | null | undefined
+): Record<string, string> {
+  const lookup: Record<string, string> = {};
+  if (!fallbackPayload || typeof fallbackPayload !== 'object') return lookup;
+
+  const collectCollection = (items: unknown, collection: 'saint' | 'superior') => {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+      const rec = item as Record<string, unknown>;
+      const id = typeof rec.id === 'string' ? rec.id : '';
+      if (id && isValidNonPointerMediaUrl(rec.portraitUrl)) {
+        lookup[`${collection}:${id}`] = rec.portraitUrl;
+      }
+    }
+  };
+
+  collectCollection(fallbackPayload.saints, 'saint');
+  collectCollection(fallbackPayload.superiors, 'superior');
+
+  const rawBanners = fallbackPayload.pageBanners;
+  if (rawBanners && typeof rawBanners === 'object' && !Array.isArray(rawBanners)) {
+    for (const [bannerId, entry] of Object.entries(rawBanners as Record<string, unknown>)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      const rec = entry as Record<string, unknown>;
+      if (bannerId && isValidNonPointerMediaUrl(rec.imageUrl)) {
+        lookup[`banner:${bannerId}`] = rec.imageUrl;
+      }
+    }
+  }
+
+  return lookup;
+}
+
 /**
  * Re-attaches sharded `data:` URLs from fetched shard documents back onto `saints`,
  * `superiors`, and `pageBanners`, removing the internal `mediaShardManifest` field.
+ *
+ * NEVER deletes `portraitUrl` / `imageUrl` or converts unresolved pointers to `''`
+ * when a media shard fails to load — always preserves valid media URLs from
+ * `fallbackPayload` (IndexedDB `localSnap`) whenever available.
  */
 export function rehydrateMediaShardsIntoPayload<T extends Record<string, unknown>>(
   payload: T,
-  shardEntriesById: Record<string, Record<string, string>>
+  shardEntriesById: Record<string, Record<string, string>>,
+  fallbackPayload?: Record<string, unknown> | null
 ): T {
   const mergedLookup: Record<string, string> = {};
   for (const entries of Object.values(shardEntriesById)) {
@@ -250,26 +298,42 @@ export function rehydrateMediaShardsIntoPayload<T extends Record<string, unknown
       }
     }
   }
+  const fallbackLookup = buildFallbackMediaLookup(fallbackPayload);
 
-  const restoreCollection = (items: unknown): unknown => {
+  const restoreCollection = (items: unknown, collection: 'saint' | 'superior'): unknown => {
     if (!Array.isArray(items)) return items;
     return items.map((item) => {
       if (!item || typeof item !== 'object') return item;
       const rec = item as Record<string, unknown>;
+      const id = typeof rec.id === 'string' ? rec.id : '';
       const ptr = parseMediaPointer(rec.portraitUrl);
-      if (!ptr) return rec;
-      const key = `${ptr.collection}:${ptr.id}`;
-      const restored = mergedLookup[key];
-      if (restored) {
-        return {
-          ...rec,
-          portraitUrl: restored,
-        };
+      if (ptr) {
+        const key = `${ptr.collection}:${ptr.id}`;
+        const restored = mergedLookup[key] ?? fallbackLookup[key];
+        if (restored) {
+          return {
+            ...rec,
+            portraitUrl: restored,
+          };
+        }
+        // Preserve unresolved pointer intact rather than wiping/deleting portraitUrl
+        return rec;
       }
-      // If a shard could not be loaded (e.g. offline), clear the unresolved pointer cleanly
-      const copy = { ...rec };
-      delete copy.portraitUrl;
-      return copy;
+      if (
+        id &&
+        (rec.portraitUrl === undefined ||
+          rec.portraitUrl === null ||
+          (typeof rec.portraitUrl === 'string' && rec.portraitUrl.trim() === ''))
+      ) {
+        const preserved = fallbackLookup[`${collection}:${id}`];
+        if (preserved) {
+          return {
+            ...rec,
+            portraitUrl: preserved,
+          };
+        }
+      }
+      return rec;
     });
   };
 
@@ -285,22 +349,36 @@ export function rehydrateMediaShardsIntoPayload<T extends Record<string, unknown
       }
       const rec = entry as Record<string, unknown>;
       const ptr = parseMediaPointer(rec.imageUrl);
-      if (!ptr) {
-        out[bannerId] = rec;
+      if (ptr) {
+        const key = `${ptr.collection}:${ptr.id}`;
+        const restored = mergedLookup[key] ?? fallbackLookup[key];
+        if (restored) {
+          out[bannerId] = {
+            ...rec,
+            imageUrl: restored,
+          };
+        } else {
+          // Preserve unresolved pointer intact rather than deleting imageUrl
+          out[bannerId] = rec;
+        }
         continue;
       }
-      const key = `${ptr.collection}:${ptr.id}`;
-      const restored = mergedLookup[key];
-      if (restored) {
-        out[bannerId] = {
-          ...rec,
-          imageUrl: restored,
-        };
-      } else {
-        const copy = { ...rec };
-        delete copy.imageUrl;
-        out[bannerId] = copy;
+      if (
+        bannerId &&
+        (rec.imageUrl === undefined ||
+          rec.imageUrl === null ||
+          (typeof rec.imageUrl === 'string' && rec.imageUrl.trim() === ''))
+      ) {
+        const preserved = fallbackLookup[`banner:${bannerId}`];
+        if (preserved) {
+          out[bannerId] = {
+            ...rec,
+            imageUrl: preserved,
+          };
+          continue;
+        }
       }
+      out[bannerId] = rec;
     }
     return out;
   };
@@ -308,10 +386,10 @@ export function rehydrateMediaShardsIntoPayload<T extends Record<string, unknown
   const out: Record<string, unknown> = { ...payload };
   delete out.mediaShardManifest;
   if ('saints' in out) {
-    out.saints = restoreCollection(out.saints);
+    out.saints = restoreCollection(out.saints, 'saint');
   }
   if ('superiors' in out) {
-    out.superiors = restoreCollection(out.superiors);
+    out.superiors = restoreCollection(out.superiors, 'superior');
   }
   if ('pageBanners' in out) {
     out.pageBanners = restorePageBanners(out.pageBanners);

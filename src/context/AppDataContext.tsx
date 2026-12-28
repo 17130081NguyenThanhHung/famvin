@@ -68,7 +68,9 @@ import {
 import {
   FIRESTORE_PUBLISH_TIMEOUT_MS,
   formatPublishErrorMessage,
+  hasValidLocalCmsSnapshot,
   isFirestoreQuotaError,
+  preserveMediaUrlsFromFallback,
 } from '../services/firestore-chunked-cms';
 import { shouldStartCloudTelemetryAfterBoot } from '../services/firestore-transport';
 import {
@@ -109,10 +111,14 @@ import {
 } from '../lib/offline-db';
 import {
   buildSortedChurchSaintBioMap,
+  hasChurchSaintBiosStoredCache,
   isPermissionDeniedError,
   isValidMonthDayKey,
   loadChurchSaintBiosFromLocalStorage,
+  loadChurchSaintBiosLastSyncMs,
+  saveChurchSaintBiosLastSyncMs,
   saveChurchSaintBiosToLocalStorage,
+  shouldFetchChurchSaintBiosFromCloud,
   syncChurchSaintBiosPreservingCache,
   validateChurchSaintBioInput,
   type ChurchSaintBioInput,
@@ -347,7 +353,10 @@ interface AppDataContextValue {
   churchSaintBios: Record<string, ChurchSaintBioRecord>;
   saveChurchSaintBio: (record: ChurchSaintBioInput) => Promise<ChurchSaintBioMutationResult>;
   deleteChurchSaintBio: (dateKey: string) => Promise<ChurchSaintBioMutationResult>;
-  refreshChurchSaintBios: (options?: { silent?: boolean }) => Promise<ChurchSaintBioRefreshResult>;
+  refreshChurchSaintBios: (options?: {
+    silent?: boolean;
+    force?: boolean;
+  }) => Promise<ChurchSaintBioRefreshResult>;
   // Translation lookup
   t: (key: string, lang: string) => string;
 }
@@ -487,10 +496,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   const resolveCloudPayloadWithMediaShards = useCallback(
-    async (rawPayload: Partial<CmsDataState>): Promise<Partial<CmsDataState>> => {
+    async (
+      rawPayload: Partial<CmsDataState>,
+      fallbackSnapshot?: Record<string, unknown> | null
+    ): Promise<Partial<CmsDataState>> => {
       const manifest = readMediaShardManifest(rawPayload as Record<string, unknown>);
       if (manifest.length === 0) {
-        return rawPayload;
+        return preserveMediaUrlsFromFallback(
+          rawPayload as Record<string, unknown>,
+          fallbackSnapshot
+        ) as Partial<CmsDataState>;
       }
       const shardEntriesById: Record<string, Record<string, string>> = {};
       await Promise.all(
@@ -503,9 +518,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           }
         })
       );
-      return rehydrateMediaShardsIntoPayload(
+      const rehydrated = rehydrateMediaShardsIntoPayload(
         rawPayload as Record<string, unknown>,
-        shardEntriesById
+        shardEntriesById,
+        fallbackSnapshot
+      );
+      return preserveMediaUrlsFromFallback(
+        rehydrated,
+        fallbackSnapshot
       ) as Partial<CmsDataState>;
     },
     []
@@ -687,7 +707,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         const savedBookmarks = await getAllLocalBookmarks();
         if (active) setBookmarks(savedBookmarks);
 
-        // Hydrate General Calendar Saint Biographies from IndexedDB if localStorage was empty, then pull Cloud
+        // Hydrate General Calendar Saint Biographies from IndexedDB if localStorage was empty
         const idbBios = await loadChurchSaintBiosFromIndexedDb();
         if (active && Object.keys(idbBios).length > 0 && Object.keys(churchSaintBiosRef.current).length === 0) {
           churchSaintBiosRef.current = idbBios;
@@ -695,43 +715,36 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           saveChurchSaintBiosToLocalStorage(idbBios);
         }
 
-        const biosBootPromise = syncChurchSaintBiosPreservingCache({
-          currentCache: churchSaintBiosRef.current,
-          fetchFromCloud: fetchChurchSaintBiosFromCloud,
-          persistCache: async (nextMap) => {
-            saveChurchSaintBiosToLocalStorage(nextMap);
-            await saveChurchSaintBiosToIndexedDb(nextMap);
-          },
+        const hasValidLocal = hasValidLocalCmsSnapshot(localSnap);
+        const localFallbackSnap = (localSnap as Record<string, unknown> | null) ?? null;
+
+        // Strictly READ-ONLY manifest-first boot sync from Firestore:
+        // NEVER forceFullFetch just because DATA_SCHEMA_VERSION changed; when Cloud version & updatedAt
+        // match IndexedDB (`not_modified`), skip scanning ~110+ docs and hydrate locally (1 read total).
+        const serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
+          hasLocalSnapshot: hasValidLocal,
+          knownVersion: hydratedLocal?.version ?? 0,
+          knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          forceFullFetch: false,
+          fallbackSnapshot: localFallbackSnap,
         });
 
-        // Strictly READ-ONLY boot sync from Firestore
-        const [serverResult, biosBootResult] = await Promise.all([
-          fetchChunkedCmsFromServer<Partial<CmsDataState>>({
-            hasLocalSnapshot: Boolean(localSnap),
-            knownVersion: hydratedLocal?.version ?? 0,
-            knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
-            forceFullFetch: schemaUpgradeNeeded,
-          }),
-          biosBootPromise,
-        ]);
-        if (active && biosBootResult.ok) {
-          churchSaintBiosRef.current = biosBootResult.data;
-          setChurchSaintBios(biosBootResult.data);
-        }
         if (active && shouldStartCloudTelemetryAfterBoot(serverResult.status)) {
           flushInitialTelemetryIfOnline();
         }
         let activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;
         let cloudApplied = false;
 
-        if (active && serverResult.status === 'not_modified') {
+        if (active && serverResult.status === 'error') {
+          // Partial-fetch / quota / network error: preserve 100% of React state and IndexedDB (`core_state`).
+        } else if (active && serverResult.status === 'not_modified') {
           lastBackgroundCheckMsRef.current = Date.now();
         } else if (active && serverResult.status === 'ok') {
           const localVersion = hydratedLocal?.version ?? 0;
           const shouldApply =
             schemaUpgradeNeeded ||
             shouldApplyCloudSnapshotOnBoot({
-              hasLocalSnapshot: Boolean(localSnap),
+              hasLocalSnapshot: hasValidLocal,
               localVersion,
               cloudVersion: serverResult.version,
               cloudUpdatedAtIso: serverResult.updatedAtIso,
@@ -739,7 +752,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             });
           if (shouldApply) {
             const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
-              serverResult.payload
+              serverResult.payload,
+              localFallbackSnap
             );
             const cloudDataVersion =
               typeof rehydratedCloudPayload.dataSchemaVersion === 'string' &&
@@ -779,7 +793,40 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           }
         }
 
-        if (active && schemaUpgradeNeeded && !cloudApplied) {
+        // Only fetch `church_saint_bios` on boot when cache is missing/expired (>= 6h TTL)
+        // OR when Cloud manifest actually changed, and never when session read quota is exhausted.
+        const shouldFetchBiosOnBoot = shouldFetchChurchSaintBiosFromCloud({
+          lastSyncedMs: loadChurchSaintBiosLastSyncMs(),
+          hasStoredCache:
+            hasChurchSaintBiosStoredCache() ||
+            Object.keys(churchSaintBiosRef.current).length > 0,
+          manifestChanged: serverResult.status === 'ok' && cloudApplied,
+          quotaExhausted: isSessionReadQuotaExhausted(),
+        });
+        if (active && shouldFetchBiosOnBoot && serverResult.status !== 'offline') {
+          const biosBootResult = await syncChurchSaintBiosPreservingCache({
+            currentCache: churchSaintBiosRef.current,
+            fetchFromCloud: () => fetchChurchSaintBiosFromCloud(),
+            persistCache: async (nextMap) => {
+              saveChurchSaintBiosToLocalStorage(nextMap);
+              saveChurchSaintBiosLastSyncMs(Date.now());
+              await saveChurchSaintBiosToIndexedDb(nextMap);
+            },
+          });
+          if (active && biosBootResult.ok) {
+            churchSaintBiosRef.current = biosBootResult.data;
+            setChurchSaintBios(biosBootResult.data);
+          }
+        }
+
+        // Persist local schema upgrade ONLY when Cloud fetch did NOT fail (never overwrite IndexedDB on error)
+        if (
+          active &&
+          schemaUpgradeNeeded &&
+          !cloudApplied &&
+          serverResult.status !== 'error' &&
+          serverResult.status !== 'offline'
+        ) {
           await saveLocalCmsSnapshot(
             'core_state',
             serializeCmsPayload(activeBootState),
@@ -788,10 +835,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
-        if (active && (schemaUpgradeNeeded || !storedSchemaFromStorage)) {
+        if (active && serverResult.status !== 'error' && (schemaUpgradeNeeded || !storedSchemaFromStorage)) {
           saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
         }
-        if (active && (schemaUpgradeNeeded || !savedBuildId)) {
+        if (active && serverResult.status !== 'error' && (schemaUpgradeNeeded || !savedBuildId)) {
           saveStoredAppBuildId(APP_BUILD_ID);
         }
 
@@ -1404,38 +1451,31 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setUserSyncStatus('syncing');
       }
 
-      // 1. Strictly READ-ONLY fetch from Firestore FIRST (never clear IndexedDB/localStorage beforehand)
-      const biosSyncPromise = syncChurchSaintBiosPreservingCache({
-        currentCache: churchSaintBiosRef.current,
-        fetchFromCloud: fetchChurchSaintBiosFromCloud,
-        persistCache: async (nextMap) => {
-          saveChurchSaintBiosToLocalStorage(nextMap);
-          await saveChurchSaintBiosToIndexedDb(nextMap);
-        },
-      });
+      // 1. Strictly READ-ONLY manifest-first fetch from Firestore (never clear IndexedDB/localStorage beforehand).
+      // Never forceFullFetch on schema upgrade; only fetch full chunks when local snapshot is missing
+      // or Cloud version/updatedAt differs.
+      const fallbackSnapForSync = serializeCmsPayload(cmsRef.current) as Record<string, unknown>;
+      const hasValidLocal =
+        hasValidLocalCmsSnapshot(cmsRef.current) &&
+        (cmsRef.current.isInitialized ||
+          previousVersion > 1 ||
+          Boolean(lastCloudUpdatedAtRef.current));
 
       let serverResult: Awaited<ReturnType<typeof fetchChunkedCmsFromServer<Partial<CmsDataState>>>>;
       try {
         serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
-          hasLocalSnapshot:
-            cmsRef.current.isInitialized ||
-            previousVersion > 1 ||
-            Boolean(lastCloudUpdatedAtRef.current),
+          hasLocalSnapshot: hasValidLocal,
           knownVersion: previousVersion,
           knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
-          forceFullFetch: forceRefresh || hadSchemaUpgrade,
+          forceFullFetch: false,
+          pullIfVersionDiffers: forceRefresh,
+          fallbackSnapshot: fallbackSnapForSync,
         });
       } catch (err) {
         serverResult = {
           status: 'error',
           errorMessage: err instanceof Error ? err.message : String(err),
         };
-      }
-
-      const biosSyncResult = await biosSyncPromise;
-      if (biosSyncResult.ok) {
-        churchSaintBiosRef.current = biosSyncResult.data;
-        setChurchSaintBios(biosSyncResult.data);
       }
 
       const decision = evaluateCloudSyncDecision({
@@ -1468,7 +1508,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
         if (decision.shouldApply && serverResult.status === 'ok') {
           const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
-            serverResult.payload
+            serverResult.payload,
+            fallbackSnapForSync
           );
           if (
             typeof rehydratedCloudPayload.dataSchemaVersion === 'string' &&
@@ -1496,6 +1537,21 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             DATA_SCHEMA_VERSION
           );
           syncedCloudVersion = serverResult.version;
+        } else if (serverResult.status === 'not_modified' && hadSchemaUpgrade) {
+          // Cloud matches local version/updatedAt: hydrate locally with updated schema catalog (0 extra reads)
+          nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, cmsRef.current, {
+            forceCatalogRefresh: true,
+          });
+          cmsRef.current = nextCms;
+          coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
+          setCms(nextCms);
+          saveStoredBrandingSettings(nextCms.branding);
+          await saveLocalCmsSnapshot(
+            'core_state',
+            serializeCmsPayload(nextCms),
+            nextCms.version,
+            DATA_SCHEMA_VERSION
+          );
         } else if (serverResult.status === 'empty' && (forceRefresh || hadSchemaUpgrade)) {
           // Even when Firestore Cloud has no custom bundle yet, re-hydrate cleanly from
           // the latest built-in liturgical defaults (all Vincentian proper feasts)
@@ -1512,6 +1568,32 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             nextCms.version,
             DATA_SCHEMA_VERSION
           );
+        }
+
+        // Sync `church_saint_bios` only when manifest changed, TTL (>= 6h) expired, or manual refresh requested
+        const shouldSyncBios = shouldFetchChurchSaintBiosFromCloud({
+          lastSyncedMs: loadChurchSaintBiosLastSyncMs(),
+          hasStoredCache:
+            hasChurchSaintBiosStoredCache() ||
+            Object.keys(churchSaintBiosRef.current).length > 0,
+          manifestChanged: decision.status === 'updated',
+          force: !silent && forceRefresh,
+          quotaExhausted: isSessionReadQuotaExhausted(),
+        });
+        if (shouldSyncBios) {
+          const biosSyncResult = await syncChurchSaintBiosPreservingCache({
+            currentCache: churchSaintBiosRef.current,
+            fetchFromCloud: () => fetchChurchSaintBiosFromCloud({ force: !silent && forceRefresh }),
+            persistCache: async (nextMap) => {
+              saveChurchSaintBiosToLocalStorage(nextMap);
+              saveChurchSaintBiosLastSyncMs(Date.now());
+              await saveChurchSaintBiosToIndexedDb(nextMap);
+            },
+          });
+          if (biosSyncResult.ok) {
+            churchSaintBiosRef.current = biosSyncResult.data;
+            setChurchSaintBios(biosSyncResult.data);
+          }
         }
 
         saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
@@ -1586,6 +1668,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   // Cross-device lightweight check on foreground / tab focus / network reconnect
   // Checks DATA_SCHEMA_VERSION + liturgy_config/main metadata (1 read), automatically pulls
   // newer Cloud data into React state + IndexedDB while preserving 100% of user preferences.
+  // Never scans `church_saint_bios` automatically on tab focus/visibilitychange.
   useEffect(() => {
     const maybeForegroundCrossDeviceCheck = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -1598,23 +1681,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       lastBackgroundCheckMsRef.current = now;
 
       void (async () => {
-        // Silently sync General Calendar Saint bios alongside foreground check without wiping cache on error
-        void syncChurchSaintBiosPreservingCache({
-          currentCache: churchSaintBiosRef.current,
-          fetchFromCloud: fetchChurchSaintBiosFromCloud,
-          persistCache: async (nextMap) => {
-            saveChurchSaintBiosToLocalStorage(nextMap);
-            await saveChurchSaintBiosToIndexedDb(nextMap);
-          },
-        }).then((bioRes) => {
-          if (bioRes.ok) {
-            churchSaintBiosRef.current = bioRes.data;
-            setChurchSaintBios(bioRes.data);
-          }
-        });
-
+        if (isSessionReadQuotaExhausted()) return;
         const storedSchema = loadStoredDataSchemaVersion();
         const meta = await fetchCloudManifestMetadata({ timeoutMs: 8_000 });
+        if (isSessionReadQuotaExhausted()) return;
         const cloudSnapshot = meta.status === 'ok' ? meta : null;
         const autoDecision = evaluateCrossDeviceAutoSync({
           storedSchemaVersion: storedSchema,
@@ -1647,7 +1717,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           branchCode: userBranch,
           languageCode: userLang,
           silent: true,
-          forceRefresh: autoDecision.reason === 'schema_upgrade',
+          forceRefresh: false,
         });
         if (result.status === 'updated') {
           emitAutoUpdateNotice(
@@ -1826,12 +1896,43 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   }, [persistStateToCloudImmediate]);
 
   const refreshChurchSaintBios = useCallback(
-    async (_options?: { silent?: boolean }): Promise<ChurchSaintBioRefreshResult> => {
+    async (options?: { silent?: boolean; force?: boolean }): Promise<ChurchSaintBioRefreshResult> => {
+      const silent = Boolean(options?.silent);
+      const force = options?.force !== undefined ? Boolean(options.force) : !silent;
+      if (silent && isSessionReadQuotaExhausted()) {
+        return {
+          ok: false,
+          data: churchSaintBiosRef.current,
+          preservedCache: true,
+          permissionDenied: false,
+          skippedByTtl: true,
+        };
+      }
+      if (
+        silent &&
+        !force &&
+        !shouldFetchChurchSaintBiosFromCloud({
+          lastSyncedMs: loadChurchSaintBiosLastSyncMs(),
+          hasStoredCache:
+            hasChurchSaintBiosStoredCache() ||
+            Object.keys(churchSaintBiosRef.current).length > 0,
+          quotaExhausted: isSessionReadQuotaExhausted(),
+        })
+      ) {
+        return {
+          ok: true,
+          data: churchSaintBiosRef.current,
+          preservedCache: true,
+          permissionDenied: false,
+          skippedByTtl: true,
+        };
+      }
       const result = await syncChurchSaintBiosPreservingCache({
         currentCache: churchSaintBiosRef.current,
-        fetchFromCloud: fetchChurchSaintBiosFromCloud,
+        fetchFromCloud: () => fetchChurchSaintBiosFromCloud({ force }),
         persistCache: async (nextMap) => {
           saveChurchSaintBiosToLocalStorage(nextMap);
+          saveChurchSaintBiosLastSyncMs(Date.now());
           await saveChurchSaintBiosToIndexedDb(nextMap);
         },
       });
@@ -1902,6 +2003,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         churchSaintBiosRef.current = syncedMap;
         setChurchSaintBios(syncedMap);
         saveChurchSaintBiosToLocalStorage(syncedMap);
+        saveChurchSaintBiosLastSyncMs(Date.now());
         await upsertChurchSaintBioInIndexedDb(cloudRecord);
         return {
           ok: true,
@@ -1960,6 +2062,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
       try {
         await deleteChurchSaintBioFromCloud(safeKey);
+        saveChurchSaintBiosLastSyncMs(Date.now());
         return {
           ok: true,
           cloudSynced: true,

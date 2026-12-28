@@ -7,18 +7,28 @@ import {
   PublishTimeoutError,
   withTimeout,
 } from '../lib/firestore-sanitize';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   buildFirestoreUpgradeUrl,
   FIRESTORE_PUBLISH_TIMEOUT_MS,
   formatPublishedTimeHHmm,
   formatPublishErrorMessage,
+  hasValidLocalCmsSnapshot,
+  hydrateMediaPointers,
   isFirestoreQuotaError,
   planIncrementalChunkedPublish,
+  preserveMediaUrlsFromFallback,
   reassembleCmsStateFromFirestoreChunks,
   shouldSkipFullChunkedCmsFetch,
   splitCmsStateIntoFirestoreChunks,
   toSafeFirestoreDocId,
 } from './firestore-chunked-cms';
+import {
+  fetchChunkedCmsFromServer,
+  isSessionReadQuotaExhausted,
+  resetSessionReadQuotaFlag,
+} from '../lib/firebase';
 import { MAX_BANNER_BYTES, MAX_PORTRAIT_BYTES } from './portrait-image-optimizer';
 import { INITIAL_SAINTS } from '../data/saints-seed';
 import { INITIAL_BOOKS, INITIAL_PRAYERS, INITIAL_PROVINCES, INITIAL_SUPERIORS } from '../data/heritage-seed';
@@ -445,6 +455,276 @@ test('shouldSkipFullChunkedCmsFetch avoids scanning collections when local cache
     }),
     false
   );
+
+  // schemaUpgradeNeeded MUST NOT force full chunk fetch when Cloud version & updatedAt match localSnap
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 12,
+      cloudVersion: 12,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      schemaUpgradeNeeded: true,
+    }),
+    true
+  );
+
+  // pullIfVersionDiffers skips when identical, fetches when Cloud version/updatedAt differs
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 12,
+      cloudVersion: 12,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      pullIfVersionDiffers: true,
+    }),
+    true
+  );
+  assert.equal(
+    shouldSkipFullChunkedCmsFetch({
+      hasLocalSnapshot: true,
+      localVersion: 14,
+      cloudVersion: 12,
+      localUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      cloudUpdatedAtIso: '2026-12-13T10:00:00.000Z',
+      pullIfVersionDiffers: true,
+    }),
+    false
+  );
 });
+
+test('hydrateMediaPointers & preserveMediaUrlsFromFallback NEVER turn unresolved pointers into empty string and preserve localSnap portraitUrl', () => {
+  const existingPortrait = 'data:image/webp;base64,VALIDLOCALPORTRAIT12345';
+  const existingBanner = 'data:image/webp;base64,VALIDLOCALBANNER67890';
+  const unresolvedPointer = {
+    __vMediaShard: 'media_shard_0',
+    __vMediaKey: 'm0',
+  };
+
+  const incomingWithUnresolved = {
+    saints: [
+      { id: 'st-vincent-de-paul', portraitUrl: unresolvedPointer },
+      { id: 'st-louise', portraitUrl: { __vMediaShard: 'media_shard_1', __vMediaKey: 'm_missing' } },
+    ],
+    pageBanners: {
+      liturgy: { imageUrl: { __vMediaShard: 'media_shard_0', __vMediaKey: 'm1' } },
+    },
+  };
+
+  const localSnap = {
+    saints: [
+      { id: 'st-vincent-de-paul', portraitUrl: existingPortrait },
+      { id: 'st-louise', portraitUrl: '' },
+    ],
+    pageBanners: {
+      liturgy: { imageUrl: existingBanner },
+    },
+  };
+
+  // Missing media_shard_0 and media_shard_1: must fall back to localSnap when valid,
+  // and NEVER erase to '' when fallback is also absent
+  const hydrated = hydrateMediaPointers(incomingWithUnresolved, new Map(), localSnap) as {
+    saints: Array<{ id: string; portraitUrl: unknown }>;
+    pageBanners: { liturgy: { imageUrl: unknown } };
+  };
+
+  assert.equal(hydrated.saints[0].portraitUrl, existingPortrait);
+  assert.notEqual(hydrated.saints[1].portraitUrl, '');
+  assert.deepEqual(hydrated.saints[1].portraitUrl, {
+    __vMediaShard: 'media_shard_1',
+    __vMediaKey: 'm_missing',
+  });
+  assert.equal(hydrated.pageBanners.liturgy.imageUrl, existingBanner);
+
+  // Even when incoming has empty portraitUrl / missing imageUrl, preserveMediaUrlsFromFallback keeps localSnap URLs
+  const preserved = preserveMediaUrlsFromFallback(
+    {
+      saints: [{ id: 'st-vincent-de-paul', portraitUrl: '' }],
+      pageBanners: { liturgy: { imageUrl: '' } },
+    },
+    localSnap
+  ) as {
+    saints: Array<{ id: string; portraitUrl: string }>;
+    pageBanners: { liturgy: { imageUrl: string } };
+  };
+  assert.equal(preserved.saints[0].portraitUrl, existingPortrait);
+  assert.equal(preserved.pageBanners.liturgy.imageUrl, existingBanner);
+
+  assert.equal(hasValidLocalCmsSnapshot(localSnap), true);
+  assert.equal(hasValidLocalCmsSnapshot(null), false);
+  assert.equal(hasValidLocalCmsSnapshot({}), false);
+});
+
+test('fetchChunkedCmsFromServer rejects partial-fetch / 429 / missing shards / missing expected docs with status error and preserves IndexedDB', async () => {
+  resetSessionReadQuotaFlag();
+  const baseMainConfig = {
+    exists: () => true,
+    data: () => ({
+      version: 25,
+      updatedAt: '2026-12-28T08:00:00.000Z',
+      payload: {
+        __chunkedSchema: 2,
+        version: 25,
+        __saintDocIds: ['st-vincent', 'st-louise'],
+        __prayerDocIds: ['prayer-1'],
+        __mediaShardIds: ['media_shard_0'],
+        __extraConfigShardIds: ['ext_hours'],
+      },
+    }),
+  };
+
+  const validCategories = {
+    exists: () => true,
+    data: () => ({ categories: [{ id: 'cat-1', name: 'Kinh Vinh Sơn' }] }),
+  };
+  const validSaints = {
+    forEach: (cb: (d: { id: string; data: () => Record<string, unknown> }) => void) => {
+      cb({ id: 'st-vincent', data: () => ({ docId: 'st-vincent', orderIndex: 0, record: { id: 'st-vincent' } }) });
+      cb({ id: 'st-louise', data: () => ({ docId: 'st-louise', orderIndex: 1, record: { id: 'st-louise' } }) });
+    },
+  };
+  const validPrayers = {
+    forEach: (cb: (d: { id: string; data: () => Record<string, unknown> }) => void) => {
+      cb({ id: 'prayer-1', data: () => ({ docId: 'prayer-1', orderIndex: 0, record: { id: 'prayer-1' } }) });
+    },
+  };
+
+  // 1. 429 / resource-exhausted in saints_records -> status: 'error' + sessionReadQuotaExhausted = true
+  const err429 = Object.assign(new Error('HTTP 429 Too Many Requests: resource-exhausted'), {
+    status: 429,
+    code: 'resource-exhausted',
+  });
+  assert.equal(isFirestoreQuotaError(err429), true);
+  const resSaints429 = await fetchChunkedCmsFromServer({
+    hasLocalSnapshot: false,
+    deps: {
+      isOnline: () => true,
+      getConfigDoc: async () => baseMainConfig,
+      getCategoriesDoc: async () => validCategories,
+      getSaintsDocs: async () => {
+        throw err429;
+      },
+      getPrayersDocs: async () => validPrayers,
+      getShardDoc: async () => ({ exists: () => true, data: () => ({ payload: { entries: {} } }) }),
+    },
+  });
+  assert.equal(resSaints429.status, 'error');
+  assert.equal(isSessionReadQuotaExhausted(), true);
+
+  // Subsequent non-forced call is immediately skipped with status: 'error' while quota flag is set
+  let configReadsAfterQuota = 0;
+  const skippedAfterQuota = await fetchChunkedCmsFromServer({
+    hasLocalSnapshot: true,
+    knownVersion: 25,
+    deps: {
+      isOnline: () => true,
+      getConfigDoc: async () => {
+        configReadsAfterQuota += 1;
+        return baseMainConfig;
+      },
+    },
+  });
+  assert.equal(skippedAfterQuota.status, 'error');
+  assert.equal(configReadsAfterQuota, 0);
+
+  // 2. Network error in prayers_items -> status: 'error' (never 'ok')
+  resetSessionReadQuotaFlag();
+  const resPrayersErr = await fetchChunkedCmsFromServer({
+    hasLocalSnapshot: false,
+    deps: {
+      isOnline: () => true,
+      getConfigDoc: async () => baseMainConfig,
+      getCategoriesDoc: async () => validCategories,
+      getSaintsDocs: async () => validSaints,
+      getPrayersDocs: async () => {
+        throw new Error('network reset while reading prayers_items');
+      },
+      getShardDoc: async () => ({ exists: () => true, data: () => ({ payload: { entries: {} } }) }),
+    },
+  });
+  assert.equal(resPrayersErr.status, 'error');
+
+  // 3. Missing media_shard_0 (!snap.exists()) -> status: 'error' (never 'ok')
+  resetSessionReadQuotaFlag();
+  const resMissingShard = await fetchChunkedCmsFromServer({
+    hasLocalSnapshot: false,
+    deps: {
+      isOnline: () => true,
+      getConfigDoc: async () => baseMainConfig,
+      getCategoriesDoc: async () => validCategories,
+      getSaintsDocs: async () => validSaints,
+      getPrayersDocs: async () => validPrayers,
+      getShardDoc: async (shardId) =>
+        shardId === 'media_shard_0'
+          ? { exists: () => false, data: () => undefined }
+          : { exists: () => true, data: () => ({ payload: { hoursContent: {} } }) },
+    },
+  });
+  assert.equal(resMissingShard.status, 'error');
+
+  // 4. Missing expected saint doc compared to __saintDocIds -> status: 'error'
+  resetSessionReadQuotaFlag();
+  const resPartialSaints = await fetchChunkedCmsFromServer({
+    hasLocalSnapshot: false,
+    deps: {
+      isOnline: () => true,
+      getConfigDoc: async () => baseMainConfig,
+      getCategoriesDoc: async () => validCategories,
+      getSaintsDocs: async () => ({
+        forEach: (cb) => {
+          cb({ id: 'st-vincent', data: () => ({ docId: 'st-vincent', orderIndex: 0, record: { id: 'st-vincent' } }) });
+        },
+      }),
+      getPrayersDocs: async () => validPrayers,
+      getShardDoc: async (shardId) =>
+        shardId === 'media_shard_0'
+          ? { exists: () => true, data: () => ({ payload: { entries: {} } }) }
+          : { exists: () => true, data: () => ({ payload: { hoursContent: {} } }) },
+    },
+  });
+  assert.equal(resPartialSaints.status, 'error');
+
+  // 5. Manifest-first optimization: matching version & updatedAt skips ALL collection & shard reads (1 read total!)
+  resetSessionReadQuotaFlag();
+  let extraReads = 0;
+  const resNotModified = await fetchChunkedCmsFromServer({
+    hasLocalSnapshot: true,
+    knownVersion: 25,
+    knownUpdatedAtIso: '2026-12-28T08:00:00.000Z',
+    forceFullFetch: false,
+    deps: {
+      isOnline: () => true,
+      getConfigDoc: async () => baseMainConfig,
+      getCategoriesDoc: async () => {
+        extraReads += 1;
+        return validCategories;
+      },
+      getSaintsDocs: async () => {
+        extraReads += 1;
+        return validSaints;
+      },
+      getPrayersDocs: async () => {
+        extraReads += 1;
+        return validPrayers;
+      },
+      getShardDoc: async () => {
+        extraReads += 1;
+        return { exists: () => true, data: () => ({ payload: { entries: {} } }) };
+      },
+    },
+  });
+  assert.equal(resNotModified.status, 'not_modified');
+  assert.equal(extraReads, 0);
+
+  // Source audit: AppDataContext MUST NOT pass forceFullFetch: schemaUpgradeNeeded
+  const appDataSource = readFileSync(
+    resolve(process.cwd(), 'src/context/AppDataContext.tsx'),
+    'utf8'
+  );
+  assert.equal(/forceFullFetch\s*:\s*schemaUpgradeNeeded/.test(appDataSource), false);
+  assert.equal(/forceFullFetch\s*:\s*forceRefresh\s*\|\|\s*hadSchemaUpgrade/.test(appDataSource), false);
+});
+
 
 

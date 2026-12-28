@@ -105,3 +105,36 @@ test('extractMediaShardsFromPayload shards and rehydrates pageBanners inline dat
   assert.equal(restoredBanners.prayers.imageUrl, 'https://example.org/prayers-banner.jpg');
 });
 
+test('rehydrateMediaShardsIntoPayload NEVER deletes portraitUrl/imageUrl on missing shards and preserves localSnap fallback URLs', () => {
+  const localPortrait = 'data:image/webp;base64,LOCALFALLBACKPORTRAIT';
+  const localBanner = 'data:image/webp;base64,LOCALFALLBACKBANNER';
+  const slimPayload = {
+    version: 180,
+    saints: [
+      { id: 'st-vincent', portraitUrl: `${CMS_MEDIA_POINTER_PREFIX}saint/st-vincent` },
+      { id: 'st-louise', portraitUrl: `${CMS_MEDIA_POINTER_PREFIX}saint/st-louise` },
+    ],
+    superiors: [{ id: 'sup-1', portraitUrl: `${CMS_MEDIA_POINTER_PREFIX}superior/sup-1` }],
+    pageBanners: {
+      liturgy: { imageUrl: `${CMS_MEDIA_POINTER_PREFIX}banner/liturgy` },
+    },
+  };
+  const fallbackLocalSnap = {
+    saints: [{ id: 'st-vincent', portraitUrl: localPortrait }],
+    pageBanners: { liturgy: { imageUrl: localBanner } },
+  };
+
+  // All shards missing (empty shardEntriesById): must fall back to localSnap and NEVER delete/blank unresolved pointers
+  const restored = rehydrateMediaShardsIntoPayload(slimPayload, {}, fallbackLocalSnap);
+  const saints = restored.saints as Array<{ id: string; portraitUrl?: string }>;
+  const superiors = restored.superiors as Array<{ id: string; portraitUrl?: string }>;
+  const banners = restored.pageBanners as Record<string, { imageUrl?: string }>;
+
+  assert.equal(saints[0].portraitUrl, localPortrait);
+  assert.equal(saints[1].portraitUrl, `${CMS_MEDIA_POINTER_PREFIX}saint/st-louise`);
+  assert.notEqual(saints[1].portraitUrl, '');
+  assert.equal(superiors[0].portraitUrl, `${CMS_MEDIA_POINTER_PREFIX}superior/sup-1`);
+  assert.equal(banners.liturgy.imageUrl, localBanner);
+});
+
+

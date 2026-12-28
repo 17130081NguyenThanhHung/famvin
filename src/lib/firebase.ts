@@ -711,11 +711,42 @@ export async function fetchCloudManifestMetadata(options?: {
   }
 }
 
+export interface FetchChunkedCmsDocSnap {
+  exists: () => boolean;
+  data: () => Record<string, unknown> | undefined;
+}
+
+export interface FetchChunkedCmsQueryDocSnap {
+  id: string;
+  data: () => Record<string, unknown>;
+}
+
+export interface FetchChunkedCmsQuerySnap {
+  forEach: (cb: (docSnap: FetchChunkedCmsQueryDocSnap) => void) => void;
+}
+
+export interface FetchChunkedCmsDeps {
+  isOnline?: () => boolean;
+  getConfigDoc?: () => Promise<FetchChunkedCmsDocSnap>;
+  getCategoriesDoc?: () => Promise<FetchChunkedCmsDocSnap>;
+  getSaintsDocs?: () => Promise<FetchChunkedCmsQuerySnap>;
+  getPrayersDocs?: () => Promise<FetchChunkedCmsQuerySnap>;
+  getShardDoc?: (shardId: string) => Promise<FetchChunkedCmsDocSnap>;
+  fetchLegacyBundle?: <T>() => Promise<
+    | { status: 'ok'; payload: T; version: number; updatedAtIso: string | null }
+    | { status: 'empty' }
+    | { status: 'offline' }
+    | { status: 'error'; errorMessage: string }
+  >;
+}
+
 /**
  * Reads the latest CMS state from Firestore's chunked collections (`liturgy_config/main`,
  * `prayers_categories/main`, `saints_records`, `prayers_items`), falling back seamlessly
  * to legacy `cms_bundles/core_state` if chunked documents have not been published yet.
  * Strictly READ-ONLY against Firestore. Uses quota-efficient `getDoc`/`getDocs`.
+ * Any partial-fetch error or missing required document/shard returns `{ status: 'error' }`
+ * so callers NEVER overwrite local IndexedDB state with incomplete data.
  */
 export async function fetchChunkedCmsFromServer<T>(options?: {
   timeoutMs?: number;
@@ -723,6 +754,9 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
   knownVersion?: number;
   knownUpdatedAtIso?: string | null;
   forceFullFetch?: boolean;
+  pullIfVersionDiffers?: boolean;
+  fallbackSnapshot?: Record<string, unknown> | null;
+  deps?: FetchChunkedCmsDeps;
 }): Promise<
   | { status: 'ok'; payload: T; version: number; updatedAtIso: string | null }
   | { status: 'not_modified'; version: number; updatedAtIso: string | null }
@@ -730,7 +764,11 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
   | { status: 'offline' }
   | { status: 'error'; errorMessage: string }
 > {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+  const deps = options?.deps;
+  const onlineNow = deps?.isOnline
+    ? deps.isOnline()
+    : typeof navigator === 'undefined' || navigator.onLine !== false;
+  if (!onlineNow) {
     return { status: 'offline' };
   }
   if (sessionReadQuotaExhausted && !options?.forceFullFetch) {
@@ -749,18 +787,24 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
     | { status: 'offline' }
     | { status: 'error'; errorMessage: string }
   > => {
-    const configSnap = await getDoc(doc(db, 'liturgy_config', 'main'));
+    const configSnap: FetchChunkedCmsDocSnap = deps?.getConfigDoc
+      ? await deps.getConfigDoc()
+      : await getDoc(doc(db, 'liturgy_config', 'main'));
 
     if (!configSnap.exists()) {
       // Seamless backward-compatible fallback to legacy monolithic cms_bundles/core_state
       // without issuing unnecessary collection scans on empty chunked collections.
-      return fetchCmsBundleFromServer<T>('core_state');
+      return deps?.fetchLegacyBundle
+        ? deps.fetchLegacyBundle<T>()
+        : fetchCmsBundleFromServer<T>('core_state');
     }
 
     const configDoc = configSnap.data();
     const rawMainPayload = configDoc?.payload;
     if (!rawMainPayload || typeof rawMainPayload !== 'object') {
-      return fetchCmsBundleFromServer<T>('core_state');
+      return deps?.fetchLegacyBundle
+        ? deps.fetchLegacyBundle<T>()
+        : fetchCmsBundleFromServer<T>('core_state');
     }
 
     const mainPayload = rawMainPayload as Record<string, unknown>;
@@ -773,13 +817,16 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
           ? (mainPayload.version as number)
           : 1;
     const manifestVersion = Math.max(1, Math.floor(rawManifestVersion || 1));
+    const rawUpdatedAt = configDoc?.updatedAt as { toDate?: () => Date } | string | null | undefined;
     const manifestUpdatedAtIso =
-      typeof configDoc?.updatedAt?.toDate === 'function'
-        ? (configDoc.updatedAt.toDate() as Date).toISOString()
-        : null;
+      rawUpdatedAt && typeof rawUpdatedAt === 'object' && typeof rawUpdatedAt.toDate === 'function'
+        ? rawUpdatedAt.toDate().toISOString()
+        : typeof rawUpdatedAt === 'string' && rawUpdatedAt.trim()
+          ? rawUpdatedAt.trim()
+          : null;
 
     // Manifest-first optimization: if local IndexedDB already matches version & updatedAt,
-    // skip scanning saints_records, prayers_items, prayers_categories, and shards (1 read vs ~200+).
+    // skip scanning saints_records, prayers_items, prayers_categories, and shards (1 read vs ~110+).
     if (
       shouldSkipFullChunkedCmsFetch({
         hasLocalSnapshot: Boolean(options?.hasLocalSnapshot),
@@ -788,6 +835,7 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
         localUpdatedAtIso: options?.knownUpdatedAtIso ?? null,
         cloudUpdatedAtIso: manifestUpdatedAtIso,
         forceFullFetch: options?.forceFullFetch,
+        pullIfVersionDiffers: options?.pullIfVersionDiffers,
       })
     ) {
       sessionReadQuotaExhausted = false;
@@ -806,68 +854,160 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
           (id): id is string => typeof id === 'string' && id.length > 0
         )
       : [];
+    const expectedSaintDocIds = Array.isArray(mainPayload.__saintDocIds)
+      ? mainPayload.__saintDocIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
+    const expectedPrayerDocIds = Array.isArray(mainPayload.__prayerDocIds)
+      ? mainPayload.__prayerDocIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      : [];
     const shardIds = [...mediaShardIds, ...extraShardIds];
 
-    const [categoriesSnap, saintsSnap, prayersSnap] = await Promise.all([
-      getDoc(doc(db, 'prayers_categories', 'main')).catch(() => null),
-      getDocs(
-        query(collection(db, 'saints_records'), where('visibility', '==', 'PUBLIC'), limit(500))
-      ).catch(() => null),
-      getDocs(
-        query(collection(db, 'prayers_items'), where('visibility', '==', 'PUBLIC'), limit(500))
-      ).catch(() => null),
-    ]);
+    let categoriesSnap: FetchChunkedCmsDocSnap;
+    let saintsSnap: FetchChunkedCmsQuerySnap;
+    let prayersSnap: FetchChunkedCmsQuerySnap;
+    let shardSnaps: FetchChunkedCmsDocSnap[];
 
-    const shardSnaps = await runWithConcurrencyLimit(
-      shardIds,
-      FIRESTORE_SHARD_FETCH_CONCURRENCY,
-      (shardId) => getDoc(doc(db, 'liturgy_config', shardId)).catch(() => null)
-    );
+    try {
+      [categoriesSnap, saintsSnap, prayersSnap] = await Promise.all([
+        deps?.getCategoriesDoc
+          ? deps.getCategoriesDoc()
+          : getDoc(doc(db, 'prayers_categories', 'main')),
+        deps?.getSaintsDocs
+          ? deps.getSaintsDocs()
+          : getDocs(
+              query(collection(db, 'saints_records'), where('visibility', '==', 'PUBLIC'), limit(500))
+            ),
+        deps?.getPrayersDocs
+          ? deps.getPrayersDocs()
+          : getDocs(
+              query(collection(db, 'prayers_items'), where('visibility', '==', 'PUBLIC'), limit(500))
+            ),
+      ]);
 
+      shardSnaps = await runWithConcurrencyLimit(
+        shardIds,
+        FIRESTORE_SHARD_FETCH_CONCURRENCY,
+        (shardId) =>
+          deps?.getShardDoc
+            ? deps.getShardDoc(shardId)
+            : getDoc(doc(db, 'liturgy_config', shardId))
+      );
+    } catch (chunkError) {
+      if (isFirestoreQuotaError(chunkError)) {
+        sessionReadQuotaExhausted = true;
+        return {
+          status: 'error',
+          errorMessage:
+            'Firestore đã chạm giới hạn đọc miễn phí hằng ngày khi tải đầy đủ các phân mảnh dữ liệu. Đã giữ nguyên dữ liệu cục bộ.',
+        };
+      }
+      return {
+        status: 'error',
+        errorMessage:
+          chunkError instanceof Error
+            ? `Tải thiếu dữ liệu từ Firestore (${chunkError.message}). Đã giữ nguyên bộ nhớ cục bộ.`
+            : `Tải thiếu dữ liệu từ Firestore (${String(chunkError)}). Đã giữ nguyên bộ nhớ cục bộ.`,
+      };
+    }
+
+    // Strict completeness checks: NEVER return status 'ok' on partial/missing required docs or shards
+    if (!categoriesSnap || !categoriesSnap.exists()) {
+      return {
+        status: 'error',
+        errorMessage:
+          'Thiếu tài liệu bắt buộc prayers_categories/main khi tải từ Firestore. Đã giữ nguyên dữ liệu cục bộ.',
+      };
+    }
+    const categoriesData = categoriesSnap.data();
+    if (!categoriesData || !Array.isArray(categoriesData.categories)) {
+      return {
+        status: 'error',
+        errorMessage:
+          'Dữ liệu prayers_categories/main không hợp lệ khi tải từ Firestore. Đã giữ nguyên dữ liệu cục bộ.',
+      };
+    }
+    const prayerCategories = categoriesData.categories as unknown[];
+
+    const mediaShardIdSet = new Set(mediaShardIds);
     const mediaShards: Record<string, Record<string, unknown>> = {};
     const extraConfigShards: Record<string, Record<string, unknown>> = {};
 
-    shardSnaps.forEach((snap, idx) => {
-      if (!snap || !snap.exists()) return;
+    for (let idx = 0; idx < shardIds.length; idx++) {
       const shardId = shardIds[idx];
+      const snap = shardSnaps[idx];
+      if (!snap || !snap.exists()) {
+        return {
+          status: 'error',
+          errorMessage: `Thiếu phân mảnh dữ liệu bắt buộc liturgy_config/${shardId} khi tải từ Firestore. Đã giữ nguyên dữ liệu cục bộ.`,
+        };
+      }
       const shardPayload = snap.data()?.payload;
-      if (!shardPayload || typeof shardPayload !== 'object') return;
-      if (mediaShardIds.includes(shardId)) {
+      if (!shardPayload || typeof shardPayload !== 'object' || Array.isArray(shardPayload)) {
+        return {
+          status: 'error',
+          errorMessage: `Phân mảnh dữ liệu liturgy_config/${shardId} không hợp lệ khi tải từ Firestore. Đã giữ nguyên dữ liệu cục bộ.`,
+        };
+      }
+      if (mediaShardIdSet.has(shardId)) {
+        const entries = (shardPayload as Record<string, unknown>).entries;
+        if (!entries || typeof entries !== 'object' || Array.isArray(entries)) {
+          return {
+            status: 'error',
+            errorMessage: `Phân mảnh ảnh liturgy_config/${shardId} thiếu bảng ánh xạ entries. Đã giữ nguyên dữ liệu cục bộ.`,
+          };
+        }
         mediaShards[shardId] = shardPayload as Record<string, unknown>;
       } else {
         extraConfigShards[shardId] = shardPayload as Record<string, unknown>;
       }
-    });
-
-    const prayerCategories =
-      categoriesSnap && categoriesSnap.exists() && Array.isArray(categoriesSnap.data()?.categories)
-        ? (categoriesSnap.data().categories as unknown[])
-        : null;
+    }
 
     const saintsRecords: Array<{ orderIndex: number; record: Record<string, unknown> }> = [];
-    if (saintsSnap) {
-      saintsSnap.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (d?.record && typeof d.record === 'object') {
-          saintsRecords.push({
-            orderIndex: typeof d.orderIndex === 'number' ? d.orderIndex : saintsRecords.length,
-            record: d.record as Record<string, unknown>,
-          });
-        }
-      });
+    const fetchedSaintDocIds = new Set<string>();
+    saintsSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (docSnap.id) fetchedSaintDocIds.add(docSnap.id);
+      if (typeof d?.docId === 'string' && d.docId) fetchedSaintDocIds.add(d.docId);
+      if (d?.record && typeof d.record === 'object') {
+        saintsRecords.push({
+          orderIndex: typeof d.orderIndex === 'number' ? d.orderIndex : saintsRecords.length,
+          record: d.record as Record<string, unknown>,
+        });
+      }
+    });
+
+    if (expectedSaintDocIds.length > 0) {
+      const missingSaints = expectedSaintDocIds.filter((id) => !fetchedSaintDocIds.has(id));
+      if (missingSaints.length > 0) {
+        return {
+          status: 'error',
+          errorMessage: `Thiếu ${missingSaints.length} hồ sơ Thánh dự kiến trong saints_records (${missingSaints.slice(0, 3).join(', ')}). Đã giữ nguyên dữ liệu cục bộ.`,
+        };
+      }
     }
 
     const prayerItemsRecords: Array<{ orderIndex: number; record: Record<string, unknown> }> = [];
-    if (prayersSnap) {
-      prayersSnap.forEach((docSnap) => {
-        const d = docSnap.data();
-        if (d?.record && typeof d.record === 'object') {
-          prayerItemsRecords.push({
-            orderIndex: typeof d.orderIndex === 'number' ? d.orderIndex : prayerItemsRecords.length,
-            record: d.record as Record<string, unknown>,
-          });
-        }
-      });
+    const fetchedPrayerDocIds = new Set<string>();
+    prayersSnap.forEach((docSnap) => {
+      const d = docSnap.data();
+      if (docSnap.id) fetchedPrayerDocIds.add(docSnap.id);
+      if (typeof d?.docId === 'string' && d.docId) fetchedPrayerDocIds.add(d.docId);
+      if (d?.record && typeof d.record === 'object') {
+        prayerItemsRecords.push({
+          orderIndex: typeof d.orderIndex === 'number' ? d.orderIndex : prayerItemsRecords.length,
+          record: d.record as Record<string, unknown>,
+        });
+      }
+    });
+
+    if (expectedPrayerDocIds.length > 0) {
+      const missingPrayers = expectedPrayerDocIds.filter((id) => !fetchedPrayerDocIds.has(id));
+      if (missingPrayers.length > 0) {
+        return {
+          status: 'error',
+          errorMessage: `Thiếu ${missingPrayers.length} bài kinh dự kiến trong prayers_items (${missingPrayers.slice(0, 3).join(', ')}). Đã giữ nguyên dữ liệu cục bộ.`,
+        };
+      }
     }
 
     const assembled = reassembleCmsStateFromFirestoreChunks({
@@ -875,8 +1015,9 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
       extraConfigShards,
       mediaShards,
       prayerCategories,
-      saintsRecords: saintsSnap ? saintsRecords : undefined,
-      prayerItemsRecords: prayersSnap ? prayerItemsRecords : undefined,
+      saintsRecords,
+      prayerItemsRecords,
+      fallbackSnapshot: options?.fallbackSnapshot ?? null,
     });
 
     sessionReadQuotaExhausted = false;
@@ -895,9 +1036,6 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
       'Quá thời gian tải dữ liệu từ Firestore Cloud.'
     );
   } catch (error) {
-    if (isOfflineOrUnavailableError(error)) {
-      return { status: 'offline' };
-    }
     if (isFirestoreQuotaError(error)) {
       sessionReadQuotaExhausted = true;
       return {
@@ -905,6 +1043,9 @@ export async function fetchChunkedCmsFromServer<T>(options?: {
         errorMessage:
           'Firestore đã chạm giới hạn đọc miễn phí hằng ngày. Ứng dụng đang sử dụng dữ liệu cục bộ.',
       };
+    }
+    if (isOfflineOrUnavailableError(error)) {
+      return { status: 'offline' };
     }
     if (error instanceof Error && /permission/i.test(error.message)) {
       handleFirestoreError(error, OperationType.GET, 'liturgy_config/main');
@@ -1758,13 +1899,13 @@ export interface ChurchSaintBioSaveDeps {
  * sorted client-side by `dateKey` (`01-01` -> `12-31`).
  * Throws on offline / network / quota / permission-denied errors so callers NEVER clear local cache.
  */
-export async function fetchChurchSaintBiosFromCloud(): Promise<
-  Record<string, ChurchSaintBioRecord>
-> {
+export async function fetchChurchSaintBiosFromCloud(options?: {
+  force?: boolean;
+}): Promise<Record<string, ChurchSaintBioRecord>> {
   if (isBrowserOffline()) {
     throw new Error('Thiết bị đang ngoại tuyến; giữ nguyên bộ nhớ đệm Tiểu sử Lịch Chung.');
   }
-  if (sessionReadQuotaExhausted) {
+  if (sessionReadQuotaExhausted && !options?.force) {
     throw new Error(
       'Firestore đã chạm giới hạn đọc miễn phí hằng ngày; giữ nguyên bộ nhớ đệm Tiểu sử Lịch Chung.'
     );
@@ -1800,7 +1941,7 @@ export async function fetchChurchSaintBiosFromCloud(): Promise<
 
 /**
  * Upserts a single General Calendar Saint biography into `church_saint_bios/{dateKey}`
- * with `{ merge: true }` and the exact 9 keys permitted by `firestore.rules`.
+ * with `{ merge: true }` and sanitized keys/translations permitted by `firestore.rules`.
  */
 export async function saveChurchSaintBioToCloud(
   record: ChurchSaintBioInput,
@@ -1843,6 +1984,7 @@ export async function saveChurchSaintBioToCloud(
       summary: payload.summary,
       fullBio: payload.fullBio,
       sourceUrl: payload.sourceUrl,
+      ...(payload.translations ? { translations: payload.translations } : {}),
       visibility: 'PUBLIC',
       updatedBy: payload.updatedBy,
       updatedAt: new Date().toISOString(),

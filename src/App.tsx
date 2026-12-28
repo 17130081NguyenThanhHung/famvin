@@ -25,6 +25,7 @@ import { StudioProvider, useStudio } from './context/StudioContext';
 import { ThemeStudioDrawer } from './components/studio/ThemeStudioDrawer';
 import { BranchSelectorModal } from './components/studio/BranchSelectorModal';
 import { DailyNotificationModal } from './components/studio/DailyNotificationModal';
+import { TimezoneSelectorModal } from './components/studio/TimezoneSelectorModal';
 import { LiturgyWorkspace, type SimulatedContext } from './components/liturgy/LiturgyWorkspace';
 import { HeritageWorkspace } from './components/heritage/HeritageWorkspace';
 import { HeritagePrayersView } from './components/heritage/HeritagePrayersView';
@@ -67,7 +68,6 @@ import {
 } from './services/app-router';
 import {
   buildInstantForLocalDateTime,
-  detectDeviceTimezone,
   getLocalClockSnapshot,
   isValidLocalDateISO,
 } from './engine/timezone-clock';
@@ -94,7 +94,7 @@ function VincentianShell() {
     cloudSyncStatus,
     cloudSyncMessage,
   } = useAppData();
-  const { prefs, updatePrefs, setStudioDrawerOpen } = useStudio();
+  const { prefs, updatePrefs, setStudioDrawerOpen, effectiveTimezone } = useStudio();
 
   const activeLangCodes = React.useMemo(
     () => cms.languages.map((l) => l.code),
@@ -239,7 +239,7 @@ function VincentianShell() {
         setPrayerRouteNonce((n) => n + 1);
       }
       if (nextRoute === 'LITURGY') {
-        const tz = detectDeviceTimezone();
+        const tz = effectiveTimezone;
         const snap = getLocalClockSnapshot(new Date(), tz);
         setSimulation({
           enabled: false,
@@ -272,7 +272,7 @@ function VincentianShell() {
         window.scrollTo({ top: 0, behavior: 'auto' });
       }
     },
-    [adminAccess.canEditCms, adminRouteTab, prefs.primaryLanguage]
+    [adminAccess.canEditCms, adminRouteTab, effectiveTimezone, prefs.primaryLanguage]
   );
 
   // Sync browser tab title & document language with the active UI language
@@ -416,7 +416,7 @@ function VincentianShell() {
       // LITURGY route (never rewrite URL on popstate — preserve clean `/` or deep link)
       setActiveRoute('LITURGY');
       setSelectedSaint(null);
-      const tz = detectDeviceTimezone();
+      const tz = latestStateRef.current.effectiveTimezone;
       const snap = getLocalClockSnapshot(new Date(), tz);
       if (parsed.main === 'LITURGY') {
         const popResolution = resolveLiturgyPopState({
@@ -561,7 +561,7 @@ function VincentianShell() {
   // Logo / Brand click: jump straight to Today's Liturgy Home in active language,
   // reset to real-time liturgical hour, and scroll smoothly to top.
   const handleLogoResetToHome = useCallback(() => {
-    const tz = detectDeviceTimezone();
+    const tz = effectiveTimezone;
     const snap = getLocalClockSnapshot(new Date(), tz);
     setSimulation({
       enabled: false,
@@ -584,7 +584,7 @@ function VincentianShell() {
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-  }, [prefs.primaryLanguage]);
+  }, [effectiveTimezone, prefs.primaryLanguage]);
 
   const handleLogoClick = () => {
     if (logoHoldTriggeredRef.current) {
@@ -669,17 +669,21 @@ function VincentianShell() {
   }, []);
 
   // Keep fresh refs for the background DailyPushNotificationService context provider
-  const latestStateRef = useRef({ cms, prefs });
-  latestStateRef.current = { cms, prefs };
+  const latestStateRef = useRef({ cms, prefs, effectiveTimezone });
+  latestStateRef.current = { cms, prefs, effectiveTimezone };
 
   useEffect(() => {
     const stopService = dailyPushNotificationService.start({
       getLanguage: () => latestStateRef.current.prefs.primaryLanguage,
       getTodayCelebration: () => {
-        const { cms: curCms, prefs: curPrefs } = latestStateRef.current;
+        const {
+          cms: curCms,
+          prefs: curPrefs,
+          effectiveTimezone: curTimezone,
+        } = latestStateRef.current;
         const { day: resolved } = resolveLiturgicalDaySafe({
           instant: new Date(),
-          ianaTimezone: detectDeviceTimezone(),
+          ianaTimezone: curTimezone,
           branchCode: curPrefs.branchCode,
           celebrations: curCms.celebrations,
           branchOverrides: curCms.overrides,
@@ -708,7 +712,7 @@ function VincentianShell() {
   }, [openNotificationTarget]);
 
   const [simulation, setSimulation] = useState<SimulatedContext>(() => {
-    const initialSnap = getLocalClockSnapshot(new Date(), detectDeviceTimezone());
+    const initialSnap = getLocalClockSnapshot(new Date(), effectiveTimezone);
     const urlDateISO =
       initialParsed.main === 'LITURGY' && initialParsed.dateISO
         ? initialParsed.dateISO
@@ -919,7 +923,7 @@ function VincentianShell() {
   );
 
   const handleResetSimulation = useCallback(() => {
-    const tz = detectDeviceTimezone();
+    const tz = effectiveTimezone;
     const snap = getLocalClockSnapshot(new Date(), tz);
     setSimulation({
       enabled: false,
@@ -937,10 +941,10 @@ function VincentianShell() {
       }));
       syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'push');
     }
-  }, [activeRoute, prefs.primaryLanguage]);
+  }, [activeRoute, effectiveTimezone, prefs.primaryLanguage]);
 
   const handleJumpToFeastDate = (month: number, day: number) => {
-    const tz = detectDeviceTimezone();
+    const tz = effectiveTimezone;
     const year = getLocalClockSnapshot(new Date(), tz).year;
     const maxDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const safeDay = Math.min(Math.max(1, day), maxDay);
@@ -972,26 +976,29 @@ function VincentianShell() {
     );
   };
 
-  const handleJumpToDateISO = useCallback((dateISO: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return;
-    const tz = detectDeviceTimezone();
-    const snap = getLocalClockSnapshot(new Date(), tz);
-    if (dateISO === snap.localDateISO) {
-      setSimulation({
-        enabled: false,
-        dateISO: snap.localDateISO,
-        timeHHMM: snap.localTimeDisplay,
-        ianaTimezone: tz,
-      });
-    } else {
-      setSimulation({
-        enabled: true,
-        dateISO,
-        timeHHMM: '07:30',
-        ianaTimezone: tz,
-      });
-    }
-  }, []);
+  const handleJumpToDateISO = useCallback(
+    (dateISO: string) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) return;
+      const tz = effectiveTimezone;
+      const snap = getLocalClockSnapshot(new Date(), tz);
+      if (dateISO === snap.localDateISO) {
+        setSimulation({
+          enabled: false,
+          dateISO: snap.localDateISO,
+          timeHHMM: snap.localTimeDisplay,
+          ianaTimezone: tz,
+        });
+      } else {
+        setSimulation({
+          enabled: true,
+          dateISO,
+          timeHHMM: '07:30',
+          ianaTimezone: tz,
+        });
+      }
+    },
+    [effectiveTimezone]
+  );
 
   const isDistractionFreeActive = distractionFree && activeRoute === 'LITURGY';
   const activeLogoUrl = normalizeBrandingLogoUrl(cms.branding?.logoUrl);
@@ -1319,6 +1326,7 @@ function VincentianShell() {
       <ThemeStudioDrawer />
       <BranchSelectorModal />
       <DailyNotificationModal />
+      <TimezoneSelectorModal />
       <SaintProfileModal
         saint={selectedSaint}
         onClose={handleCloseSaintModal}

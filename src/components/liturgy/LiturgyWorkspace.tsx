@@ -17,6 +17,7 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -98,7 +99,6 @@ import { useStudio } from '../../context/StudioContext';
 import { resolveLiturgicalDaySafe } from '../../engine/precedence-engine';
 import {
   buildInstantForLocalDateTime,
-  detectDeviceTimezone,
   getLocalClockSnapshot,
   isValidLocalDateISO,
   LITURGICAL_HOUR_TIME_HINTS,
@@ -288,11 +288,13 @@ export function LiturgyWorkspace({
     setDayLiturgicalColor,
     setBranchModalOpen,
     setNotificationModalOpen,
+    setTimezoneModalOpen,
     notificationSchedule,
+    effectiveTimezone: studioEffectiveTimezone,
+    isAutoTimezone,
   } = useStudio();
 
   const [nowInstant, setNowInstant] = useState<Date>(() => new Date());
-  const [deviceTz, setDeviceTz] = useState<string>(() => detectDeviceTimezone());
   const [heroImageFailed, setHeroImageFailed] = useState(false);
 
   const heroBranding = useMemo(
@@ -442,16 +444,31 @@ export function LiturgyWorkspace({
   simulationEnabledRef.current = simulation.enabled;
   const pinnedRouteHourRef = useRef<LiturgicalHourType | null>(routeLiturgyState?.hour ?? null);
   pinnedRouteHourRef.current = routeLiturgyState?.hour ?? null;
+  const studioTimezoneRef = useRef(studioEffectiveTimezone);
+  studioTimezoneRef.current = studioEffectiveTimezone;
+  const prevStudioTimezoneRef = useRef(studioEffectiveTimezone);
 
-  // Real-time local clock & automatic IANA timezone re-detection on travel / focus / tab return
+  // Instant sync of clock, liturgical date (including across midnight), and active hour when timezone changes
+  useEffect(() => {
+    if (prevStudioTimezoneRef.current === studioEffectiveTimezone) return;
+    prevStudioTimezoneRef.current = studioEffectiveTimezone;
+    const freshNow = new Date();
+    setNowInstant(freshNow);
+    const snap = getLocalClockSnapshot(freshNow, studioEffectiveTimezone);
+    lastLiveSlotRef.current = { dateISO: snap.localDateISO, hour: snap.detectedHour };
+    if (!simulationEnabledRef.current) {
+      setManualHourOverride(null);
+    }
+  }, [studioEffectiveTimezone]);
+
+  // Real-time local clock & liturgical hour boundary detection on focus / tab return / 20s tick
   useEffect(() => {
     const syncClock = (isTabReturn = false) => {
       const freshNow = new Date();
-      const freshTz = detectDeviceTimezone();
+      const activeTz = studioTimezoneRef.current;
       setNowInstant(freshNow);
-      setDeviceTz(freshTz);
 
-      const snap = getLocalClockSnapshot(freshNow, freshTz);
+      const snap = getLocalClockSnapshot(freshNow, activeTz);
       const prev = lastLiveSlotRef.current;
       const slotCrossed =
         prev !== null && (prev.dateISO !== snap.localDateISO || prev.hour !== snap.detectedHour);
@@ -490,7 +507,7 @@ export function LiturgyWorkspace({
     };
   }, []);
 
-  const effectiveTimezone = simulation.enabled ? simulation.ianaTimezone : deviceTz;
+  const effectiveTimezone = simulation.enabled ? simulation.ianaTimezone : studioEffectiveTimezone;
   const simulationDateInvalid =
     simulation.enabled && !isValidLocalDateISO(simulation.dateISO);
 
@@ -578,7 +595,6 @@ export function LiturgyWorkspace({
     }
     if (!routeLiturgyState.hour) {
       setNowInstant(new Date());
-      setDeviceTz(detectDeviceTimezone());
     }
   }, [routeLiturgyState]);
 
@@ -861,7 +877,7 @@ export function LiturgyWorkspace({
     onJumpToDateISO(nextISO);
     let targetHour: LiturgicalHourType | null = null;
     if (activeSubModule === 'HOURS') {
-      const tz = detectDeviceTimezone();
+      const tz = studioEffectiveTimezone;
       const todaySnap = getLocalClockSnapshot(new Date(), tz);
       if (nextISO === todaySnap.localDateISO) {
         const { day: liveToday } = resolveLiturgicalDaySafe({
@@ -916,9 +932,9 @@ export function LiturgyWorkspace({
 
   const handleJumpToTodayLive = () => {
     const freshNow = new Date();
-    const freshTz = detectDeviceTimezone();
     setNowInstant(freshNow);
-    setDeviceTz(freshTz);
+    const snap = getLocalClockSnapshot(freshNow, studioEffectiveTimezone);
+    lastLiveSlotRef.current = { dateISO: snap.localDateISO, hour: snap.detectedHour };
     setActiveSubModule('HOURS');
     setManualHourOverride(null);
     onResetSimulation();
@@ -2327,13 +2343,58 @@ export function LiturgyWorkspace({
                     {uiLabel(lang, 'todayLabel')}
                   </button>
                 </div>
-                <span className="inline-flex items-center gap-1.5 tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                  <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  <span>{resolvedDay.localTimeDisplay}</span>
-                  <span>·</span>
+                <button
+                  type="button"
+                  data-testid="timezone-selector-btn"
+                  aria-haspopup="dialog"
+                  aria-label={uiLabel(lang, 'tzSelectAria')}
+                  title={uiLabel(lang, 'tzButtonTooltip')}
+                  onClick={() => setTimezoneModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs sm:text-sm tabular-nums transition-colors hover:opacity-85 min-h-[34px] cursor-pointer"
+                  style={{
+                    borderColor:
+                      !simulation.enabled && !isAutoTimezone
+                        ? 'var(--v-accent)'
+                        : 'var(--v-border)',
+                    backgroundColor:
+                      !simulation.enabled && !isAutoTimezone
+                        ? 'var(--v-accent-soft)'
+                        : 'var(--v-bg-secondary)',
+                    color:
+                      !simulation.enabled && !isAutoTimezone
+                        ? 'var(--v-accent)'
+                        : 'var(--v-text-primary)',
+                  }}
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="font-semibold">{resolvedDay.localTimeDisplay}</span>
+                  <span style={{ color: 'var(--v-text-muted)' }}>·</span>
                   <Globe2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{resolvedDay.ianaTimezone}</span>
-                </span>
+                  <span className="truncate max-w-[140px] sm:max-w-[200px]">
+                    {resolvedDay.ianaTimezone}
+                  </span>
+                  {!simulation.enabled && (
+                    <span
+                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none whitespace-nowrap"
+                      style={{
+                        backgroundColor: isAutoTimezone
+                          ? 'var(--v-bg-elevated)'
+                          : 'var(--v-accent)',
+                        color: isAutoTimezone
+                          ? 'var(--v-text-muted)'
+                          : 'var(--v-accent-contrast)',
+                      }}
+                    >
+                      {isAutoTimezone
+                        ? uiLabel(lang, 'tzBadgeAuto')
+                        : uiLabel(lang, 'tzBadgeManual')}
+                    </span>
+                  )}
+                  <ChevronDown
+                    className="w-3.5 h-3.5 shrink-0 opacity-75"
+                    aria-hidden="true"
+                  />
+                </button>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

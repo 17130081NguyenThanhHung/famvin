@@ -1,10 +1,13 @@
 import { addDaysUTC, parseISODateUTC, toISODateUTC } from '../engine/easter-calendar';
 import {
   buildInstantForLocalDateTime,
-  detectDeviceTimezone,
   getLocalClockSnapshot,
 } from '../engine/timezone-clock';
 import { DEFAULT_LOGO_URL } from './branding';
+import {
+  loadTimezonePreference,
+  resolveEffectiveTimezone,
+} from './timezone-preference';
 
 export type NotificationTargetKind = 'MORNING_PRAYER' | 'MASS_READINGS';
 export type NotificationMode = 'MORNING_PRAYER' | 'MASS_READINGS' | 'BOTH';
@@ -44,8 +47,12 @@ export const NOTIFICATION_STORAGE_KEY = 'vincentian_daily_notifications_v1';
 export const CM_LOGO_ICON_PATH = DEFAULT_LOGO_URL;
 const DUE_WINDOW_MINUTES = 15;
 
+function getDefaultNotificationTimezone(): string {
+  return resolveEffectiveTimezone(loadTimezonePreference()).timeZone;
+}
+
 export function createDefaultNotificationSchedule(
-  timezone = detectDeviceTimezone()
+  timezone = getDefaultNotificationTimezone()
 ): DailyNotificationSchedule {
   return {
     enabled: false,
@@ -144,7 +151,7 @@ export function getNextScheduledOccurrence(
         now,
         entry.target,
         entry.timeHHMM,
-        schedule.timezone || detectDeviceTimezone(),
+        schedule.timezone || getDefaultNotificationTimezone(),
         schedule.lastSentKeys
       )
     )
@@ -167,7 +174,7 @@ export function getDueReminders(
   const entries = getActiveScheduleEntries(schedule);
   if (entries.length === 0) return [];
 
-  const tz = schedule.timezone || detectDeviceTimezone();
+  const tz = schedule.timezone || getDefaultNotificationTimezone();
   const snap = getLocalClockSnapshot(now, tz);
   const todayISO = snap.localDateISO;
   const due: ScheduledOccurrence[] = [];

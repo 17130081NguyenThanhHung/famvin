@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Bell, BellOff, BellRing, BookOpen, Check, Clock, Send, Sparkles, X } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { uiLabel } from '../../lib/i18n';
-import { detectDeviceTimezone } from '../../engine/timezone-clock';
 import {
   formatReminderCountdown,
   getNextScheduledOccurrence,
@@ -20,7 +19,7 @@ import {
 const QUICK_TIMES = ['05:30', '06:00', '06:30', '07:00', '08:00'];
 
 export function DailyNotificationModal() {
-  const { prefs, isNotificationModalOpen, setNotificationModalOpen } = useStudio();
+  const { prefs, isNotificationModalOpen, setNotificationModalOpen, effectiveTimezone } = useStudio();
   const lang = prefs.primaryLanguage;
 
   const [draft, setDraft] = useState<DailyNotificationSchedule>(() =>
@@ -76,7 +75,7 @@ export function DailyNotificationModal() {
 
     const updated: DailyNotificationSchedule = {
       ...draft,
-      timezone: detectDeviceTimezone(),
+      timezone: effectiveTimezone,
     };
     dailyPushNotificationService.updateSchedule(updated);
     setNotificationModalOpen(false);
@@ -223,7 +222,7 @@ export function DailyNotificationModal() {
               <div>
                 <div className="font-semibold">{uiLabel(lang, 'notifEnableLabel')}</div>
                 <div className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
-                  {draft.timezone || detectDeviceTimezone()}
+                  {draft.timezone || effectiveTimezone}
                 </div>
               </div>
             </div>

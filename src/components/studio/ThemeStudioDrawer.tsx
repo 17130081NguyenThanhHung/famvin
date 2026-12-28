@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCircle2,
   Columns2,
+  Globe2,
   Languages,
   Moon,
   RefreshCw,
@@ -17,6 +18,10 @@ import {
 import { useStudio } from '../../context/StudioContext';
 import { useAppData } from '../../context/AppDataContext';
 import { getLiturgicalColorLabel, uiLabel } from '../../lib/i18n';
+import {
+  formatTimezoneOffsetLabel,
+  getTimezoneDisplayLabel,
+} from '../../services/timezone-preference';
 import {
   MAX_PRAYER_FONT_SIZE_PX,
   MIN_PRAYER_FONT_SIZE_PX,
@@ -58,8 +63,12 @@ export function ThemeStudioDrawer() {
     isStudioDrawerOpen,
     setStudioDrawerOpen,
     setNotificationModalOpen,
+    setTimezoneModalOpen,
     notificationSchedule,
     dayLiturgicalColor,
+    effectiveTimezone,
+    isAutoTimezone,
+    resetTimezoneToAuto,
   } = useStudio();
   const {
     cms,
@@ -490,7 +499,85 @@ export function ThemeStudioDrawer() {
             )}
           </section>
 
-          {/* 6. Daily Push Notifications */}
+          {/* 6. Liturgical Timezone */}
+          <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-semibold flex items-center gap-2">
+                <Globe2 className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                <span>{uiLabel(lang, 'tzStudioSection')}</span>
+              </h3>
+              <span
+                className="px-2 py-0.5 rounded text-[11px] font-semibold"
+                style={{
+                  backgroundColor: isAutoTimezone
+                    ? 'var(--v-bg-secondary)'
+                    : 'var(--v-accent-soft)',
+                  color: isAutoTimezone ? 'var(--v-text-muted)' : 'var(--v-accent)',
+                }}
+              >
+                {isAutoTimezone
+                  ? uiLabel(lang, 'tzBadgeAuto')
+                  : uiLabel(lang, 'tzBadgeManual')}
+              </span>
+            </div>
+            <div
+              className="rounded-xl border p-3.5 space-y-3"
+              style={{
+                borderColor: !isAutoTimezone ? 'var(--v-accent)' : 'var(--v-border)',
+                backgroundColor: !isAutoTimezone
+                  ? 'var(--v-accent-soft)'
+                  : 'var(--v-bg-secondary)',
+              }}
+            >
+              <div className="space-y-0.5 min-w-0">
+                <div className="text-xs font-semibold truncate">
+                  {getTimezoneDisplayLabel(effectiveTimezone, lang)}
+                </div>
+                <div
+                  className="text-[11px] font-mono tabular-nums truncate"
+                  style={{ color: 'var(--v-text-muted)' }}
+                >
+                  {effectiveTimezone} · {formatTimezoneOffsetLabel(effectiveTimezone)}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="drawer-open-timezone-btn"
+                  onClick={() => {
+                    setStudioDrawerOpen(false);
+                    setTimezoneModalOpen(true);
+                  }}
+                  className="px-3 py-2 rounded-lg border text-xs font-semibold whitespace-nowrap min-h-[36px] cursor-pointer"
+                  style={{
+                    borderColor: 'var(--v-accent)',
+                    backgroundColor: 'var(--v-bg-elevated)',
+                    color: 'var(--v-accent)',
+                  }}
+                >
+                  {uiLabel(lang, 'tzStudioChangeBtn')}
+                </button>
+                {!isAutoTimezone && (
+                  <button
+                    type="button"
+                    data-testid="drawer-reset-timezone-btn"
+                    onClick={resetTimezoneToAuto}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium whitespace-nowrap min-h-[36px] cursor-pointer"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-elevated)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{uiLabel(lang, 'tzResetAutoBtn')}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* 7. Daily Push Notifications */}
           <section className="space-y-3 pt-4 border-t" style={{ borderColor: 'var(--v-border)' }}>
             <h3 className="font-semibold flex items-center gap-2">
               <BellRing className="w-4 h-4" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />

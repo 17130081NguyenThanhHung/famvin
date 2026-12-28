@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { LiturgicalColor, StudioPreferences } from '../types/liturgy';
 import { useAppData } from './AppDataContext';
 import type { DailyNotificationSchedule } from '../services/daily-notification-scheduler';
@@ -26,6 +26,14 @@ import {
   VISIBLE_VINCENTIAN_BRANCH_CODES,
   resolveEffectiveBranchCode,
 } from '../services/data-schema-version';
+import { detectDeviceTimezone } from '../engine/timezone-clock';
+import {
+  loadTimezonePreference,
+  resetTimezonePreference,
+  resolveEffectiveTimezone,
+  saveTimezonePreference,
+  type TimezonePreference,
+} from '../services/timezone-preference';
 
 interface PersistedStudioPrefs extends StudioPreferences {
   branchSchemaVersion?: string;
@@ -150,7 +158,16 @@ interface StudioContextValue {
   setBranchModalOpen: (open: boolean) => void;
   isNotificationModalOpen: boolean;
   setNotificationModalOpen: (open: boolean) => void;
+  isTimezoneModalOpen: boolean;
+  setTimezoneModalOpen: (open: boolean) => void;
   notificationSchedule: DailyNotificationSchedule;
+  timezonePref: TimezonePreference;
+  deviceTimezone: string;
+  effectiveTimezone: string;
+  isAutoTimezone: boolean;
+  setTimezonePref: (pref: TimezonePreference) => void;
+  selectManualTimezone: (tz: string) => void;
+  resetTimezoneToAuto: () => void;
 }
 
 const StudioContext = createContext<StudioContextValue | null>(null);
@@ -211,6 +228,11 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const [isStudioDrawerOpen, setStudioDrawerOpen] = useState(false);
   const [isBranchModalOpen, setBranchModalOpen] = useState(false);
   const [isNotificationModalOpen, setNotificationModalOpen] = useState(false);
+  const [isTimezoneModalOpen, setTimezoneModalOpen] = useState(false);
+  const [timezonePref, setTimezonePrefState] = useState<TimezonePreference>(() =>
+    loadTimezonePreference()
+  );
+  const [deviceTimezone, setDeviceTimezone] = useState<string>(() => detectDeviceTimezone());
   const [notificationSchedule, setNotificationSchedule] = useState<DailyNotificationSchedule>(() =>
     dailyPushNotificationService.getSchedule()
   );
@@ -220,6 +242,51 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       setNotificationSchedule(next);
     });
   }, []);
+
+  // Refresh detected device timezone on focus, tab visibility return, and every 20s
+  useEffect(() => {
+    const refreshDeviceTimezone = () => {
+      const detected = detectDeviceTimezone();
+      setDeviceTimezone((prev) => (prev === detected ? prev : detected));
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshDeviceTimezone();
+      }
+    };
+
+    refreshDeviceTimezone();
+    const interval = window.setInterval(refreshDeviceTimezone, 20000);
+    window.addEventListener('focus', refreshDeviceTimezone);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refreshDeviceTimezone);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, []);
+
+  const setTimezonePref = useCallback((pref: TimezonePreference) => {
+    const saved = saveTimezonePreference(pref);
+    setTimezonePrefState(saved);
+  }, []);
+
+  const selectManualTimezone = useCallback((tz: string) => {
+    const saved = saveTimezonePreference({ mode: 'manual', timeZone: tz });
+    setTimezonePrefState(saved);
+  }, []);
+
+  const resetTimezoneToAuto = useCallback(() => {
+    const reset = resetTimezonePreference();
+    setTimezonePrefState(reset);
+    setDeviceTimezone(detectDeviceTimezone());
+  }, []);
+
+  const resolvedTimezone = useMemo(
+    () => resolveEffectiveTimezone(timezonePref, deviceTimezone),
+    [timezonePref, deviceTimezone]
+  );
 
   const updatePrefs = (patch: Partial<StudioPreferences>) => {
     setPrefs((prev) => {
@@ -323,7 +390,16 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       setBranchModalOpen,
       isNotificationModalOpen,
       setNotificationModalOpen,
+      isTimezoneModalOpen,
+      setTimezoneModalOpen,
       notificationSchedule,
+      timezonePref,
+      deviceTimezone: resolvedTimezone.deviceTimeZone,
+      effectiveTimezone: resolvedTimezone.timeZone,
+      isAutoTimezone: resolvedTimezone.isAuto,
+      setTimezonePref,
+      selectManualTimezone,
+      resetTimezoneToAuto,
     }),
     [
       prefs,
@@ -333,7 +409,15 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       isStudioDrawerOpen,
       isBranchModalOpen,
       isNotificationModalOpen,
+      isTimezoneModalOpen,
       notificationSchedule,
+      timezonePref,
+      resolvedTimezone.deviceTimeZone,
+      resolvedTimezone.timeZone,
+      resolvedTimezone.isAuto,
+      setTimezonePref,
+      selectManualTimezone,
+      resetTimezoneToAuto,
     ]
   );
 

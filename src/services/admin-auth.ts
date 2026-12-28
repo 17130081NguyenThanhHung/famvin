@@ -10,6 +10,7 @@ export type AdminTabId =
   | 'PRAYER_EDITOR'
   | 'BRANCHES_RULES'
   | 'HERITAGE_CRUD'
+  | 'CHURCH_SAINT_BIOS'
   | 'TRANSLATOR'
   | 'SIMULATOR'
   | 'SYSTEM_CLOUD'
@@ -381,16 +382,30 @@ export function getVisibleAdminTabs(access: AdminAccessState): AdminTabId[] {
         'PRAYER_EDITOR',
         'BRANCHES_RULES',
         'HERITAGE_CRUD',
+        'CHURCH_SAINT_BIOS',
         'TRANSLATOR',
         'SIMULATOR',
         'SYSTEM_CLOUD',
       ];
       break;
     case 'LITURGY_EDITOR':
-      tabs = ['ANALYTICS', 'LITURGY_EDITOR', 'PRAYER_EDITOR', 'BRANCHES_RULES', 'SIMULATOR'];
+      tabs = [
+        'ANALYTICS',
+        'LITURGY_EDITOR',
+        'PRAYER_EDITOR',
+        'BRANCHES_RULES',
+        'CHURCH_SAINT_BIOS',
+        'SIMULATOR',
+      ];
       break;
     case 'HERITAGE_EDITOR':
-      tabs = ['ANALYTICS', 'PRAYER_EDITOR', 'HERITAGE_CRUD', 'SIMULATOR'];
+      tabs = [
+        'ANALYTICS',
+        'PRAYER_EDITOR',
+        'HERITAGE_CRUD',
+        'CHURCH_SAINT_BIOS',
+        'SIMULATOR',
+      ];
       break;
     case 'TRANSLATOR':
       tabs = ['ANALYTICS', 'TRANSLATOR', 'SIMULATOR'];

@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
   CheckCircle2,
   Clock,
+  CloudDownload,
   CloudUpload,
   Database,
   Download,
@@ -80,6 +82,7 @@ import {
   uiLabel,
 } from '../../lib/i18n';
 import { AdminSaintsEditor } from './AdminSaintsEditor';
+import { AdminChurchSaintBiosEditor } from './AdminChurchSaintBiosEditor';
 import { AdminSuperiorsEditor } from './AdminSuperiorsEditor';
 import {
   ADMIN_ROLE_LABELS,
@@ -94,6 +97,7 @@ import { AdminVincentianFeastEditor } from './AdminVincentianFeastEditor';
 import { LiturgicalVisualEditor } from './LiturgicalVisualEditor';
 import { SlotBasedLiturgyEditor } from './SlotBasedLiturgyEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
+import { CloudPublishConflictModal } from './CloudPublishConflictModal';
 import type { DeletableCollectionKey } from '../../services/cms-persistence';
 import { AdminKeywordSearchInput } from './AdminKeywordSearchInput';
 import {
@@ -232,13 +236,20 @@ export function AdminCmsWorkspace({
     adminAccess,
     unsavedChangesCount,
     isPublishing,
+    isPullingFromCloud,
     lastPublishedAtIso,
+    lastPrePublishBackupAtIso,
+    pendingPublishConflict,
     publishToast,
     dismissPublishToast,
     cloudSyncStatus,
     cloudSyncMessage,
     logoutAdmin,
     publishCmsToCloud,
+    pullCmsFromCloud,
+    resolvePublishConflictWithPull,
+    resolvePublishConflictWithOverwrite,
+    dismissPublishConflict,
     localAnalyticsMap,
     cloudAnalyticsRecords,
     globalAnalyticsBundle,
@@ -256,6 +267,10 @@ export function AdminCmsWorkspace({
   const publishedTimeHHmm = useMemo(
     () => formatPublishedTimeHHmm(lastPublishedAtIso),
     [lastPublishedAtIso]
+  );
+  const prePublishBackupTimeHHmm = useMemo(
+    () => formatPublishedTimeHHmm(lastPrePublishBackupAtIso),
+    [lastPrePublishBackupAtIso]
   );
 
   // Auto-dismiss green success toast after 6 seconds; keep red error toasts until user dismisses
@@ -1001,6 +1016,7 @@ export function AdminCmsWorkspace({
     { id: 'PRAYER_EDITOR', label: bi('Quản trị Kinh Nguyện', 'Prayers Treasury'), icon: <HeartHandshake className="w-4 h-4" /> },
     { id: 'BRANCHES_RULES', label: uiLabel(lang, 'adminTabBranches'), icon: <Sparkles className="w-4 h-4" /> },
     { id: 'HERITAGE_CRUD', label: uiLabel(lang, 'adminTabHeritage'), icon: <Database className="w-4 h-4" /> },
+    { id: 'CHURCH_SAINT_BIOS', label: bi('Tiểu sử Lịch Chung', 'General Calendar Bios'), icon: <BookOpen className="w-4 h-4" /> },
     { id: 'TRANSLATOR', label: uiLabel(lang, 'adminTabTranslator'), icon: <Languages className="w-4 h-4" /> },
     { id: 'SIMULATOR', label: uiLabel(lang, 'adminTabSimulator'), icon: <SlidersHorizontal className="w-4 h-4" /> },
     { id: 'SYSTEM_CLOUD', label: uiLabel(lang, 'adminTabSystem'), icon: <CloudUpload className="w-4 h-4" /> },
@@ -1053,12 +1069,40 @@ export function AdminCmsWorkspace({
           </div>
 
           <div className="flex flex-col items-stretch sm:items-end gap-1.5">
-            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
+              <button
+                type="button"
+                data-testid="admin-pull-cloud-btn"
+                onClick={() =>
+                  void pullCmsFromCloud({
+                    branchCode: prefs.branchCode,
+                    languageCode: prefs.primaryLanguage,
+                  })
+                }
+                disabled={isPullingFromCloud || isPublishing || cloudSyncStatus === 'syncing'}
+                className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[44px] disabled:opacity-60 whitespace-nowrap transition-opacity hover:opacity-85"
+                style={{
+                  borderColor: 'var(--v-accent)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  color: 'var(--v-accent)',
+                }}
+              >
+                {isPullingFromCloud ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CloudDownload className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {isPullingFromCloud
+                    ? bi('Đang tải dữ liệu...', 'Pulling from Cloud...')
+                    : bi('Tải dữ liệu', 'Pull from Cloud')}
+                </span>
+              </button>
               <button
                 type="button"
                 data-testid="admin-publish-cloud-btn"
                 onClick={() => void publishCmsToCloud()}
-                disabled={isPublishing || cloudSyncStatus === 'syncing'}
+                disabled={isPublishing || isPullingFromCloud || cloudSyncStatus === 'syncing'}
                 className="inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold min-h-[44px] disabled:opacity-60 whitespace-nowrap transition-opacity"
                 style={{
                   backgroundColor: 'var(--v-accent)',
@@ -1078,6 +1122,21 @@ export function AdminCmsWorkspace({
               </button>
               <button
                 type="button"
+                data-testid="admin-quick-backup-btn"
+                onClick={handleDownloadJsonBackup}
+                title={bi('Tải xuống bản sao lưu JSON toàn bộ dữ liệu CMS hiện tại', 'Download a JSON backup of the current CMS state')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[44px] transition-opacity hover:opacity-85 whitespace-nowrap"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  color: 'var(--v-text-primary)',
+                }}
+              >
+                <Download className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{bi('Sao lưu JSON', 'JSON Backup')}</span>
+              </button>
+              <button
+                type="button"
                 data-testid="admin-logout-btn"
                 onClick={() => void handleAdminLogout()}
                 className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[44px] transition-opacity hover:opacity-85 whitespace-nowrap"
@@ -1091,16 +1150,35 @@ export function AdminCmsWorkspace({
                 <span>{uiLabel(lang, 'adminLogout')}</span>
               </button>
             </div>
-            {publishedTimeHHmm && (
-              <div
-                data-testid="admin-last-published-time"
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium"
-                style={{ color: 'var(--v-text-muted)' }}
-              >
-                <Clock className="w-3.5 h-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-                <span>
-                  {bi(`Đã xuất bản lúc ${publishedTimeHHmm}`, `Published at ${publishedTimeHHmm}`)}
-                </span>
+            {(publishedTimeHHmm || prePublishBackupTimeHHmm) && (
+              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                {publishedTimeHHmm && (
+                  <div
+                    data-testid="admin-last-published-time"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    <Clock className="w-3.5 h-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                    <span>
+                      {bi(`Đã xuất bản lúc ${publishedTimeHHmm}`, `Published at ${publishedTimeHHmm}`)}
+                    </span>
+                  </div>
+                )}
+                {prePublishBackupTimeHHmm && (
+                  <div
+                    data-testid="admin-last-backup-time"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                    <span>
+                      {bi(
+                        `Sao lưu cục bộ tự động lúc ${prePublishBackupTimeHHmm}`,
+                        `Auto local backup at ${prePublishBackupTimeHHmm}`
+                      )}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1951,6 +2029,11 @@ export function AdminCmsWorkspace({
       {/* TAB 3B: SPLIT-SCREEN VINCENTIAN PRAYERS TREASURY MANAGER */}
       {adminAccess.canEditCms && safeActiveTab === 'PRAYER_EDITOR' && (
         <LiturgicalVisualEditor mode="PRAYERS" lang={lang} onNotify={showToast} />
+      )}
+
+      {/* TAB 4B: GENERAL CALENDAR SAINT BIOGRAPHIES (`church_saint_bios`) */}
+      {adminAccess.canEditCms && safeActiveTab === 'CHURCH_SAINT_BIOS' && (
+        <AdminChurchSaintBiosEditor lang={lang} onNotify={showToast} />
       )}
 
       {/* TAB 4: HERITAGE CRUD */}
@@ -2939,6 +3022,17 @@ export function AdminCmsWorkspace({
           </div>
         </div>
       )}
+
+      <CloudPublishConflictModal
+        conflict={pendingPublishConflict}
+        lang={lang}
+        isPulling={isPullingFromCloud}
+        isPublishing={isPublishing}
+        onPullFromCloud={() => void resolvePublishConflictWithPull()}
+        onOverwriteCloud={() => void resolvePublishConflictWithOverwrite()}
+        onDownloadBackup={handleDownloadJsonBackup}
+        onClose={dismissPublishConflict}
+      />
     </div>
   );
 }

@@ -1,6 +1,11 @@
 import Dexie, { type Table } from 'dexie';
 import type { ResolvedLiturgicalDay } from '../types/liturgy';
 import type { ReadingBookmarkRecord } from '../types/heritage';
+import {
+  buildSortedChurchSaintBioMap,
+  sanitizeChurchSaintBioDoc,
+  type ChurchSaintBioRecord,
+} from '../services/church-saint-bios';
 
 export interface CachedLiturgicalDayRecord {
   cacheKey: string; // `${branchCode}__${languageCode}__${dateISO}`
@@ -30,6 +35,7 @@ class VincentianOfflineDB extends Dexie {
   readingBookmarks!: Table<ReadingBookmarkRecord, string>;
   cmsSnapshots!: Table<LocalCmsSnapshotRecord, string>;
   editorDrafts!: Table<EditorDraftRecord, string>;
+  churchSaintBios!: Table<ChurchSaintBioRecord, string>;
 
   constructor() {
     super('vincentian_liturgy_offline_v1');
@@ -48,6 +54,13 @@ class VincentianOfflineDB extends Dexie {
       readingBookmarks: 'id, bookId, chapterId, updatedAt',
       cmsSnapshots: 'bundleKey, savedAt',
       editorDrafts: 'draftKey, updatedAt',
+    });
+    this.version(4).stores({
+      liturgyCache: 'cacheKey, [branchCode+languageCode], branchCode, languageCode, dateISO',
+      readingBookmarks: 'id, bookId, chapterId, updatedAt',
+      cmsSnapshots: 'bundleKey, savedAt',
+      editorDrafts: 'draftKey, updatedAt',
+      churchSaintBios: 'dateKey, rank',
     });
   }
 }
@@ -83,20 +96,170 @@ export async function clearSevenDayLiturgyCache(): Promise<void> {
   }
 }
 
+export const PRE_PUBLISH_BACKUP_PREFIX = 'pre_publish_backup_';
+export const MAX_PRE_PUBLISH_BACKUPS = 5;
+export const PRE_PUBLISH_BACKUP_LOCALSTORAGE_KEY = 'vincentian_pre_publish_backup_latest_v1';
+const MAX_LOCALSTORAGE_BACKUP_CHARS = 1_500_000;
+
+export interface PrePublishBackupResult {
+  ok: boolean;
+  bundleKey: string;
+  savedAt: string;
+  version: number;
+  storedIn: 'both' | 'indexeddb' | 'localstorage' | 'none';
+}
+
 export async function clearLocalCmsSnapshots(): Promise<void> {
   try {
-    await offlineDb.cmsSnapshots.clear();
+    // Preserve automatic pre_publish_backup_* safety snapshots when clearing live CMS cache
+    const allKeys = await offlineDb.cmsSnapshots.toCollection().primaryKeys();
+    const removableKeys = allKeys.filter(
+      (key) => typeof key === 'string' && !key.startsWith(PRE_PUBLISH_BACKUP_PREFIX)
+    );
+    if (removableKeys.length > 0) {
+      await offlineDb.cmsSnapshots.bulkDelete(removableKeys);
+    }
   } catch {
     // ignore
   }
 }
 
 /**
- * Clears cached liturgical days and CMS snapshots from IndexedDB while
- * preserving personal user bookmarks and any in-progress Admin drafts.
+ * Clears cached liturgical days and live CMS snapshots from IndexedDB while
+ * preserving personal user bookmarks, automatic pre-publish backups, and Admin drafts.
  */
 export async function clearLocalLiturgicalCaches(): Promise<void> {
   await Promise.all([clearSevenDayLiturgyCache(), clearLocalCmsSnapshots()]);
+}
+
+export function buildPrePublishBackupKey(now: Date = new Date()): string {
+  const isoSafe = now.toISOString().replace(/[:.]/g, '-');
+  return `${PRE_PUBLISH_BACKUP_PREFIX}${isoSafe}`;
+}
+
+/**
+ * Automatically saves a timestamped local backup into IndexedDB (`offlineDb.cmsSnapshots`
+ * with `pre_publish_backup_...` prefix, keeping the most recent `MAX_PRE_PUBLISH_BACKUPS`
+ * entries) with a safe `localStorage` fallback so Admin never loses state before publishing.
+ */
+export async function savePrePublishLocalBackup(
+  payload: unknown,
+  version: number,
+  dataSchemaVersion?: string,
+  options?: {
+    now?: Date;
+    maxBackups?: number;
+    storage?: Pick<Storage, 'setItem'> | null;
+  }
+): Promise<PrePublishBackupResult> {
+  const now = options?.now ?? new Date();
+  const savedAt = now.toISOString();
+  const bundleKey = buildPrePublishBackupKey(now);
+  const maxBackups = Math.max(1, options?.maxBackups ?? MAX_PRE_PUBLISH_BACKUPS);
+
+  let savedToIdb = false;
+  try {
+    await offlineDb.cmsSnapshots.put({
+      bundleKey,
+      version,
+      dataSchemaVersion,
+      payload,
+      savedAt,
+    });
+    savedToIdb = true;
+
+    // Rotate pre_publish_backup_* ring buffer in IndexedDB
+    const allSnapshots = await offlineDb.cmsSnapshots.toArray();
+    const backups = allSnapshots
+      .filter((rec) => typeof rec.bundleKey === 'string' && rec.bundleKey.startsWith(PRE_PUBLISH_BACKUP_PREFIX))
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt) || b.bundleKey.localeCompare(a.bundleKey));
+    if (backups.length > maxBackups) {
+      const toPrune = backups.slice(maxBackups).map((rec) => rec.bundleKey);
+      await offlineDb.cmsSnapshots.bulkDelete(toPrune);
+    }
+  } catch {
+    savedToIdb = false;
+  }
+
+  let savedToLocalStorage = false;
+  const targetStorage =
+    options?.storage !== undefined
+      ? options.storage
+      : typeof window !== 'undefined'
+        ? window.localStorage
+        : null;
+  if (targetStorage) {
+    try {
+      const fullSerialized = JSON.stringify({
+        bundleKey,
+        version,
+        dataSchemaVersion,
+        savedAt,
+        payload,
+      });
+      if (fullSerialized.length <= MAX_LOCALSTORAGE_BACKUP_CHARS) {
+        targetStorage.setItem(PRE_PUBLISH_BACKUP_LOCALSTORAGE_KEY, fullSerialized);
+        savedToLocalStorage = true;
+      } else {
+        targetStorage.setItem(
+          PRE_PUBLISH_BACKUP_LOCALSTORAGE_KEY,
+          JSON.stringify({
+            bundleKey,
+            version,
+            dataSchemaVersion,
+            savedAt,
+            storedInIndexedDb: savedToIdb,
+            truncatedForQuota: true,
+          })
+        );
+        savedToLocalStorage = true;
+      }
+    } catch {
+      try {
+        targetStorage.setItem(
+          PRE_PUBLISH_BACKUP_LOCALSTORAGE_KEY,
+          JSON.stringify({
+            bundleKey,
+            version,
+            dataSchemaVersion,
+            savedAt,
+            storedInIndexedDb: savedToIdb,
+            quotaFallback: true,
+          })
+        );
+      } catch {
+        // Ignore private mode / quota errors
+      }
+    }
+  }
+
+  const storedIn: PrePublishBackupResult['storedIn'] =
+    savedToIdb && savedToLocalStorage
+      ? 'both'
+      : savedToIdb
+        ? 'indexeddb'
+        : savedToLocalStorage
+          ? 'localstorage'
+          : 'none';
+
+  return {
+    ok: savedToIdb || savedToLocalStorage,
+    bundleKey,
+    savedAt,
+    version,
+    storedIn,
+  };
+}
+
+export async function listPrePublishLocalBackups(): Promise<LocalCmsSnapshotRecord[]> {
+  try {
+    const allSnapshots = await offlineDb.cmsSnapshots.toArray();
+    return allSnapshots
+      .filter((rec) => typeof rec.bundleKey === 'string' && rec.bundleKey.startsWith(PRE_PUBLISH_BACKUP_PREFIX))
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt) || b.bundleKey.localeCompare(a.bundleKey));
+  } catch {
+    return [];
+  }
 }
 
 export async function upsertLocalBookmark(record: ReadingBookmarkRecord): Promise<void> {
@@ -194,6 +357,56 @@ export async function loadEditorDraft<T>(
 export async function deleteEditorDraft(draftKey: string): Promise<void> {
   try {
     await offlineDb.editorDrafts.delete(draftKey);
+  } catch {
+    // ignore
+  }
+}
+
+export async function loadChurchSaintBiosFromIndexedDb(): Promise<
+  Record<string, ChurchSaintBioRecord>
+> {
+  try {
+    const rows = await offlineDb.churchSaintBios.toArray();
+    const valid: ChurchSaintBioRecord[] = [];
+    for (const row of rows) {
+      const sanitized = sanitizeChurchSaintBioDoc(row, row?.dateKey);
+      if (sanitized) valid.push(sanitized);
+    }
+    return buildSortedChurchSaintBioMap(valid);
+  } catch {
+    return {};
+  }
+}
+
+export async function saveChurchSaintBiosToIndexedDb(
+  map: Record<string, ChurchSaintBioRecord>
+): Promise<void> {
+  try {
+    const records = Object.values(buildSortedChurchSaintBioMap(Object.values(map)));
+    await offlineDb.transaction('rw', offlineDb.churchSaintBios, async () => {
+      await offlineDb.churchSaintBios.clear();
+      if (records.length > 0) {
+        await offlineDb.churchSaintBios.bulkPut(records);
+      }
+    });
+  } catch {
+    // Ignore IndexedDB quota / restricted sandbox errors
+  }
+}
+
+export async function upsertChurchSaintBioInIndexedDb(
+  record: ChurchSaintBioRecord
+): Promise<void> {
+  try {
+    await offlineDb.churchSaintBios.put(record);
+  } catch {
+    // ignore
+  }
+}
+
+export async function deleteChurchSaintBioFromIndexedDb(dateKey: string): Promise<void> {
+  try {
+    await offlineDb.churchSaintBios.delete(dateKey);
   } catch {
     // ignore
   }

@@ -41,7 +41,10 @@ import type {
 } from '../types/heritage';
 import {
   auth,
+  deleteChurchSaintBioFromCloud,
   fetchChunkedCmsFromServer,
+  fetchChurchSaintBiosFromCloud,
+  fetchCloudManifestMetadata,
   fetchCmsBundleFromServer,
   fetchGlobalAnalyticsBundle,
   fetchRecentDailyAnalytics,
@@ -50,6 +53,7 @@ import {
   publishChunkedCmsToFirestore,
   recordGlobalVisitorSessionToCloud,
   resolveAndAutoLinkAdminRole,
+  saveChurchSaintBioToCloud,
   sendPresenceHeartbeatToCloud,
   signInWithGoogle,
   signOutAccount,
@@ -83,15 +87,45 @@ import {
   type LocalVisitorProfile,
 } from '../services/global-visitor-analytics';
 import {
-  clearLocalLiturgicalCaches,
+  clearSevenDayLiturgyCache,
   countCachedDays,
+  deleteChurchSaintBioFromIndexedDb,
   deleteLocalBookmark,
   getAllLocalBookmarks,
+  loadChurchSaintBiosFromIndexedDb,
   loadLocalCmsSnapshotRecord,
+  saveChurchSaintBiosToIndexedDb,
   saveLocalCmsSnapshot,
+  savePrePublishLocalBackup,
   saveSevenDayOfflinePack,
+  upsertChurchSaintBioInIndexedDb,
   upsertLocalBookmark,
 } from '../lib/offline-db';
+import {
+  buildSortedChurchSaintBioMap,
+  isPermissionDeniedError,
+  isValidMonthDayKey,
+  loadChurchSaintBiosFromLocalStorage,
+  saveChurchSaintBiosToLocalStorage,
+  syncChurchSaintBiosPreservingCache,
+  validateChurchSaintBioInput,
+  type ChurchSaintBioInput,
+  type ChurchSaintBioRecord,
+  type ChurchSaintBioRefreshResult,
+} from '../services/church-saint-bios';
+import {
+  detectCloudPublishConflict,
+  evaluateCrossDeviceAutoSync,
+  extractCmsCoreBaselineCounts,
+  FOREGROUND_SYNC_CHECK_COOLDOWN_MS,
+  formatPublishBlockerMessage,
+  loadCloudSyncCheckpoint,
+  saveCloudSyncCheckpoint,
+  validateCmsBeforePublish,
+  type CloudSyncCheckpoint,
+  type CmsCoreBaselineCounts,
+  type PublishConflictCheckResult,
+} from '../services/cms-publish-safety';
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import { addDaysUTC, parseISODateUTC, toISODateUTC } from '../engine/easter-calendar';
 import {
@@ -209,6 +243,15 @@ export interface CloudMutationResult {
   error?: string;
 }
 
+export interface ChurchSaintBioMutationResult {
+  ok: boolean;
+  cloudSynced: boolean;
+  permissionDenied?: boolean;
+  record?: ChurchSaintBioRecord;
+  warning?: string;
+  error?: string;
+}
+
 export interface PublishToastState {
   id: number;
   type: 'success' | 'error';
@@ -248,6 +291,7 @@ interface AppDataContextValue {
     branchCode?: string;
     languageCode?: string;
     silent?: boolean;
+    forceRefresh?: boolean;
   }) => Promise<UserDataSyncResult>;
   dismissUserSyncFeedback: () => void;
   applyPwaUpdate: () => Promise<void>;
@@ -261,14 +305,27 @@ interface AppDataContextValue {
   adminAccess: AdminAccessState;
   unsavedChangesCount: number;
   isPublishing: boolean;
+  isPullingFromCloud: boolean;
   lastPublishedAtIso: string | null;
+  lastSyncedCloudUpdatedAt: string | null;
+  lastSyncedCloudVersion: number | null;
+  lastSyncedDataVersion: string | null;
+  lastPrePublishBackupAtIso: string | null;
+  pendingPublishConflict: PublishConflictCheckResult | null;
   publishToast: PublishToastState | null;
   dismissPublishToast: () => void;
   cloudSyncStatus: 'idle' | 'syncing' | 'saved' | 'error';
   cloudSyncMessage: string | null;
   loginAdminGoogle: () => Promise<void>;
   logoutAdmin: () => Promise<void>;
-  publishCmsToCloud: () => Promise<void>;
+  publishCmsToCloud: (options?: { forceOverwrite?: boolean }) => Promise<void>;
+  pullCmsFromCloud: (opts?: {
+    branchCode?: string;
+    languageCode?: string;
+  }) => Promise<UserDataSyncResult>;
+  resolvePublishConflictWithPull: () => Promise<void>;
+  resolvePublishConflictWithOverwrite: () => Promise<void>;
+  dismissPublishConflict: () => void;
   // Admin Daily Activity & Global Community Analytics
   localAnalyticsMap: Record<string, DailyAnalyticsRecord>;
   cloudAnalyticsRecords: DailyAnalyticsRecord[];
@@ -277,6 +334,11 @@ interface AppDataContextValue {
   analyticsLoading: boolean;
   analyticsLastSyncedAt: string | null;
   refreshAnalytics: (options?: { force?: boolean }) => Promise<void>;
+  // General Roman Calendar Saint Biographies (`church_saint_bios` — 100% separate from `saints_records`)
+  churchSaintBios: Record<string, ChurchSaintBioRecord>;
+  saveChurchSaintBio: (record: ChurchSaintBioInput) => Promise<ChurchSaintBioMutationResult>;
+  deleteChurchSaintBio: (dateKey: string) => Promise<ChurchSaintBioMutationResult>;
+  refreshChurchSaintBios: (options?: { silent?: boolean }) => Promise<ChurchSaintBioRefreshResult>;
   // Translation lookup
   t: (key: string, lang: string) => string;
 }
@@ -297,13 +359,37 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [roleChecked, setRoleChecked] = useState(false);
   const [unsavedChangesCount, setUnsavedChangesCount] = useState(0);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [isPullingFromCloud, setIsPullingFromCloud] = useState(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<'idle' | 'syncing' | 'saved' | 'error'>('idle');
   const [cloudSyncMessage, setCloudSyncMessage] = useState<string | null>(null);
   const [publishToast, setPublishToast] = useState<PublishToastState | null>(null);
+  const [lastPrePublishBackupAtIso, setLastPrePublishBackupAtIso] = useState<string | null>(null);
+  const [pendingPublishConflict, setPendingPublishConflict] =
+    useState<PublishConflictCheckResult | null>(null);
 
   const initialSyncMeta = useMemo(() => loadStoredSyncMeta(), []);
+  const initialCheckpoint = useMemo<CloudSyncCheckpoint>(() => {
+    const stored = loadCloudSyncCheckpoint();
+    return {
+      lastSyncedCloudUpdatedAt:
+        stored.lastSyncedCloudUpdatedAt ?? initialSyncMeta.lastCloudUpdatedAtIso,
+      lastSyncedCloudVersion:
+        stored.lastSyncedCloudVersion ?? initialSyncMeta.lastSyncedVersion,
+      lastSyncedDataVersion: stored.lastSyncedDataVersion ?? null,
+    };
+  }, [initialSyncMeta]);
+
   const [lastPublishedAtIso, setLastPublishedAtIso] = useState<string | null>(
-    initialSyncMeta.lastCloudUpdatedAtIso
+    initialCheckpoint.lastSyncedCloudUpdatedAt
+  );
+  const [lastSyncedCloudUpdatedAt, setLastSyncedCloudUpdatedAt] = useState<string | null>(
+    initialCheckpoint.lastSyncedCloudUpdatedAt
+  );
+  const [lastSyncedCloudVersion, setLastSyncedCloudVersion] = useState<number | null>(
+    initialCheckpoint.lastSyncedCloudVersion
+  );
+  const [lastSyncedDataVersion, setLastSyncedDataVersion] = useState<string | null>(
+    initialCheckpoint.lastSyncedDataVersion
   );
   const [userSyncStatus, setUserSyncStatus] = useState<UserDataSyncStatus>('idle');
   const [lastUserSyncResult, setLastUserSyncResult] = useState<UserDataSyncResult | null>(null);
@@ -326,15 +412,60 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsLastSyncedAt, setAnalyticsLastSyncedAt] = useState<string | null>(null);
+  const [churchSaintBios, setChurchSaintBios] = useState<Record<string, ChurchSaintBioRecord>>(
+    () => loadChurchSaintBiosFromLocalStorage()
+  );
+
+  const churchSaintBiosRef = useRef<Record<string, ChurchSaintBioRecord>>(churchSaintBios);
+  churchSaintBiosRef.current = churchSaintBios;
 
   const cmsRef = useRef<CmsDataState>(cms);
   cmsRef.current = cms;
   // Keep global i18n runtime overrides synchronously in step with live CMS state
   setRuntimeUiOverrides(cms.uiTranslations);
-  const lastCloudUpdatedAtRef = useRef<string | null>(initialSyncMeta.lastCloudUpdatedAtIso);
+  const lastCloudUpdatedAtRef = useRef<string | null>(initialCheckpoint.lastSyncedCloudUpdatedAt);
+  const cloudSyncCheckpointRef = useRef<CloudSyncCheckpoint>(initialCheckpoint);
+  const coreBaselineCountsRef = useRef<CmsCoreBaselineCounts>(
+    extractCmsCoreBaselineCounts(DEFAULT_CMS_STATE)
+  );
+  const unsavedChangesCountRef = useRef<number>(0);
+  unsavedChangesCountRef.current = unsavedChangesCount;
+  const pendingPublishPayloadRef = useRef<{
+    state: CmsDataState;
+    successMessage: string;
+    cloudVersion: number;
+  } | null>(null);
   const lastBackgroundCheckMsRef = useRef<number>(0);
   const lastAnalyticsFetchMsRef = useRef<number>(0);
   const isPublishingRef = useRef<boolean>(false);
+
+  const commitCloudSyncCheckpoint = useCallback(
+    (next: {
+      syncedAtIso: string;
+      cloudUpdatedAtIso: string | null;
+      cloudVersion: number | null;
+      dataVersion: string | null;
+    }) => {
+      const checkpoint: CloudSyncCheckpoint = {
+        lastSyncedCloudUpdatedAt: next.cloudUpdatedAtIso,
+        lastSyncedCloudVersion: next.cloudVersion,
+        lastSyncedDataVersion: next.dataVersion,
+      };
+      lastCloudUpdatedAtRef.current = next.cloudUpdatedAtIso;
+      cloudSyncCheckpointRef.current = checkpoint;
+      setLastSyncedAtIso(next.syncedAtIso);
+      setLastSyncedCloudUpdatedAt(next.cloudUpdatedAtIso);
+      setLastSyncedCloudVersion(next.cloudVersion);
+      setLastSyncedDataVersion(next.dataVersion);
+      saveCloudSyncCheckpoint(checkpoint);
+      saveStoredSyncMeta({
+        lastSyncedAtIso: next.syncedAtIso,
+        lastCloudUpdatedAtIso: next.cloudUpdatedAtIso,
+        lastSyncedVersion: next.cloudVersion,
+      });
+    },
+    []
+  );
 
   const resolveCloudPayloadWithMediaShards = useCallback(
     async (rawPayload: Partial<CmsDataState>): Promise<Partial<CmsDataState>> => {
@@ -512,7 +643,8 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           clearVincentianMissalMemoryCache();
           clearLectionaryCache();
           if (isOnline) {
-            await clearLocalLiturgicalCaches();
+            // Only clear derived 7-day & Workbox caches; NEVER wipe IndexedDB cmsSnapshots before Cloud fetch succeeds
+            await clearSevenDayLiturgyCache();
             await clearRuntimeLiturgicalCaches();
           }
         }
@@ -526,18 +658,44 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             forceCatalogRefresh: schemaUpgradeNeeded,
           });
           cmsRef.current = hydratedLocal;
+          coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(hydratedLocal);
           setCms(hydratedLocal);
           saveStoredBrandingSettings(hydratedLocal.branding);
         }
         const savedBookmarks = await getAllLocalBookmarks();
         if (active) setBookmarks(savedBookmarks);
 
-        const serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
-          hasLocalSnapshot: Boolean(localSnap),
-          knownVersion: hydratedLocal?.version ?? 0,
-          knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
-          forceFullFetch: schemaUpgradeNeeded,
+        // Hydrate General Calendar Saint Biographies from IndexedDB if localStorage was empty, then pull Cloud
+        const idbBios = await loadChurchSaintBiosFromIndexedDb();
+        if (active && Object.keys(idbBios).length > 0 && Object.keys(churchSaintBiosRef.current).length === 0) {
+          churchSaintBiosRef.current = idbBios;
+          setChurchSaintBios(idbBios);
+          saveChurchSaintBiosToLocalStorage(idbBios);
+        }
+
+        const biosBootPromise = syncChurchSaintBiosPreservingCache({
+          currentCache: churchSaintBiosRef.current,
+          fetchFromCloud: fetchChurchSaintBiosFromCloud,
+          persistCache: async (nextMap) => {
+            saveChurchSaintBiosToLocalStorage(nextMap);
+            await saveChurchSaintBiosToIndexedDb(nextMap);
+          },
         });
+
+        // Strictly READ-ONLY boot sync from Firestore
+        const [serverResult, biosBootResult] = await Promise.all([
+          fetchChunkedCmsFromServer<Partial<CmsDataState>>({
+            hasLocalSnapshot: Boolean(localSnap),
+            knownVersion: hydratedLocal?.version ?? 0,
+            knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
+            forceFullFetch: schemaUpgradeNeeded,
+          }),
+          biosBootPromise,
+        ]);
+        if (active && biosBootResult.ok) {
+          churchSaintBiosRef.current = biosBootResult.data;
+          setChurchSaintBios(biosBootResult.data);
+        }
         if (active && shouldStartCloudTelemetryAfterBoot(serverResult.status)) {
           flushInitialTelemetryIfOnline();
         }
@@ -561,6 +719,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
               serverResult.payload
             );
+            const cloudDataVersion =
+              typeof rehydratedCloudPayload.dataSchemaVersion === 'string' &&
+              rehydratedCloudPayload.dataSchemaVersion.trim()
+                ? rehydratedCloudPayload.dataSchemaVersion.trim()
+                : DATA_SCHEMA_VERSION;
             const mergedPayload: Partial<CmsDataState> = {
               ...rehydratedCloudPayload,
               version: serverResult.version,
@@ -573,6 +736,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             activeBootState = hydratedCloud;
             cloudApplied = true;
             cmsRef.current = hydratedCloud;
+            coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(hydratedCloud);
             setCms(hydratedCloud);
             saveStoredBrandingSettings(hydratedCloud.branding);
             await saveLocalCmsSnapshot(
@@ -581,14 +745,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
               hydratedCloud.version,
               DATA_SCHEMA_VERSION
             );
-            lastCloudUpdatedAtRef.current = serverResult.updatedAtIso;
             lastBackgroundCheckMsRef.current = Date.now();
             const nowIso = new Date().toISOString();
-            setLastSyncedAtIso(nowIso);
-            saveStoredSyncMeta({
-              lastSyncedAtIso: nowIso,
-              lastCloudUpdatedAtIso: serverResult.updatedAtIso,
-              lastSyncedVersion: hydratedCloud.version,
+            setLastPublishedAtIso(serverResult.updatedAtIso ?? nowIso);
+            commitCloudSyncCheckpoint({
+              syncedAtIso: nowIso,
+              cloudUpdatedAtIso: serverResult.updatedAtIso,
+              cloudVersion: serverResult.version,
+              dataVersion: cloudDataVersion,
             });
           }
         }
@@ -609,13 +773,31 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           saveStoredAppBuildId(APP_BUILD_ID);
         }
 
-        if (active && isReturningUserUpgrade) {
+        // Preserve user's saved CM/DC branch & language when rebuilding 7-day offline pack
+        const userPrefSnapshot = (() => {
+          try {
+            const raw = window.localStorage?.getItem('vincentian_studio_prefs_v2');
+            if (!raw) return { branchCode: DEFAULT_VINCENTIAN_BRANCH_CODE, lang: 'vi' };
+            const parsed = JSON.parse(raw) as { branchCode?: string; primaryLanguage?: string };
+            return {
+              branchCode:
+                parsed.branchCode === 'CM' || parsed.branchCode === 'DC'
+                  ? parsed.branchCode
+                  : DEFAULT_VINCENTIAN_BRANCH_CODE,
+              lang: typeof parsed.primaryLanguage === 'string' && parsed.primaryLanguage ? parsed.primaryLanguage : 'vi',
+            };
+          } catch {
+            return { branchCode: DEFAULT_VINCENTIAN_BRANCH_CODE, lang: 'vi' };
+          }
+        })();
+
+        if (active && (isReturningUserUpgrade || (Boolean(localSnap) && cloudApplied))) {
           setDataSyncNonce((n) => n + 1);
-          emitAutoUpdateNotice('schema_upgrade');
+          emitAutoUpdateNotice(isReturningUserUpgrade ? 'schema_upgrade' : 'cloud_sync');
           await buildSevenDayOfflinePackForState(
             activeBootState,
-            DEFAULT_VINCENTIAN_BRANCH_CODE,
-            'vi'
+            userPrefSnapshot.branchCode,
+            userPrefSnapshot.lang
           );
         }
       } catch (err) {
@@ -747,9 +929,40 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const persistStateToCloudImmediate = useCallback(
-    async (nextState: CmsDataState, successMessage: string): Promise<CloudMutationResult> => {
-      const serialized = serializeCmsPayload(nextState);
-      await saveLocalCmsSnapshot('core_state', serialized, nextState.version, DATA_SCHEMA_VERSION);
+    async (
+      nextState: CmsDataState,
+      successMessage: string,
+      options?: { forceOverwrite?: boolean; minCloudVersion?: number }
+    ): Promise<CloudMutationResult> => {
+      const uiLang =
+        typeof document !== 'undefined' && document.documentElement.lang
+          ? document.documentElement.lang
+          : 'vi';
+
+      // Guard 1: Empty / Abnormal Data Blocker (blocks publish BEFORE touching Firestore)
+      const safetyValidation = validateCmsBeforePublish(
+        nextState,
+        coreBaselineCountsRef.current
+      );
+      if (!safetyValidation.ok) {
+        const blockerMsg = formatPublishBlockerMessage(safetyValidation, uiLang);
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(blockerMsg);
+        setPublishToast({ id: Date.now(), type: 'error', message: blockerMsg });
+        return { cloudSynced: false, error: blockerMsg };
+      }
+
+      const effectiveVersion =
+        typeof options?.minCloudVersion === 'number' && options.minCloudVersion > nextState.version
+          ? options.minCloudVersion
+          : nextState.version;
+      const publishState: CmsDataState =
+        effectiveVersion !== nextState.version
+          ? { ...nextState, version: effectiveVersion }
+          : nextState;
+
+      const serialized = serializeCmsPayload(publishState);
+      await saveLocalCmsSnapshot('core_state', serialized, publishState.version, DATA_SCHEMA_VERSION);
 
       if (!adminAccess.canEditCms || !auth.currentUser) {
         const authErr =
@@ -774,20 +987,63 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       setCloudSyncMessage(null);
 
       try {
+        // Guard 2: Lightweight Cloud Conflict Detection (1 read of liturgy_config/main)
+        if (!options?.forceOverwrite) {
+          const cloudMeta = await fetchCloudManifestMetadata({
+            timeoutMs: 8_000,
+            bypassQuotaGuard: true,
+          });
+          if (cloudMeta.status === 'ok') {
+            const conflictResult = detectCloudPublishConflict({
+              cloud: cloudMeta,
+              checkpoint: cloudSyncCheckpointRef.current,
+              localCurrentVersion: publishState.version,
+            });
+            if (conflictResult.hasConflict) {
+              pendingPublishPayloadRef.current = {
+                state: publishState,
+                successMessage,
+                cloudVersion: conflictResult.cloudVersion,
+              };
+              setPendingPublishConflict(conflictResult);
+              setCloudSyncStatus('idle');
+              return { cloudSynced: false, error: 'CLOUD_CONFLICT_DETECTED' };
+            }
+          }
+        }
+
+        // Guard 3: Automatic Pre-Publish Local Backup (IndexedDB pre_publish_backup_* + localStorage fallback)
+        const backupResult = await savePrePublishLocalBackup(
+          serialized,
+          publishState.version,
+          DATA_SCHEMA_VERSION
+        );
+        if (backupResult.ok) {
+          setLastPrePublishBackupAtIso(backupResult.savedAt);
+        }
+
+        if (publishState !== nextState) {
+          cmsRef.current = publishState;
+          setCms(publishState);
+        }
+
         const { updatedAtIso, writtenDocs, deletedDocs } = await publishChunkedCmsToFirestore(
           serialized as Record<string, unknown>,
-          nextState.version,
+          publishState.version,
           { timeoutMs: FIRESTORE_PUBLISH_TIMEOUT_MS }
         );
         const publishedAtIso = updatedAtIso || new Date().toISOString();
-        lastCloudUpdatedAtRef.current = publishedAtIso;
-        setLastSyncedAtIso(publishedAtIso);
+        coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(publishState);
         setLastPublishedAtIso(publishedAtIso);
-        saveStoredSyncMeta({
-          lastSyncedAtIso: publishedAtIso,
-          lastCloudUpdatedAtIso: publishedAtIso,
-          lastSyncedVersion: nextState.version,
+        commitCloudSyncCheckpoint({
+          syncedAtIso: publishedAtIso,
+          cloudUpdatedAtIso: publishedAtIso,
+          cloudVersion: publishState.version,
+          dataVersion: DATA_SCHEMA_VERSION,
         });
+        pendingPublishPayloadRef.current = null;
+        setPendingPublishConflict(null);
+
         if (writtenDocs > 0 || deletedDocs > 0) {
           const { map: nextAnalyticsMap, todayRecord } = recordLocalAnalyticsEvent('PUBLICATION');
           setLocalAnalyticsMap(nextAnalyticsMap);
@@ -806,7 +1062,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           message:
             writtenDocs === 0 && deletedDocs === 0
               ? '✓ Dữ liệu trên Firestore Cloud đã ở phiên bản mới nhất!'
-              : '✓ Đã đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!',
+              : '✓ Đã sao lưu cục bộ & đồng bộ dữ liệu lên Firestore Cloud thành công!',
         });
         return { cloudSynced: true };
       } catch (err) {
@@ -833,7 +1089,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setCloudSyncStatus((prev) => (prev === 'syncing' ? 'idle' : prev));
       }
     },
-    [adminAccess.canEditCms, refreshAnalytics]
+    [adminAccess.canEditCms, commitCloudSyncCheckpoint, refreshAnalytics]
   );
 
   const updateCms = useCallback(
@@ -1049,11 +1305,23 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     [buildSevenDayOfflinePackForState]
   );
 
+  /**
+   * Strictly READ-ONLY Cloud sync (`Tải dữ liệu` / `Cập nhật dữ liệu`):
+   * - NEVER writes or pushes local state back to Firestore.
+   * - Fetches from Firestore FIRST before invalidating any derived caches, so if the device
+   *   is offline or Firestore returns an error, 100% of IndexedDB & localStorage data stays intact.
+   */
   const syncLatestData = useCallback(
-    async (opts?: { branchCode?: string; languageCode?: string; silent?: boolean }) => {
+    async (opts?: {
+      branchCode?: string;
+      languageCode?: string;
+      silent?: boolean;
+      forceRefresh?: boolean;
+    }) => {
       const branchCode = opts?.branchCode ?? DEFAULT_VINCENTIAN_BRANCH_CODE;
       const languageCode = opts?.languageCode ?? 'vi';
       const silent = Boolean(opts?.silent);
+      const forceRefresh = opts?.forceRefresh !== undefined ? Boolean(opts.forceRefresh) : !silent;
       const previousVersion = cmsRef.current.version;
       const hadSchemaUpgrade = needsDataSchemaUpgrade(loadStoredDataSchemaVersion());
       const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
@@ -1075,13 +1343,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         setUserSyncStatus('syncing');
       }
 
-      if (!silent && isOnline) {
-        await clearLocalLiturgicalCaches();
-        await clearRuntimeLiturgicalCaches();
-        clearKpvBookMemoryCache();
-        clearVincentianMissalMemoryCache();
-        clearLectionaryCache();
-      }
+      // 1. Strictly READ-ONLY fetch from Firestore FIRST (never clear IndexedDB/localStorage beforehand)
+      const biosSyncPromise = syncChurchSaintBiosPreservingCache({
+        currentCache: churchSaintBiosRef.current,
+        fetchFromCloud: fetchChurchSaintBiosFromCloud,
+        persistCache: async (nextMap) => {
+          saveChurchSaintBiosToLocalStorage(nextMap);
+          await saveChurchSaintBiosToIndexedDb(nextMap);
+        },
+      });
 
       let serverResult: Awaited<ReturnType<typeof fetchChunkedCmsFromServer<Partial<CmsDataState>>>>;
       try {
@@ -1092,7 +1362,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             Boolean(lastCloudUpdatedAtRef.current),
           knownVersion: previousVersion,
           knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
-          forceFullFetch: !silent || hadSchemaUpgrade,
+          forceFullFetch: forceRefresh || hadSchemaUpgrade,
         });
       } catch (err) {
         serverResult = {
@@ -1100,11 +1370,18 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           errorMessage: err instanceof Error ? err.message : String(err),
         };
       }
+
+      const biosSyncResult = await biosSyncPromise;
+      if (biosSyncResult.ok) {
+        churchSaintBiosRef.current = biosSyncResult.data;
+        setChurchSaintBios(biosSyncResult.data);
+      }
+
       const decision = evaluateCloudSyncDecision({
         serverResult,
         localVersion: previousVersion,
         lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
-        forceRefresh: !silent,
+        forceRefresh,
       });
 
       let nextCms = cmsRef.current;
@@ -1112,10 +1389,32 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       let cachedDays = cachedDaysCount;
 
       if (decision.status === 'updated' || decision.status === 'up_to_date') {
+        // 2. Only clear derived memory/Workbox/7-day caches AFTER Firestore fetch succeeded cleanly
+        if (forceRefresh && isOnline) {
+          await clearSevenDayLiturgyCache();
+          await clearRuntimeLiturgicalCaches();
+          clearKpvBookMemoryCache();
+          clearVincentianMissalMemoryCache();
+          clearLectionaryCache();
+        }
+
+        let syncedDataVersion: string | null =
+          cloudSyncCheckpointRef.current.lastSyncedDataVersion ?? DATA_SCHEMA_VERSION;
+        let syncedCloudVersion: number | null =
+          serverResult.status === 'ok' || serverResult.status === 'not_modified'
+            ? serverResult.version
+            : cloudSyncCheckpointRef.current.lastSyncedCloudVersion;
+
         if (decision.shouldApply && serverResult.status === 'ok') {
           const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
             serverResult.payload
           );
+          if (
+            typeof rehydratedCloudPayload.dataSchemaVersion === 'string' &&
+            rehydratedCloudPayload.dataSchemaVersion.trim()
+          ) {
+            syncedDataVersion = rehydratedCloudPayload.dataSchemaVersion.trim();
+          }
           const mergedPayload: Partial<CmsDataState> = {
             ...rehydratedCloudPayload,
             version: decision.nextVersion,
@@ -1123,9 +1422,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           };
           nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
             fromCloud: true,
-            forceCatalogRefresh: !silent || hadSchemaUpgrade,
+            forceCatalogRefresh: forceRefresh || hadSchemaUpgrade,
           });
           cmsRef.current = nextCms;
+          coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
           setCms(nextCms);
           saveStoredBrandingSettings(nextCms.branding);
           await saveLocalCmsSnapshot(
@@ -1134,13 +1434,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             nextCms.version,
             DATA_SCHEMA_VERSION
           );
-        } else if (serverResult.status === 'empty' && (!silent || hadSchemaUpgrade)) {
+          syncedCloudVersion = serverResult.version;
+        } else if (serverResult.status === 'empty' && (forceRefresh || hadSchemaUpgrade)) {
           // Even when Firestore Cloud has no custom bundle yet, re-hydrate cleanly from
-          // the latest built-in liturgical defaults (all 48+ Vincentian proper feasts)
+          // the latest built-in liturgical defaults (all Vincentian proper feasts)
           nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, null, {
             forceCatalogRefresh: true,
           });
           cmsRef.current = nextCms;
+          coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
           setCms(nextCms);
           saveStoredBrandingSettings(nextCms.branding);
           await saveLocalCmsSnapshot(
@@ -1165,13 +1467,15 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         }
 
         const syncedAtIso = new Date().toISOString();
-        lastCloudUpdatedAtRef.current = decision.cloudUpdatedAtIso;
         lastBackgroundCheckMsRef.current = Date.now();
-        setLastSyncedAtIso(syncedAtIso);
-        saveStoredSyncMeta({
-          lastSyncedAtIso: syncedAtIso,
-          lastCloudUpdatedAtIso: decision.cloudUpdatedAtIso,
-          lastSyncedVersion: nextCms.version,
+        if (decision.cloudUpdatedAtIso) {
+          setLastPublishedAtIso(decision.cloudUpdatedAtIso);
+        }
+        commitCloudSyncCheckpoint({
+          syncedAtIso,
+          cloudUpdatedAtIso: decision.cloudUpdatedAtIso,
+          cloudVersion: syncedCloudVersion ?? nextCms.version,
+          dataVersion: syncedDataVersion,
         });
 
         const effectiveStatus: UserDataSyncResult['status'] =
@@ -1193,6 +1497,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         return result;
       }
 
+      // Offline or Firestore error: preserve 100% of existing IndexedDB, localStorage, and React state
       const fallbackResult: UserDataSyncResult = {
         status: decision.status,
         previousVersion,
@@ -1209,26 +1514,95 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
       return fallbackResult;
     },
-    [buildSevenDayOfflinePackForState, cachedDaysCount, resolveCloudPayloadWithMediaShards]
+    [
+      buildSevenDayOfflinePackForState,
+      cachedDaysCount,
+      commitCloudSyncCheckpoint,
+      resolveCloudPayloadWithMediaShards,
+    ]
   );
 
-  // Silent throttled check when an installed PWA returns to foreground or regains network
+  // Cross-device lightweight check on foreground / tab focus / network reconnect
+  // Checks DATA_SCHEMA_VERSION + liturgy_config/main metadata (1 read), automatically pulls
+  // newer Cloud data into React state + IndexedDB while preserving 100% of user preferences.
   useEffect(() => {
-    const MIN_BACKGROUND_SYNC_MS = 30 * 60 * 1000;
-    const maybeSilentCheck = () => {
+    const maybeForegroundCrossDeviceCheck = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       if (isSessionReadQuotaExhausted()) return;
+      if (isPublishingRef.current || unsavedChangesCountRef.current > 0) return;
+
       const now = Date.now();
-      if (now - lastBackgroundCheckMsRef.current < MIN_BACKGROUND_SYNC_MS) return;
+      if (now - lastBackgroundCheckMsRef.current < FOREGROUND_SYNC_CHECK_COOLDOWN_MS) return;
       lastBackgroundCheckMsRef.current = now;
-      void syncLatestData({ silent: true });
+
+      void (async () => {
+        // Silently sync General Calendar Saint bios alongside foreground check without wiping cache on error
+        void syncChurchSaintBiosPreservingCache({
+          currentCache: churchSaintBiosRef.current,
+          fetchFromCloud: fetchChurchSaintBiosFromCloud,
+          persistCache: async (nextMap) => {
+            saveChurchSaintBiosToLocalStorage(nextMap);
+            await saveChurchSaintBiosToIndexedDb(nextMap);
+          },
+        }).then((bioRes) => {
+          if (bioRes.ok) {
+            churchSaintBiosRef.current = bioRes.data;
+            setChurchSaintBios(bioRes.data);
+          }
+        });
+
+        const storedSchema = loadStoredDataSchemaVersion();
+        const meta = await fetchCloudManifestMetadata({ timeoutMs: 8_000 });
+        const cloudSnapshot = meta.status === 'ok' ? meta : null;
+        const autoDecision = evaluateCrossDeviceAutoSync({
+          storedSchemaVersion: storedSchema,
+          cloud: cloudSnapshot,
+          checkpoint: cloudSyncCheckpointRef.current,
+          localVersion: cmsRef.current.version,
+          unsavedAdminChangesCount: unsavedChangesCountRef.current,
+        });
+        if (!autoDecision.shouldSync) return;
+
+        // Respect saved user branch & language preferences during silent sync
+        let userBranch: string = DEFAULT_VINCENTIAN_BRANCH_CODE;
+        let userLang = 'vi';
+        try {
+          const rawPrefs = window.localStorage?.getItem('vincentian_studio_prefs_v2');
+          if (rawPrefs) {
+            const parsed = JSON.parse(rawPrefs) as { branchCode?: string; primaryLanguage?: string };
+            if (parsed.branchCode === 'CM' || parsed.branchCode === 'DC') {
+              userBranch = parsed.branchCode;
+            }
+            if (typeof parsed.primaryLanguage === 'string' && parsed.primaryLanguage) {
+              userLang = parsed.primaryLanguage;
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        const result = await syncLatestData({
+          branchCode: userBranch,
+          languageCode: userLang,
+          silent: true,
+          forceRefresh: autoDecision.reason === 'schema_upgrade',
+        });
+        if (result.status === 'updated') {
+          emitAutoUpdateNotice(
+            autoDecision.reason === 'schema_upgrade' ? 'schema_upgrade' : 'cloud_sync'
+          );
+        }
+      })();
     };
-    window.addEventListener('online', maybeSilentCheck);
-    document.addEventListener('visibilitychange', maybeSilentCheck);
+
+    window.addEventListener('online', maybeForegroundCrossDeviceCheck);
+    window.addEventListener('focus', maybeForegroundCrossDeviceCheck);
+    document.addEventListener('visibilitychange', maybeForegroundCrossDeviceCheck);
     return () => {
-      window.removeEventListener('online', maybeSilentCheck);
-      document.removeEventListener('visibilitychange', maybeSilentCheck);
+      window.removeEventListener('online', maybeForegroundCrossDeviceCheck);
+      window.removeEventListener('focus', maybeForegroundCrossDeviceCheck);
+      document.removeEventListener('visibilitychange', maybeForegroundCrossDeviceCheck);
     };
   }, [syncLatestData]);
 
@@ -1275,28 +1649,266 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     setPublishToast(null);
   }, []);
 
-  const publishCmsToCloud = useCallback(async () => {
-    if (!adminAccess.canEditCms) {
-      const msg = 'Tài khoản hiện tại không có quyền Quản trị viên để xuất bản lên Cloud.';
-      setCloudSyncStatus('error');
-      setCloudSyncMessage(msg);
-      setPublishToast({ id: Date.now(), type: 'error', message: msg });
-      return;
-    }
-    const latestState: CmsDataState = {
-      ...cmsRef.current,
-      branding: sanitizeBrandingSettings(cmsRef.current.branding),
-      isInitialized: true,
-      deletedIds: normalizeDeletedIds(cmsRef.current.deletedIds),
-    };
-    cmsRef.current = latestState;
-    setCms(latestState);
-    saveStoredBrandingSettings(latestState.branding);
-    await persistStateToCloudImmediate(
-      latestState,
-      '✓ Đã đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!'
-    );
-  }, [adminAccess.canEditCms, persistStateToCloudImmediate]);
+  const publishCmsToCloud = useCallback(
+    async (options?: { forceOverwrite?: boolean }) => {
+      if (!adminAccess.canEditCms) {
+        const msg = 'Tài khoản hiện tại không có quyền Quản trị viên để xuất bản lên Cloud.';
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(msg);
+        setPublishToast({ id: Date.now(), type: 'error', message: msg });
+        return;
+      }
+      const latestState: CmsDataState = {
+        ...cmsRef.current,
+        branding: sanitizeBrandingSettings(cmsRef.current.branding),
+        isInitialized: true,
+        deletedIds: normalizeDeletedIds(cmsRef.current.deletedIds),
+      };
+      cmsRef.current = latestState;
+      setCms(latestState);
+      saveStoredBrandingSettings(latestState.branding);
+      await persistStateToCloudImmediate(
+        latestState,
+        '✓ Đã sao lưu cục bộ & đồng bộ toàn bộ dữ liệu lên Firestore Cloud thành công!',
+        { forceOverwrite: options?.forceOverwrite }
+      );
+    },
+    [adminAccess.canEditCms, persistStateToCloudImmediate]
+  );
+
+  /**
+   * Admin "Tải dữ liệu" (`Pull from Cloud`): strictly READ-ONLY against Firestore.
+   * Pulls the latest Cloud dataset into React state & IndexedDB without pushing local edits.
+   */
+  const pullCmsFromCloud = useCallback(
+    async (opts?: { branchCode?: string; languageCode?: string }): Promise<UserDataSyncResult> => {
+      setIsPullingFromCloud(true);
+      try {
+        const res = await syncLatestData({
+          branchCode: opts?.branchCode ?? DEFAULT_VINCENTIAN_BRANCH_CODE,
+          languageCode: opts?.languageCode ?? 'vi',
+          silent: false,
+          forceRefresh: true,
+        });
+        if (res.status === 'updated' || res.status === 'up_to_date') {
+          pendingPublishPayloadRef.current = null;
+          setPendingPublishConflict(null);
+          setUnsavedChangesCount(0);
+          setCloudSyncStatus('saved');
+          const msg =
+            res.status === 'updated'
+              ? `✓ Đã tải dữ liệu mới nhất từ Firestore Cloud (v${res.currentVersion}) về máy.`
+              : `✓ Đã đồng bộ bản mới nhất từ Firestore Cloud (v${res.currentVersion}).`;
+          setCloudSyncMessage(msg);
+          setPublishToast({ id: Date.now(), type: 'success', message: msg });
+        } else if (res.status === 'offline') {
+          const msg =
+            'Thiết bị đang ngoại tuyến — giữ nguyên toàn bộ dữ liệu hiện có trong bộ nhớ cục bộ (IndexedDB / localStorage).';
+          setCloudSyncStatus('error');
+          setCloudSyncMessage(msg);
+          setPublishToast({ id: Date.now(), type: 'error', message: msg });
+        } else {
+          const msg = res.errorMessage
+            ? `Không thể tải dữ liệu từ Cloud (đã giữ nguyên cache cục bộ): ${res.errorMessage}`
+            : 'Không thể tải dữ liệu từ Cloud — đã giữ nguyên toàn bộ dữ liệu cục bộ.';
+          setCloudSyncStatus('error');
+          setCloudSyncMessage(msg);
+          setPublishToast({ id: Date.now(), type: 'error', message: msg });
+        }
+        return res;
+      } finally {
+        setIsPullingFromCloud(false);
+      }
+    },
+    [syncLatestData]
+  );
+
+  const dismissPublishConflict = useCallback(() => {
+    pendingPublishPayloadRef.current = null;
+    setPendingPublishConflict(null);
+  }, []);
+
+  const resolvePublishConflictWithPull = useCallback(async () => {
+    pendingPublishPayloadRef.current = null;
+    setPendingPublishConflict(null);
+    await pullCmsFromCloud();
+  }, [pullCmsFromCloud]);
+
+  const resolvePublishConflictWithOverwrite = useCallback(async () => {
+    const pending = pendingPublishPayloadRef.current;
+    pendingPublishPayloadRef.current = null;
+    setPendingPublishConflict(null);
+    const targetState = pending?.state ?? cmsRef.current;
+    const message =
+      pending?.successMessage ??
+      '✓ Đã lưu bản sao lưu cục bộ và ghi đè Firestore Cloud thành công!';
+    const minCloudVersion = pending ? pending.cloudVersion + 1 : undefined;
+    await persistStateToCloudImmediate(targetState, message, {
+      forceOverwrite: true,
+      minCloudVersion,
+    });
+  }, [persistStateToCloudImmediate]);
+
+  const refreshChurchSaintBios = useCallback(
+    async (_options?: { silent?: boolean }): Promise<ChurchSaintBioRefreshResult> => {
+      const result = await syncChurchSaintBiosPreservingCache({
+        currentCache: churchSaintBiosRef.current,
+        fetchFromCloud: fetchChurchSaintBiosFromCloud,
+        persistCache: async (nextMap) => {
+          saveChurchSaintBiosToLocalStorage(nextMap);
+          await saveChurchSaintBiosToIndexedDb(nextMap);
+        },
+      });
+      if (result.ok) {
+        churchSaintBiosRef.current = result.data;
+        setChurchSaintBios(result.data);
+      }
+      return result;
+    },
+    []
+  );
+
+  const saveChurchSaintBio = useCallback(
+    async (input: ChurchSaintBioInput): Promise<ChurchSaintBioMutationResult> => {
+      if (!adminAccess.canEditCms) {
+        return {
+          ok: false,
+          cloudSynced: false,
+          error: 'Chỉ Quản trị viên đã xác thực mới có quyền thêm hoặc sửa Tiểu sử Lịch Chung.',
+        };
+      }
+      const validated = validateChurchSaintBioInput(input);
+      if (!validated.ok) {
+        return {
+          ok: false,
+          cloudSynced: false,
+          error: validated.error,
+        };
+      }
+
+      const uid = auth.currentUser?.uid ?? user?.uid ?? '';
+      const localRecord: ChurchSaintBioRecord = {
+        ...validated.record,
+        updatedBy: uid || validated.record.updatedBy,
+        updatedAt: new Date().toISOString(),
+      };
+
+      // Always save to local React state + localStorage + IndexedDB immediately
+      const nextMap = buildSortedChurchSaintBioMap([
+        ...Object.values(churchSaintBiosRef.current).filter(
+          (item) => item.dateKey !== localRecord.dateKey
+        ),
+        localRecord,
+      ]);
+      churchSaintBiosRef.current = nextMap;
+      setChurchSaintBios(nextMap);
+      saveChurchSaintBiosToLocalStorage(nextMap);
+      await upsertChurchSaintBioInIndexedDb(localRecord);
+
+      if (!uid) {
+        return {
+          ok: true,
+          cloudSynced: false,
+          record: localRecord,
+          warning:
+            'Đã lưu vào bộ nhớ cục bộ. Vui lòng đăng nhập tài khoản Quản trị viên Google để đồng bộ lên Firestore Cloud.',
+        };
+      }
+
+      try {
+        const cloudRecord = await saveChurchSaintBioToCloud(validated.record, uid);
+        const syncedMap = buildSortedChurchSaintBioMap([
+          ...Object.values(churchSaintBiosRef.current).filter(
+            (item) => item.dateKey !== cloudRecord.dateKey
+          ),
+          cloudRecord,
+        ]);
+        churchSaintBiosRef.current = syncedMap;
+        setChurchSaintBios(syncedMap);
+        saveChurchSaintBiosToLocalStorage(syncedMap);
+        await upsertChurchSaintBioInIndexedDb(cloudRecord);
+        return {
+          ok: true,
+          cloudSynced: true,
+          record: cloudRecord,
+        };
+      } catch (err) {
+        if (isPermissionDeniedError(err)) {
+          return {
+            ok: true,
+            cloudSynced: false,
+            permissionDenied: true,
+            record: localRecord,
+            warning:
+              'Đã lưu tạm vào bộ nhớ cục bộ (localStorage & IndexedDB), nhưng Firestore Cloud trả về lỗi permission-denied. Vui lòng deploy firestore.rules mới lên Firebase để đồng bộ Cloud.',
+          };
+        }
+        return {
+          ok: true,
+          cloudSynced: false,
+          record: localRecord,
+          warning: `Đã lưu cục bộ, nhưng chưa thể đồng bộ lên Firestore Cloud: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        };
+      }
+    },
+    [adminAccess.canEditCms, user]
+  );
+
+  const deleteChurchSaintBio = useCallback(
+    async (dateKey: string): Promise<ChurchSaintBioMutationResult> => {
+      if (!adminAccess.canEditCms) {
+        return {
+          ok: false,
+          cloudSynced: false,
+          error: 'Chỉ Quản trị viên đã xác thực mới có quyền xóa Tiểu sử Lịch Chung.',
+        };
+      }
+      const safeKey = typeof dateKey === 'string' ? dateKey.trim() : '';
+      if (!isValidMonthDayKey(safeKey)) {
+        return {
+          ok: false,
+          cloudSynced: false,
+          error: 'Mã ngày MM-DD không hợp lệ.',
+        };
+      }
+
+      const nextMap = buildSortedChurchSaintBioMap(
+        Object.values(churchSaintBiosRef.current).filter((item) => item.dateKey !== safeKey)
+      );
+      churchSaintBiosRef.current = nextMap;
+      setChurchSaintBios(nextMap);
+      saveChurchSaintBiosToLocalStorage(nextMap);
+      await deleteChurchSaintBioFromIndexedDb(safeKey);
+
+      try {
+        await deleteChurchSaintBioFromCloud(safeKey);
+        return {
+          ok: true,
+          cloudSynced: true,
+        };
+      } catch (err) {
+        if (isPermissionDeniedError(err)) {
+          return {
+            ok: true,
+            cloudSynced: false,
+            permissionDenied: true,
+            warning:
+              'Đã xóa trong bộ nhớ cục bộ, nhưng Firestore Cloud trả về lỗi permission-denied. Vui lòng deploy firestore.rules lên Firebase để đồng bộ Cloud.',
+          };
+        }
+        return {
+          ok: true,
+          cloudSynced: false,
+          warning: `Đã xóa trong bộ nhớ cục bộ, nhưng chưa thể đồng bộ xóa lên Cloud: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        };
+      }
+    },
+    [adminAccess.canEditCms]
+  );
 
   const t = useCallback(
     (key: string, lang: string) => {
@@ -1335,7 +1947,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       adminAccess,
       unsavedChangesCount,
       isPublishing,
+      isPullingFromCloud,
       lastPublishedAtIso,
+      lastSyncedCloudUpdatedAt,
+      lastSyncedCloudVersion,
+      lastSyncedDataVersion,
+      lastPrePublishBackupAtIso,
+      pendingPublishConflict,
       publishToast,
       dismissPublishToast,
       cloudSyncStatus,
@@ -1343,6 +1961,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       loginAdminGoogle,
       logoutAdmin,
       publishCmsToCloud,
+      pullCmsFromCloud,
+      resolvePublishConflictWithPull,
+      resolvePublishConflictWithOverwrite,
+      dismissPublishConflict,
       localAnalyticsMap,
       cloudAnalyticsRecords,
       globalAnalyticsBundle,
@@ -1350,6 +1972,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       analyticsLoading,
       analyticsLastSyncedAt,
       refreshAnalytics,
+      churchSaintBios,
+      saveChurchSaintBio,
+      deleteChurchSaintBio,
+      refreshChurchSaintBios,
       t,
     }),
     [
@@ -1381,7 +2007,13 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       adminAccess,
       unsavedChangesCount,
       isPublishing,
+      isPullingFromCloud,
       lastPublishedAtIso,
+      lastSyncedCloudUpdatedAt,
+      lastSyncedCloudVersion,
+      lastSyncedDataVersion,
+      lastPrePublishBackupAtIso,
+      pendingPublishConflict,
       publishToast,
       dismissPublishToast,
       cloudSyncStatus,
@@ -1389,6 +2021,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       loginAdminGoogle,
       logoutAdmin,
       publishCmsToCloud,
+      pullCmsFromCloud,
+      resolvePublishConflictWithPull,
+      resolvePublishConflictWithOverwrite,
+      dismissPublishConflict,
       localAnalyticsMap,
       cloudAnalyticsRecords,
       globalAnalyticsBundle,
@@ -1396,6 +2032,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       analyticsLoading,
       analyticsLastSyncedAt,
       refreshAnalytics,
+      churchSaintBios,
+      saveChurchSaintBio,
+      deleteChurchSaintBio,
+      refreshChurchSaintBios,
       t,
     ]
   );

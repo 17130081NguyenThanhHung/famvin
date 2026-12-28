@@ -66,6 +66,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
   assert.ok(getVisibleAdminTabs(superAdmin).includes('ADMIN_TEAM'));
   assert.ok(getVisibleAdminTabs(superAdmin).includes('PRAYER_EDITOR'));
   assert.ok(getVisibleAdminTabs(superAdmin).includes('HERITAGE_CRUD'));
+  assert.ok(getVisibleAdminTabs(superAdmin).includes('CHURCH_SAINT_BIOS'));
 
   const editor = resolveAdminAccessState(
     { uid: 'ed-1', email: 'editor@example.com', emailVerified: true },
@@ -81,6 +82,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
   assert.equal(canAccessAdminTab(editor, 'LITURGY_EDITOR'), true);
   assert.equal(canAccessAdminTab(editor, 'PRAYER_EDITOR'), true);
   assert.equal(canAccessAdminTab(editor, 'BRANCHES_RULES'), true);
+  assert.equal(canAccessAdminTab(editor, 'CHURCH_SAINT_BIOS'), true);
   assert.equal(canAccessAdminTab(editor, 'HERITAGE_CRUD'), false);
   assert.equal(canAccessAdminTab(editor, 'ADMIN_TEAM'), false);
 
@@ -93,6 +95,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
     'ANALYTICS',
     'PRAYER_EDITOR',
     'HERITAGE_CRUD',
+    'CHURCH_SAINT_BIOS',
     'SIMULATOR',
   ]);
 
@@ -102,6 +105,7 @@ test('resolveAdminAccessState grants SUPER_ADMIN to verified owner email and rol
     true
   );
   assert.deepEqual(getVisibleAdminTabs(translator), ['ANALYTICS', 'TRANSLATOR', 'SIMULATOR']);
+  assert.equal(canAccessAdminTab(translator, 'CHURCH_SAINT_BIOS'), false);
 
   const deactivated = resolveAdminAccessState(
     { uid: 'ed-2', email: 'former@example.com', emailVerified: true },

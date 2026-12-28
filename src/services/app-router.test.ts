@@ -239,6 +239,20 @@ test('parseAppPathname and buildAdminPath localize Admin sub-tabs across languag
     adminTab: 'HERITAGE_CRUD',
     lang: 'en',
   });
+
+  // General Calendar Saint Bios (CHURCH_SAINT_BIOS) localized Admin slugs
+  assert.equal(buildAdminPath('CHURCH_SAINT_BIOS', 'vi'), '/admin/tieu-su-lich-chung');
+  assert.equal(buildAdminPath('CHURCH_SAINT_BIOS', 'en'), '/en/admin/general-calendar-bios');
+  assert.deepEqual(parseAppPathname('/admin/tieu-su-lich-chung'), {
+    main: 'ADMIN',
+    adminTab: 'CHURCH_SAINT_BIOS',
+    lang: null,
+  });
+  assert.deepEqual(parseAppPathname('/en/admin/general-calendar-bios'), {
+    main: 'ADMIN',
+    adminTab: 'CHURCH_SAINT_BIOS',
+    lang: 'en',
+  });
 });
 
 test('translateAppPathname performs full bi-directional URL translation across prefix, root, sub-route, and item slugs', () => {

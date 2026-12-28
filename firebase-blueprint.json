@@ -385,6 +385,55 @@
         }
       },
       "required": ["docKey", "entries", "updatedAt"]
+    },
+    "ChurchSaintBioDoc": {
+      "title": "ChurchSaintBioDoc",
+      "description": "General Calendar Saint biography entry keyed by MM-DD, completely separate from Vincentian saints_records.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^((0[13578]|1[02])-(0[1-9]|[12][0-9]|3[01])|(0[469]|11)-(0[1-9]|[12][0-9]|30)|02-(0[1-9]|[12][0-9]))$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "rank": {
+          "type": "string",
+          "enum": ["Lễ Trọng", "Lễ Kính", "Lễ Nhớ", "Lễ Nhớ Tự Do"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "fullBio": {
+          "type": "string",
+          "maxLength": 30000
+        },
+        "sourceUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC"]
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["dateKey", "title", "rank", "summary", "fullBio", "visibility", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -435,6 +484,10 @@
     "/analytics/visitors": {
       "schema": { "$ref": "#/entities/AnalyticsVisitorsDoc" },
       "description": "Admin-read compact anonymized visitor engagement ledger (no PII)."
+    },
+    "/church_saint_bios/{dateKey}": {
+      "schema": { "$ref": "#/entities/ChurchSaintBioDoc" },
+      "description": "Publicly readable, admin-managed General Calendar Saint biographies keyed by MM-DD."
     }
   }
 }

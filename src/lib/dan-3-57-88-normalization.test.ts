@@ -388,7 +388,7 @@ test('shouldRenderUnitDividerBefore triggers after closing repeated AntiphonBox 
   assert.equal(shouldRenderUnitDividerBefore(blocks, 10), true, 'Divider before next Psalm heading');
 });
 
-test('Schema version guardrails — DATA_SCHEMA_VERSION bumped to 2026.12.27.3 and BRANCH_MIGRATION_SCHEMA_VERSION preserved', () => {
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.27.3');
+test('Schema version guardrails — DATA_SCHEMA_VERSION bumped to 2026.12.28.1 and BRANCH_MIGRATION_SCHEMA_VERSION preserved', () => {
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.28.1');
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 });

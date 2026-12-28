@@ -8,7 +8,7 @@
  * Firestore Cloud edits, and ensure the Vincentian CM branch default is active.
  */
 
-export const DATA_SCHEMA_VERSION = '2026.12.27.3';
+export const DATA_SCHEMA_VERSION = '2026.12.28.1';
 export const BRANCH_MIGRATION_SCHEMA_VERSION = '2026.12.17.1';
 declare const __APP_BUILD_ID__: string | undefined;
 export const APP_BUILD_ID: string =
@@ -31,7 +31,11 @@ export const DATA_SCHEMA_STORAGE_KEY = 'vincentian_data_schema_version_v1';
 export const PENDING_AUTO_UPDATE_TOAST_KEY = 'vincentian_pending_auto_update_toast_v1';
 export const AUTO_UPDATE_NOTICE_EVENT = 'vincentian-auto-update-notice';
 
-export type AutoUpdateNoticeReason = 'schema_upgrade' | 'sw_update' | 'manual_sync';
+export type AutoUpdateNoticeReason =
+  | 'schema_upgrade'
+  | 'sw_update'
+  | 'manual_sync'
+  | 'cloud_sync';
 
 export interface AutoUpdateNoticePayload {
   reason: AutoUpdateNoticeReason;
@@ -269,7 +273,8 @@ export function consumePendingAutoUpdateNotice(
       parsed &&
       (parsed.reason === 'schema_upgrade' ||
         parsed.reason === 'sw_update' ||
-        parsed.reason === 'manual_sync')
+        parsed.reason === 'manual_sync' ||
+        parsed.reason === 'cloud_sync')
     ) {
       return {
         reason: parsed.reason,
@@ -298,24 +303,24 @@ export function formatAutoUpdateToastMessage(
 ): string {
   switch (lang) {
     case 'en':
-      return reason === 'sw_update'
-        ? 'Updated to the latest app version & liturgical data'
-        : 'Updated to the latest liturgical data';
+      if (reason === 'sw_update') return 'Updated to the latest app version & liturgical data';
+      if (reason === 'cloud_sync') return 'Synced the latest data from Cloud';
+      return 'Updated to the latest liturgical data';
     case 'fr':
-      return reason === 'sw_update'
-        ? 'Application et données liturgiques mises à jour'
-        : 'Données liturgiques mises à jour';
+      if (reason === 'sw_update') return 'Application et données liturgiques mises à jour';
+      if (reason === 'cloud_sync') return 'Dernières données synchronisées depuis le Cloud';
+      return 'Données liturgiques mises à jour';
     case 'es':
-      return reason === 'sw_update'
-        ? 'Aplicación y datos litúrgicos actualizados'
-        : 'Datos litúrgicos más recientes actualizados';
+      if (reason === 'sw_update') return 'Aplicación y datos litúrgicos actualizados';
+      if (reason === 'cloud_sync') return 'Últimos datos sincronizados desde la Nube';
+      return 'Datos litúrgicos más recientes actualizados';
     case 'it':
-      return reason === 'sw_update'
-        ? 'App e dati liturgici aggiornati all’ultima versione'
-        : 'Dati liturgici aggiornati all’ultima versione';
+      if (reason === 'sw_update') return 'App e dati liturgici aggiornati all’ultima versione';
+      if (reason === 'cloud_sync') return 'Ultimi dati sincronizzati dal Cloud';
+      return 'Dati liturgici aggiornati all’ultima versione';
     default:
-      return reason === 'sw_update'
-        ? 'Đã cập nhật phiên bản & dữ liệu phụng vụ mới nhất'
-        : 'Đã cập nhật dữ liệu phụng vụ mới nhất';
+      if (reason === 'sw_update') return 'Đã cập nhật phiên bản & dữ liệu phụng vụ mới nhất';
+      if (reason === 'cloud_sync') return 'Đã tự động đồng bộ dữ liệu mới nhất từ Cloud';
+      return 'Đã cập nhật dữ liệu phụng vụ mới nhất';
   }
 }

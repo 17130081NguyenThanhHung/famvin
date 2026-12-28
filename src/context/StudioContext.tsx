@@ -172,7 +172,6 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         const resolvedFont = resolveMigratedFontSlug({
           savedFontSlug: parsed.fontSlug,
           savedSchemaVersion: parsed.branchSchemaVersion,
-          targetSchemaVersion: DATA_SCHEMA_VERSION,
         });
         const nextPrefs: StudioPreferences = {
           ...DEFAULT_PREFERENCES,

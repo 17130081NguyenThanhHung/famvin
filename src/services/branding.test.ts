@@ -411,5 +411,5 @@ test('index.html, vite.config.ts, sw-notifications.js, and App.tsx wire /logo-sv
 
   // Preservation guardrails
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
-  assert.equal(DATA_SCHEMA_VERSION, '2026.12.27.3');
+  assert.equal(DATA_SCHEMA_VERSION, '2026.12.28.1');
 });

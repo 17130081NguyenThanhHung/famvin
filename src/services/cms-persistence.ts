@@ -871,7 +871,7 @@ export function hydrateCmsSnapshot(
 }
 
 /**
- * Extracts a clean, Firestore-ready payload from CmsDataState for full-document replacement (`setDoc` without merge).
+ * Extracts a clean, Firestore-ready payload from CmsDataState for safe `{ merge: true }` chunked publishing.
  */
 export function serializeCmsPayload(state: PersistentCmsState): Record<string, unknown> {
   return {

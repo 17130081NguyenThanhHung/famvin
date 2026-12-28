@@ -98,7 +98,7 @@ describe('typography-preferences (10px–28px proportional prayer scaling & Viet
   });
 
   it('migrates legacy eb-garamond to lora once on schema upgrade while preserving manual selection on current version', () => {
-    assert.equal(DATA_SCHEMA_VERSION, '2026.12.27.3');
+    assert.equal(DATA_SCHEMA_VERSION, '2026.12.28.1');
     assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
 
     const upgraded = resolveMigratedFontSlug({

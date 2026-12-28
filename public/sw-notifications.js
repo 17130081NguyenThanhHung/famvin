@@ -1,7 +1,8 @@
 /* Service Worker extension: Immediate Auto-Update (skipWaiting + clientsClaim),
  * Network-First HTML navigation with offline fallback, and Daily Liturgical Push Notifications */
 
-const HTML_SHELL_CACHE = 'vincentian-html-network-first-v9';
+const SW_DATA_SCHEMA_VERSION = '2026.12.28.1';
+const HTML_SHELL_CACHE = 'vincentian-html-network-first-v10';
 const LEGACY_UNVERSIONED_CACHES = [
   'app-bundles-network-first',
   'kpv-book-json-cache',

@@ -72,6 +72,14 @@ import {
   type GlobalAnalyticsBundle,
   type LocalVisitorProfile,
 } from '../services/global-visitor-analytics';
+import {
+  buildChurchSaintBioFirestorePayload,
+  buildSortedChurchSaintBioMap,
+  isValidMonthDayKey,
+  sanitizeChurchSaintBioDoc,
+  type ChurchSaintBioInput,
+  type ChurchSaintBioRecord,
+} from '../services/church-saint-bios';
 
 export const FIRESTORE_UPGRADE_CONSOLE_URL = buildFirestoreUpgradeUrl(
   firebaseConfig.projectId,
@@ -325,16 +333,20 @@ export async function saveCmsBundle<T extends Record<string, unknown>>(
   const sanitizedPayload = cleanForFirestore(payload);
   const bundleRef = doc(db, 'cms_bundles', bundleKey);
   try {
-    // Full document replacement (NO `{ merge: true }`) so deleted prayers, hours,
-    // heritage records, and removed map keys are permanently wiped from Firestore.
+    // Always pass { merge: true } so partial/concurrent fields are safely merged
+    // while still supplying all required firestore.rules fields (`hasAll`/`hasOnly`).
     await withTimeout(
-      setDoc(bundleRef, {
-        bundleKey,
-        version: safeVersion,
-        payload: sanitizedPayload,
-        updatedBy: auth.currentUser.uid,
-        updatedAt: serverTimestamp(),
-      }),
+      setDoc(
+        bundleRef,
+        {
+          bundleKey,
+          version: safeVersion,
+          payload: sanitizedPayload,
+          updatedBy: auth.currentUser.uid,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      ),
       FIRESTORE_PUBLISH_TIMEOUT_MS
     );
     return { updatedAtIso: new Date().toISOString() };
@@ -527,12 +539,13 @@ export async function publishChunkedCmsToFirestore(
     }
 
     // 8. Commit operations in safe writeBatch chunks (<= 400 ops each)
+    // Always pass `{ merge: true }` on batch.set while keeping all required rules fields intact.
     for (let offset = 0; offset < ops.length; offset += FIRESTORE_BATCH_MAX_OPS) {
       const slice = ops.slice(offset, offset + FIRESTORE_BATCH_MAX_OPS);
       const batch = writeBatch(db);
       for (const op of slice) {
         if (op.kind === 'set') {
-          batch.set(op.ref, op.data);
+          batch.set(op.ref, op.data, { merge: true });
         } else {
           batch.delete(op.ref);
         }
@@ -544,8 +557,21 @@ export async function publishChunkedCmsToFirestore(
     lastKnownMainManifestPayload = chunks.liturgyConfigPayload;
     sessionWriteQuotaExhausted = false;
 
+    // Best-effort read of exact Firestore serverTimestamp() on liturgy_config/main so
+    // local sync checkpoint matches Cloud updatedAt without client clock skew false conflicts.
+    let publishedAtIso = new Date().toISOString();
+    try {
+      const confirmedSnap = await getDoc(doc(db, 'liturgy_config', 'main'));
+      const serverTs = confirmedSnap.exists() ? confirmedSnap.data()?.updatedAt : null;
+      if (serverTs && typeof serverTs.toDate === 'function') {
+        publishedAtIso = (serverTs.toDate() as Date).toISOString();
+      }
+    } catch {
+      // Fall back safely to local ISO timestamp
+    }
+
     return {
-      updatedAtIso: new Date().toISOString(),
+      updatedAtIso: publishedAtIso,
       writtenDocs: plan.totalWriteOps,
       deletedDocs: plan.totalDeleteOps,
       skippedDocs: plan.skippedUnchangedDocs,
@@ -570,11 +596,101 @@ export async function publishChunkedCmsToFirestore(
   }
 }
 
+export type CloudManifestMetadataResult =
+  | {
+      status: 'ok';
+      version: number;
+      updatedAtIso: string | null;
+      dataSchemaVersion: string | null;
+      updatedBy: string | null;
+    }
+  | { status: 'empty' }
+  | { status: 'offline' }
+  | { status: 'error'; errorMessage: string };
+
+/**
+ * Ultra-lightweight, strictly READ-ONLY metadata fetch of `liturgy_config/main`
+ * (1 Firestore read unit — never scans shards, saints, or prayers).
+ * Used for pre-publish conflict detection and cross-device foreground sync checks.
+ */
+export async function fetchCloudManifestMetadata(options?: {
+  timeoutMs?: number;
+  bypassQuotaGuard?: boolean;
+}): Promise<CloudManifestMetadataResult> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { status: 'offline' };
+  }
+  if (sessionReadQuotaExhausted && !options?.bypassQuotaGuard) {
+    return {
+      status: 'error',
+      errorMessage:
+        'Firestore đã chạm giới hạn đọc miễn phí hằng ngày. Ứng dụng đang sử dụng dữ liệu cục bộ.',
+    };
+  }
+  const timeoutMs = options?.timeoutMs ?? 8_000;
+  try {
+    const snap = await withTimeout(
+      getDoc(doc(db, 'liturgy_config', 'main')),
+      timeoutMs,
+      'Quá thời gian kiểm tra siêu dữ liệu từ Firestore Cloud.'
+    );
+    if (!snap.exists()) {
+      return { status: 'empty' };
+    }
+    const data = snap.data();
+    const payload =
+      data?.payload && typeof data.payload === 'object'
+        ? (data.payload as Record<string, unknown>)
+        : null;
+    const rawVersion =
+      typeof data?.version === 'number'
+        ? data.version
+        : typeof payload?.version === 'number'
+          ? (payload.version as number)
+          : 1;
+    const version = Math.max(1, Math.floor(rawVersion || 1));
+    const updatedAtIso =
+      typeof data?.updatedAt?.toDate === 'function'
+        ? (data.updatedAt.toDate() as Date).toISOString()
+        : null;
+    const dataSchemaVersion =
+      typeof payload?.dataSchemaVersion === 'string' && payload.dataSchemaVersion.trim()
+        ? payload.dataSchemaVersion.trim()
+        : null;
+    const updatedBy =
+      typeof data?.updatedBy === 'string' && data.updatedBy.trim() ? data.updatedBy.trim() : null;
+    sessionReadQuotaExhausted = false;
+    return {
+      status: 'ok',
+      version,
+      updatedAtIso,
+      dataSchemaVersion,
+      updatedBy,
+    };
+  } catch (error) {
+    if (isOfflineOrUnavailableError(error)) {
+      return { status: 'offline' };
+    }
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+      return {
+        status: 'error',
+        errorMessage:
+          'Firestore đã chạm giới hạn đọc miễn phí hằng ngày. Ứng dụng đang sử dụng dữ liệu cục bộ.',
+      };
+    }
+    return {
+      status: 'error',
+      errorMessage: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 /**
  * Reads the latest CMS state from Firestore's chunked collections (`liturgy_config/main`,
  * `prayers_categories/main`, `saints_records`, `prayers_items`), falling back seamlessly
  * to legacy `cms_bundles/core_state` if chunked documents have not been published yet.
- * Uses quota-efficient `getDoc`/`getDocs` rather than forcing uncached server scans.
+ * Strictly READ-ONLY against Firestore. Uses quota-efficient `getDoc`/`getDocs`.
  */
 export async function fetchChunkedCmsFromServer<T>(options?: {
   timeoutMs?: number;
@@ -920,14 +1036,18 @@ export async function resolveAndAutoLinkAdminRole(user: {
 
     if (needsUidCreate) {
       try {
-        await setDoc(doc(db, 'admins', safeUid), {
-          uid: safeUid,
-          email: safeEmail,
-          displayName: desiredDisplayName,
-          role: inviteDoc.role,
-          active: true,
-          createdAt: serverTimestamp(),
-        });
+        await setDoc(
+          doc(db, 'admins', safeUid),
+          {
+            uid: safeUid,
+            email: safeEmail,
+            displayName: desiredDisplayName,
+            role: inviteDoc.role,
+            active: true,
+            createdAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
         resolvedRoleDoc = {
           uid: safeUid,
           email: safeEmail,
@@ -1124,15 +1244,19 @@ export async function upsertAdminEmailInvite(
       };
     }
 
-    await setDoc(ref, {
-      email: safeEmail,
-      displayName: safeDisplayName,
-      role,
-      active: Boolean(activeFlag),
-      linkedUid: '',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      ref,
+      {
+        email: safeEmail,
+        displayName: safeDisplayName,
+        role,
+        active: Boolean(activeFlag),
+        linkedUid: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
 
     return {
       email: safeEmail,
@@ -1192,7 +1316,7 @@ export async function upsertAdminRole(
       };
       if (safeEmail) createPayload.email = safeEmail;
       if (safeDisplayName) createPayload.displayName = safeDisplayName;
-      await setDoc(ref, createPayload);
+      await setDoc(ref, createPayload, { merge: true });
     }
 
     // Also sync matching email invite if present
@@ -1365,15 +1489,19 @@ export async function upsertDailyAnalyticsRecord(
       clampMetricCount(record.publications)
     );
 
-    await setDoc(ref, {
-      dateKey: record.dateKey,
-      activeUsers: mergedActiveUsers,
-      readerSessions: mergedSessions,
-      dataEntries: mergedEntries,
-      publications: mergedPublications,
-      updatedBy: auth.currentUser.uid,
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      ref,
+      {
+        dateKey: record.dateKey,
+        activeUsers: mergedActiveUsers,
+        readerSessions: mergedSessions,
+        dataEntries: mergedEntries,
+        publications: mergedPublications,
+        updatedBy: auth.currentUser.uid,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
     return true;
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
@@ -1589,6 +1717,145 @@ export async function fetchGlobalAnalyticsBundle(
     handleFirestoreError(error, OperationType.GET, 'analytics/summary');
   }
 }
+
+export interface ChurchSaintBioSaveDeps {
+  createDocRef?: (dateKey: string) => DocumentReference;
+  writeDoc?: (
+    ref: DocumentReference,
+    data: Record<string, unknown>,
+    options: { merge: true }
+  ) => Promise<void>;
+  getServerTimestamp?: () => unknown;
+}
+
+/**
+ * Fetches all PUBLIC General Calendar Saint biographies from Firestore `church_saint_bios`,
+ * sorted client-side by `dateKey` (`01-01` -> `12-31`).
+ * Throws on offline / network / quota / permission-denied errors so callers NEVER clear local cache.
+ */
+export async function fetchChurchSaintBiosFromCloud(): Promise<
+  Record<string, ChurchSaintBioRecord>
+> {
+  if (isBrowserOffline()) {
+    throw new Error('Thiết bị đang ngoại tuyến; giữ nguyên bộ nhớ đệm Tiểu sử Lịch Chung.');
+  }
+  if (sessionReadQuotaExhausted) {
+    throw new Error(
+      'Firestore đã chạm giới hạn đọc miễn phí hằng ngày; giữ nguyên bộ nhớ đệm Tiểu sử Lịch Chung.'
+    );
+  }
+  try {
+    const snap = await withTimeout(
+      getDocs(
+        query(
+          collection(db, 'church_saint_bios'),
+          where('visibility', '==', 'PUBLIC'),
+          limit(400)
+        )
+      ),
+      FIRESTORE_PUBLISH_TIMEOUT_MS,
+      'Quá thời gian tải Tiểu sử các Thánh (Lịch Chung) từ Firestore Cloud.'
+    );
+    const records: ChurchSaintBioRecord[] = [];
+    snap.forEach((docSnap) => {
+      const sanitized = sanitizeChurchSaintBioDoc(docSnap.data(), docSnap.id);
+      if (sanitized) {
+        records.push(sanitized);
+      }
+    });
+    sessionReadQuotaExhausted = false;
+    return buildSortedChurchSaintBioMap(records);
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionReadQuotaExhausted = true;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Upserts a single General Calendar Saint biography into `church_saint_bios/{dateKey}`
+ * with `{ merge: true }` and the exact 9 keys permitted by `firestore.rules`.
+ */
+export async function saveChurchSaintBioToCloud(
+  record: ChurchSaintBioInput,
+  uid: string,
+  deps?: ChurchSaintBioSaveDeps
+): Promise<ChurchSaintBioRecord> {
+  const effectiveUid = (uid || auth.currentUser?.uid || '').trim();
+  const timestampToken = deps?.getServerTimestamp
+    ? deps.getServerTimestamp()
+    : serverTimestamp();
+  const payload = buildChurchSaintBioFirestorePayload(record, effectiveUid, timestampToken);
+
+  if (!deps?.writeDoc && isBrowserOffline()) {
+    throw new Error('Thiết bị đang ngoại tuyến — chưa thể đồng bộ lên Firestore Cloud.');
+  }
+
+  const targetRef = deps?.createDocRef
+    ? deps.createDocRef(payload.dateKey)
+    : doc(db, 'church_saint_bios', payload.dateKey);
+
+  try {
+    if (deps?.writeDoc) {
+      await deps.writeDoc(
+        targetRef,
+        payload as unknown as Record<string, unknown>,
+        { merge: true }
+      );
+    } else {
+      await withTimeout(
+        setDoc(targetRef, payload, { merge: true }),
+        FIRESTORE_PUBLISH_TIMEOUT_MS,
+        'Quá thời gian lưu Tiểu sử Lịch Chung lên Firestore Cloud.'
+      );
+    }
+    sessionWriteQuotaExhausted = false;
+    return {
+      dateKey: payload.dateKey,
+      title: payload.title,
+      rank: payload.rank,
+      summary: payload.summary,
+      fullBio: payload.fullBio,
+      sourceUrl: payload.sourceUrl,
+      visibility: 'PUBLIC',
+      updatedBy: payload.updatedBy,
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionWriteQuotaExhausted = true;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Deletes a single General Calendar Saint biography document `church_saint_bios/{dateKey}`.
+ */
+export async function deleteChurchSaintBioFromCloud(dateKey: string): Promise<void> {
+  const safeKey = typeof dateKey === 'string' ? dateKey.trim() : '';
+  if (!isValidMonthDayKey(safeKey)) {
+    throw new Error('Mã ngày MM-DD không hợp lệ.');
+  }
+  if (isBrowserOffline()) {
+    throw new Error('Thiết bị đang ngoại tuyến — chưa thể xóa trên Firestore Cloud.');
+  }
+  try {
+    await withTimeout(
+      deleteDoc(doc(db, 'church_saint_bios', safeKey)),
+      FIRESTORE_PUBLISH_TIMEOUT_MS,
+      'Quá thời gian xóa Tiểu sử Lịch Chung trên Firestore Cloud.'
+    );
+    sessionWriteQuotaExhausted = false;
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      sessionWriteQuotaExhausted = true;
+    }
+    throw error;
+  }
+}
+
 
 
 

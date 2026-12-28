@@ -89,6 +89,7 @@ import {
   isSaintCelebrationForBioCard,
   resolveRomanSaintBiography,
 } from '../../data/roman-saints-biographies';
+import { resolveDailySaintBiographyTier } from '../../services/church-saint-bios';
 
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
@@ -277,6 +278,7 @@ export function LiturgyWorkspace({
     syncLatestData,
     dismissUserSyncFeedback,
     applyPwaUpdate,
+    churchSaintBios,
   } = useAppData();
   const {
     prefs,
@@ -1907,6 +1909,7 @@ export function LiturgyWorkspace({
       branchCode: prefs.branchCode,
       languageCode: prefs.primaryLanguage,
       silent: false,
+      forceRefresh: true,
     });
   };
 
@@ -3102,13 +3105,13 @@ export function LiturgyWorkspace({
               )}
             </header>
 
-            {/* Collapsible Saint Short Biography Card directly above Giáo đầu (Vincentian & General Roman Saints; hidden on Seasonal Weekdays) */}
+            {/* Collapsible Saint Short Biography Card directly above Giáo đầu (3-tier priority: Vincentian > church_saint_bios > Roman fallback) */}
             {(() => {
               const isSeasonalSelection =
                 !activeOption?.isCommemoration &&
                 (activeOption?.optionType === 'SEASONAL_WEEKDAY' ||
                   displayedCelebration.slug === 'seasonal-default');
-              const showBio = isSaintCelebrationForBioCard({
+              const isEligibleForRomanFallback = isSaintCelebrationForBioCard({
                 slug: displayedCelebration.slug,
                 rankCode: displayedCelebration.rankCode,
                 isSeasonalOption: isSeasonalSelection,
@@ -3117,7 +3120,6 @@ export function LiturgyWorkspace({
                   ? activeOption.celebrationSlug
                   : undefined,
               });
-              if (!showBio) return null;
 
               const bioTargetSlug = activeOption?.isCommemoration
                 ? activeOption.celebrationSlug
@@ -3131,24 +3133,34 @@ export function LiturgyWorkspace({
               const bioRankLabel = activeOption?.isCommemoration
                 ? activeOption.rankLabel
                 : displayedCelebration.rankLabel;
-              const romanBio =
-                linkedSaints.length === 0
-                  ? resolveRomanSaintBiography({
-                      slug: bioTargetSlug,
-                      title: bioTargetTitle,
-                      subtitle: bioTargetSubtitle,
-                      rankLabel: bioRankLabel,
-                      sourceMonth: displayedCelebration.sourceMonth,
-                      sourceDay: displayedCelebration.sourceDay,
-                    })
-                  : null;
+
+              const bioResolution = resolveDailySaintBiographyTier({
+                linkedSaints,
+                churchSaintBios,
+                sourceMonth: displayedCelebration.sourceMonth,
+                sourceDay: displayedCelebration.sourceDay,
+                localDateISO: resolvedDay.localDateISO,
+                isEligibleForRomanFallback,
+                resolveRomanFallback: () =>
+                  resolveRomanSaintBiography({
+                    slug: bioTargetSlug,
+                    title: bioTargetTitle,
+                    subtitle: bioTargetSubtitle,
+                    rankLabel: bioRankLabel,
+                    sourceMonth: displayedCelebration.sourceMonth,
+                    sourceDay: displayedCelebration.sourceDay,
+                  }),
+              });
+
+              if (bioResolution.tier === 'NONE') return null;
 
               return (
                 <SaintShortBioCard
-                  key={`${resolvedDay.localDateISO}-${bioTargetSlug}`}
+                  key={`${resolvedDay.localDateISO}-${bioTargetSlug}-${bioResolution.tier}`}
                   lang={lang}
-                  vincentianSaints={linkedSaints}
-                  romanSaintBio={romanBio}
+                  vincentianSaints={bioResolution.vincentianSaints}
+                  churchSaintBio={bioResolution.churchSaintBio}
+                  romanSaintBio={bioResolution.romanSaintBio}
                   rankLabel={bioRankLabel}
                   isCommemoration={Boolean(activeOption?.isCommemoration)}
                   onOpenSaintInHeritage={onOpenSaintInHeritage}

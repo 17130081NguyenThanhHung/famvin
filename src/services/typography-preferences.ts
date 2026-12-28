@@ -65,11 +65,14 @@ export function computeProportionalPrayerSizes(baseFontSizePx: number): Proporti
   };
 }
 
+export const FONT_MIGRATION_SCHEMA_VERSION = '2026.12.27.3';
+
 /**
- * One-time gentle font migration during schema upgrade:
+ * One-time gentle font migration during the 2026.12.27.3 schema upgrade:
  * Returning users who previously had the old default `eb-garamond` stored under
- * a `branchSchemaVersion` older than `DATA_SCHEMA_VERSION` are upgraded once to `lora`.
- * Users who explicitly pick `eb-garamond` on the current schema version keep their choice.
+ * a `branchSchemaVersion` older than `FONT_MIGRATION_SCHEMA_VERSION` are upgraded once to `lora`.
+ * Users who explicitly pick `eb-garamond` at or after `2026.12.27.3` keep their choice
+ * across all subsequent schema upgrades (including 2026.12.27.4+).
  */
 export function resolveMigratedFontSlug(input: {
   savedFontSlug?: string | null;
@@ -80,7 +83,7 @@ export function resolveMigratedFontSlug(input: {
   if (!rawSlug) {
     return { fontSlug: DEFAULT_PRAYER_FONT_SLUG, migratedToLora: false };
   }
-  const targetSchema = input.targetSchemaVersion ?? DATA_SCHEMA_VERSION;
+  const targetSchema = input.targetSchemaVersion ?? FONT_MIGRATION_SCHEMA_VERSION;
   if (rawSlug === 'eb-garamond' && needsDataSchemaUpgrade(input.savedSchemaVersion, targetSchema)) {
     return { fontSlug: DEFAULT_PRAYER_FONT_SLUG, migratedToLora: true };
   }

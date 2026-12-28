@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronDown, ChevronUp, ExternalLink, Sparkles } from 'lucide-react';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 import { pickLocalized } from '../../lib/i18n';
@@ -10,12 +10,18 @@ import {
 } from '../../lib/rich-text-sanitizer';
 import { cleanVietnameseOcrText } from '../../services/cms-persistence';
 import { splitBiographyParagraphs, stripOuterQuotes } from '../../services/saints-enrichment';
+import {
+  CHURCH_SAINT_BIO_SOURCE_URL_REGEX,
+  splitChurchSaintFullBioParagraphs,
+  type ChurchSaintBioRecord,
+} from '../../services/church-saint-bios';
 import type { SaintProfile } from '../../types/heritage';
 import type { RomanSaintBioEntry } from '../../data/roman-saints-biographies';
 
 interface SaintShortBioCardProps {
   lang: string;
   vincentianSaints: SaintProfile[];
+  churchSaintBio?: ChurchSaintBioRecord | null;
   romanSaintBio: RomanSaintBioEntry | null;
   rankLabel?: string;
   isCommemoration?: boolean;
@@ -31,6 +37,7 @@ interface SaintShortBioCardProps {
 export function SaintShortBioCard({
   lang,
   vincentianSaints,
+  churchSaintBio = null,
   romanSaintBio,
   rankLabel,
   isCommemoration = false,
@@ -40,7 +47,8 @@ export function SaintShortBioCard({
   const [expanded, setExpanded] = useState(false);
 
   const hasVincentian = vincentianSaints.length > 0;
-  if (!hasVincentian && !romanSaintBio) return null;
+  const hasChurchBio = !hasVincentian && Boolean(churchSaintBio);
+  if (!hasVincentian && !hasChurchBio && !romanSaintBio) return null;
 
   const isVi = lang === 'vi';
   const toggleLabel = expanded
@@ -82,7 +90,11 @@ export function SaintShortBioCard({
             ? isVi
               ? 'Di Sản Gia Đình Vinh Sơn'
               : 'Vincentian Family Heritage'
-            : rankLabel || (isVi ? 'Lịch Chung Rô-ma' : 'General Roman Calendar')}
+            : hasChurchBio
+              ? isVi
+                ? 'Lịch Chung Rô-ma'
+                : 'General Roman Calendar'
+              : rankLabel || (isVi ? 'Lịch Chung Rô-ma' : 'General Roman Calendar')}
         </span>
       </div>
 
@@ -253,6 +265,103 @@ export function SaintShortBioCard({
             );
           })}
         </div>
+      ) : churchSaintBio ? (
+        (() => {
+          const fullBioParagraphs = splitChurchSaintFullBioParagraphs(churchSaintBio.fullBio);
+          const trimmedSourceUrl = (churchSaintBio.sourceUrl ?? '').trim();
+          const safeSourceUrl =
+            trimmedSourceUrl && CHURCH_SAINT_BIO_SOURCE_URL_REGEX.test(trimmedSourceUrl)
+              ? trimmedSourceUrl
+              : '';
+          const canExpand = fullBioParagraphs.length > 0 || Boolean(safeSourceUrl);
+
+          return (
+            <div
+              data-testid="church-saint-bio-card-body"
+              className="rounded-lg border p-3.5 sm:p-4 space-y-2.5"
+              style={{
+                borderColor: 'var(--v-border)',
+                backgroundColor: 'var(--v-bg-elevated)',
+              }}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  data-testid="church-saint-bio-rank-badge"
+                  className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded"
+                  style={{
+                    backgroundColor: 'var(--v-accent-soft)',
+                    color: 'var(--v-accent)',
+                  }}
+                >
+                  {churchSaintBio.rank}
+                </span>
+                <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
+                  {churchSaintBio.title}
+                </h3>
+              </div>
+
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
+                {churchSaintBio.summary}
+              </p>
+
+              {expanded && canExpand && (
+                <div
+                  data-testid="saint-bio-expanded-content"
+                  className="space-y-2.5 pt-2.5 border-t text-sm sm:text-[15px] leading-relaxed"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  {fullBioParagraphs.map((para, idx) => (
+                    <p key={idx} className="leading-relaxed">
+                      {para}
+                    </p>
+                  ))}
+                  {safeSourceUrl && (
+                    <div className="pt-1">
+                      <a
+                        href={safeSourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        data-testid="church-saint-bio-source-link"
+                        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold underline underline-offset-2 break-all hover:opacity-80"
+                        style={{ color: 'var(--v-accent)' }}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{isVi ? 'Nguồn tham khảo' : 'Source reference'}</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {canExpand && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    data-testid="saint-bio-toggle-btn"
+                    aria-expanded={expanded}
+                    onClick={() => setExpanded((prev) => !prev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[38px] transition-colors hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <span>{toggleLabel}</span>
+                    {expanded ? (
+                      <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()
       ) : romanSaintBio ? (
         <div
           className="rounded-lg border p-3.5 sm:p-4 space-y-2"

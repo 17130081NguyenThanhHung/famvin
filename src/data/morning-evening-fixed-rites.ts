@@ -417,11 +417,11 @@ export const CLOSING_RITE_CONTENT_BY_LANG: Record<string, ClosingRiteLocaleConte
 };
 
 export function getOurFatherContent(lang: string): OurFatherLocaleContent {
-  return OUR_FATHER_CONTENT_BY_LANG[lang] ?? OUR_FATHER_CONTENT_BY_LANG.vi;
+  return OUR_FATHER_CONTENT_BY_LANG[lang] ?? OUR_FATHER_CONTENT_BY_LANG.en;
 }
 
 export function getClosingRiteContent(lang: string): ClosingRiteLocaleContent {
-  return CLOSING_RITE_CONTENT_BY_LANG[lang] ?? CLOSING_RITE_CONTENT_BY_LANG.vi;
+  return CLOSING_RITE_CONTENT_BY_LANG[lang] ?? CLOSING_RITE_CONTENT_BY_LANG.en;
 }
 
 const CLOSING_SECTION_TITLE_RE =

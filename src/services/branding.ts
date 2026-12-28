@@ -32,10 +32,15 @@ export const MAX_HERO_QUOTE_LENGTH = 280;
 
 export const BRANDING_STORAGE_KEY = 'vincentian_branding_settings_v1';
 
+export const HERO_QUOTE_LOCALES = ['vi', 'en', 'fr', 'es', 'it'] as const;
+export type HeroQuoteLocale = (typeof HERO_QUOTE_LOCALES)[number];
+export type HeroQuoteByLang = Partial<Record<HeroQuoteLocale, string>>;
+
 export interface BrandingSettings {
   logoUrl: string;
   heroImageUrl: string;
   heroQuote: string;
+  heroQuoteByLang?: HeroQuoteByLang;
   showHeroOverlay: boolean;
 }
 
@@ -259,6 +264,53 @@ export function formatHeroQuoteDisplay(quote?: string | null): string {
 }
 
 /**
+ * Normalizes the optional 5-language hero quote map (`heroQuoteByLang`),
+ * keeping only valid supported locale codes with non-empty sanitized strings.
+ * Returns `undefined` when empty to keep default BrandingSettings objects backward-compatible.
+ */
+export function normalizeHeroQuoteByLang(raw?: unknown): HeroQuoteByLang | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const source = raw as Record<string, unknown>;
+  const normalized: HeroQuoteByLang = {};
+  for (const locale of HERO_QUOTE_LOCALES) {
+    if (typeof source[locale] === 'string') {
+      const cleaned = normalizeBrandingHeroQuote(source[locale]);
+      if (cleaned) {
+        normalized[locale] = cleaned;
+      }
+    }
+  }
+  return Object.keys(normalized).length > 0 ? normalized : undefined;
+}
+
+/**
+ * Resolves the active Homepage Hero Banner quote for a given language code (`vi | en | fr | es | it`),
+ * preferring `branding.heroQuoteByLang[lang]` when present and falling back to
+ * `branding.heroQuote || DEFAULT_HERO_QUOTE` (`'Evangelizare pauperibus misit me'`).
+ */
+export function resolveHeroQuote(
+  branding?: Partial<BrandingSettings> | null,
+  lang: string = 'vi'
+): string {
+  const baseLang = (lang || 'vi').toLowerCase().split('-')[0] as HeroQuoteLocale;
+  const localizedRaw =
+    HERO_QUOTE_LOCALES.includes(baseLang) ? branding?.heroQuoteByLang?.[baseLang] : undefined;
+  if (typeof localizedRaw === 'string') {
+    const cleanedLocalized = normalizeBrandingHeroQuote(localizedRaw);
+    if (cleanedLocalized) {
+      return cleanedLocalized;
+    }
+  }
+  const baseQuote =
+    typeof branding?.heroQuote === 'string'
+      ? normalizeBrandingHeroQuote(branding.heroQuote)
+      : '';
+  return baseQuote || DEFAULT_HERO_QUOTE;
+}
+
+/**
  * Normalizes the dark gradient overlay toggle flag (`true` by default).
  */
 export function normalizeShowHeroOverlay(raw?: unknown): boolean {
@@ -276,6 +328,7 @@ export function sanitizeBrandingSettings(raw: unknown): BrandingSettings {
     logoUrl?: unknown;
     heroImageUrl?: unknown;
     heroQuote?: unknown;
+    heroQuoteByLang?: unknown;
     showHeroOverlay?: unknown;
   };
   const logoUrl = normalizeBrandingLogoUrl(
@@ -285,13 +338,18 @@ export function sanitizeBrandingSettings(raw: unknown): BrandingSettings {
     typeof candidate.heroImageUrl === 'string' ? candidate.heroImageUrl : undefined
   );
   const heroQuote = normalizeBrandingHeroQuote(candidate.heroQuote);
+  const heroQuoteByLang = normalizeHeroQuoteByLang(candidate.heroQuoteByLang);
   const showHeroOverlay = normalizeShowHeroOverlay(candidate.showHeroOverlay);
-  return {
+  const sanitized: BrandingSettings = {
     logoUrl,
     heroImageUrl,
     heroQuote,
     showHeroOverlay,
   };
+  if (heroQuoteByLang) {
+    sanitized.heroQuoteByLang = heroQuoteByLang;
+  }
+  return sanitized;
 }
 
 /**
@@ -315,7 +373,7 @@ export function resetLogoBrandingSettings(
 }
 
 /**
- * Resets only the 3 Homepage Hero Banner fields (`heroImageUrl`, `heroQuote`, `showHeroOverlay`)
+ * Resets only the Homepage Hero Banner fields (`heroImageUrl`, `heroQuote`, `heroQuoteByLang`, `showHeroOverlay`)
  * back to defaults while preserving any custom `logoUrl`.
  */
 export function resetHeroBannerSettings(
@@ -323,7 +381,7 @@ export function resetHeroBannerSettings(
 ): BrandingSettings {
   const sanitized = sanitizeBrandingSettings(current);
   return {
-    ...sanitized,
+    logoUrl: sanitized.logoUrl,
     heroImageUrl: DEFAULT_HERO_IMAGE_URL,
     heroQuote: DEFAULT_HERO_QUOTE,
     showHeroOverlay: DEFAULT_SHOW_HERO_OVERLAY,
@@ -346,6 +404,7 @@ export function isCustomHeroBanner(branding?: Partial<BrandingSettings> | null):
   return (
     sanitized.heroImageUrl !== DEFAULT_HERO_IMAGE_URL ||
     sanitized.heroQuote !== DEFAULT_HERO_QUOTE ||
+    Boolean(sanitized.heroQuoteByLang && Object.keys(sanitized.heroQuoteByLang).length > 0) ||
     sanitized.showHeroOverlay !== DEFAULT_SHOW_HERO_OVERLAY
   );
 }
@@ -491,7 +550,9 @@ export function loadStoredBrandingSettings(
       parsed.logoUrl !== sanitized.logoUrl ||
       parsed.heroImageUrl !== sanitized.heroImageUrl ||
       parsed.heroQuote !== sanitized.heroQuote ||
-      parsed.showHeroOverlay !== sanitized.showHeroOverlay
+      parsed.showHeroOverlay !== sanitized.showHeroOverlay ||
+      JSON.stringify(parsed.heroQuoteByLang ?? null) !==
+        JSON.stringify(sanitized.heroQuoteByLang ?? null)
     ) {
       target.setItem(BRANDING_STORAGE_KEY, JSON.stringify(sanitized));
     }

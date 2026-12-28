@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { getLiturgicalColorLabel } from '../../lib/i18n';
+import { getIntlLocale, getLiturgicalColorLabel, uiLabel } from '../../lib/i18n';
 import {
   loadVincentianMissal,
   VINCENTIAN_MISSAL_PDF_URL,
@@ -62,21 +62,15 @@ function foldSearchText(input: string): string {
 
 function formatMonthHeading(month: number, lang: string): string {
   if (lang === 'vi') return `Tháng ${month}`;
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  return months[month - 1] ?? `Month ${month}`;
+  try {
+    const formatted = new Intl.DateTimeFormat(getIntlLocale(lang), {
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(2026, month - 1, 15)));
+    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  } catch {
+    return `${uiLabel(lang, 'saintsMonthPrefix')} ${month}`;
+  }
 }
 
 function formatAltarDate(day: number, month: number, lang: string): string {
@@ -84,6 +78,10 @@ function formatAltarDate(day: number, month: number, lang: string): string {
   const mm = String(month).padStart(2, '0');
   if (lang === 'vi') {
     return `Ngày ${day} tháng ${month}`;
+  }
+  if (lang === 'fr' || lang === 'es' || lang === 'it') {
+    const preposition = lang === 'es' ? ' de ' : ' ';
+    return `${day}${preposition}${formatMonthHeading(month, lang).toLowerCase()} (${dd}/${mm})`;
   }
   return `${formatMonthHeading(month, lang)} ${day} (${dd}/${mm})`;
 }
@@ -235,8 +233,6 @@ export function VincentianMissalWorkspace({
 }: VincentianMissalWorkspaceProps) {
   const { cms } = useAppData();
   const { prefs } = useStudio();
-  const isVi = lang === 'vi';
-  const bi = (viText: string, enText: string) => (isVi ? viText : enText);
 
   const [archive, setArchive] = useState<VincentianMissalArchive | null>(null);
   const [loadingArchive, setLoadingArchive] = useState(true);
@@ -380,7 +376,7 @@ export function VincentianMissalWorkspace({
         className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b"
         style={{ borderColor: 'var(--v-border)' }}
       >
-        <div className="flex items-center gap-5 overflow-x-auto scrollbar-none" role="tablist" aria-label={bi('Phân mục Sách Lễ Vinh Sơn', 'Vincentian Missal Sections')}>
+        <div className="flex items-center gap-5 overflow-x-auto scrollbar-none" role="tablist" aria-label={uiLabel(lang, 'missalSectionsAria')}>
           <button
             type="button"
             role="tab"
@@ -395,13 +391,10 @@ export function VincentianMissalWorkspace({
           >
             <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="sm:hidden">
-              {bi(`Lễ Các Thánh (${allEntries.length})`, `Feasts (${allEntries.length})`)}
+              {uiLabel(lang, 'missalSubtabFeastsShort', { count: allEntries.length })}
             </span>
             <span className="hidden sm:inline">
-              {bi(
-                `Lễ Các Thánh & Chân Phước Vinh Sơn (${allEntries.length})`,
-                `Vincentian Saints & Blesseds (${allEntries.length})`
-              )}
+              {uiLabel(lang, 'missalSubtabFeastsFull', { count: allEntries.length })}
             </span>
           </button>
 
@@ -418,7 +411,7 @@ export function VincentianMissalWorkspace({
             }}
           >
             <ScrollText className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{bi('Nghi Thức Thánh Lễ', 'Order of Mass')}</span>
+            <span>{uiLabel(lang, 'missalSubtabOrdinary')}</span>
           </button>
         </div>
 
@@ -432,7 +425,7 @@ export function VincentianMissalWorkspace({
             >
               <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
               <span>
-                {bi(`Mở lễ hôm nay (${todayEntry.ddmm})`, `Open today's feast (${todayEntry.ddmm})`)}
+                {uiLabel(lang, 'missalOpenTodayFeast', { date: todayEntry.ddmm })}
               </span>
             </button>
           )}
@@ -444,7 +437,7 @@ export function VincentianMissalWorkspace({
             className="inline-flex items-center gap-1.5 text-xs font-medium hover:underline underline-offset-4 min-h-[36px]"
             style={{ color: 'var(--v-text-muted)' }}
           >
-            <span>{bi('Bản in PDF gốc', 'Original PDF')}</span>
+            <span>{uiLabel(lang, 'missalOriginalPdf')}</span>
             <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
           </a>
         </div>
@@ -480,11 +473,8 @@ export function VincentianMissalWorkspace({
                   data-testid="missal-search-input"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={bi(
-                    'Tìm tên Thánh, ngày lễ (27/09), bậc lễ...',
-                    'Search Saint name, date (27/09), rank...'
-                  )}
-                  aria-label={bi('Tìm kiếm trong Sách Lễ Vinh Sơn', 'Search Vincentian Missal')}
+                  placeholder={uiLabel(lang, 'missalSearchPlaceholder')}
+                  aria-label={uiLabel(lang, 'missalSearchAria')}
                   className="w-full rounded-lg border pl-9 pr-8 py-2 text-sm min-h-[40px]"
                   style={{
                     backgroundColor: 'var(--v-bg-elevated)',
@@ -496,7 +486,7 @@ export function VincentianMissalWorkspace({
                   <button
                     type="button"
                     onClick={() => setQuery('')}
-                    aria-label={bi('Xóa từ khóa tìm kiếm', 'Clear search')}
+                    aria-label={uiLabel(lang, 'saintsClearSearch')}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded hover:opacity-75"
                     style={{ color: 'var(--v-text-muted)' }}
                   >
@@ -515,7 +505,7 @@ export function VincentianMissalWorkspace({
                     color: monthFilter === 'ALL' ? 'var(--v-rubric)' : 'var(--v-text-muted)',
                   }}
                 >
-                  {bi('Cả năm', 'All')}
+                  {uiLabel(lang, 'missalAllYear')}
                 </button>
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((m) => {
                   const active = monthFilter === m;
@@ -530,7 +520,7 @@ export function VincentianMissalWorkspace({
                         color: active ? 'var(--v-rubric)' : 'var(--v-text-muted)',
                       }}
                     >
-                      {isVi ? `T${m}` : `M${m}`}
+                      {lang === 'vi' ? `T${m}` : `M${m}`}
                     </button>
                   );
                 })}
@@ -545,10 +535,7 @@ export function VincentianMissalWorkspace({
               {groupedByMonth.length === 0 ? (
                 <div className="p-6 text-center space-y-2">
                   <p className="text-sm" style={{ color: 'var(--v-text-muted)' }}>
-                    {bi(
-                      'Không tìm thấy ngày lễ Vinh Sơn nào phù hợp.',
-                      'No matching Vincentian feasts found.'
-                    )}
+                    {uiLabel(lang, 'missalNoMatch')}
                   </p>
                   {(query || monthFilter !== 'ALL') && (
                     <button
@@ -560,7 +547,7 @@ export function VincentianMissalWorkspace({
                       className="text-xs font-semibold underline underline-offset-4"
                       style={{ color: 'var(--v-accent)' }}
                     >
-                      {bi('Xem toàn bộ lịch lễ Vinh Sơn', 'Show all Vincentian feasts')}
+                      {uiLabel(lang, 'missalShowAllFeasts')}
                     </button>
                   )}
                 </div>
@@ -622,7 +609,7 @@ export function VincentianMissalWorkspace({
                                   className="uppercase tracking-wider font-sans font-bold"
                                   style={{ color: 'var(--v-rubric)' }}
                                 >
-                                  · {bi('Hôm nay', 'Today')}
+                                  · {uiLabel(lang, 'todayLabel')}
                                 </span>
                               )}
                             </span>
@@ -710,19 +697,10 @@ export function VincentianMissalWorkspace({
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                     <div className="text-xs italic" style={{ color: 'var(--v-text-muted)' }}>
                       {activeEntry.dataSource === 'COMMON_FALLBACK'
-                        ? bi(
-                            `Kế thừa bản văn từ ${activeEntry.commonLabel}`,
-                            `Inherited from ${activeEntry.commonLabel}`
-                          )
+                        ? uiLabel(lang, 'missalSourceCommon', { common: activeEntry.commonLabel })
                         : activeEntry.dataSource === 'PROPER_CMS'
-                          ? bi(
-                              'Phần riêng Sách Lễ Vinh Sơn (Quản trị viên cập nhật)',
-                              'Proper Vincentian Missal Texts (Admin Managed)'
-                            )
-                          : bi(
-                              'Bản văn gốc Sách Lễ Gia Đình Vinh Sơn',
-                              'Official Vincentian Family Missal Proper'
-                            )}
+                          ? uiLabel(lang, 'missalSourceCms')
+                          : uiLabel(lang, 'missalSourceOfficial')}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-3">
@@ -744,7 +722,7 @@ export function VincentianMissalWorkspace({
                           className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold underline underline-offset-4 hover:opacity-80 min-h-[36px]"
                           style={{ color: 'var(--v-accent)' }}
                         >
-                          <span>{bi('Xem tiểu sử bên Di Sản', 'View biography in Heritage')}</span>
+                          <span>{uiLabel(lang, 'missalViewBioInHeritage')}</span>
                           <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       )}
@@ -754,7 +732,7 @@ export function VincentianMissalWorkspace({
 
                 {loadingArchive && activeEntry.dataSource === 'COMMON_FALLBACK' && (
                   <p className="text-xs italic" style={{ color: 'var(--v-text-muted)' }}>
-                    {bi('Đang nạp bản văn Sách Lễ Vinh Sơn...', 'Loading Vincentian Missal texts...')}
+                    {uiLabel(lang, 'missalLoadingTexts')}
                   </p>
                 )}
 
@@ -805,10 +783,7 @@ export function VincentianMissalWorkspace({
               </>
             ) : (
               <div className="py-12 text-center text-sm" style={{ color: 'var(--v-text-muted)' }}>
-                {bi(
-                  'Chưa có hồ sơ Thánh / Chân phước Vinh Sơn trong cơ sở dữ liệu.',
-                  'No Vincentian Saints or Blesseds available yet.'
-                )}
+                {uiLabel(lang, 'missalEmptySaints')}
               </div>
             )}
           </article>
@@ -831,7 +806,7 @@ export function VincentianMissalWorkspace({
                 color: 'var(--v-rubric)',
               }}
             >
-              {bi('Mục lục Nghi Thức Thánh Lễ', 'Order of Mass Sections')}
+              {uiLabel(lang, 'missalOrdinaryToc')}
             </div>
             <div className="divide-y" style={{ borderColor: 'var(--v-border)' }}>
               {(archive?.ordinaryRites ?? []).map((rite, idx) => {
@@ -859,7 +834,7 @@ export function VincentianMissalWorkspace({
                       className="text-[11px] font-mono tabular-nums shrink-0"
                       style={{ color: 'var(--v-text-muted)' }}
                     >
-                      tr. {rite.pages}
+                      {uiLabel(lang, 'missalPageAbbrev')} {rite.pages}
                     </span>
                   </button>
                 );
@@ -888,7 +863,7 @@ export function VincentianMissalWorkspace({
                     {activeOrdinary.title}
                   </h2>
                   <span className="text-xs italic" style={{ color: 'var(--v-text-muted)' }}>
-                    {bi(`Sách Lễ Gia Đình Vinh Sơn · tr. ${activeOrdinary.pages}`, `Vincentian Missal · pp. ${activeOrdinary.pages}`)}
+                    {uiLabel(lang, 'missalOrdinaryHeaderMeta', { pages: activeOrdinary.pages })}
                   </span>
                 </header>
 
@@ -930,8 +905,8 @@ export function VincentianMissalWorkspace({
             ) : (
               <p className="text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
                 {loadingArchive
-                  ? bi('Đang tải Nghi Thức Thánh Lễ...', 'Loading Order of Mass...')
-                  : bi('Không có dữ liệu Nghi Thức Thánh Lễ.', 'Order of Mass unavailable.')}
+                  ? uiLabel(lang, 'missalLoadingOrdinary')
+                  : uiLabel(lang, 'missalOrdinaryUnavailable')}
               </p>
             )}
           </article>

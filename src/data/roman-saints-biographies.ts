@@ -1,17 +1,57 @@
+export type RomanSaintBioLocale = 'vi' | 'en' | 'fr' | 'es' | 'it';
+
 export interface RomanSaintBioEntry {
   slug: string;
   mmdd?: string;
   fullNameVi: string;
   fullNameEn: string;
+  fullNameByLang?: Partial<Record<RomanSaintBioLocale, string>>;
   titleVi: string;
   titleEn: string;
+  titleByLang?: Partial<Record<RomanSaintBioLocale, string>>;
   lifeSpan?: string;
   shortBioVi: string;
   shortBioEn: string;
+  shortBioByLang?: Partial<Record<RomanSaintBioLocale, string>>;
   fullBioVi: string[];
   fullBioEn: string[];
+  fullBioByLang?: Partial<Record<RomanSaintBioLocale, string[]>>;
   quoteVi?: string;
   quoteEn?: string;
+  quoteByLang?: Partial<Record<RomanSaintBioLocale, string>>;
+}
+
+export interface ResolvedRomanSaintBio {
+  fullName: string;
+  title: string;
+  shortBio: string;
+  fullBio: string[];
+  quote?: string;
+}
+
+export function resolveLocalizedRomanSaintBio(
+  entry: RomanSaintBioEntry,
+  lang: string
+): ResolvedRomanSaintBio {
+  const normalized = (lang || 'vi').trim().toLowerCase() as RomanSaintBioLocale;
+  const isVi = normalized === 'vi';
+  return {
+    fullName:
+      entry.fullNameByLang?.[normalized] ??
+      (isVi ? entry.fullNameVi : entry.fullNameEn),
+    title:
+      entry.titleByLang?.[normalized] ??
+      (isVi ? entry.titleVi : entry.titleEn),
+    shortBio:
+      entry.shortBioByLang?.[normalized] ??
+      (isVi ? entry.shortBioVi : entry.shortBioEn),
+    fullBio:
+      entry.fullBioByLang?.[normalized] ??
+      (isVi ? entry.fullBioVi : entry.fullBioEn),
+    quote:
+      entry.quoteByLang?.[normalized] ??
+      (isVi ? entry.quoteVi : entry.quoteEn),
+  };
 }
 
 const ROMAN_SAINTS_BIOS: RomanSaintBioEntry[] = [
@@ -406,21 +446,70 @@ export function resolveRomanSaintBiography(params: {
       ? `${String(params.sourceDay).padStart(2, '0')}/${String(params.sourceMonth).padStart(2, '0')}`
       : '';
 
+  const shortBioVi = `Hôm nay${dateDisplay ? ` (${dateDisplay})` : ''}, Hội Thánh cử hành ${rankText ? rankText.toLowerCase() + ' ' : ''}${displayName}. Chúng ta cùng chiêm ngưỡng mẫu gương đức tin, lòng mến và xin thánh nhân chuyển cầu cho cộng đoàn Gia Đình Vinh Sơn trong giờ kinh hôm nay.`;
+  const shortBioEn = `Today${dateDisplay ? ` (${dateDisplay})` : ''}, the Church celebrates ${displayName}. We contemplate this witness of faith and charity and ask for their intercession during today's Liturgy of the Hours.`;
+  const shortBioFr = `Aujourd’hui${dateDisplay ? ` (${dateDisplay})` : ''}, l’Église célèbre ${displayName}. Nous contemplons ce témoin de foi et de charité et demandons son intercession durant la Liturgie des Heures de ce jour.`;
+  const shortBioEs = `Hoy${dateDisplay ? ` (${dateDisplay})` : ''}, la Iglesia celebra a ${displayName}. Contemplamos este testimonio de fe y caridad y pedimos su intercesión durante la Liturgia de las Horas de hoy.`;
+  const shortBioIt = `Oggi${dateDisplay ? ` (${dateDisplay})` : ''}, la Chiesa celebra ${displayName}. Contempliamo questa testimonianza di fede e carità e invochiamo la sua intercessione nella Liturgia delle Ore di oggi.`;
+
+  const fullBioVi = [
+    `Trong Lịch Phụng Vụ Chung của Hội Thánh Rô-ma, ngày ${dateDisplay || 'hôm nay'} kính nhớ ${displayName}${subtitle ? ` (${subtitle})` : ''}.`,
+    `Khi cử hành giờ kinh Phụng Vụ theo tinh thần sách Các Giờ Kinh Phụng Vụ, cộng đoàn giữ nguyên Ca vịnh của ngày trong tuần thuộc chu kỳ 4 Tuần Thánh Vịnh (đối với Lễ Nhớ và Lễ Kính các Thánh), đồng thời hiệp thông trọn vẹn qua Giáo đầu, Thánh thi, Lời Chúa, Điệp ca Tin Mừng, Lời cầu và Lời nguyện của Phần Riêng hoặc Phần Chung Các Thánh tương ứng.`,
+  ];
+  const fullBioEn = [
+    `In the General Roman Calendar, the Church honors ${displayName}${subtitle ? ` (${subtitle})` : ''}.`,
+    `Following the General Instruction of the Liturgy of the Hours, the psalmody follows the current weekday of the Four-Week Psalter while the Invitatory, Hymn, Short Reading, Gospel Canticle Antiphon, Intercessions, and Collect are drawn harmoniously from the Proper or corresponding Common of Saints.`,
+  ];
+  const fullBioFr = [
+    `Dans le Calendrier romain général, l’Église honore ${displayName}${subtitle ? ` (${subtitle})` : ''}.`,
+    `Selon la Présentation générale de la Liturgie des Heures, la psalmodie suit la férie du Psautier sur quatre semaines tandis que l’Invitatoire, l’Hymne, la Lecture brève, l’Antienne du Cantique évangélique, les Intercessions et l’Oraison sont tirés du Propre ou du Commun des Saints correspondant.`,
+  ];
+  const fullBioEs = [
+    `En el Calendario Romano General, la Iglesia honra a ${displayName}${subtitle ? ` (${subtitle})` : ''}.`,
+    `Conforme a la Ordenación General de la Liturgia de las Horas, la salmodia sigue la feria del Salterio de cuatro semanas, mientras que el Invitatorio, el Himno, la Lectura breve, la Antífona del Cántico evangélico, las Preces y la Oración se toman del Propio o del Común de los Santos correspondiente.`,
+  ];
+  const fullBioIt = [
+    `Nel Calendario Romano Generale, la Chiesa onora ${displayName}${subtitle ? ` (${subtitle})` : ''}.`,
+    `Secondo i Principi e Norme per la Liturgia delle Ore, la salmodia segue la feria del Salterio delle quattro settimane, mentre l’Invitatorio, l’Inno, la Lettura breve, l’Antifona al Cantico evangelico, le Intercessioni e l’Orazione sono tratti dal Proprio o dal Comune dei Santi corrispondente.`,
+  ];
+
   return {
     slug: normSlug,
     fullNameVi: displayName,
     fullNameEn: displayName,
+    fullNameByLang: {
+      vi: displayName,
+      en: displayName,
+      fr: displayName,
+      es: displayName,
+      it: displayName,
+    },
     titleVi: subtitle || rankText || 'Lịch Chung Rô-ma',
     titleEn: subtitle || rankText || 'General Roman Calendar',
-    shortBioVi: `Hôm nay${dateDisplay ? ` (${dateDisplay})` : ''}, Hội Thánh cử hành ${rankText ? rankText.toLowerCase() + ' ' : ''}${displayName}. Chúng ta cùng chiêm ngưỡng mẫu gương đức tin, lòng mến và xin thánh nhân chuyển cầu cho cộng đoàn Gia Đình Vinh Sơn trong giờ kinh hôm nay.`,
-    shortBioEn: `Today${dateDisplay ? ` (${dateDisplay})` : ''}, the Church celebrates ${displayName}. We contemplate this witness of faith and charity and ask for their intercession during today's Liturgy of the Hours.`,
-    fullBioVi: [
-      `Trong Lịch Phụng Vụ Chung của Hội Thánh Rô-ma, ngày ${dateDisplay || 'hôm nay'} kính nhớ ${displayName}${subtitle ? ` (${subtitle})` : ''}.`,
-      `Khi cử hành giờ kinh Phụng Vụ theo tinh thần sách Các Giờ Kinh Phụng Vụ, cộng đoàn giữ nguyên Ca vịnh của ngày trong tuần thuộc chu kỳ 4 Tuần Thánh Vịnh (đối với Lễ Nhớ và Lễ Kính các Thánh), đồng thời hiệp thông trọn vẹn qua Giáo đầu, Thánh thi, Lời Chúa, Điệp ca Tin Mừng, Lời cầu và Lời nguyện của Phần Riêng hoặc Phần Chung Các Thánh tương ứng.`,
-    ],
-    fullBioEn: [
-      `In the General Roman Calendar, the Church honors ${displayName}${subtitle ? ` (${subtitle})` : ''}.`,
-      `Following the General Instruction of the Liturgy of the Hours, the psalmody follows the current weekday of the Four-Week Psalter while the Invitatory, Hymn, Short Reading, Gospel Canticle Antiphon, Intercessions, and Collect are drawn harmoniously from the Proper or corresponding Common of Saints.`,
-    ],
+    titleByLang: {
+      vi: subtitle || rankText || 'Lịch Chung Rô-ma',
+      en: subtitle || rankText || 'General Roman Calendar',
+      fr: subtitle || rankText || 'Calendrier romain général',
+      es: subtitle || rankText || 'Calendario Romano General',
+      it: subtitle || rankText || 'Calendario Romano Generale',
+    },
+    shortBioVi,
+    shortBioEn,
+    shortBioByLang: {
+      vi: shortBioVi,
+      en: shortBioEn,
+      fr: shortBioFr,
+      es: shortBioEs,
+      it: shortBioIt,
+    },
+    fullBioVi,
+    fullBioEn,
+    fullBioByLang: {
+      vi: fullBioVi,
+      en: fullBioEn,
+      fr: fullBioFr,
+      es: fullBioEs,
+      it: fullBioIt,
+    },
   };
 }

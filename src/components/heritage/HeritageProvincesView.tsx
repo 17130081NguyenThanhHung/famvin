@@ -194,7 +194,6 @@ export function HeritageProvincesView() {
   }, [regionFilter, query, lang]);
 
   const hasActiveFilters = regionFilter !== 'ALL' || query.trim().length > 0;
-  const isVi = lang === 'vi';
 
   return (
     <div className="space-y-6">
@@ -233,7 +232,7 @@ export function HeritageProvincesView() {
             <button
               type="button"
               onClick={() => setQuery('')}
-              aria-label={isVi ? 'Xóa tìm kiếm' : 'Clear search'}
+              aria-label={uiLabel(lang, 'provClearSearch')}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-md transition-opacity hover:opacity-80"
               style={{ color: 'var(--v-text-muted)' }}
             >
@@ -355,7 +354,7 @@ export function HeritageProvincesView() {
               className="font-semibold underline underline-offset-2"
               style={{ color: 'var(--v-accent)' }}
             >
-              {isVi ? 'Đặt lại bộ lọc' : 'Reset filters'}
+              {uiLabel(lang, 'provResetFilters')}
             </button>
           )}
         </div>
@@ -371,9 +370,7 @@ export function HeritageProvincesView() {
           }}
         >
           <p className="text-sm font-medium" style={{ color: 'var(--v-text-primary)' }}>
-            {isVi
-              ? 'Không tìm thấy điểm hiện diện nào phù hợp với từ khóa hoặc bộ lọc hiện tại.'
-              : 'No presence locations match your current search or region filter.'}
+            {uiLabel(lang, 'provEmptySearch')}
           </p>
           <button
             type="button"
@@ -388,7 +385,7 @@ export function HeritageProvincesView() {
               color: 'var(--v-accent)',
             }}
           >
-            {isVi ? 'Xem tất cả 67 đơn vị' : `View all ${globalPresence.totalCount} locations`}
+            {uiLabel(lang, 'provViewAllLocations', { count: globalPresence.totalCount })}
           </button>
         </div>
       ) : (
@@ -477,7 +474,7 @@ export function HeritageProvincesView() {
                     href={mapsHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={isVi ? 'Xem tọa độ trên Google Maps' : 'View coordinates on Google Maps'}
+                    title={uiLabel(lang, 'provOpenGoogleMaps')}
                     className="inline-flex items-center gap-1 font-medium tabular-nums ml-auto transition-opacity hover:opacity-80"
                     style={{ color: 'var(--v-text-muted)' }}
                   >

@@ -57,6 +57,7 @@ export default defineConfig(({command}) => {
                 skipWaiting: true,
                 clientsClaim: true,
                 navigateFallback: null,
+                navigateFallbackDenylist: [/^\/__\/auth/, /^\/login/],
                 maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
                 globPatterns: ['**/*.{ico,png,svg,jpg,woff,woff2}'],
                 globIgnores: [

@@ -42,11 +42,14 @@ import {
   isCustomHeroBanner,
   normalizeBrandingHeroImageUrl,
   normalizeBrandingHeroQuote,
+  normalizeHeroQuoteByLang,
   normalizeShowHeroOverlay,
   resetHeroBannerSettings,
   resetLogoBrandingSettings,
+  resolveHeroQuote,
   sanitizeBrandingSettings,
   validateHeroImageUrl,
+  type HeroQuoteByLang,
 } from '../../services/branding';
 import { formatPublishedTimeHHmm } from '../../services/firestore-chunked-cms';
 import { useStudio } from '../../context/StudioContext';
@@ -100,6 +103,14 @@ import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { CloudPublishConflictModal } from './CloudPublishConflictModal';
 import type { DeletableCollectionKey } from '../../services/cms-persistence';
 import { AdminKeywordSearchInput } from './AdminKeywordSearchInput';
+import {
+  APP_ADMIN_LOCALES,
+  APP_ADMIN_LOCALE_META,
+  AdminLocaleTabBar,
+  LocaleCoverageBadges,
+  type AppAdminLocale,
+  type LocaleFilledMap,
+} from './AdminLocaleTabBar';
 import {
   filterAdminBooks,
   filterAdminProvinces,
@@ -376,16 +387,87 @@ export function AdminCmsWorkspace({
   const [editLang, setEditLang] = useState('vi');
   const [parsedLiturgyJson, setParsedLiturgyJson] = useState('');
 
-  // 4. Heritage CRUD state (Library Books & Global Provinces)
+  // 4. Heritage CRUD state (Library Books & Global Provinces — 5-language drafts)
+  type BookLocaleDraft = {
+    title: string;
+    author: string;
+    chapterTitle: string;
+    chapterBody: string;
+  };
+  type ProvinceLocaleDraft = {
+    name: string;
+    ministryFields: string;
+  };
 
-  const [newBookTitle, setNewBookTitle] = useState('');
-  const [newBookAuthor, setNewBookAuthor] = useState('Thánh Vinh Sơn Phaolô');
-  const [newChapterTitle, setNewChapterTitle] = useState('');
-  const [newChapterBody, setNewChapterBody] = useState('');
+  const [bookEditLang, setBookEditLang] = useState<AppAdminLocale>('vi');
+  const [bookDrafts, setBookDrafts] = useState<Partial<Record<AppAdminLocale, BookLocaleDraft>>>({
+    vi: {
+      title: '',
+      author: 'Thánh Vinh Sơn Phaolô',
+      chapterTitle: '',
+      chapterBody: '',
+    },
+  });
 
-  const [newProvName, setNewProvName] = useState('');
+  const activeBookDraft: BookLocaleDraft = bookDrafts[bookEditLang] ?? {
+    title: '',
+    author: '',
+    chapterTitle: '',
+    chapterBody: '',
+  };
+  const updateActiveBookDraft = (patch: Partial<BookLocaleDraft>) => {
+    setBookDrafts((prev) => ({
+      ...prev,
+      [bookEditLang]: {
+        title: prev[bookEditLang]?.title ?? '',
+        author: prev[bookEditLang]?.author ?? '',
+        chapterTitle: prev[bookEditLang]?.chapterTitle ?? '',
+        chapterBody: prev[bookEditLang]?.chapterBody ?? '',
+        ...patch,
+      },
+    }));
+  };
+  const bookDraftFilledMap = useMemo<LocaleFilledMap>(() => {
+    const map: LocaleFilledMap = {};
+    for (const lc of APP_ADMIN_LOCALES) {
+      const d = bookDrafts[lc];
+      map[lc] = Boolean(
+        d && (d.title.trim() || d.chapterTitle.trim() || d.chapterBody.trim())
+      );
+    }
+    return map;
+  }, [bookDrafts]);
+
+  const [provEditLang, setProvEditLang] = useState<AppAdminLocale>('vi');
+  const [provDrafts, setProvDrafts] = useState<
+    Partial<Record<AppAdminLocale, ProvinceLocaleDraft>>
+  >({});
   const [newProvConf, setNewProvConf] = useState<ConferenceCode>('ASPAC');
   const [newProvCity, setNewProvCity] = useState('');
+
+  const activeProvDraft: ProvinceLocaleDraft = provDrafts[provEditLang] ?? {
+    name: '',
+    ministryFields: '',
+  };
+  const updateActiveProvDraft = (patch: Partial<ProvinceLocaleDraft>) => {
+    setProvDrafts((prev) => ({
+      ...prev,
+      [provEditLang]: {
+        name: prev[provEditLang]?.name ?? '',
+        ministryFields: prev[provEditLang]?.ministryFields ?? '',
+        ...patch,
+      },
+    }));
+  };
+  const provDraftFilledMap = useMemo<LocaleFilledMap>(() => {
+    const map: LocaleFilledMap = {};
+    for (const lc of APP_ADMIN_LOCALES) {
+      const d = provDrafts[lc];
+      map[lc] = Boolean(d && (d.name.trim() || d.ministryFields.trim()));
+    }
+    return map;
+  }, [provDrafts]);
+
   const [bookListQuery, setBookListQuery] = useState('');
   const [provinceListQuery, setProvinceListQuery] = useState('');
   const [provinceConfFilter, setProvinceConfFilter] = useState<'ALL' | ConferenceCode>('ALL');
@@ -420,6 +502,10 @@ export function AdminCmsWorkspace({
   const [heroQuoteInput, setHeroQuoteInput] = useState(() =>
     normalizeBrandingHeroQuote(cms.branding?.heroQuote)
   );
+  const [heroQuoteLang, setHeroQuoteLang] = useState<AppAdminLocale>('vi');
+  const [heroQuoteByLangInput, setHeroQuoteByLangInput] = useState<HeroQuoteByLang>(
+    () => normalizeHeroQuoteByLang(cms.branding?.heroQuoteByLang) ?? {}
+  );
   const [heroOverlayInput, setHeroOverlayInput] = useState(() =>
     normalizeShowHeroOverlay(cms.branding?.showHeroOverlay)
   );
@@ -437,9 +523,15 @@ export function AdminCmsWorkspace({
   useEffect(() => {
     setHeroImageInput(normalizeBrandingHeroImageUrl(cms.branding?.heroImageUrl));
     setHeroQuoteInput(normalizeBrandingHeroQuote(cms.branding?.heroQuote));
+    setHeroQuoteByLangInput(normalizeHeroQuoteByLang(cms.branding?.heroQuoteByLang) ?? {});
     setHeroOverlayInput(normalizeShowHeroOverlay(cms.branding?.showHeroOverlay));
     setHeroUrlError(null);
-  }, [cms.branding?.heroImageUrl, cms.branding?.heroQuote, cms.branding?.showHeroOverlay]);
+  }, [
+    cms.branding?.heroImageUrl,
+    cms.branding?.heroQuote,
+    cms.branding?.heroQuoteByLang,
+    cms.branding?.showHeroOverlay,
+  ]);
 
   useEffect(() => {
     setHeroPreviewFailed(false);
@@ -659,8 +751,55 @@ export function AdminCmsWorkspace({
 
   const handleAddBook = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBookTitle.trim() || !newChapterTitle.trim()) return;
+    const viDraft = bookDrafts.vi;
+    const primaryTitle =
+      viDraft?.title.trim() || activeBookDraft.title.trim();
+    const primaryChapterTitle =
+      viDraft?.chapterTitle.trim() || activeBookDraft.chapterTitle.trim();
+    if (!primaryTitle || !primaryChapterTitle) return;
+
     const bookId = `book-cms-${Date.now()}`;
+    const bookTranslations: Record<
+      string,
+      { title: string; subtitle: string; authorDisplay: string; description: string }
+    > = {
+      vi: {
+        title: primaryTitle,
+        subtitle: 'Ấn phẩm biên tập CMS',
+        authorDisplay: viDraft?.author.trim() || activeBookDraft.author.trim() || 'Gia Đình Vinh Sơn',
+        description: 'Tài liệu được nhập trực tiếp từ trình quản trị Thư viện.',
+      },
+    };
+    const chapterTranslations: Record<string, { title: string; contentMarkdown: string }> = {
+      vi: {
+        title: primaryChapterTitle,
+        contentMarkdown:
+          viDraft?.chapterBody.trim() ||
+          activeBookDraft.chapterBody.trim() ||
+          'Nội dung đang được biên tập.',
+      },
+    };
+
+    for (const lc of APP_ADMIN_LOCALES) {
+      if (lc === 'vi') continue;
+      const d = bookDrafts[lc];
+      if (!d) continue;
+      if (d.title.trim() || d.author.trim()) {
+        bookTranslations[lc] = {
+          title: d.title.trim() || primaryTitle,
+          subtitle: 'CMS Edition',
+          authorDisplay: d.author.trim() || bookTranslations.vi.authorDisplay,
+          description: 'Document added via Library CMS.',
+        };
+      }
+      if (d.chapterTitle.trim() || d.chapterBody.trim()) {
+        chapterTranslations[lc] = {
+          title: d.chapterTitle.trim() || primaryChapterTitle,
+          contentMarkdown: d.chapterBody.trim() || 'Content in preparation.',
+        };
+      }
+    }
+
     updateCms((prev) => ({
       ...prev,
       books: [
@@ -669,50 +808,57 @@ export function AdminCmsWorkspace({
           slug: bookId,
           category: 'SPIRITUALITY',
           publicationYear: new Date().getFullYear(),
-          translations: {
-            vi: {
-              title: newBookTitle.trim(),
-              subtitle: 'Ấn phẩm biên tập CMS',
-              authorDisplay: newBookAuthor.trim() || 'Gia Đình Vinh Sơn',
-              description: 'Tài liệu được nhập trực tiếp từ trình quản trị Thư viện.',
-            },
-            en: {
-              title: newBookTitle.trim(),
-              subtitle: 'CMS Edition',
-              authorDisplay: newBookAuthor.trim() || 'Vincentian Family',
-              description: 'Document added via Library CMS.',
-            },
-          },
+          translations: bookTranslations,
           chapters: [
             {
               id: `${bookId}-ch-1`,
               chapterNumber: 1,
               chapterCode: 'Chương I',
-              translations: {
-                vi: {
-                  title: newChapterTitle.trim(),
-                  contentMarkdown: newChapterBody.trim() || 'Nội dung đang được biên tập.',
-                },
-                en: {
-                  title: newChapterTitle.trim(),
-                  contentMarkdown: newChapterBody.trim() || 'Content in preparation.',
-                },
-              },
+              translations: chapterTranslations,
             },
           ],
         },
         ...prev.books,
       ],
     }));
-    setNewBookTitle('');
-    setNewChapterTitle('');
-    setNewChapterBody('');
+    setBookDrafts({
+      vi: {
+        title: '',
+        author: 'Thánh Vinh Sơn Phaolô',
+        chapterTitle: '',
+        chapterBody: '',
+      },
+    });
+    setBookEditLang('vi');
     showToast('Đã xuất bản đầu sách mới vào Thư viện.');
   };
 
   const handleAddProvince = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProvName.trim()) return;
+    const viDraft = provDrafts.vi;
+    const primaryName = viDraft?.name.trim() || activeProvDraft.name.trim();
+    if (!primaryName) return;
+
+    const provinceTranslations: Record<string, { name: string; ministryFields: string }> = {
+      vi: {
+        name: primaryName,
+        ministryFields:
+          viDraft?.ministryFields.trim() ||
+          'Truyền giáo bình dân, đào tạo hàng giáo sĩ và bác ái xã hội.',
+      },
+    };
+
+    for (const lc of APP_ADMIN_LOCALES) {
+      if (lc === 'vi') continue;
+      const d = provDrafts[lc];
+      if (!d || (!d.name.trim() && !d.ministryFields.trim())) continue;
+      provinceTranslations[lc] = {
+        name: d.name.trim() || primaryName,
+        ministryFields:
+          d.ministryFields.trim() || 'Popular missions, formation, and charitable service.',
+      };
+    }
+
     updateCms((prev) => ({
       ...prev,
       provinces: [
@@ -728,20 +874,12 @@ export function AdminCmsWorkspace({
           lat: 10.776,
           lng: 106.7,
           websiteUrl: 'https://cmglobal.org',
-          translations: {
-            vi: {
-              name: newProvName.trim(),
-              ministryFields: 'Truyền giáo bình dân, đào tạo hàng giáo sĩ và bác ái xã hội.',
-            },
-            en: {
-              name: newProvName.trim(),
-              ministryFields: 'Popular missions, formation, and charitable service.',
-            },
-          },
+          translations: provinceTranslations,
         },
       ],
     }));
-    setNewProvName('');
+    setProvDrafts({});
+    setProvEditLang('vi');
     setNewProvCity('');
     showToast('Đã thêm đơn vị hiện diện mới vào Bản đồ Toàn cầu.');
   };
@@ -893,19 +1031,29 @@ export function AdminCmsWorkspace({
     }
 
     const normalizedQuote = normalizeBrandingHeroQuote(heroQuoteInput);
+    const normalizedQuoteByLang = normalizeHeroQuoteByLang(heroQuoteByLangInput);
     const normalizedOverlay = normalizeShowHeroOverlay(heroOverlayInput);
 
-    updateCms((prev) => ({
-      ...prev,
-      branding: {
+    updateCms((prev) => {
+      const nextBranding = {
         ...sanitizeBrandingSettings(prev.branding),
         heroImageUrl: check.normalized,
         heroQuote: normalizedQuote,
         showHeroOverlay: normalizedOverlay,
-      },
-    }));
+      };
+      if (normalizedQuoteByLang) {
+        nextBranding.heroQuoteByLang = normalizedQuoteByLang;
+      } else {
+        delete nextBranding.heroQuoteByLang;
+      }
+      return {
+        ...prev,
+        branding: nextBranding,
+      };
+    });
     setHeroImageInput(check.normalized);
     setHeroQuoteInput(normalizedQuote);
+    setHeroQuoteByLangInput(normalizedQuoteByLang ?? {});
     setHeroOverlayInput(normalizedOverlay);
     setHeroUrlError(null);
 
@@ -939,6 +1087,7 @@ export function AdminCmsWorkspace({
     }));
     setHeroImageInput(DEFAULT_HERO_IMAGE_URL);
     setHeroQuoteInput(DEFAULT_HERO_QUOTE);
+    setHeroQuoteByLangInput({});
     setHeroOverlayInput(DEFAULT_SHOW_HERO_OVERLAY);
     setHeroUploadMeta(null);
     setHeroUrlError(null);
@@ -2052,35 +2201,43 @@ export function AdminCmsWorkspace({
             <h3 className="text-lg font-semibold">
               {bi(`Xuất bản Sách Thư viện (${cms.books.length})`, `Publish Library Book (${cms.books.length})`)}
             </h3>
+            <AdminLocaleTabBar
+              compact
+              activeLang={bookEditLang}
+              onChange={setBookEditLang}
+              filledMap={bookDraftFilledMap}
+              requiredLocales={['vi']}
+              testId="admin-books-locale-tabs"
+            />
             <input
               type="text"
-              value={newBookTitle}
-              onChange={(e) => setNewBookTitle(e.target.value)}
-              placeholder={bi('Tên đầu sách / Bút tích...', 'Book / Manuscript title...')}
+              value={activeBookDraft.title}
+              onChange={(e) => updateActiveBookDraft({ title: e.target.value })}
+              placeholder={`${bi('Tên đầu sách / Bút tích', 'Book / Manuscript title')} (${APP_ADMIN_LOCALE_META[bookEditLang].label})...`}
               className="w-full rounded-lg border px-3 py-2 text-sm"
               style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
             />
             <input
               type="text"
-              value={newBookAuthor}
-              onChange={(e) => setNewBookAuthor(e.target.value)}
-              placeholder={bi('Tác giả...', 'Author...')}
+              value={activeBookDraft.author}
+              onChange={(e) => updateActiveBookDraft({ author: e.target.value })}
+              placeholder={`${bi('Tác giả', 'Author')} (${bookEditLang.toUpperCase()})...`}
               className="w-full rounded-lg border px-3 py-2 text-sm"
               style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
             />
             <input
               type="text"
-              value={newChapterTitle}
-              onChange={(e) => setNewChapterTitle(e.target.value)}
-              placeholder={bi('Tiêu đề Chương I...', 'Chapter I title...')}
+              value={activeBookDraft.chapterTitle}
+              onChange={(e) => updateActiveBookDraft({ chapterTitle: e.target.value })}
+              placeholder={`${bi('Tiêu đề Chương I', 'Chapter I title')} (${bookEditLang.toUpperCase()})...`}
               className="w-full rounded-lg border px-3 py-2 text-sm"
               style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
             />
             <textarea
               rows={3}
-              value={newChapterBody}
-              onChange={(e) => setNewChapterBody(e.target.value)}
-              placeholder={bi('Nội dung chương...', 'Chapter text...')}
+              value={activeBookDraft.chapterBody}
+              onChange={(e) => updateActiveBookDraft({ chapterBody: e.target.value })}
+              placeholder={`${bi('Nội dung chương', 'Chapter text')} (${bookEditLang.toUpperCase()})...`}
               className="w-full rounded-lg border px-3 py-2 text-sm"
               style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
             />
@@ -2117,9 +2274,13 @@ export function AdminCmsWorkspace({
                     filteredBooksList.map((bk) => {
                       const loc = pickLocalized(bk.translations, lang);
                       const title = loc?.title ?? bk.id;
+                      const bookCoverage: LocaleFilledMap = {};
+                      for (const lc of APP_ADMIN_LOCALES) {
+                        bookCoverage[lc] = Boolean(bk.translations[lc]?.title?.trim());
+                      }
                       return (
                         <div key={bk.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0">
+                          <div className="min-w-0 space-y-0.5">
                             <div className="font-medium truncate">{title}</div>
                             {loc?.authorDisplay && (
                               <div className="text-[11px] truncate" style={{ color: 'var(--v-text-muted)' }}>
@@ -2127,6 +2288,7 @@ export function AdminCmsWorkspace({
                                 {bk.publicationYear ? ` · ${bk.publicationYear}` : ''}
                               </div>
                             )}
+                            <LocaleCoverageBadges filledMap={bookCoverage} />
                           </div>
                           <button
                             type="button"
@@ -2165,11 +2327,27 @@ export function AdminCmsWorkspace({
             <h3 className="text-lg font-semibold">
               {bi(`Thêm Tỉnh Dòng / Sứ vụ (${cms.provinces.length})`, `Add Province / Mission (${cms.provinces.length})`)}
             </h3>
+            <AdminLocaleTabBar
+              compact
+              activeLang={provEditLang}
+              onChange={setProvEditLang}
+              filledMap={provDraftFilledMap}
+              requiredLocales={['vi']}
+              testId="admin-provinces-locale-tabs"
+            />
             <input
               type="text"
-              value={newProvName}
-              onChange={(e) => setNewProvName(e.target.value)}
-              placeholder={bi('Tên Tỉnh dòng / Miền truyền giáo...', 'Province or mission name...')}
+              value={activeProvDraft.name}
+              onChange={(e) => updateActiveProvDraft({ name: e.target.value })}
+              placeholder={`${bi('Tên Tỉnh dòng / Miền truyền giáo', 'Province or mission name')} (${APP_ADMIN_LOCALE_META[provEditLang].label})...`}
+              className="w-full rounded-lg border px-3 py-2 text-sm"
+              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
+            />
+            <input
+              type="text"
+              value={activeProvDraft.ministryFields}
+              onChange={(e) => updateActiveProvDraft({ ministryFields: e.target.value })}
+              placeholder={`${bi('Lĩnh vực sứ vụ', 'Ministry fields')} (${provEditLang.toUpperCase()})...`}
               className="w-full rounded-lg border px-3 py-2 text-sm"
               style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
             />
@@ -2246,13 +2424,18 @@ export function AdminCmsWorkspace({
                   ) : (
                     filteredProvincesList.map((pv) => {
                       const name = pickLocalized(pv.translations, lang)?.name ?? pv.id;
+                      const provCoverage: LocaleFilledMap = {};
+                      for (const lc of APP_ADMIN_LOCALES) {
+                        provCoverage[lc] = Boolean(pv.translations[lc]?.name?.trim());
+                      }
                       return (
                         <div key={pv.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0">
+                          <div className="min-w-0 space-y-0.5">
                             <div className="font-medium truncate">{name}</div>
                             <div className="text-[11px] truncate" style={{ color: 'var(--v-text-muted)' }}>
                               {pv.conferenceCode} · {pv.headquartersCity}
                             </div>
+                            <LocaleCoverageBadges filledMap={provCoverage} />
                           </div>
                           <button
                             type="button"
@@ -2386,14 +2569,39 @@ export function AdminCmsWorkspace({
               heroPreviewFailed || !heroUrlValidation.valid
                 ? DEFAULT_HERO_IMAGE_URL
                 : heroUrlValidation.normalized;
-            const livePreviewQuote = formatHeroQuoteDisplay(heroQuoteInput);
+            const heroQuoteFilledMap: LocaleFilledMap = {};
+            for (const lc of APP_ADMIN_LOCALES) {
+              heroQuoteFilledMap[lc] = Boolean(
+                heroQuoteByLangInput[lc]?.trim() ||
+                  (lc === 'vi' && heroQuoteInput.trim())
+              );
+            }
+            const activeLocalizedQuoteValue =
+              heroQuoteByLangInput[heroQuoteLang] ??
+              (heroQuoteLang === 'vi' ? heroQuoteInput : '');
+            const resolvedPreviewQuoteRaw =
+              heroQuoteByLangInput[heroQuoteLang]?.trim() ||
+              (heroQuoteLang === 'vi'
+                ? heroQuoteInput.trim()
+                : resolveHeroQuote(
+                    {
+                      heroQuote: heroQuoteInput,
+                      heroQuoteByLang: heroQuoteByLangInput,
+                    },
+                    heroQuoteLang
+                  ));
+            const livePreviewQuote = formatHeroQuoteDisplay(resolvedPreviewQuoteRaw);
             const embeddedHeroSizeKB = heroImageInput.trim().startsWith('data:image/')
               ? Math.max(1, Math.round(getDataUrlByteLength(heroImageInput.trim()) / 1024))
               : null;
+            const hasAnyLocalizedHeroQuotes = Boolean(
+              normalizeHeroQuoteByLang(heroQuoteByLangInput)
+            );
             const isHeroAtDefault =
               !isCustomHeroBanner(cms.branding) &&
               normalizeBrandingHeroImageUrl(heroImageInput) === DEFAULT_HERO_IMAGE_URL &&
               normalizeBrandingHeroQuote(heroQuoteInput) === DEFAULT_HERO_QUOTE &&
+              !hasAnyLocalizedHeroQuotes &&
               heroOverlayInput === DEFAULT_SHOW_HERO_OVERLAY;
 
             return (
@@ -2507,22 +2715,47 @@ export function AdminCmsWorkspace({
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label
-                        htmlFor="branding-hero-quote-input"
-                        className="block text-xs font-semibold uppercase tracking-wide"
-                        style={{ color: 'var(--v-text-muted)' }}
-                      >
-                        {bi('Câu trích dẫn trên ảnh bìa', 'Hero Banner Quote')}
-                      </label>
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label
+                          htmlFor="branding-hero-quote-input"
+                          className="block text-xs font-semibold uppercase tracking-wide"
+                          style={{ color: 'var(--v-text-muted)' }}
+                        >
+                          {bi('Câu trích dẫn trên ảnh bìa', 'Hero Banner Quote')} (
+                          {APP_ADMIN_LOCALE_META[heroQuoteLang].label})
+                        </label>
+                      </div>
+                      <AdminLocaleTabBar
+                        compact
+                        activeLang={heroQuoteLang}
+                        onChange={setHeroQuoteLang}
+                        filledMap={heroQuoteFilledMap}
+                        requiredLocales={[]}
+                        testId="branding-hero-quote-locale-tabs"
+                      />
                       <input
                         id="branding-hero-quote-input"
                         type="text"
                         data-testid="branding-hero-quote-input"
-                        value={heroQuoteInput}
-                        onChange={(e) => setHeroQuoteInput(e.target.value)}
+                        value={activeLocalizedQuoteValue}
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
+                          if (heroQuoteLang === 'vi') {
+                            setHeroQuoteInput(nextVal);
+                          }
+                          setHeroQuoteByLangInput((prev) => {
+                            const updated: HeroQuoteByLang = { ...prev };
+                            if (nextVal.trim()) {
+                              updated[heroQuoteLang] = nextVal;
+                            } else {
+                              delete updated[heroQuoteLang];
+                            }
+                            return updated;
+                          });
+                        }}
                         maxLength={280}
-                        placeholder={DEFAULT_HERO_QUOTE}
+                        placeholder={heroQuoteInput.trim() || DEFAULT_HERO_QUOTE}
                         aria-label={bi('Câu trích dẫn ảnh bìa', 'Hero banner quote')}
                         className="w-full rounded-lg border px-3 py-2 text-sm min-h-[44px]"
                         style={{
@@ -2532,8 +2765,8 @@ export function AdminCmsWorkspace({
                       />
                       <p className="text-[11px]" style={{ color: 'var(--v-text-muted)' }}>
                         {bi(
-                          'Hiển thị ở góc dưới bên trái ảnh bìa (tự động bọc ngoặc kép “...”). Để trống nếu muốn ẩn câu trích dẫn.',
-                          'Displayed at the bottom-left of the hero banner (automatically wrapped in “...”). Leave blank to hide.'
+                          `Hiển thị ở góc dưới bên trái ảnh bìa (tự động bọc ngoặc kép “...”). Nếu ngôn ngữ chưa nhập riêng sẽ tự dùng câu gốc hoặc mặc định “${DEFAULT_HERO_QUOTE}”.`,
+                          `Displayed at the bottom-left of the hero banner (wrapped in “...”). Unfilled locales fall back to the default quote (“${DEFAULT_HERO_QUOTE}”).`
                         )}
                       </p>
                     </div>

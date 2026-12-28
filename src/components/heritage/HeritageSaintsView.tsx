@@ -5,6 +5,7 @@ import { useStudio } from '../../context/StudioContext';
 import {
   getBranchDisplayName,
   getCanonizationRankLabel,
+  getIntlLocale,
   pickLocalized,
   uiLabel,
 } from '../../lib/i18n';
@@ -49,26 +50,20 @@ const RANK_ORDER: CanonizationRank[] = ['SAINT', 'BLESSED', 'VENERABLE', 'SERVAN
 
 function formatMonthGroupHeading(month: number | null, lang: string): string {
   if (month === null) {
-    return lang === 'vi' ? 'Chưa rõ ngày lễ' : 'Undated Feasts';
+    return uiLabel(lang, 'saintsUndatedFeasts');
   }
   if (lang === 'vi') {
     return `Tháng ${month}`;
   }
-  const enMonths = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-  return enMonths[month - 1] ?? `Month ${month}`;
+  try {
+    const formatted = new Intl.DateTimeFormat(getIntlLocale(lang), {
+      month: 'long',
+      timeZone: 'UTC',
+    }).format(new Date(Date.UTC(2026, month - 1, 15)));
+    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  } catch {
+    return `${uiLabel(lang, 'saintsMonthPrefix')} ${month}`;
+  }
 }
 
 export function HeritageSaintsView({
@@ -82,8 +77,6 @@ export function HeritageSaintsView({
   const { cms } = useAppData();
   const { prefs } = useStudio();
   const lang = prefs.primaryLanguage;
-  const isVi = lang === 'vi';
-  const bi = (viText: string, enText: string) => (isVi ? viText : enText);
 
   const [query, setQuery] = useState('');
   const [rankFilter, setRankFilter] = useState<string>('ALL');
@@ -148,8 +141,10 @@ export function HeritageSaintsView({
       const cName = pickLocalized(s.translations, lang)?.countryName ?? s.countryCode;
       map.set(s.countryCode, cName);
     }
-    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1], isVi ? 'vi' : 'en'));
-  }, [visibleSaints, lang, isVi]);
+    return Array.from(map.entries()).sort((a, b) =>
+      a[1].localeCompare(b[1], getIntlLocale(lang))
+    );
+  }, [visibleSaints, lang]);
 
   const distinctBranches = useMemo(() => {
     return Array.from(new Set(visibleSaints.map((s) => s.branchCode))).sort();
@@ -415,7 +410,7 @@ export function HeritageSaintsView({
               <button
                 type="button"
                 onClick={() => setQuery('')}
-                aria-label={bi('Xóa từ khóa tìm kiếm', 'Clear search')}
+                aria-label={uiLabel(lang, 'saintsClearSearch')}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded hover:opacity-80"
                 style={{ color: 'var(--v-text-muted)' }}
               >
@@ -537,7 +532,7 @@ export function HeritageSaintsView({
               className="text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap"
               style={{ color: 'var(--v-text-muted)' }}
             >
-              {bi('Sắp xếp', 'Sort')}
+              {uiLabel(lang, 'saintsSortLabel')}
             </label>
             <select
               id="heritage-saints-sort"
@@ -552,13 +547,13 @@ export function HeritageSaintsView({
               }}
             >
               <option value="FEAST_DATE">
-                {bi('Lịch trong năm (Tháng 1 → 12)', 'Calendar Year (Jan → Dec)')}
+                {uiLabel(lang, 'saintsSortByCalendar')}
               </option>
               <option value="RANK">
-                {bi('Bậc tôn phong (Hiển Thánh → Chân phước)', 'Rank (Saints → Blesseds)')}
+                {uiLabel(lang, 'saintsSortByRank')}
               </option>
               <option value="NAME_ASC">
-                {bi('Theo tên (A → Z)', 'By Name (A → Z)')}
+                {uiLabel(lang, 'saintsSortByName')}
               </option>
             </select>
           </div>
@@ -578,7 +573,11 @@ export function HeritageSaintsView({
                   {formatMonthGroupHeading(group.month, lang)}
                 </span>
                 <span className="tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                  {group.saints.length} {bi('vị', group.saints.length === 1 ? 'saint' : 'saints')}
+                  {group.saints.length}{' '}
+                  {uiLabel(
+                    lang,
+                    group.saints.length === 1 ? 'saintsCountUnit' : 'saintsCountUnitPlural'
+                  )}
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-3">

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronUp, ExternalLink, Sparkles } from 'lucide-react';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
-import { pickLocalized } from '../../lib/i18n';
+import { getCanonizationRankLabel, pickLocalized, uiLabel } from '../../lib/i18n';
 import {
   cleanSaintBioHtml,
   cleanSaintBioPlainText,
@@ -19,7 +19,10 @@ import {
   type ChurchSaintBioRecord,
 } from '../../services/church-saint-bios';
 import type { SaintProfile } from '../../types/heritage';
-import type { RomanSaintBioEntry } from '../../data/roman-saints-biographies';
+import {
+  resolveLocalizedRomanSaintBio,
+  type RomanSaintBioEntry,
+} from '../../data/roman-saints-biographies';
 
 interface SaintShortBioCardProps {
   lang: string;
@@ -53,7 +56,6 @@ export function SaintShortBioCard({
   const hasChurchBio = !hasVincentian && Boolean(churchSaintBio);
   if (!hasVincentian && !hasChurchBio && !romanSaintBio) return null;
 
-  const isVi = lang === 'vi';
   const uiLocale: ChurchSaintBioLocale = normalizeChurchSaintBioLocale(lang);
   const UI_COPY: Record<
     ChurchSaintBioLocale,
@@ -113,7 +115,7 @@ export function SaintShortBioCard({
   return (
     <section
       data-testid="daily-saint-summary-card"
-      aria-label={isVi ? 'Tiểu sử ngắn vị Thánh hôm nay' : copy.todaysSaint}
+      aria-label={copy.todaysSaint}
       className="rounded-xl border p-4 sm:p-5 space-y-3"
       style={{
         borderColor: 'color-mix(in srgb, var(--v-accent) 32%, var(--v-border))',
@@ -132,9 +134,7 @@ export function SaintShortBioCard({
         </div>
         <span className="text-xs" style={{ color: 'var(--v-text-muted)' }}>
           {hasVincentian
-            ? isVi
-              ? 'Di Sản Gia Đình Vinh Sơn'
-              : 'Vincentian Family Heritage'
+            ? uiLabel(lang, 'saintBioVincentianHeritageBadge')
             : hasChurchBio
               ? copy.generalCalendar
               : rankLabel || copy.generalCalendar}
@@ -145,14 +145,7 @@ export function SaintShortBioCard({
         <div className="space-y-3">
           {vincentianSaints.slice(0, 2).map((saint) => {
             const tr = pickLocalized(saint.translations, lang);
-            const rankText =
-              saint.canonizationRank === 'SAINT'
-                ? isVi
-                  ? 'Thánh'
-                  : 'Saint'
-                : isVi
-                  ? 'Chân phước'
-                  : 'Blessed';
+            const rankText = getCanonizationRankLabel(saint.canonizationRank, lang);
             const lifeSpan =
               saint.birthYear || saint.deathYear
                 ? `${saint.birthYear ?? '?'} – ${saint.deathYear ?? '?'}`
@@ -299,7 +292,7 @@ export function SaintShortBioCard({
                     }}
                   >
                     <span>
-                      {isVi ? 'Xem hồ sơ trong Di Sản' : 'View in Heritage'}
+                      {uiLabel(lang, 'saintBioViewInHeritage')}
                     </span>
                     <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </button>
@@ -408,72 +401,77 @@ export function SaintShortBioCard({
           );
         })()
       ) : romanSaintBio ? (
-        <div
-          className="rounded-lg border p-3.5 sm:p-4 space-y-2"
-          style={{
-            borderColor: 'var(--v-border)',
-            backgroundColor: 'var(--v-bg-elevated)',
-          }}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
-              {isVi ? romanSaintBio.fullNameVi : romanSaintBio.fullNameEn}
-            </h3>
-            {romanSaintBio.lifeSpan && (
-              <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                ({romanSaintBio.lifeSpan})
-              </span>
-            )}
-          </div>
-          {(isVi ? romanSaintBio.titleVi : romanSaintBio.titleEn) && (
-            <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--v-text-muted)' }}>
-              {isVi ? romanSaintBio.titleVi : romanSaintBio.titleEn}
-            </p>
-          )}
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
-            {isVi ? romanSaintBio.shortBioVi : romanSaintBio.shortBioEn}
-          </p>
-          {expanded && (
+        (() => {
+          const localizedRoman = resolveLocalizedRomanSaintBio(romanSaintBio, lang);
+          return (
             <div
-              data-testid="saint-bio-expanded-content"
-              className="space-y-2 pt-2 border-t text-sm leading-relaxed"
+              className="rounded-lg border p-3.5 sm:p-4 space-y-2"
               style={{
                 borderColor: 'var(--v-border)',
-                color: 'var(--v-text-primary)',
+                backgroundColor: 'var(--v-bg-elevated)',
               }}
             >
-              {(isVi ? romanSaintBio.fullBioVi : romanSaintBio.fullBioEn).map((para, idx) => (
-                <p key={idx}>{para}</p>
-              ))}
-            </div>
-          )}
-          {(isVi ? romanSaintBio.quoteVi : romanSaintBio.quoteEn) && (
-            <p className="text-xs sm:text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
-              “{isVi ? romanSaintBio.quoteVi : romanSaintBio.quoteEn}”
-            </p>
-          )}
-          <div className="pt-1">
-            <button
-              type="button"
-              data-testid="saint-bio-toggle-btn"
-              aria-expanded={expanded}
-              onClick={() => setExpanded((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[38px] transition-colors hover:opacity-85"
-              style={{
-                borderColor: 'var(--v-border)',
-                backgroundColor: 'var(--v-bg-secondary)',
-                color: 'var(--v-text-primary)',
-              }}
-            >
-              <span>{toggleLabel}</span>
-              {expanded ? (
-                <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-editorial text-base sm:text-lg font-semibold leading-snug">
+                  {localizedRoman.fullName}
+                </h3>
+                {romanSaintBio.lifeSpan && (
+                  <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
+                    ({romanSaintBio.lifeSpan})
+                  </span>
+                )}
+              </div>
+              {localizedRoman.title && (
+                <p className="text-xs sm:text-sm font-medium" style={{ color: 'var(--v-text-muted)' }}>
+                  {localizedRoman.title}
+                </p>
               )}
-            </button>
-          </div>
-        </div>
+              <p className="text-sm leading-relaxed" style={{ color: 'var(--v-text-primary)' }}>
+                {localizedRoman.shortBio}
+              </p>
+              {expanded && (
+                <div
+                  data-testid="saint-bio-expanded-content"
+                  className="space-y-2 pt-2 border-t text-sm leading-relaxed"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  {localizedRoman.fullBio.map((para, idx) => (
+                    <p key={idx}>{para}</p>
+                  ))}
+                </div>
+              )}
+              {localizedRoman.quote && (
+                <p className="text-xs sm:text-sm italic" style={{ color: 'var(--v-text-muted)' }}>
+                  “{localizedRoman.quote}”
+                </p>
+              )}
+              <div className="pt-1">
+                <button
+                  type="button"
+                  data-testid="saint-bio-toggle-btn"
+                  aria-expanded={expanded}
+                  onClick={() => setExpanded((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs sm:text-sm font-semibold min-h-[38px] transition-colors hover:opacity-85"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  <span>{toggleLabel}</span>
+                  {expanded ? (
+                    <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+          );
+        })()
       ) : null}
     </section>
   );

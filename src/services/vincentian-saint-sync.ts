@@ -1067,7 +1067,7 @@ export function findMissalEntryBySlug(
 export function buildMissalDraftFromCommon(
   commonCode: CommonOfSaintsCode,
   saintName: string,
-  lang: 'vi' | 'en' = 'vi'
+  lang: string = 'vi'
 ): SaintMissalProper {
   const tpl =
     COMMON_OF_SAINTS_MASS_TEMPLATES[commonCode] ?? COMMON_OF_SAINTS_MASS_TEMPLATES.THANH_NAM;

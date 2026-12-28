@@ -24,6 +24,14 @@ import {
   auditVincentianFeastConnections,
   type VincentianFeastConnectionAudit,
 } from '../../services/vincentian-calendar-audit';
+import {
+  APP_ADMIN_LOCALES,
+  APP_ADMIN_LOCALE_META,
+  AdminLocaleTabBar,
+  LocaleCoverageBadges,
+  type AppAdminLocale,
+  type LocaleFilledMap,
+} from './AdminLocaleTabBar';
 
 interface AdminVincentianFeastEditorProps {
   lang: string;
@@ -31,7 +39,23 @@ interface AdminVincentianFeastEditorProps {
   onPreviewFeastInLiturgy?: (month: number, day: number) => void;
 }
 
+interface FeastLocaleDraft {
+  title: string;
+  subtitle: string;
+  saintShortBio: string;
+  saintQuote: string;
+  properCollect: string;
+}
+
 const MANAGED_BRANCH_CODES = ['CM', 'DC', 'SSVP', 'JMV', 'VINCENTIAN_FAMILY'];
+
+const COLLECT_TITLE_BY_LANG: Record<AppAdminLocale, string> = {
+  vi: 'Lời nguyện',
+  en: 'Collect',
+  fr: 'Oraison',
+  es: 'Oración colecta',
+  it: 'Orazione',
+};
 
 function formatDayMonth(day?: number, month?: number): string {
   const d = String(day ?? 1).padStart(2, '0');
@@ -39,20 +63,56 @@ function formatDayMonth(day?: number, month?: number): string {
   return `${d}/${m}`;
 }
 
-function extractProperCollectVi(
-  hoursBundle: Partial<Record<string, HourSectionItem[]>> | undefined
+function extractProperCollectByLang(
+  hoursBundle: Partial<Record<string, HourSectionItem[]>> | undefined,
+  locale: AppAdminLocale
 ): string {
   if (!hoursBundle) return '';
   const morning = hoursBundle.MORNING_PRAYER ?? hoursBundle.EVENING_PRAYER_2 ?? [];
   const collectSec = morning.find((s) =>
-    /lời\s*nguyện|collect|oratio/i.test((s.titleByLang.vi ?? s.titleByLang.en ?? '').toLowerCase())
+    /lời\s*nguyện|collect|oratio|oraison|oración|orazione/i.test(
+      (s.titleByLang.vi ?? s.titleByLang.en ?? '').toLowerCase()
+    )
   );
   if (!collectSec) return '';
-  const blocks = collectSec.blocksByLang.vi ?? [];
+  const blocks = collectSec.blocksByLang[locale] ?? [];
   return blocks
     .map((b) => b.text ?? b.lines?.join('\n') ?? '')
     .filter(Boolean)
     .join('\n');
+}
+
+function getFeastLocaleFilledMap(
+  cel: CelebrationRecord,
+  saint: { translations: Record<string, { shortBio?: string; famousQuote?: string }> } | undefined,
+  hoursBundle: Partial<Record<string, HourSectionItem[]>> | undefined,
+  drafts?: Partial<Record<AppAdminLocale, FeastLocaleDraft>>
+): LocaleFilledMap {
+  const map: LocaleFilledMap = {};
+  for (const lc of APP_ADMIN_LOCALES) {
+    const draft = drafts?.[lc];
+    if (draft) {
+      map[lc] = Boolean(
+        draft.title.trim() ||
+          draft.subtitle.trim() ||
+          draft.saintShortBio.trim() ||
+          draft.saintQuote.trim() ||
+          draft.properCollect.trim()
+      );
+      continue;
+    }
+    const tr = cel.translations[lc];
+    const sTr = saint?.translations[lc];
+    const collectText = extractProperCollectByLang(hoursBundle, lc);
+    map[lc] = Boolean(
+      tr?.title?.trim() ||
+        tr?.subtitle?.trim() ||
+        sTr?.shortBio?.trim() ||
+        sTr?.famousQuote?.trim() ||
+        collectText.trim()
+    );
+  }
+  return map;
 }
 
 export function AdminVincentianFeastEditor({
@@ -133,31 +193,51 @@ export function AdminVincentianFeastEditor({
     return cms.saints.find((s) => s.id === selectedCelebration.linkedSaintIds[0]);
   }, [cms.saints, selectedCelebration]);
 
+  const [editLang, setEditLang] = useState<AppAdminLocale>('vi');
   const [editDay, setEditDay] = useState<number>(1);
   const [editMonth, setEditMonth] = useState<number>(1);
-  const [editTitleVi, setEditTitleVi] = useState<string>('');
-  const [editSubtitleVi, setEditSubtitleVi] = useState<string>('');
+  const [editTitle, setEditTitle] = useState<string>('');
+  const [editSubtitle, setEditSubtitle] = useState<string>('');
   const [editBaseRank, setEditBaseRank] = useState<string>('MEMORIAL_OPTIONAL');
   const [editColor, setEditColor] = useState<LiturgicalColor>('WHITE');
-  const [editSaintShortBioVi, setEditSaintShortBioVi] = useState<string>('');
-  const [editSaintQuoteVi, setEditSaintQuoteVi] = useState<string>('');
-  const [editProperCollectVi, setEditProperCollectVi] = useState<string>('');
+  const [editSaintShortBio, setEditSaintShortBio] = useState<string>('');
+  const [editSaintQuote, setEditSaintQuote] = useState<string>('');
+  const [editProperCollect, setEditProperCollect] = useState<string>('');
   const [branchRanks, setBranchRanks] = useState<Record<string, string>>({});
+  const [localeDrafts, setLocaleDrafts] = useState<
+    Partial<Record<AppAdminLocale, FeastLocaleDraft>>
+  >({});
+
+  const readFeastLocaleFields = (
+    cel: CelebrationRecord,
+    lc: AppAdminLocale,
+    draftsMap: Partial<Record<AppAdminLocale, FeastLocaleDraft>>
+  ): FeastLocaleDraft => {
+    const draft = draftsMap[lc];
+    if (draft) return draft;
+    return {
+      title: cel.translations[lc]?.title ?? '',
+      subtitle: cel.translations[lc]?.subtitle ?? '',
+      saintShortBio: primarySaint?.translations[lc]?.shortBio ?? '',
+      saintQuote: primarySaint?.translations[lc]?.famousQuote ?? '',
+      properCollect: extractProperCollectByLang(cms.hoursContent[cel.slug], lc),
+    };
+  };
 
   useEffect(() => {
     if (!selectedCelebration) return;
+    setLocaleDrafts({});
     setEditDay(selectedCelebration.fixedDay ?? 1);
     setEditMonth(selectedCelebration.fixedMonth ?? 1);
-    setEditTitleVi(selectedCelebration.translations.vi?.title ?? '');
-    setEditSubtitleVi(selectedCelebration.translations.vi?.subtitle ?? '');
     setEditBaseRank(selectedCelebration.baseRankCode);
     setEditColor(selectedCelebration.liturgicalColor);
 
-    setEditSaintShortBioVi(primarySaint?.translations.vi?.shortBio ?? '');
-    setEditSaintQuoteVi(primarySaint?.translations.vi?.famousQuote ?? '');
-    setEditProperCollectVi(
-      extractProperCollectVi(cms.hoursContent[selectedCelebration.slug])
-    );
+    const initial = readFeastLocaleFields(selectedCelebration, editLang, {});
+    setEditTitle(initial.title);
+    setEditSubtitle(initial.subtitle);
+    setEditSaintShortBio(initial.saintShortBio);
+    setEditSaintQuote(initial.saintQuote);
+    setEditProperCollect(initial.properCollect);
 
     const nextRanks: Record<string, string> = {};
     for (const code of MANAGED_BRANCH_CODES) {
@@ -170,7 +250,61 @@ export function AdminVincentianFeastEditor({
       nextRanks[code] = ov?.overrideRankCode ?? '';
     }
     setBranchRanks(nextRanks);
-  }, [selectedCelebration, primarySaint, cms.hoursContent, cms.overrides]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCelebration?.id, primarySaint?.id]);
+
+  const handleSwitchEditLang = (nextLang: AppAdminLocale) => {
+    if (nextLang === editLang || !selectedCelebration) return;
+    const currentDraft: FeastLocaleDraft = {
+      title: editTitle,
+      subtitle: editSubtitle,
+      saintShortBio: editSaintShortBio,
+      saintQuote: editSaintQuote,
+      properCollect: editProperCollect,
+    };
+    const nextDrafts: Partial<Record<AppAdminLocale, FeastLocaleDraft>> = {
+      ...localeDrafts,
+      [editLang]: currentDraft,
+    };
+    setLocaleDrafts(nextDrafts);
+    const loaded = readFeastLocaleFields(selectedCelebration, nextLang, nextDrafts);
+    setEditTitle(loaded.title);
+    setEditSubtitle(loaded.subtitle);
+    setEditSaintShortBio(loaded.saintShortBio);
+    setEditSaintQuote(loaded.saintQuote);
+    setEditProperCollect(loaded.properCollect);
+    setEditLang(nextLang);
+  };
+
+  const activeFilledMap = useMemo<LocaleFilledMap>(() => {
+    if (!selectedCelebration) return {};
+    return getFeastLocaleFilledMap(
+      selectedCelebration,
+      primarySaint,
+      cms.hoursContent[selectedCelebration.slug],
+      {
+        ...localeDrafts,
+        [editLang]: {
+          title: editTitle,
+          subtitle: editSubtitle,
+          saintShortBio: editSaintShortBio,
+          saintQuote: editSaintQuote,
+          properCollect: editProperCollect,
+        },
+      }
+    );
+  }, [
+    selectedCelebration,
+    primarySaint,
+    cms.hoursContent,
+    localeDrafts,
+    editLang,
+    editTitle,
+    editSubtitle,
+    editSaintShortBio,
+    editSaintQuote,
+    editProperCollect,
+  ]);
 
   if (!selectedCelebration) {
     return null;
@@ -179,53 +313,82 @@ export function AdminVincentianFeastEditor({
   const applyChangesToCms = () => {
     const safeDay = Math.max(1, Math.min(31, Math.floor(Number(editDay) || 1)));
     const safeMonth = Math.max(1, Math.min(12, Math.floor(Number(editMonth) || 1)));
-    const trimmedCollect = editProperCollectVi.trim();
     const celId = selectedCelebration.id;
     const celSlug = selectedCelebration.slug;
 
+    const allDraftsToCommit: Partial<Record<AppAdminLocale, FeastLocaleDraft>> = {
+      ...localeDrafts,
+      [editLang]: {
+        title: editTitle,
+        subtitle: editSubtitle,
+        saintShortBio: editSaintShortBio,
+        saintQuote: editSaintQuote,
+        properCollect: editProperCollect,
+      },
+    };
+
     updateCms((prev) => {
-      // 1. Update celebration date, title, rank, color
+      // 1. Update celebration date, 5-lang title/subtitle, rank, color
       const nextCelebrations = prev.celebrations.map((c) => {
         if (c.id !== celId) return c;
+        const nextTranslations = { ...c.translations };
+        for (const lc of APP_ADMIN_LOCALES) {
+          const draft = allDraftsToCommit[lc];
+          if (!draft) continue;
+          const existing = c.translations[lc];
+          const trimmedTitle = draft.title.trim();
+          const trimmedSubtitle = draft.subtitle.trim();
+          if (!trimmedTitle && !trimmedSubtitle && !existing) continue;
+          nextTranslations[lc] = {
+            ...(existing ?? { title: trimmedTitle }),
+            title: trimmedTitle || existing?.title || (lc === 'vi' ? c.slug : ''),
+            subtitle: trimmedSubtitle || undefined,
+          };
+        }
         return {
           ...c,
           fixedDay: safeDay,
           fixedMonth: safeMonth,
           baseRankCode: editBaseRank,
           liturgicalColor: editColor,
-          translations: {
-            ...c.translations,
-            vi: {
-              ...(c.translations.vi ?? { title: editTitleVi.trim() }),
-              title: editTitleVi.trim() || c.translations.vi?.title || c.slug,
-              subtitle: editSubtitleVi.trim() || undefined,
-            },
-          },
+          translations: nextTranslations,
         };
       });
 
-      // 2. Sync primary linked Saint feast date + biography
+      // 2. Sync primary linked Saint feast date + 5-lang biography & quote
       const nextSaints = primarySaint
         ? prev.saints.map((s) => {
             if (s.id !== primarySaint.id) return s;
+            const nextSaintTranslations = { ...s.translations };
+            for (const lc of APP_ADMIN_LOCALES) {
+              const draft = allDraftsToCommit[lc];
+              if (!draft) continue;
+              const existing = s.translations[lc];
+              const trimmedBio = draft.saintShortBio.trim();
+              const trimmedQuote = draft.saintQuote.trim();
+              if (!trimmedBio && !trimmedQuote && !existing) continue;
+              const fallbackName =
+                existing?.fullName ||
+                draft.title.trim() ||
+                s.translations.vi?.fullName ||
+                s.id;
+              nextSaintTranslations[lc] = {
+                ...(existing ?? {
+                  fullName: fallbackName,
+                  religiousTitle: '',
+                  countryName: '',
+                  shortBio: '',
+                  fullBiography: '',
+                }),
+                shortBio: trimmedBio || existing?.shortBio || '',
+                famousQuote: trimmedQuote || existing?.famousQuote || '',
+              };
+            }
             return {
               ...s,
               feastDay: safeDay,
               feastMonth: safeMonth,
-              translations: {
-                ...s.translations,
-                vi: {
-                  ...(s.translations.vi ?? {
-                    fullName: editTitleVi.trim(),
-                    religiousTitle: '',
-                    countryName: '',
-                    shortBio: '',
-                    fullBiography: '',
-                  }),
-                  shortBio: editSaintShortBioVi.trim() || s.translations.vi?.shortBio || '',
-                  famousQuote: editSaintQuoteVi.trim() || s.translations.vi?.famousQuote || '',
-                },
-              },
+              translations: nextSaintTranslations,
             };
           })
         : prev.saints;
@@ -261,22 +424,40 @@ export function AdminVincentianFeastEditor({
         }
       }
 
-      // 4. Update or clear Proper Collect ("Lời nguyện riêng") in hoursContent[celSlug]
+      // 4. Update Proper Collect ("Lời nguyện riêng") across edited locales in hoursContent[celSlug]
       const nextHoursContent = { ...prev.hoursContent };
-      if (trimmedCollect) {
-        const collectSection: HourSectionItem = {
-          id: `${celSlug}-proper-collect`,
-          titleByLang: { vi: 'Lời nguyện', en: 'Collect' },
-          blocksByLang: {
-            vi: [{ type: 'paragraph', text: trimmedCollect }],
-          },
-        };
+      const collectEntries = APP_ADMIN_LOCALES.filter((lc) =>
+        Boolean(allDraftsToCommit[lc]?.properCollect.trim())
+      );
+      if (collectEntries.length > 0) {
         const existingBundle = { ...(nextHoursContent[celSlug] ?? {}) };
         const upsertCollect = (sections: HourSectionItem[] | undefined): HourSectionItem[] => {
-          if (!sections || sections.length === 0) return [collectSection];
-          const idx = sections.findIndex((s) =>
-            /lời\s*nguyện|collect|oratio/i.test((s.titleByLang.vi ?? s.titleByLang.en ?? '').toLowerCase())
+          const idx = (sections ?? []).findIndex((s) =>
+            /lời\s*nguyện|collect|oratio|oraison|oración|orazione/i.test(
+              (s.titleByLang.vi ?? s.titleByLang.en ?? '').toLowerCase()
+            )
           );
+          const existingSec = idx >= 0 && sections ? sections[idx] : undefined;
+          const nextTitleByLang = {
+            ...COLLECT_TITLE_BY_LANG,
+            ...(existingSec?.titleByLang ?? {}),
+          };
+          const nextBlocksByLang = { ...(existingSec?.blocksByLang ?? {}) };
+          for (const lc of APP_ADMIN_LOCALES) {
+            const draft = allDraftsToCommit[lc];
+            if (!draft) continue;
+            const trimmed = draft.properCollect.trim();
+            if (trimmed) {
+              nextBlocksByLang[lc] = [{ type: 'paragraph', text: trimmed }];
+            }
+          }
+          const collectSection: HourSectionItem = {
+            ...(existingSec ?? {}),
+            id: existingSec?.id ?? `${celSlug}-proper-collect`,
+            titleByLang: nextTitleByLang,
+            blocksByLang: nextBlocksByLang,
+          };
+          if (!sections || sections.length === 0) return [collectSection];
           if (idx >= 0) {
             return sections.map((s, i) => (i === idx ? collectSection : s));
           }
@@ -296,10 +477,18 @@ export function AdminVincentianFeastEditor({
       };
     });
 
+    setLocaleDrafts({});
+
+    const displaySavedTitle =
+      allDraftsToCommit.vi?.title.trim() ||
+      editTitle.trim() ||
+      selectedCelebration.translations.vi?.title ||
+      selectedCelebration.slug;
+
     onNotify(
       bi(
-        `Đã lưu thay đổi cho lễ "${editTitleVi.trim()}" (${formatDayMonth(safeDay, safeMonth)}) vào IndexedDB.`,
-        `Saved updates for "${editTitleVi.trim()}" (${formatDayMonth(safeDay, safeMonth)}) to IndexedDB.`
+        `Đã lưu thay đổi cho lễ "${displaySavedTitle}" (${formatDayMonth(safeDay, safeMonth)}) vào IndexedDB.`,
+        `Saved updates for "${displaySavedTitle}" (${formatDayMonth(safeDay, safeMonth)}) to IndexedDB.`
       )
     );
   };
@@ -497,6 +686,17 @@ export function AdminVincentianFeastEditor({
                           </span>
                         )}
                       </span>
+                      <span className="block pt-0.5">
+                        <LocaleCoverageBadges
+                          filledMap={getFeastLocaleFilledMap(
+                            cel,
+                            cel.linkedSaintIds?.length
+                              ? cms.saints.find((s) => s.id === cel.linkedSaintIds[0])
+                              : undefined,
+                            cms.hoursContent[cel.slug]
+                          )}
+                        />
+                      </span>
                     </span>
                   </button>
 
@@ -660,24 +860,49 @@ export function AdminVincentianFeastEditor({
             </label>
           </div>
 
+          {/* 5-Language Locale Tab Bar */}
+          <div className="space-y-1.5">
+            <AdminLocaleTabBar
+              activeLang={editLang}
+              onChange={handleSwitchEditLang}
+              filledMap={activeFilledMap}
+              requiredLocales={['vi']}
+              testId="admin-feast-locale-tabs"
+            />
+          </div>
+
           {/* Title & Subtitle */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1 text-xs font-medium">
-              <span style={{ color: 'var(--v-text-muted)' }}>{bi('Tên ngày lễ (Tiếng Việt)', 'Feast Title (VI)')}</span>
+              <span style={{ color: 'var(--v-text-muted)' }}>
+                {bi('Tên ngày lễ', 'Feast Title')} ({APP_ADMIN_LOCALE_META[editLang].label})
+              </span>
               <input
                 type="text"
-                value={editTitleVi}
-                onChange={(e) => setEditTitleVi(e.target.value)}
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder={
+                  editLang !== 'vi'
+                    ? selectedCelebration.translations.vi?.title || ''
+                    : undefined
+                }
                 className="w-full rounded-lg border px-3 py-2 text-sm"
                 style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
               />
             </label>
             <label className="space-y-1 text-xs font-medium">
-              <span style={{ color: 'var(--v-text-muted)' }}>{bi('Phụ đề / Ghi chú ngắn', 'Subtitle / Note')}</span>
+              <span style={{ color: 'var(--v-text-muted)' }}>
+                {bi('Phụ đề / Ghi chú ngắn', 'Subtitle / Note')} ({editLang.toUpperCase()})
+              </span>
               <input
                 type="text"
-                value={editSubtitleVi}
-                onChange={(e) => setEditSubtitleVi(e.target.value)}
+                value={editSubtitle}
+                onChange={(e) => setEditSubtitle(e.target.value)}
+                placeholder={
+                  editLang !== 'vi'
+                    ? selectedCelebration.translations.vi?.subtitle || ''
+                    : undefined
+                }
                 className="w-full rounded-lg border px-3 py-2 text-sm"
                 style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
               />
@@ -717,21 +942,26 @@ export function AdminVincentianFeastEditor({
             <div className="space-y-2 pt-2 border-t" style={{ borderColor: 'var(--v-border)' }}>
               <p className="text-xs font-semibold" style={{ color: 'var(--v-text-muted)' }}>
                 {bi(
-                  `Tiểu sử tóm tắt liên thông Di Sản (${primarySaint.translations.vi?.fullName ?? primarySaint.id}):`,
-                  `Linked Heritage Biography (${primarySaint.translations.en?.fullName ?? primarySaint.id}):`
+                  `Tiểu sử tóm tắt liên thông Di Sản (${primarySaint.translations[editLang]?.fullName ?? primarySaint.translations.vi?.fullName ?? primarySaint.id} · ${editLang.toUpperCase()}):`,
+                  `Linked Heritage Biography (${primarySaint.translations[editLang]?.fullName ?? primarySaint.translations.en?.fullName ?? primarySaint.id} · ${editLang.toUpperCase()}):`
                 )}
               </p>
               <textarea
                 rows={3}
-                value={editSaintShortBioVi}
-                onChange={(e) => setEditSaintShortBioVi(e.target.value)}
+                value={editSaintShortBio}
+                onChange={(e) => setEditSaintShortBio(e.target.value)}
+                placeholder={
+                  editLang !== 'vi'
+                    ? primarySaint.translations.vi?.shortBio || ''
+                    : undefined
+                }
                 className="w-full rounded-lg border px-3 py-2 text-sm leading-relaxed"
                 style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
               />
               <input
                 type="text"
-                value={editSaintQuoteVi}
-                onChange={(e) => setEditSaintQuoteVi(e.target.value)}
+                value={editSaintQuote}
+                onChange={(e) => setEditSaintQuote(e.target.value)}
                 placeholder={bi('Câu nói nổi tiếng của vị Thánh / Chân phước...', 'Famous quote...')}
                 className="w-full rounded-lg border px-3 py-2 text-xs italic"
                 style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
@@ -743,14 +973,14 @@ export function AdminVincentianFeastEditor({
           <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: 'var(--v-border)' }}>
             <label className="block text-xs font-semibold" style={{ color: 'var(--v-text-muted)' }}>
               {bi(
-                'Lời Nguyện Riêng (Proper Collect — tự động ghép vào cuối Kinh Sáng & Kinh Chiều trên nền 4 Tuần Thánh Vịnh):',
-                'Proper Collect (automatically overlaid onto Morning & Evening Prayer over the 4-Week Psalter):'
+                `Lời Nguyện Riêng (${editLang.toUpperCase()} — tự động ghép vào cuối Kinh Sáng & Kinh Chiều trên nền 4 Tuần Thánh Vịnh):`,
+                `Proper Collect (${editLang.toUpperCase()} — automatically overlaid onto Morning & Evening Prayer over the 4-Week Psalter):`
               )}
             </label>
             <textarea
               rows={3}
-              value={editProperCollectVi}
-              onChange={(e) => setEditProperCollectVi(e.target.value)}
+              value={editProperCollect}
+              onChange={(e) => setEditProperCollect(e.target.value)}
               placeholder={bi(
                 'Nhập Lời nguyện riêng của ngày lễ (để trống nếu dùng Phần Chung / Thánh Vịnh chuẩn)...',
                 'Enter proper Collect text (leave empty to use standard Common/Psalter)...'

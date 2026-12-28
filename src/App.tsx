@@ -37,6 +37,7 @@ import {
   getPrayerRouteSlug,
   getSaintRouteSlug,
 } from './lib/slug';
+import { uiLabel } from './lib/i18n';
 import type { AdminTabId } from './services/admin-auth';
 import {
   evaluateAdminRouteGuard,
@@ -218,9 +219,7 @@ function VincentianShell() {
       if (nextRoute === 'ADMIN' && !adminAccess.canEditCms) {
         setActiveRoute('LITURGY');
         setAccessDeniedMessage(
-          prefs.primaryLanguage === 'vi'
-            ? 'Từ chối truy cập: Khu vực Quản Trị chỉ dành cho tài khoản Quản trị viên được cấp quyền.'
-            : 'Access denied: The Admin workspace is restricted to authorized administrators.'
+          uiLabel(prefs.primaryLanguage, 'adminAccessDeniedGeneral')
         );
         return;
       }
@@ -489,12 +488,8 @@ function VincentianShell() {
       setAdminLoginModalOpen(false);
       setAccessDeniedMessage(
         decision.reason === 'UNAUTHORIZED'
-          ? prefs.primaryLanguage === 'vi'
-            ? 'Từ chối truy cập: Tài khoản hiện tại không nằm trong danh sách Quản trị viên.'
-            : 'Access denied: Your signed-in account is not on the authorized administrator list.'
-          : prefs.primaryLanguage === 'vi'
-            ? 'Từ chối truy cập: Vui lòng đăng nhập bằng tài khoản Quản trị viên được cấp quyền để truy cập trang Quản Trị.'
-            : 'Access denied: Sign in with an authorized Administrator account to access Admin.'
+          ? uiLabel(prefs.primaryLanguage, 'adminAccessDeniedUnauthorized')
+          : uiLabel(prefs.primaryLanguage, 'adminAccessDeniedSignInRequired')
       );
       return;
     }
@@ -1024,11 +1019,7 @@ function VincentianShell() {
           <button
             type="button"
             data-testid="brand-logo-trigger"
-            title={
-              prefs.primaryLanguage === 'vi'
-                ? 'Về trang chủ Phụng Vụ hôm nay'
-                : 'Return to Today’s Liturgy Home'
-            }
+            title={uiLabel(prefs.primaryLanguage, 'logoHomeTitle')}
             onClick={handleLogoClick}
             onPointerDown={handleLogoPointerDown}
             onPointerUp={clearLogoHoldTimer}
@@ -1049,7 +1040,7 @@ function VincentianShell() {
 
           {/* Zone 2: Clean Single-Line Nav Links (Desktop >= 1024px) */}
           <nav
-            aria-label="Điều hướng chính"
+            aria-label={uiLabel(prefs.primaryLanguage, 'primaryNavAria')}
             data-testid="desktop-top-nav"
             className="hidden lg:flex items-center gap-8"
           >
@@ -1125,11 +1116,11 @@ function VincentianShell() {
               <span className="font-medium">{accessDeniedMessage}</span>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0"><button type="button" onClick={() => { setAccessDeniedMessage(null); setAdminLoginModalOpen(true); }} className="px-3 py-1 rounded-lg text-xs font-semibold border hover:opacity-90" style={{ borderColor: 'var(--v-rubric)', color: 'var(--v-rubric)' }}>{prefs.primaryLanguage === 'vi' ? 'Đăng nhập' : 'Sign in'}</button>
+            <div className="flex items-center gap-2 shrink-0"><button type="button" onClick={() => { setAccessDeniedMessage(null); setAdminLoginModalOpen(true); }} className="px-3 py-1 rounded-lg text-xs font-semibold border hover:opacity-90" style={{ borderColor: 'var(--v-rubric)', color: 'var(--v-rubric)' }}>{uiLabel(prefs.primaryLanguage, 'adminSignInBtn')}</button>
                         <button
               type="button"
               onClick={() => setAccessDeniedMessage(null)}
-              aria-label={prefs.primaryLanguage === 'vi' ? 'Đóng thông báo' : 'Dismiss notice'}
+              aria-label={uiLabel(prefs.primaryLanguage, 'dismissNoticeAria')}
               className="p-1.5 rounded-lg hover:opacity-75 shrink-0"
               style={{ color: 'var(--v-text-muted)' }}
             >
@@ -1143,16 +1134,8 @@ function VincentianShell() {
         {activeRoute === 'LITURGY' && (
           <ErrorBoundary
             scope="section"
-            title={
-              prefs.primaryLanguage === 'vi'
-                ? 'Không thể hiển thị Phụng Vụ hôm nay'
-                : 'Unable to display Liturgy view'
-            }
-            resetLabel={
-              prefs.primaryLanguage === 'vi'
-                ? 'Khôi phục về Phụng Vụ hôm nay'
-                : 'Reset to Today’s Liturgy'
-            }
+            title={uiLabel(prefs.primaryLanguage, 'errorBoundaryTitle')}
+            resetLabel={uiLabel(prefs.primaryLanguage, 'errorBoundaryReset')}
             resetKey={`${activeRoute}|${simulation.enabled}|${simulation.dateISO}|${prefs.branchCode}|${prefs.primaryLanguage}`}
             onReset={handleResetSimulation}
           >
@@ -1288,9 +1271,7 @@ function VincentianShell() {
 
           {/* Thumb-Friendly Mobile & iPad Bottom Navigation Bar (< 1024px) */}
           <nav
-            aria-label={
-              prefs.primaryLanguage === 'vi' ? 'Điều hướng di động' : 'Mobile navigation'
-            }
+            aria-label={uiLabel(prefs.primaryLanguage, 'mobileNavAria')}
             data-testid="mobile-bottom-nav"
             className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md pb-safe"
             style={{

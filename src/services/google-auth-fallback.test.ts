@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
 import {
   clearGoogleAuthRedirectPending,
   consumeGoogleRedirectResult,
+  formatGoogleAuthErrorMessage,
   GOOGLE_AUTH_REDIRECT_PENDING_KEY,
   GOOGLE_AUTH_REDIRECT_PENDING_TTL_MS,
   hasPendingGoogleAuthRedirect,
@@ -36,119 +40,7 @@ function makeFirebaseError(code: string, message = `Firebase: Error (${code}).`)
   return err;
 }
 
-test('desktop signInWithPopup succeeds without calling signInWithRedirect or setting pending flag', async () => {
-  const storage = createMemoryStorage();
-  const fakeAuth = { name: 'mock-auth' };
-  const fakeProvider = { providerId: 'google.com' };
-  const fakeCredential = { user: { uid: 'admin-uid-1', email: 'admin@example.com' } };
-
-  let popupCalls = 0;
-  let redirectCalls = 0;
-
-  const outcome = await signInWithGoogleWithFallback({
-    auth: fakeAuth,
-    provider: fakeProvider,
-    storage,
-    preferRedirect: false,
-    signInWithPopup: async () => {
-      popupCalls += 1;
-      return fakeCredential;
-    },
-    signInWithRedirect: async () => {
-      redirectCalls += 1;
-    },
-  });
-
-  assert.equal(popupCalls, 1);
-  assert.equal(redirectCalls, 0);
-  assert.equal(outcome.method, 'popup');
-  assert.deepEqual(outcome.credential, fakeCredential);
-  assert.equal(storage.getItem(GOOGLE_AUTH_REDIRECT_PENDING_KEY), null);
-  assert.equal(hasPendingGoogleAuthRedirect(storage), false);
-});
-
-test('desktop popup-recoverable errors automatically fall back to signInWithRedirect and set sessionStorage flag', async () => {
-  const expectedCodes = [
-    'auth/popup-blocked',
-    'auth/popup-closed-by-user',
-    'auth/cancelled-popup-request',
-    'auth/operation-not-supported-in-this-environment',
-  ];
-
-  assert.deepEqual([...POPUP_FALLBACK_ERROR_CODES], expectedCodes);
-
-  for (const code of expectedCodes) {
-    assert.equal(shouldFallbackToRedirectOnPopupError(code), true);
-    assert.equal(shouldFallbackToRedirectOnPopupError(makeFirebaseError(code)), true);
-
-    const storage = createMemoryStorage();
-    const now = 1_700_000_000_000;
-    let popupCalls = 0;
-    let redirectCalls = 0;
-
-    const outcome = await signInWithGoogleWithFallback({
-      auth: { id: 'auth' },
-      provider: { id: 'google' },
-      storage,
-      preferRedirect: false,
-      nowMs: now,
-      signInWithPopup: async () => {
-        popupCalls += 1;
-        throw makeFirebaseError(code);
-      },
-      signInWithRedirect: async () => {
-        redirectCalls += 1;
-      },
-    });
-
-    assert.equal(popupCalls, 1, `popup should run once for ${code}`);
-    assert.equal(redirectCalls, 1, `redirect fallback should run once for ${code}`);
-    assert.equal(outcome.method, 'redirect');
-    assert.equal(outcome.credential, null);
-    assert.equal(
-      hasPendingGoogleAuthRedirect(storage, now + 1000),
-      true,
-      `sessionStorage flag should be marked pending for ${code}`
-    );
-  }
-});
-
-test('non-popup errors like auth/network-request-failed rethrow cleanly without redirect or pending flag', async () => {
-  const storage = createMemoryStorage();
-  const networkError = makeFirebaseError('auth/network-request-failed');
-  let popupCalls = 0;
-  let redirectCalls = 0;
-
-  assert.equal(shouldFallbackToRedirectOnPopupError(networkError), false);
-  assert.equal(shouldFallbackToRedirectOnPopupError('auth/unauthorized-domain'), false);
-  assert.equal(shouldFallbackToRedirectOnPopupError(null), false);
-
-  await assert.rejects(
-    async () => {
-      await signInWithGoogleWithFallback({
-        auth: { id: 'auth' },
-        provider: { id: 'google' },
-        storage,
-        preferRedirect: false,
-        signInWithPopup: async () => {
-          popupCalls += 1;
-          throw networkError;
-        },
-        signInWithRedirect: async () => {
-          redirectCalls += 1;
-        },
-      });
-    },
-    (err: unknown) => err === networkError
-  );
-
-  assert.equal(popupCalls, 1);
-  assert.equal(redirectCalls, 0);
-  assert.equal(storage.getItem(GOOGLE_AUTH_REDIRECT_PENDING_KEY), null);
-  assert.equal(hasPendingGoogleAuthRedirect(storage), false);
-});
-
-test('mobile browsers (iOS, Android, iPadOS) and standalone PWA prefer direct signInWithRedirect', async () => {
+test('signInWithPopup is ALWAYS called first across desktop, mobile, and standalone PWA environments', async () => {
   const desktopEnv = {
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36',
     platform: 'Win32',
@@ -156,9 +48,9 @@ test('mobile browsers (iOS, Android, iPadOS) and standalone PWA prefer direct si
     standalone: false,
     matchMedia: () => ({ matches: false }),
   };
-  assert.equal(shouldPreferRedirectAuth(desktopEnv), false);
 
-  const mobileAndPwaEnvs = [
+  const environments = [
+    { label: 'Desktop Chrome', env: desktopEnv },
     {
       label: 'iPhone Safari',
       env: {
@@ -213,33 +105,118 @@ test('mobile browsers (iOS, Android, iPadOS) and standalone PWA prefer direct si
     },
   ];
 
-  for (const { label, env } of mobileAndPwaEnvs) {
-    assert.equal(shouldPreferRedirectAuth(env), true, `${label} should prefer redirect`);
+  for (const { label, env } of environments) {
+    assert.equal(shouldPreferRedirectAuth(env), false, `${label} must NOT skip popup`);
 
     const storage = createMemoryStorage();
-    const now = 1_700_000_050_000;
+    const fakeCredential = { user: { uid: `admin-${label}`, email: 'admin@example.com' } };
     let popupCalls = 0;
     let redirectCalls = 0;
 
     const outcome = await signInWithGoogleWithFallback({
-      auth: { id: 'auth' },
-      provider: { id: 'google' },
+      auth: { name: 'mock-auth' },
+      provider: { providerId: 'google.com' },
       storage,
       env,
-      nowMs: now,
       signInWithPopup: async () => {
         popupCalls += 1;
-        return { user: { uid: 'should-not-run' } };
+        return fakeCredential;
       },
       signInWithRedirect: async () => {
         redirectCalls += 1;
       },
     });
 
-    assert.equal(popupCalls, 0, `${label} must not call signInWithPopup`);
-    assert.equal(redirectCalls, 1, `${label} must call signInWithRedirect directly`);
-    assert.equal(outcome.method, 'redirect');
-    assert.equal(hasPendingGoogleAuthRedirect(storage, now + 500), true);
+    assert.equal(popupCalls, 1, `${label} must call signInWithPopup first`);
+    assert.equal(redirectCalls, 0, `${label} must not call signInWithRedirect when popup succeeds`);
+    assert.equal(outcome.method, 'popup');
+    assert.deepEqual(outcome.credential, fakeCredential);
+    assert.equal(storage.getItem(GOOGLE_AUTH_REDIRECT_PENDING_KEY), null);
+    assert.equal(hasPendingGoogleAuthRedirect(storage), false);
+  }
+});
+
+test('ONLY auth/popup-blocked falls back to signInWithRedirect and sets sessionStorage flag', async () => {
+  assert.deepEqual([...POPUP_FALLBACK_ERROR_CODES], ['auth/popup-blocked']);
+  assert.equal(shouldFallbackToRedirectOnPopupError('auth/popup-blocked'), true);
+  assert.equal(shouldFallbackToRedirectOnPopupError(makeFirebaseError('auth/popup-blocked')), true);
+
+  const storage = createMemoryStorage();
+  const now = 1_700_000_000_000;
+  let popupCalls = 0;
+  let redirectCalls = 0;
+
+  const outcome = await signInWithGoogleWithFallback({
+    auth: { id: 'auth' },
+    provider: { id: 'google' },
+    storage,
+    nowMs: now,
+    signInWithPopup: async () => {
+      popupCalls += 1;
+      throw makeFirebaseError('auth/popup-blocked');
+    },
+    signInWithRedirect: async () => {
+      redirectCalls += 1;
+    },
+  });
+
+  assert.equal(popupCalls, 1);
+  assert.equal(redirectCalls, 1);
+  assert.equal(outcome.method, 'redirect');
+  assert.equal(outcome.credential, null);
+  assert.equal(hasPendingGoogleAuthRedirect(storage, now + 1000), true);
+});
+
+test('auth/popup-closed-by-user, auth/cancelled-popup-request, and other errors do NOT redirect and format clear friendly messages', async () => {
+  const nonFallbackCases = [
+    { code: 'auth/popup-closed-by-user', expectedSnippet: 'đóng cửa sổ đăng nhập Google' },
+    { code: 'auth/cancelled-popup-request', expectedSnippet: 'bị hủy' },
+    { code: 'auth/operation-not-supported-in-this-environment', expectedSnippet: 'không hỗ trợ' },
+    { code: 'auth/network-request-failed', expectedSnippet: 'kết nối mạng' },
+    { code: 'auth/unauthorized-domain', expectedSnippet: 'Authorized Domains' },
+    { code: 'auth/account-exists-with-different-credential', expectedSnippet: 'phương thức đăng nhập khác' },
+  ];
+
+  assert.equal(shouldFallbackToRedirectOnPopupError(null), false);
+  assert.equal(shouldFallbackToRedirectOnPopupError(undefined), false);
+
+  for (const { code, expectedSnippet } of nonFallbackCases) {
+    const err = makeFirebaseError(code);
+    assert.equal(shouldFallbackToRedirectOnPopupError(code), false, `${code} must not trigger redirect`);
+    assert.equal(shouldFallbackToRedirectOnPopupError(err), false, `${code} error object must not trigger redirect`);
+
+    const storage = createMemoryStorage();
+    let popupCalls = 0;
+    let redirectCalls = 0;
+
+    await assert.rejects(
+      async () => {
+        await signInWithGoogleWithFallback({
+          auth: { id: 'auth' },
+          provider: { id: 'google' },
+          storage,
+          signInWithPopup: async () => {
+            popupCalls += 1;
+            throw err;
+          },
+          signInWithRedirect: async () => {
+            redirectCalls += 1;
+          },
+        });
+      },
+      (thrown: unknown) => thrown === err
+    );
+
+    assert.equal(popupCalls, 1, `popup should run once for ${code}`);
+    assert.equal(redirectCalls, 0, `signInWithRedirect must NOT run for ${code}`);
+    assert.equal(storage.getItem(GOOGLE_AUTH_REDIRECT_PENDING_KEY), null);
+    assert.equal(hasPendingGoogleAuthRedirect(storage), false);
+
+    const formatted = formatGoogleAuthErrorMessage(err);
+    assert.ok(
+      formatted.includes(expectedSnippet),
+      `Expected friendly message for ${code} to contain "${expectedSnippet}", got "${formatted}"`
+    );
   }
 });
 
@@ -318,7 +295,7 @@ test('sessionStorage pending flag enforces short TTL (~5 min) and self-cleans st
   assert.equal(hasPendingGoogleAuthRedirect(storage, start), false);
 });
 
-test('if signInWithRedirect rejects before navigation, pending flag is cleared cleanly', async () => {
+test('if explicit preferRedirect: true fails before navigation, pending flag is cleared cleanly', async () => {
   const storage = createMemoryStorage();
   const redirectFailure = makeFirebaseError('auth/operation-not-allowed');
 
@@ -340,4 +317,85 @@ test('if signInWithRedirect rejects before navigation, pending flag is cleared c
 
   assert.equal(storage.getItem(GOOGLE_AUTH_REDIRECT_PENDING_KEY), null);
   assert.equal(hasPendingGoogleAuthRedirect(storage), false);
+});
+
+test('vite.config.ts defines workbox navigateFallbackDenylist excluding /__/auth and /login', () => {
+  const viteConfigPath = path.resolve(process.cwd(), 'vite.config.ts');
+  const source = fs.readFileSync(viteConfigPath, 'utf8');
+
+  const denylistMatch = source.match(/navigateFallbackDenylist\s*:\s*\[([^\]]+)\]/);
+  assert.ok(denylistMatch, 'vite.config.ts must define workbox.navigateFallbackDenylist');
+
+  const regexLiterals = [...denylistMatch[1].matchAll(/\/((?:\\\/|[^/])+)\/([gimsuy]*)/g)].map(
+    (m) => new RegExp(m[1], m[2])
+  );
+  assert.ok(regexLiterals.length >= 2, 'navigateFallbackDenylist must include regexes for /__/auth and /login');
+
+  const isDenied = (pathname: string) => regexLiterals.some((re) => re.test(pathname));
+  assert.equal(isDenied('/__/auth/handler'), true, '/__/auth/handler must be denied');
+  assert.equal(isDenied('/__/auth/iframe'), true, '/__/auth/iframe must be denied');
+  assert.equal(isDenied('/login'), true, '/login must be denied');
+  assert.equal(isDenied('/login/'), true, '/login/ must be denied');
+  assert.equal(isDenied('/'), false, 'root path / should not be denied');
+});
+
+test('public/sw-notifications.js bypasses /__/auth/* and /login navigation requests without calling respondWith', () => {
+  const swPath = path.resolve(process.cwd(), 'public/sw-notifications.js');
+  const swSource = fs.readFileSync(swPath, 'utf8');
+
+  const listeners = new Map<string, (event: unknown) => void>();
+  const mockSelf = {
+    location: { origin: 'https://famvin.vercel.app' },
+    skipWaiting: () => {},
+    clients: { claim: () => Promise.resolve(), matchAll: () => Promise.resolve([]) },
+    registration: { showNotification: () => Promise.resolve() },
+    addEventListener(type: string, handler: (event: unknown) => void) {
+      listeners.set(type, handler);
+    },
+  };
+
+  vm.runInNewContext(swSource, {
+    self: mockSelf,
+    URL,
+    AbortController,
+    Response,
+    setTimeout,
+    clearTimeout,
+    fetch: () => Promise.resolve(new Response('ok', { status: 200 })),
+    caches: {
+      open: async () => ({
+        put: async () => {},
+        match: async () => undefined,
+      }),
+      keys: async () => [],
+      delete: async () => true,
+      match: async () => undefined,
+    },
+  });
+
+  const fetchListener = listeners.get('fetch');
+  assert.ok(fetchListener, 'sw-notifications.js must register a fetch listener');
+
+  const checkIntercepted = (urlString: string): boolean => {
+    let responded = false;
+    fetchListener({
+      request: {
+        method: 'GET',
+        mode: 'navigate',
+        url: urlString,
+      },
+      respondWith: (promise: Promise<unknown>) => {
+        responded = true;
+        void Promise.resolve(promise).catch(() => undefined);
+      },
+    });
+    return responded;
+  };
+
+  assert.equal(checkIntercepted('https://famvin.vercel.app/__/auth/handler?state=abc'), false);
+  assert.equal(checkIntercepted('https://famvin.vercel.app/__/auth/iframe'), false);
+  assert.equal(checkIntercepted('https://famvin.vercel.app/login'), false);
+  assert.equal(checkIntercepted('https://famvin.vercel.app/login/'), false);
+  assert.equal(checkIntercepted('https://famvin.vercel.app/login/callback'), false);
+  assert.equal(checkIntercepted('https://famvin.vercel.app/'), true);
 });

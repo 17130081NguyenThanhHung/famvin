@@ -8432,3 +8432,259 @@ export function mergeBilingualViAndEnHourSections(
   });
 }
 
+/**
+ * Extensible registry of static Liturgy of the Hours book packs under `/public/data/`.
+ * Adding a future native pack (e.g. `fr: '/data/kpv-book-fr'`) plugs directly into the
+ * resolution chain without rewriting the loader or workspace.
+ */
+export const LOH_STATIC_BOOK_BASE_URLS = {
+  vi: '/data/kpv-book',
+  en: '/data/kpv-book-en',
+} as const;
+
+export type LohStaticBookLang = keyof typeof LOH_STATIC_BOOK_BASE_URLS;
+
+export const AVAILABLE_LOH_BOOK_LANGS: readonly LohStaticBookLang[] = ['vi', 'en'];
+
+export function hasStaticLohBookForLang(lang: string): lang is LohStaticBookLang {
+  const normalized = (lang || 'vi').trim().toLowerCase();
+  return (AVAILABLE_LOH_BOOK_LANGS as readonly string[]).includes(normalized);
+}
+
+/**
+ * Computes the ordered static book fallback chain for a given UI language:
+ * - `vi` -> `['vi']` (`/data/kpv-book/` unchanged)
+ * - `en` -> `['en', 'vi']` (`/data/kpv-book-en/` -> `/data/kpv-book/` if missing)
+ * - `fr` / `es` / `it` (and any future non-VI language):
+ *   `[lang, 'en', 'vi']` (native `kpv-book-${lang}` when added -> `kpv-book-en` -> `kpv-book` only if EN unavailable)
+ */
+export function resolveLohBookFallbackChain(lang: string): readonly string[] {
+  const normalized = (lang || 'vi').trim().toLowerCase();
+  if (normalized === 'vi') return ['vi'];
+  if (normalized === 'en') return ['en', 'vi'];
+  return [normalized, 'en', 'vi'];
+}
+
+/**
+ * Returns true when the Liturgy workspace should fetch the parallel English KPV archive
+ * (`/data/kpv-book-en/`): always true for `en`, `fr`, `es`, `it` (and any non-`vi` language),
+ * or when bilingual mode includes a non-`vi` language.
+ * Keeps single-language Vietnamese (`vi`) 100% isolated on `/data/kpv-book/`.
+ */
+export function shouldLoadEnglishKpvForLang(
+  primaryLang: string,
+  bilingualEnabled: boolean,
+  secondaryLang?: string
+): boolean {
+  const primary = (primaryLang || 'vi').trim().toLowerCase();
+  if (primary !== 'vi') return true;
+  if (!bilingualEnabled) return false;
+  const secondary = (secondaryLang || '').trim().toLowerCase();
+  return Boolean(secondary && secondary !== 'vi');
+}
+
+export interface SelectLohHourSectionsParams {
+  lang: string;
+  bilingualEnabled: boolean;
+  secondaryLanguage?: string;
+  customPsalterHourSections?: HourSectionItem[] | null;
+  cmsProperOverrideSections?: HourSectionItem[] | null;
+  hasFullLocalizedCmsProperOverride: boolean;
+  verbatimViSections?: HourSectionItem[] | null;
+  englishSections?: HourSectionItem[] | null;
+  isEnglishHourLoading?: boolean;
+  showHourLoadingSkeleton?: boolean;
+  cmsFallbackSections?: HourSectionItem[] | null;
+}
+
+export interface SelectLohHourSectionsResult {
+  sections: HourSectionItem[];
+  sourceLang: 'cms' | 'vi' | 'en' | string;
+  isEnglishFallbackForOtherLang: boolean;
+  isVietnameseFallbackForNonVi: boolean;
+}
+
+/**
+ * Pure, deterministic selector for Liturgy of the Hours sections across all 5 languages:
+ * - Preserves `vi` (`/data/kpv-book/`) and `en` (`/data/kpv-book-en/`) 100% intact.
+ * - For `fr`, `es`, `it`: prioritizes full CMS `blocksByLang[lang]` override if present,
+ *   then falls back to English (`/data/kpv-book-en/`), and only falls back to Vietnamese
+ *   (`/data/kpv-book/`) if the English hour is unavailable.
+ */
+export function selectLohHourSectionsForLanguage(
+  params: SelectLohHourSectionsParams
+): SelectLohHourSectionsResult {
+  const {
+    lang,
+    bilingualEnabled,
+    secondaryLanguage,
+    customPsalterHourSections,
+    cmsProperOverrideSections,
+    hasFullLocalizedCmsProperOverride,
+    verbatimViSections,
+    englishSections,
+    isEnglishHourLoading = false,
+    showHourLoadingSkeleton = false,
+    cmsFallbackSections = [],
+  } = params;
+
+  const normalizedLang = (lang || 'vi').trim().toLowerCase();
+  const hasVi = Boolean(verbatimViSections && verbatimViSections.length > 0);
+  const hasEn = Boolean(englishSections && englishSections.length > 0);
+  const cmsOverrideList = cmsProperOverrideSections ?? undefined;
+  const cmsFallbackList = cmsFallbackSections ?? [];
+
+  if (customPsalterHourSections && customPsalterHourSections.length > 0) {
+    return {
+      sections: customPsalterHourSections,
+      sourceLang: 'cms',
+      isEnglishFallbackForOtherLang: false,
+      isVietnameseFallbackForNonVi: false,
+    };
+  }
+
+  // Full localized CMS override for any non-VI language always takes priority
+  if (
+    normalizedLang !== 'vi' &&
+    hasFullLocalizedCmsProperOverride &&
+    cmsOverrideList &&
+    cmsOverrideList.length > 0
+  ) {
+    if (!bilingualEnabled || !hasVi || !verbatimViSections) {
+      return {
+        sections: cmsOverrideList,
+        sourceLang: normalizedLang,
+        isEnglishFallbackForOtherLang: false,
+        isVietnameseFallbackForNonVi: false,
+      };
+    }
+    return {
+      sections: cmsOverrideList.map((sec, idx) => {
+        const pdfSec = verbatimViSections[idx];
+        return pdfSec
+          ? {
+              ...sec,
+              titleByLang: { ...sec.titleByLang, vi: pdfSec.titleByLang.vi },
+              blocksByLang: { ...sec.blocksByLang, vi: pdfSec.blocksByLang.vi },
+            }
+          : sec;
+      }),
+      sourceLang: normalizedLang,
+      isEnglishFallbackForOtherLang: false,
+      isVietnameseFallbackForNonVi: false,
+    };
+  }
+
+  // Non-VI languages (`en`, `fr`, `es`, `it`, ...): prefer English `/data/kpv-book-en/` over Vietnamese
+  if (normalizedLang !== 'vi') {
+    const isFallbackFromOtherLang = normalizedLang !== 'en';
+    if (hasEn && englishSections) {
+      if (bilingualEnabled && secondaryLanguage === 'vi' && hasVi && verbatimViSections) {
+        const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
+          verbatimViSections,
+          cmsOverrideList
+        );
+        return {
+          sections: mergeBilingualViAndEnHourSections(mergedViBase, englishSections, 'en'),
+          sourceLang: 'en',
+          isEnglishFallbackForOtherLang: isFallbackFromOtherLang,
+          isVietnameseFallbackForNonVi: false,
+        };
+      }
+      return {
+        sections: englishSections,
+        sourceLang: 'en',
+        isEnglishFallbackForOtherLang: isFallbackFromOtherLang,
+        isVietnameseFallbackForNonVi: false,
+      };
+    }
+
+    // While English archive is still loading, avoid flashing Vietnamese fallback
+    if (isEnglishHourLoading || showHourLoadingSkeleton) {
+      return {
+        sections: [],
+        sourceLang: 'en',
+        isEnglishFallbackForOtherLang: false,
+        isVietnameseFallbackForNonVi: false,
+      };
+    }
+
+    // Only fall back to Vietnamese `/data/kpv-book/` when the English hour is unavailable
+    if (hasVi && verbatimViSections) {
+      const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
+        verbatimViSections,
+        cmsOverrideList
+      );
+      return {
+        sections: mergedViBase,
+        sourceLang: 'vi',
+        isEnglishFallbackForOtherLang: false,
+        isVietnameseFallbackForNonVi: true,
+      };
+    }
+
+    return {
+      sections: cmsFallbackList,
+      sourceLang: 'cms',
+      isEnglishFallbackForOtherLang: false,
+      isVietnameseFallbackForNonVi: false,
+    };
+  }
+
+  // Vietnamese (`vi`): 100% preserved on `/data/kpv-book/`
+  if (hasVi && verbatimViSections) {
+    const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
+      verbatimViSections,
+      cmsOverrideList
+    );
+    if (!bilingualEnabled) {
+      return {
+        sections: mergedViBase,
+        sourceLang: 'vi',
+        isEnglishFallbackForOtherLang: false,
+        isVietnameseFallbackForNonVi: false,
+      };
+    }
+    if (hasEn && englishSections && secondaryLanguage !== 'vi') {
+      return {
+        sections: mergeBilingualViAndEnHourSections(mergedViBase, englishSections, 'vi'),
+        sourceLang: 'vi',
+        isEnglishFallbackForOtherLang: false,
+        isVietnameseFallbackForNonVi: false,
+      };
+    }
+    return {
+      sections: mergedViBase.map((sec, idx) => {
+        const pairedCms = cmsFallbackList[idx];
+        return pairedCms
+          ? {
+              ...sec,
+              titleByLang: { ...pairedCms.titleByLang, ...sec.titleByLang },
+              blocksByLang: { ...pairedCms.blocksByLang, ...sec.blocksByLang },
+            }
+          : sec;
+      }),
+      sourceLang: 'vi',
+      isEnglishFallbackForOtherLang: false,
+      isVietnameseFallbackForNonVi: false,
+    };
+  }
+
+  if (showHourLoadingSkeleton) {
+    return {
+      sections: [],
+      sourceLang: 'vi',
+      isEnglishFallbackForOtherLang: false,
+      isVietnameseFallbackForNonVi: false,
+    };
+  }
+
+  return {
+    sections: cmsFallbackList,
+    sourceLang: 'cms',
+    isEnglishFallbackForOtherLang: false,
+    isVietnameseFallbackForNonVi: false,
+  };
+}
+
+

@@ -9,8 +9,50 @@ import {
 } from '../../services/admin-advanced-filter';
 import type { SuperiorGeneralProfile } from '../../types/heritage';
 import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
+import {
+  APP_ADMIN_LOCALES,
+  AdminLocaleTabBar,
+  LocaleCoverageBadges,
+  type AppAdminLocale,
+  type LocaleFilledMap,
+} from './AdminLocaleTabBar';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
 import { optimizePortraitImageFile } from '../../services/portrait-image-optimizer';
+
+interface SuperiorLocaleDraft {
+  fullName: string;
+  birthPlace: string;
+  education: string;
+  summaryBio: string;
+}
+
+function getSuperiorLocaleFilledMap(
+  superior: SuperiorGeneralProfile,
+  drafts?: Partial<Record<AppAdminLocale, SuperiorLocaleDraft>>
+): LocaleFilledMap {
+  const map: LocaleFilledMap = {};
+  for (const lc of APP_ADMIN_LOCALES) {
+    const draft = drafts?.[lc];
+    if (draft) {
+      map[lc] = Boolean(
+        draft.fullName.trim() ||
+          draft.birthPlace.trim() ||
+          draft.education.trim() ||
+          draft.summaryBio.trim()
+      );
+      continue;
+    }
+    const tr = superior.translations[lc];
+    map[lc] = Boolean(
+      tr &&
+        (tr.fullName?.trim() ||
+          tr.birthPlace?.trim() ||
+          tr.education?.trim() ||
+          tr.summaryBio?.trim())
+    );
+  }
+  return map;
+}
 
 interface AdminSuperiorsEditorProps {
   lang: string;
@@ -63,7 +105,7 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
     sorted[sorted.length - 1]?.id ?? sorted[0]?.id ?? ''
   );
   const [deleteModalOpen, setDeleteModalOpen] = useState<boolean>(false);
-  const [editLang, setEditLang] = useState<'vi' | 'en'>('vi');
+  const [editLang, setEditLang] = useState<AppAdminLocale>('vi');
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -77,7 +119,7 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
     [filteredSuperiors, sorted, selectedId]
   );
 
-  // Local controlled form state synced when selectedId or editLang changes
+  // Local controlled form state synced when selected.id changes; per-locale drafts survive tab switches
   const [fullName, setFullName] = useState('');
   const [portraitUrl, setPortraitUrl] = useState('');
   const [termStartYear, setTermStartYear] = useState('');
@@ -91,17 +133,31 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
   const [ordinationDate, setOrdinationDate] = useState('');
   const [education, setEducation] = useState('');
   const [summaryBio, setSummaryBio] = useState('');
+  const [localeDrafts, setLocaleDrafts] = useState<
+    Partial<Record<AppAdminLocale, SuperiorLocaleDraft>>
+  >({});
+
+  const readSuperiorLocaleFields = (
+    sup: SuperiorGeneralProfile,
+    lc: AppAdminLocale,
+    draftsMap: Partial<Record<AppAdminLocale, SuperiorLocaleDraft>>
+  ): SuperiorLocaleDraft => {
+    const draft = draftsMap[lc];
+    if (draft) return draft;
+    const loc = sup.translations[lc];
+    return {
+      fullName: loc?.fullName ?? '',
+      birthPlace: loc?.birthPlace ?? '',
+      education: loc?.education ?? '',
+      summaryBio: loc?.summaryBio ?? '',
+    };
+  };
 
   useEffect(() => {
     if (!selected) return;
-    const loc = selected.translations[editLang] ?? selected.translations.vi ?? {
-      fullName: '',
-      birthPlace: '',
-      education: '',
-      summaryBio: '',
-      pastoralLetters: [],
-    };
-    setFullName(loc.fullName ?? '');
+    setLocaleDrafts({});
+    const loc = selected.translations[editLang];
+    setFullName(loc?.fullName ?? '');
     setPortraitUrl(selected.portraitUrl ?? '');
     setTermStartYear(String(selected.termStartYear ?? ''));
     setTermEndYear(selected.termEndYear ? String(selected.termEndYear) : '');
@@ -109,12 +165,42 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
     setNationalityCode(selected.nationalityCode ?? '');
     setBirthDate(selected.birthDate ?? (selected.birthYear ? String(selected.birthYear) : ''));
     setDeathDate(selected.deathDate ?? (selected.deathYear ? String(selected.deathYear) : ''));
-    setBirthPlace(loc.birthPlace ?? '');
+    setBirthPlace(loc?.birthPlace ?? '');
     setPerpetualVowsDate(selected.perpetualVowsDate ?? '');
     setOrdinationDate(selected.ordinationDate ?? '');
-    setEducation(loc.education ?? '');
-    setSummaryBio(loc.summaryBio ?? '');
-  }, [selected, editLang]);
+    setEducation(loc?.education ?? '');
+    setSummaryBio(loc?.summaryBio ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
+
+  const handleSwitchEditLang = (nextLang: AppAdminLocale) => {
+    if (nextLang === editLang || !selected) return;
+    const currentSnapshot: SuperiorLocaleDraft = {
+      fullName,
+      birthPlace,
+      education,
+      summaryBio,
+    };
+    const nextDrafts: Partial<Record<AppAdminLocale, SuperiorLocaleDraft>> = {
+      ...localeDrafts,
+      [editLang]: currentSnapshot,
+    };
+    setLocaleDrafts(nextDrafts);
+    const loaded = readSuperiorLocaleFields(selected, nextLang, nextDrafts);
+    setFullName(loaded.fullName);
+    setBirthPlace(loaded.birthPlace);
+    setEducation(loaded.education);
+    setSummaryBio(loaded.summaryBio);
+    setEditLang(nextLang);
+  };
+
+  const activeFilledMap = useMemo<LocaleFilledMap>(() => {
+    if (!selected) return {};
+    return getSuperiorLocaleFilledMap(selected, {
+      ...localeDrafts,
+      [editLang]: { fullName, birthPlace, education, summaryBio },
+    });
+  }, [selected, localeDrafts, editLang, fullName, birthPlace, education, summaryBio]);
 
   const handleUploadPortrait = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -151,6 +237,11 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
     const birthYearMatch = birthDate.match(/(\d{4})/);
     const deathYearMatch = deathDate.match(/(\d{4})/);
 
+    const allDraftsToCommit: Partial<Record<AppAdminLocale, SuperiorLocaleDraft>> = {
+      ...localeDrafts,
+      [editLang]: { fullName, birthPlace, education, summaryBio },
+    };
+
     updateCms((prev) => ({
       ...prev,
       superiors: prev.superiors.map((sup) => {
@@ -158,11 +249,33 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
           // If marking this Superior as incumbent, clear isCurrent on others
           return isCurrent ? { ...sup, isCurrent: false } : sup;
         }
-        const existingLang = sup.translations[editLang] ?? {
-          fullName: '',
-          summaryBio: '',
-          pastoralLetters: [],
-        };
+        const nextTranslations = { ...sup.translations };
+        for (const lc of APP_ADMIN_LOCALES) {
+          const draft = allDraftsToCommit[lc];
+          if (!draft) continue;
+          const hasAnyContent = Boolean(
+            draft.fullName.trim() ||
+              draft.birthPlace.trim() ||
+              draft.education.trim() ||
+              draft.summaryBio.trim()
+          );
+          const existingLang = sup.translations[lc];
+          if (!hasAnyContent && !existingLang) {
+            continue;
+          }
+          const base = existingLang ?? {
+            fullName: '',
+            summaryBio: '',
+            pastoralLetters: [],
+          };
+          nextTranslations[lc] = {
+            ...base,
+            fullName: draft.fullName.trim() || (lc === 'vi' ? base.fullName : ''),
+            birthPlace: draft.birthPlace.trim() || undefined,
+            education: draft.education.trim() || undefined,
+            summaryBio: draft.summaryBio.trim(),
+          };
+        }
         return {
           ...sup,
           portraitUrl: portraitUrl.trim() || undefined,
@@ -180,24 +293,23 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
             : undefined,
           perpetualVowsDate: perpetualVowsDate.trim() || undefined,
           ordinationDate: ordinationDate.trim() || undefined,
-          translations: {
-            ...sup.translations,
-            [editLang]: {
-              ...existingLang,
-              fullName: fullName.trim() || existingLang.fullName,
-              birthPlace: birthPlace.trim() || undefined,
-              education: education.trim() || undefined,
-              summaryBio: summaryBio.trim(),
-            },
-          },
+          translations: nextTranslations,
         };
       }),
     }));
 
+    setLocaleDrafts({});
+
+    const displaySavedName =
+      fullName.trim() ||
+      selected.translations[editLang]?.fullName ||
+      selected.translations.vi?.fullName ||
+      selected.id;
+
     onNotify(
       bi(
-        `Đã lưu hồ sơ Bề Trên Tổng Quyền #${selected.orderNumber} (${fullName.trim()}).`,
-        `Saved Superior General #${selected.orderNumber} (${fullName.trim()}).`
+        `Đã lưu hồ sơ Bề Trên Tổng Quyền #${selected.orderNumber} (${displaySavedName}).`,
+        `Saved Superior General #${selected.orderNumber} (${displaySavedName}).`
       )
     );
   };
@@ -361,23 +473,13 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
             })}
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            {(['vi', 'en'] as const).map((lc) => (
-              <button
-                key={lc}
-                type="button"
-                onClick={() => setEditLang(lc)}
-                className="px-3 py-1.5 rounded-lg border text-xs font-semibold min-h-[38px] whitespace-nowrap"
-                style={{
-                  backgroundColor: editLang === lc ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-                  borderColor: editLang === lc ? 'var(--v-accent)' : 'var(--v-border)',
-                  color: editLang === lc ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
-                }}
-              >
-                {lc === 'vi' ? 'Tiếng Việt' : 'English'}
-              </button>
-            ))}
-          </div>
+          <AdminLocaleTabBar
+            activeLang={editLang}
+            onChange={handleSwitchEditLang}
+            filledMap={activeFilledMap}
+            requiredLocales={['vi']}
+            testId="admin-superiors-locale-tabs"
+          />
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
@@ -530,6 +632,9 @@ export function AdminSuperiorsEditor({ lang, onNotify }: AdminSuperiorsEditorPro
                           {s.translations.vi.birthPlace}
                         </div>
                       )}
+                      <div className="mt-1">
+                        <LocaleCoverageBadges filledMap={getSuperiorLocaleFilledMap(s)} />
+                      </div>
                     </div>
                   </button>
                 );

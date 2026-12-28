@@ -1,17 +1,9 @@
 export const GOOGLE_AUTH_REDIRECT_PENDING_KEY = 'vincentian_google_auth_redirect_pending_v1';
 export const GOOGLE_AUTH_REDIRECT_PENDING_TTL_MS = 5 * 60 * 1000;
 
-export const POPUP_FALLBACK_ERROR_CODES = [
-  'auth/popup-blocked',
-  'auth/popup-closed-by-user',
-  'auth/cancelled-popup-request',
-  'auth/operation-not-supported-in-this-environment',
-] as const;
+export const POPUP_FALLBACK_ERROR_CODES = ['auth/popup-blocked'] as const;
 
 const POPUP_FALLBACK_ERROR_CODE_SET = new Set<string>(POPUP_FALLBACK_ERROR_CODES);
-
-const MOBILE_USER_AGENT_RE =
-  /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -79,54 +71,20 @@ export function extractFirebaseAuthErrorCode(errorOrCode: unknown): string {
 }
 
 /**
- * Returns `true` when the runtime is a mobile browser (iOS / Android / iPadOS)
- * or an installed PWA running in standalone display mode, where `signInWithRedirect`
- * is significantly more reliable than `signInWithPopup`.
+ * Always returns `false` so `signInWithPopup` is attempted first across desktop,
+ * mobile, and standalone PWA runtimes. This avoids Chrome third-party cookie
+ * partitioning failures between custom domains (e.g. `famvin.vercel.app`) and
+ * `*.firebaseapp.com` during proactive `signInWithRedirect` flows.
  */
-export function shouldPreferRedirectAuth(env?: GoogleAuthEnvironment): boolean {
-  const nav =
-    typeof navigator !== 'undefined'
-      ? (navigator as Navigator & { standalone?: boolean })
-      : undefined;
-  const win = typeof window !== 'undefined' ? window : undefined;
-
-  const userAgent = env?.userAgent ?? nav?.userAgent ?? '';
-  const platform = env?.platform ?? nav?.platform ?? '';
-  const maxTouchPoints = env?.maxTouchPoints ?? nav?.maxTouchPoints ?? 0;
-
-  const isMobileUa = MOBILE_USER_AGENT_RE.test(userAgent);
-  const isIpadOsDesktopUa = platform === 'MacIntel' && maxTouchPoints > 1;
-  if (isMobileUa || isIpadOsDesktopUa) {
-    return true;
-  }
-
-  const isIosStandalone =
-    env?.standalone !== undefined ? env.standalone === true : nav?.standalone === true;
-  if (isIosStandalone) {
-    return true;
-  }
-
-  const matchMediaFn =
-    env?.matchMedia ??
-    (win && typeof win.matchMedia === 'function' ? win.matchMedia.bind(win) : undefined);
-
-  if (matchMediaFn) {
-    try {
-      if (matchMediaFn('(display-mode: standalone)')?.matches === true) {
-        return true;
-      }
-    } catch {
-      // Ignore matchMedia errors in restricted environments
-    }
-  }
-
+export function shouldPreferRedirectAuth(_env?: GoogleAuthEnvironment): boolean {
   return false;
 }
 
 /**
- * Returns `true` for popup-specific Firebase Auth errors that should automatically
- * fall back to `signInWithRedirect`. Non-popup errors (such as network failures)
- * return `false` so they are surfaced cleanly without redirect loops.
+ * Returns `true` ONLY for `auth/popup-blocked` so redirect fallback is triggered
+ * exclusively when the browser actively blocks popups. User cancellations
+ * (`auth/popup-closed-by-user`, `auth/cancelled-popup-request`), unsupported
+ * environments, and network/domain errors return `false` so they surface cleanly.
  */
 export function shouldFallbackToRedirectOnPopupError(errorOrCode: unknown): boolean {
   const code = extractFirebaseAuthErrorCode(errorOrCode);
@@ -202,11 +160,12 @@ export function hasPendingGoogleAuthRedirect(
 }
 
 /**
- * Performs Google Sign-In with automatic redirect fallback:
- * - On mobile browsers (iOS/Android/iPadOS) or standalone PWA -> marks `sessionStorage` and calls `signInWithRedirect`.
- * - On desktop -> attempts `signInWithPopup` first; if it fails with a popup-recoverable error,
- *   marks `sessionStorage` and falls back to `signInWithRedirect`.
- * - Other errors (e.g., `auth/network-request-failed`) are rethrown cleanly without redirect.
+ * Performs Google Sign-In using `signInWithPopup` first across all environments
+ * (desktop, mobile, and standalone PWA) unless `preferRedirect: true` is explicitly passed:
+ * - Attempts `signInWithPopup` first to avoid third-party cookie issues with redirects on modern Chrome.
+ * - Falls back to `signInWithRedirect` (with `sessionStorage` pending marker) ONLY on `auth/popup-blocked`.
+ * - Rethrows `auth/popup-closed-by-user`, `auth/cancelled-popup-request`, and all other errors cleanly
+ *   without redirecting.
  */
 export async function signInWithGoogleWithFallback<TAuth, TProvider, TCredential>(
   deps: SignInWithGoogleFallbackDeps<TAuth, TProvider, TCredential>
@@ -263,6 +222,18 @@ export async function consumeGoogleRedirectResult<TAuth, TCredential>(
  */
 export function formatGoogleAuthErrorMessage(error: unknown): string {
   const code = extractFirebaseAuthErrorCode(error);
+  if (code === 'auth/popup-closed-by-user') {
+    return 'Bạn vừa đóng cửa sổ đăng nhập Google trước khi hoàn tất. Vui lòng bấm đăng nhập để thử lại.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Yêu cầu mở cửa sổ đăng nhập Google trước đó đã bị hủy do có thao tác đăng nhập khác đang chạy. Vui lòng bấm thử lại.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'Trình duyệt đang chặn cửa sổ đăng nhập Google (popup). Vui lòng cho phép mở cửa sổ bật lên và thử lại.';
+  }
+  if (code === 'auth/operation-not-supported-in-this-environment') {
+    return 'Trình duyệt hiện tại không hỗ trợ cửa sổ đăng nhập Google trong môi trường này. Vui lòng mở bằng trình duyệt Chrome hoặc Safari và thử lại.';
+  }
   if (code === 'auth/network-request-failed') {
     return 'Không thể kết nối máy chủ xác thực Google. Vui lòng kiểm tra kết nối mạng và thử lại.';
   }

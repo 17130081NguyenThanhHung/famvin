@@ -61,8 +61,95 @@ import type {
 import type { CommonOfSaintsCode, LiturgicalColor } from '../../types/liturgy';
 import { SaintPortraitFrame } from '../heritage/SaintPortraitFrame';
 import { AdminFilterStatusStrip, AdminKeywordSearchInput } from './AdminKeywordSearchInput';
+import {
+  APP_ADMIN_LOCALES,
+  AdminLocaleTabBar,
+  LocaleCoverageBadges,
+  type AppAdminLocale,
+  type LocaleFilledMap,
+} from './AdminLocaleTabBar';
 import { LiturgicalRichTextEditor } from './LiturgicalRichTextEditor';
 import { TwoStepDeleteModal } from './TwoStepDeleteModal';
+
+interface SaintLocaleDraft {
+  fullName: string;
+  religiousTitle: string;
+  countryName: string;
+  famousQuote: string;
+  shortBio: string;
+  fullBiography: string;
+  hrInvitatoryAntiphon: string;
+  hrHymn: string;
+  hrMorningAntiphon: string;
+  hrEveningAntiphon: string;
+  hrReading2: string;
+  hrResponsory2: string;
+  hrIntercessions: string;
+  hrCollect: string;
+  msEntrance: string;
+  msCollect: string;
+  msReading1Intro: string;
+  msReading1: string;
+  msPsalmResponse: string;
+  msPsalm: string;
+  msReading2Intro: string;
+  msReading2: string;
+  msAcclamation: string;
+  msGospelIntro: string;
+  msGospel: string;
+  msOfferings: string;
+  msPrefaceTitle: string;
+  msPreface: string;
+  msCommunion: string;
+  msAfterCommunion: string;
+}
+
+function hasSaintDraftContent(d: SaintLocaleDraft): boolean {
+  return Object.values(d).some((v) => v.trim().length > 0);
+}
+
+function getSaintLocaleFilledMap(
+  saint: SaintProfile,
+  drafts?: Partial<Record<AppAdminLocale, SaintLocaleDraft>>
+): LocaleFilledMap {
+  const map: LocaleFilledMap = {};
+  for (const lc of APP_ADMIN_LOCALES) {
+    const draft = drafts?.[lc];
+    if (draft) {
+      map[lc] = hasSaintDraftContent(draft);
+      continue;
+    }
+    const tr = saint.translations[lc];
+    const hasProfile = Boolean(
+      tr &&
+        (tr.fullName?.trim() ||
+          tr.religiousTitle?.trim() ||
+          tr.shortBio?.trim() ||
+          tr.fullBiography?.trim() ||
+          tr.famousQuote?.trim())
+    );
+    const hrs = saint.liturgyHours;
+    const hasHours = Boolean(
+      hrs &&
+        (hrs.invitatoryAntiphonByLang?.[lc]?.trim() ||
+          hrs.hymnByLang?.[lc]?.trim() ||
+          hrs.morningAntiphonByLang?.[lc]?.trim() ||
+          hrs.eveningAntiphonByLang?.[lc]?.trim() ||
+          hrs.reading2ByLang?.[lc]?.trim() ||
+          hrs.collectByLang?.[lc]?.trim())
+    );
+    const ms = saint.missal;
+    const hasMissal = Boolean(
+      ms &&
+        (ms.entranceAntiphonByLang?.[lc]?.trim() ||
+          ms.collectByLang?.[lc]?.trim() ||
+          ms.firstReadingByLang?.[lc]?.trim() ||
+          ms.gospelByLang?.[lc]?.trim())
+    );
+    map[lc] = hasProfile || hasHours || hasMissal;
+  }
+  return map;
+}
 
 interface AdminSaintsEditorProps {
   lang: string;
@@ -98,7 +185,7 @@ function cleanOptionalText(value: string): string {
 
 function mergeLangField(
   existing: Record<string, string> | undefined,
-  langCode: 'vi' | 'en',
+  langCode: AppAdminLocale,
   nextValue: string
 ): Record<string, string> | undefined {
   const next = { ...(existing ?? {}) };
@@ -125,7 +212,7 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   const [sortBy, setSortBy] = useState<AdminSaintSortMode>('FEAST_DATE');
   // Leave empty initially so editor selects the first saint in calendar-year order (Jan -> Dec)
   const [selectedId, setSelectedId] = useState<string>('');
-  const [editLang, setEditLang] = useState<'vi' | 'en'>('vi');
+  const [editLang, setEditLang] = useState<AppAdminLocale>('vi');
   const [activeEditorTab, setActiveEditorTab] = useState<SaintEditorTab>('PROFILE');
   const [uploading, setUploading] = useState(false);
   const [uploadMeta, setUploadMeta] = useState<string>('');
@@ -253,18 +340,128 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
   const [msCommunionCitation, setMsCommunionCitation] = useState('');
   const [msCommunion, setMsCommunion] = useState('');
   const [msAfterCommunion, setMsAfterCommunion] = useState('');
+  const [localeDrafts, setLocaleDrafts] = useState<
+    Partial<Record<AppAdminLocale, SaintLocaleDraft>>
+  >({});
+
+  const captureCurrentLocaleDraft = (): SaintLocaleDraft => ({
+    fullName,
+    religiousTitle,
+    countryName,
+    famousQuote,
+    shortBio,
+    fullBiography,
+    hrInvitatoryAntiphon,
+    hrHymn,
+    hrMorningAntiphon,
+    hrEveningAntiphon,
+    hrReading2,
+    hrResponsory2,
+    hrIntercessions,
+    hrCollect,
+    msEntrance,
+    msCollect,
+    msReading1Intro,
+    msReading1,
+    msPsalmResponse,
+    msPsalm,
+    msReading2Intro,
+    msReading2,
+    msAcclamation,
+    msGospelIntro,
+    msGospel,
+    msOfferings,
+    msPrefaceTitle,
+    msPreface,
+    msCommunion,
+    msAfterCommunion,
+  });
+
+  const hydrateLocaleFields = (draft: SaintLocaleDraft) => {
+    setFullName(draft.fullName);
+    setReligiousTitle(draft.religiousTitle);
+    setCountryName(draft.countryName);
+    setFamousQuote(draft.famousQuote);
+    setShortBio(draft.shortBio);
+    setFullBiography(draft.fullBiography);
+    setHrInvitatoryAntiphon(draft.hrInvitatoryAntiphon);
+    setHrHymn(draft.hrHymn);
+    setHrMorningAntiphon(draft.hrMorningAntiphon);
+    setHrEveningAntiphon(draft.hrEveningAntiphon);
+    setHrReading2(draft.hrReading2);
+    setHrResponsory2(draft.hrResponsory2);
+    setHrIntercessions(draft.hrIntercessions);
+    setHrCollect(draft.hrCollect);
+    setMsEntrance(draft.msEntrance);
+    setMsCollect(draft.msCollect);
+    setMsReading1Intro(draft.msReading1Intro);
+    setMsReading1(draft.msReading1);
+    setMsPsalmResponse(draft.msPsalmResponse);
+    setMsPsalm(draft.msPsalm);
+    setMsReading2Intro(draft.msReading2Intro);
+    setMsReading2(draft.msReading2);
+    setMsAcclamation(draft.msAcclamation);
+    setMsGospelIntro(draft.msGospelIntro);
+    setMsGospel(draft.msGospel);
+    setMsOfferings(draft.msOfferings);
+    setMsPrefaceTitle(draft.msPrefaceTitle);
+    setMsPreface(draft.msPreface);
+    setMsCommunion(draft.msCommunion);
+    setMsAfterCommunion(draft.msAfterCommunion);
+  };
+
+  const readSaintLocaleDraft = (
+    saint: SaintProfile,
+    lc: AppAdminLocale,
+    draftsMap: Partial<Record<AppAdminLocale, SaintLocaleDraft>>
+  ): SaintLocaleDraft => {
+    const existingDraft = draftsMap[lc];
+    if (existingDraft) return existingDraft;
+    const loc = saint.translations[lc];
+    const extractedHours = extractSaintLiturgyHoursFromCms(
+      saint,
+      cms.celebrations,
+      cms.hourSlotOverrides
+    );
+    const ms = saint.missal ?? {};
+    const pick = (m?: Record<string, string>) => m?.[lc] ?? '';
+    return {
+      fullName: loc?.fullName ?? '',
+      religiousTitle: loc?.religiousTitle ?? '',
+      countryName: loc?.countryName ?? '',
+      famousQuote: loc?.famousQuote ?? '',
+      shortBio: loc?.shortBio ?? '',
+      fullBiography: loc?.fullBiography ?? '',
+      hrInvitatoryAntiphon: pick(extractedHours.invitatoryAntiphonByLang),
+      hrHymn: pick(extractedHours.hymnByLang),
+      hrMorningAntiphon: pick(extractedHours.morningAntiphonByLang),
+      hrEveningAntiphon: pick(extractedHours.eveningAntiphonByLang),
+      hrReading2: pick(extractedHours.reading2ByLang),
+      hrResponsory2: pick(extractedHours.responsory2ByLang),
+      hrIntercessions: pick(extractedHours.intercessionsByLang),
+      hrCollect: pick(extractedHours.collectByLang),
+      msEntrance: pick(ms.entranceAntiphonByLang),
+      msCollect: pick(ms.collectByLang),
+      msReading1Intro: pick(ms.firstReadingIntroByLang),
+      msReading1: pick(ms.firstReadingByLang),
+      msPsalmResponse: pick(ms.responsorialPsalmResponseByLang),
+      msPsalm: pick(ms.responsorialPsalmByLang),
+      msReading2Intro: pick(ms.secondReadingIntroByLang),
+      msReading2: pick(ms.secondReadingByLang),
+      msAcclamation: pick(ms.gospelAcclamationByLang),
+      msGospelIntro: pick(ms.gospelIntroByLang),
+      msGospel: pick(ms.gospelByLang),
+      msOfferings: pick(ms.prayerOverOfferingsByLang),
+      msPrefaceTitle: pick(ms.prefaceTitleByLang),
+      msPreface: pick(ms.prefaceByLang),
+      msCommunion: pick(ms.communionAntiphonByLang),
+      msAfterCommunion: pick(ms.prayerAfterCommunionByLang),
+    };
+  };
 
   useEffect(() => {
     if (!selected) return;
-    const loc = selected.translations[editLang] ??
-      selected.translations.vi ?? {
-        fullName: '',
-        religiousTitle: '',
-        countryName: '',
-        famousQuote: '',
-        shortBio: '',
-        fullBiography: '',
-      };
+    setLocaleDrafts({});
 
     const linkedCel = findLinkedCelebrationForSaint(selected, cms.celebrations);
     const extractedHours = extractSaintLiturgyHoursFromCms(
@@ -273,7 +470,6 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
       cms.hourSlotOverrides
     );
     const ms = selected.missal ?? {};
-    const pick = (m?: Record<string, string>) => m?.[editLang] ?? '';
 
     setCanonizationRank(selected.canonizationRank);
     setBranchCode(selected.branchCode);
@@ -286,52 +482,21 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
       selected.canonizationOrBeatificationYear ? String(selected.canonizationOrBeatificationYear) : ''
     );
     setPortraitUrl(selected.portraitUrl ?? '');
-    setFullName(loc.fullName ?? '');
-    setReligiousTitle(loc.religiousTitle ?? '');
-    setCountryName(loc.countryName ?? '');
-    setFamousQuote(loc.famousQuote ?? '');
-    setShortBio(loc.shortBio ?? '');
-    setFullBiography(loc.fullBiography ?? '');
     setLiturgicalRankCode(inferLiturgicalRankForSaint(selected, linkedCel));
     setLiturgicalColor(inferLiturgicalColorForSaint(selected, linkedCel));
     setCommonOfSaints(inferCommonOfSaintsForSaint(selected));
 
-    // Hydrate Tab 2 (Liturgy of the Hours)
-    setHrInvitatoryAntiphon(pick(extractedHours.invitatoryAntiphonByLang));
-    setHrHymn(pick(extractedHours.hymnByLang));
-    setHrMorningAntiphon(pick(extractedHours.morningAntiphonByLang));
-    setHrEveningAntiphon(pick(extractedHours.eveningAntiphonByLang));
+    // Shared non-localized citations
     setHrReading2Citation(extractedHours.reading2Citation ?? '');
-    setHrReading2(pick(extractedHours.reading2ByLang));
-    setHrResponsory2(pick(extractedHours.responsory2ByLang));
-    setHrIntercessions(pick(extractedHours.intercessionsByLang));
-    setHrCollect(pick(extractedHours.collectByLang));
-
-    // Hydrate Tab 3 (Vincentian Missal)
     setMsEntranceCitation(ms.entranceAntiphonCitation ?? '');
-    setMsEntrance(pick(ms.entranceAntiphonByLang));
-    setMsCollect(pick(ms.collectByLang));
     setMsReading1Citation(ms.firstReadingCitation ?? '');
-    setMsReading1Intro(pick(ms.firstReadingIntroByLang));
-    setMsReading1(pick(ms.firstReadingByLang));
     setMsPsalmCitation(ms.responsorialPsalmCitation ?? '');
-    setMsPsalmResponse(pick(ms.responsorialPsalmResponseByLang));
-    setMsPsalm(pick(ms.responsorialPsalmByLang));
     setMsReading2Citation(ms.secondReadingCitation ?? '');
-    setMsReading2Intro(pick(ms.secondReadingIntroByLang));
-    setMsReading2(pick(ms.secondReadingByLang));
     setMsAcclamationCitation(ms.gospelAcclamationCitation ?? '');
-    setMsAcclamation(pick(ms.gospelAcclamationByLang));
     setMsGospelCitation(ms.gospelCitation ?? '');
-    setMsGospelIntro(pick(ms.gospelIntroByLang));
-    setMsGospel(pick(ms.gospelByLang));
-    setMsOfferings(pick(ms.prayerOverOfferingsByLang));
-    setMsPrefaceTitle(pick(ms.prefaceTitleByLang));
-    setMsPreface(pick(ms.prefaceByLang));
     setMsCommunionCitation(ms.communionAntiphonCitation ?? '');
-    setMsCommunion(pick(ms.communionAntiphonByLang));
-    setMsAfterCommunion(pick(ms.prayerAfterCommunionByLang));
 
+    hydrateLocaleFields(readSaintLocaleDraft(selected, editLang, {}));
     setUrlError('');
 
     if (selected.portraitUrl?.startsWith('data:image/')) {
@@ -340,7 +505,63 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     } else {
       setUploadMeta('');
     }
-  }, [selected, editLang, cms.celebrations, cms.hourSlotOverrides]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id]);
+
+  const handleSwitchEditLang = (nextLang: AppAdminLocale) => {
+    if (nextLang === editLang || !selected) return;
+    const snapshot = captureCurrentLocaleDraft();
+    const nextDrafts: Partial<Record<AppAdminLocale, SaintLocaleDraft>> = {
+      ...localeDrafts,
+      [editLang]: snapshot,
+    };
+    setLocaleDrafts(nextDrafts);
+    hydrateLocaleFields(readSaintLocaleDraft(selected, nextLang, nextDrafts));
+    setEditLang(nextLang);
+  };
+
+  const activeFilledMap = useMemo<LocaleFilledMap>(() => {
+    if (!selected) return {};
+    return getSaintLocaleFilledMap(selected, {
+      ...localeDrafts,
+      [editLang]: captureCurrentLocaleDraft(),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    selected,
+    localeDrafts,
+    editLang,
+    fullName,
+    religiousTitle,
+    countryName,
+    famousQuote,
+    shortBio,
+    fullBiography,
+    hrInvitatoryAntiphon,
+    hrHymn,
+    hrMorningAntiphon,
+    hrEveningAntiphon,
+    hrReading2,
+    hrResponsory2,
+    hrIntercessions,
+    hrCollect,
+    msEntrance,
+    msCollect,
+    msReading1Intro,
+    msReading1,
+    msPsalmResponse,
+    msPsalm,
+    msReading2Intro,
+    msReading2,
+    msAcclamation,
+    msGospelIntro,
+    msGospel,
+    msOfferings,
+    msPrefaceTitle,
+    msPreface,
+    msCommunion,
+    msAfterCommunion,
+  ]);
 
   const handleUploadPortraitFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -451,103 +672,153 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
     const parsedBirth = birthYear.trim() ? Number(birthYear) || undefined : undefined;
     const parsedDeath = deathYear.trim() ? Number(deathYear) || undefined : undefined;
     const parsedCanon = canonizationYear.trim() ? Number(canonizationYear) || undefined : undefined;
-    const cleanName = fullName.trim() || selected.translations[editLang]?.fullName || selected.id;
+
+    const allDraftsToCommit: Partial<Record<AppAdminLocale, SaintLocaleDraft>> = {
+      ...localeDrafts,
+      [editLang]: captureCurrentLocaleDraft(),
+    };
 
     updateCms((prev) => {
       const current = prev.saints.find((s) => s.id === selected.id) ?? selected;
-      const existingLang = current.translations[editLang] ?? {
-        fullName: cleanName,
-        religiousTitle: '',
-        countryName: '',
-        famousQuote: '',
-        shortBio: '',
-        fullBiography: '',
-      };
-
-      const prevHours = current.liturgyHours ?? {};
-      const nextLiturgyHours: SaintLiturgyHoursProper = {
-        invitatoryAntiphonByLang: mergeLangField(
-          prevHours.invitatoryAntiphonByLang,
-          editLang,
-          hrInvitatoryAntiphon
-        ),
-        hymnByLang: mergeLangField(prevHours.hymnByLang, editLang, hrHymn),
-        morningAntiphonByLang: mergeLangField(
-          prevHours.morningAntiphonByLang,
-          editLang,
-          hrMorningAntiphon
-        ),
-        eveningAntiphonByLang: mergeLangField(
-          prevHours.eveningAntiphonByLang,
-          editLang,
-          hrEveningAntiphon
-        ),
+      const nextTranslations = { ...current.translations };
+      let nextLiturgyHours: SaintLiturgyHoursProper = {
+        ...(current.liturgyHours ?? {}),
         reading2Citation: hrReading2Citation.trim() || undefined,
-        reading2ByLang: mergeLangField(prevHours.reading2ByLang, editLang, hrReading2),
-        responsory2ByLang: mergeLangField(prevHours.responsory2ByLang, editLang, hrResponsory2),
-        intercessionsByLang: mergeLangField(
-          prevHours.intercessionsByLang,
-          editLang,
-          hrIntercessions
-        ),
-        collectByLang: mergeLangField(prevHours.collectByLang, editLang, hrCollect),
       };
-
-      const prevMs = current.missal ?? {};
-      const nextMissal: SaintMissalProper = {
+      let nextMissal: SaintMissalProper = {
+        ...(current.missal ?? {}),
         commonFallback: commonOfSaints,
         entranceAntiphonCitation: msEntranceCitation.trim() || undefined,
-        entranceAntiphonByLang: mergeLangField(prevMs.entranceAntiphonByLang, editLang, msEntrance),
-        collectByLang: mergeLangField(prevMs.collectByLang, editLang, msCollect),
         firstReadingCitation: msReading1Citation.trim() || undefined,
-        firstReadingIntroByLang: mergeLangField(
-          prevMs.firstReadingIntroByLang,
-          editLang,
-          msReading1Intro
-        ),
-        firstReadingByLang: mergeLangField(prevMs.firstReadingByLang, editLang, msReading1),
         responsorialPsalmCitation: msPsalmCitation.trim() || undefined,
-        responsorialPsalmResponseByLang: mergeLangField(
-          prevMs.responsorialPsalmResponseByLang,
-          editLang,
-          msPsalmResponse
-        ),
-        responsorialPsalmByLang: mergeLangField(prevMs.responsorialPsalmByLang, editLang, msPsalm),
         secondReadingCitation: msReading2Citation.trim() || undefined,
-        secondReadingIntroByLang: mergeLangField(
-          prevMs.secondReadingIntroByLang,
-          editLang,
-          msReading2Intro
-        ),
-        secondReadingByLang: mergeLangField(prevMs.secondReadingByLang, editLang, msReading2),
         gospelAcclamationCitation: msAcclamationCitation.trim() || undefined,
-        gospelAcclamationByLang: mergeLangField(
-          prevMs.gospelAcclamationByLang,
-          editLang,
-          msAcclamation
-        ),
         gospelCitation: msGospelCitation.trim() || undefined,
-        gospelIntroByLang: mergeLangField(prevMs.gospelIntroByLang, editLang, msGospelIntro),
-        gospelByLang: mergeLangField(prevMs.gospelByLang, editLang, msGospel),
-        prayerOverOfferingsByLang: mergeLangField(
-          prevMs.prayerOverOfferingsByLang,
-          editLang,
-          msOfferings
-        ),
-        prefaceTitleByLang: mergeLangField(prevMs.prefaceTitleByLang, editLang, msPrefaceTitle),
-        prefaceByLang: mergeLangField(prevMs.prefaceByLang, editLang, msPreface),
         communionAntiphonCitation: msCommunionCitation.trim() || undefined,
-        communionAntiphonByLang: mergeLangField(
-          prevMs.communionAntiphonByLang,
-          editLang,
-          msCommunion
-        ),
-        prayerAfterCommunionByLang: mergeLangField(
-          prevMs.prayerAfterCommunionByLang,
-          editLang,
-          msAfterCommunion
-        ),
       };
+
+      for (const lc of APP_ADMIN_LOCALES) {
+        const draft = allDraftsToCommit[lc];
+        if (!draft) continue;
+
+        const existingLang = current.translations[lc];
+        const hasProfileDraft = Boolean(
+          draft.fullName.trim() ||
+            draft.religiousTitle.trim() ||
+            draft.countryName.trim() ||
+            draft.famousQuote.trim() ||
+            draft.shortBio.trim() ||
+            draft.fullBiography.trim()
+        );
+        if (hasProfileDraft || existingLang) {
+          const fallbackName =
+            draft.fullName.trim() || existingLang?.fullName || (lc === 'vi' ? current.id : '');
+          nextTranslations[lc] = {
+            ...(existingLang ?? {
+              fullName: fallbackName,
+              religiousTitle: '',
+              countryName: '',
+              famousQuote: '',
+              shortBio: '',
+              fullBiography: '',
+            }),
+            fullName: fallbackName,
+            religiousTitle: draft.religiousTitle.trim(),
+            countryName: draft.countryName.trim(),
+            famousQuote: draft.famousQuote.trim(),
+            shortBio: cleanSaintBioPlainText(draft.shortBio),
+            fullBiography: cleanSaintBioHtml(draft.fullBiography),
+          };
+        }
+
+        nextLiturgyHours = {
+          ...nextLiturgyHours,
+          invitatoryAntiphonByLang: mergeLangField(
+            nextLiturgyHours.invitatoryAntiphonByLang,
+            lc,
+            draft.hrInvitatoryAntiphon
+          ),
+          hymnByLang: mergeLangField(nextLiturgyHours.hymnByLang, lc, draft.hrHymn),
+          morningAntiphonByLang: mergeLangField(
+            nextLiturgyHours.morningAntiphonByLang,
+            lc,
+            draft.hrMorningAntiphon
+          ),
+          eveningAntiphonByLang: mergeLangField(
+            nextLiturgyHours.eveningAntiphonByLang,
+            lc,
+            draft.hrEveningAntiphon
+          ),
+          reading2ByLang: mergeLangField(nextLiturgyHours.reading2ByLang, lc, draft.hrReading2),
+          responsory2ByLang: mergeLangField(
+            nextLiturgyHours.responsory2ByLang,
+            lc,
+            draft.hrResponsory2
+          ),
+          intercessionsByLang: mergeLangField(
+            nextLiturgyHours.intercessionsByLang,
+            lc,
+            draft.hrIntercessions
+          ),
+          collectByLang: mergeLangField(nextLiturgyHours.collectByLang, lc, draft.hrCollect),
+        };
+
+        nextMissal = {
+          ...nextMissal,
+          entranceAntiphonByLang: mergeLangField(
+            nextMissal.entranceAntiphonByLang,
+            lc,
+            draft.msEntrance
+          ),
+          collectByLang: mergeLangField(nextMissal.collectByLang, lc, draft.msCollect),
+          firstReadingIntroByLang: mergeLangField(
+            nextMissal.firstReadingIntroByLang,
+            lc,
+            draft.msReading1Intro
+          ),
+          firstReadingByLang: mergeLangField(nextMissal.firstReadingByLang, lc, draft.msReading1),
+          responsorialPsalmResponseByLang: mergeLangField(
+            nextMissal.responsorialPsalmResponseByLang,
+            lc,
+            draft.msPsalmResponse
+          ),
+          responsorialPsalmByLang: mergeLangField(
+            nextMissal.responsorialPsalmByLang,
+            lc,
+            draft.msPsalm
+          ),
+          secondReadingIntroByLang: mergeLangField(
+            nextMissal.secondReadingIntroByLang,
+            lc,
+            draft.msReading2Intro
+          ),
+          secondReadingByLang: mergeLangField(nextMissal.secondReadingByLang, lc, draft.msReading2),
+          gospelAcclamationByLang: mergeLangField(
+            nextMissal.gospelAcclamationByLang,
+            lc,
+            draft.msAcclamation
+          ),
+          gospelIntroByLang: mergeLangField(nextMissal.gospelIntroByLang, lc, draft.msGospelIntro),
+          gospelByLang: mergeLangField(nextMissal.gospelByLang, lc, draft.msGospel),
+          prayerOverOfferingsByLang: mergeLangField(
+            nextMissal.prayerOverOfferingsByLang,
+            lc,
+            draft.msOfferings
+          ),
+          prefaceTitleByLang: mergeLangField(nextMissal.prefaceTitleByLang, lc, draft.msPrefaceTitle),
+          prefaceByLang: mergeLangField(nextMissal.prefaceByLang, lc, draft.msPreface),
+          communionAntiphonByLang: mergeLangField(
+            nextMissal.communionAntiphonByLang,
+            lc,
+            draft.msCommunion
+          ),
+          prayerAfterCommunionByLang: mergeLangField(
+            nextMissal.prayerAfterCommunionByLang,
+            lc,
+            draft.msAfterCommunion
+          ),
+        };
+      }
 
       const nextRecord: SaintProfile = {
         ...current,
@@ -565,22 +836,13 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
         commonOfSaints,
         liturgyHours: nextLiturgyHours,
         missal: nextMissal,
-        translations: {
-          ...current.translations,
-          [editLang]: {
-            ...existingLang,
-            fullName: cleanName,
-            religiousTitle: religiousTitle.trim(),
-            countryName: countryName.trim(),
-            famousQuote: famousQuote.trim(),
-            shortBio: cleanSaintBioPlainText(shortBio),
-            fullBiography: cleanSaintBioHtml(fullBiography),
-          },
-        },
+        translations: nextTranslations,
       };
 
       return upsertUnifiedVincentianSaintInCms(prev, nextRecord);
     });
+
+    setLocaleDrafts({});
 
     return true;
   };
@@ -1023,6 +1285,9 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
                             {bi('Cần bổ sung tiểu sử', 'Needs biography')}
                           </div>
                         )}
+                        <div className="mt-1">
+                          <LocaleCoverageBadges filledMap={getSaintLocaleFilledMap(saint)} />
+                        </div>
                       </div>
                     </button>
                   );
@@ -1064,24 +1329,15 @@ export function AdminSaintsEditor({ lang, onNotify }: AdminSaintsEditorProps) {
         {/* Right Full Editor */}
         {selected ? (
           <form onSubmit={handleSaveLocal} className="lg:col-span-8 space-y-5">
-            {/* Top Bar: Language Toggle + Delete */}
+            {/* Top Bar: 5-Language Locale Tab Bar + Delete */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-lg border overflow-hidden" style={{ borderColor: 'var(--v-border)' }}>
-                {(['vi', 'en'] as const).map((lc) => (
-                  <button
-                    key={lc}
-                    type="button"
-                    onClick={() => setEditLang(lc)}
-                    className="px-3.5 py-2 text-xs font-semibold min-h-[38px]"
-                    style={{
-                      backgroundColor: editLang === lc ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-                      color: editLang === lc ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
-                    }}
-                  >
-                    {lc === 'vi' ? 'Tiếng Việt' : 'English'}
-                  </button>
-                ))}
-              </div>
+              <AdminLocaleTabBar
+                activeLang={editLang}
+                onChange={handleSwitchEditLang}
+                filledMap={activeFilledMap}
+                requiredLocales={['vi']}
+                testId="admin-saints-locale-tabs"
+              />
 
               <button
                 type="button"

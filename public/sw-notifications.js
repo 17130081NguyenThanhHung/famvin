@@ -55,6 +55,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/__/auth') || url.pathname === '/login' || url.pathname.startsWith('/login/')) return;
   if (/^\/(api|assets|data|src\/assets)\//.test(url.pathname)) return;
 
   const controller = new AbortController();

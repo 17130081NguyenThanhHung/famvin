@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_HERO_IMAGE_URL,
   formatHeroQuoteDisplay,
+  resolveHeroQuote,
   sanitizeBrandingSettings,
+  type HeroQuoteLocale,
 } from '../../services/branding';
 import {
   AlertCircle,
@@ -161,11 +163,11 @@ import {
 import {
   ensureUniqueHourSectionIds,
   getEnglishKpvUnavailableNotice,
-  mergeBilingualViAndEnHourSections,
-  mergeCmsProperOverridesIntoBaseSections,
   parseLocalDateParts,
   resolveEnglishKpvHourSections,
   resolveVerbatimPdfHourSections,
+  selectLohHourSectionsForLanguage,
+  shouldLoadEnglishKpvForLang,
   type VerbatimHourResolution,
 } from '../../lib/kpv-book-loader';
 import {
@@ -305,7 +307,12 @@ export function LiturgyWorkspace({
   const activeHeroImageUrl = heroImageFailed
     ? DEFAULT_HERO_IMAGE_URL
     : heroBranding.heroImageUrl;
-  const formattedHeroQuote = formatHeroQuoteDisplay(heroBranding.heroQuote);
+  const heroLocale = (prefs.primaryLanguage || 'vi') as HeroQuoteLocale;
+  const hasExplicitBlankHeroQuote =
+    heroBranding.heroQuote === '' && !heroBranding.heroQuoteByLang?.[heroLocale];
+  const formattedHeroQuote = formatHeroQuoteDisplay(
+    hasExplicitBlankHeroQuote ? '' : resolveHeroQuote(heroBranding, prefs.primaryLanguage)
+  );
   const [activeSubModule, setActiveSubModule] = useState<LiturgySubModule>(
     () => routeLiturgyState?.subModule ?? 'HOURS'
   );
@@ -530,9 +537,9 @@ export function LiturgyWorkspace({
   const dayResolutionFallbackMessage =
     dayResolution.error ??
     (simulationDateInvalid
-      ? prefs.primaryLanguage === 'vi'
-        ? `Ngày mô phỏng "${simulation.dateISO}" không hợp lệ; hệ thống đang hiển thị Lịch Phụng Vụ hôm nay.`
-        : `Simulated date "${simulation.dateISO}" is invalid; displaying today's liturgical calendar instead.`
+      ? uiLabel(prefs.primaryLanguage, 'calendarSimulatedDateInvalid', {
+          date: simulation.dateISO,
+        })
       : null);
 
   // Reset selected option when day, branch, First Vespers state, or default option changes (without wiping deep-linked or bookmarked hour)
@@ -741,10 +748,9 @@ export function LiturgyWorkspace({
       return {
         slug: resolvedDay.primaryCelebration.slug,
         title: resolvedDay.primaryCelebration.title,
-        subtitle:
-          prefs.primaryLanguage === 'vi'
-            ? `Kỷ niệm ${activeOption.title} (Thêm lời nguyện)`
-            : `Commemoration: ${activeOption.title}`,
+        subtitle: uiLabel(prefs.primaryLanguage, 'commemorationSubtitle', {
+          title: activeOption.title,
+        }),
         rankCode: resolvedDay.primaryCelebration.rankCode,
         rankLabel: resolvedDay.primaryCelebration.rankLabel,
         color: resolvedDay.primaryCelebration.color,
@@ -1039,10 +1045,11 @@ export function LiturgyWorkspace({
     isViewingFirstVespers,
   ]);
 
-  const needsEnglishKpv =
-    lang === 'en' ||
-    (prefs.bilingualEnabled &&
-      (prefs.primaryLanguage === 'en' || prefs.secondaryLanguage === 'en'));
+  const needsEnglishKpv = shouldLoadEnglishKpvForLang(
+    lang,
+    prefs.bilingualEnabled,
+    prefs.secondaryLanguage
+  );
 
   // Parallel English Liturgy of the Hours loader from `/data/kpv-book-en/` (separate cache; never alters VI)
   useEffect(() => {
@@ -1207,101 +1214,46 @@ export function LiturgyWorkspace({
     return [];
   }, [customPsalterHourSections, cmsProperOverrideSections]);
 
-  const isShowingVietnameseFallbackForNonVi =
-    lang !== 'vi' &&
-    !(lang === 'en' && (hasEnglishKpvHour || isEnglishHourLoading)) &&
-    !hasFullLocalizedCmsProperOverride &&
-    !customPsalterHourSections?.length &&
-    Boolean(verbatimPdfHour && verbatimPdfHour.sections.length > 0);
-
   const showHourLoadingSkeleton =
-    ((isVerbatimHourLoading && !verbatimPdfHour && !(lang === 'en' && hasEnglishKpvHour)) ||
-      (lang === 'en' && isEnglishHourLoading && !hasEnglishKpvHour && !verbatimPdfHour)) &&
+    ((lang === 'vi' && isVerbatimHourLoading && !verbatimPdfHour) ||
+      (lang !== 'vi' && isEnglishHourLoading && !hasEnglishKpvHour) ||
+      (lang !== 'vi' && !hasEnglishKpvHour && isVerbatimHourLoading && !verbatimPdfHour)) &&
     !customPsalterHourSections?.length &&
     !hasFullLocalizedCmsProperOverride;
 
-  const hourSections: HourSectionItem[] = useMemo(() => {
-    if (customPsalterHourSections && customPsalterHourSections.length > 0) {
-      return customPsalterHourSections;
-    }
+  const lohSelection = useMemo(
+    () =>
+      selectLohHourSectionsForLanguage({
+        lang,
+        bilingualEnabled: prefs.bilingualEnabled,
+        secondaryLanguage: prefs.secondaryLanguage,
+        customPsalterHourSections,
+        cmsProperOverrideSections,
+        hasFullLocalizedCmsProperOverride,
+        verbatimViSections: verbatimPdfHour?.sections ?? null,
+        englishSections: englishPdfHour?.sections ?? null,
+        isEnglishHourLoading,
+        showHourLoadingSkeleton,
+        cmsFallbackSections: cmsHourSections,
+      }),
+    [
+      lang,
+      prefs.bilingualEnabled,
+      prefs.secondaryLanguage,
+      customPsalterHourSections,
+      cmsProperOverrideSections,
+      hasFullLocalizedCmsProperOverride,
+      verbatimPdfHour,
+      englishPdfHour,
+      isEnglishHourLoading,
+      showHourLoadingSkeleton,
+      cmsHourSections,
+    ]
+  );
 
-    // Single-language English mode backed by `/data/kpv-book-en/`
-    if (lang === 'en' && !prefs.bilingualEnabled && hasEnglishKpvHour && englishPdfHour) {
-      if (hasFullLocalizedCmsProperOverride && cmsProperOverrideSections?.length) {
-        return cmsProperOverrideSections;
-      }
-      return englishPdfHour.sections;
-    }
-
-    if (verbatimPdfHour && verbatimPdfHour.sections.length > 0) {
-      // If user chose non-VI and we actually have a FULL dedicated localized CMS hour, prefer it
-      if (lang !== 'vi' && hasFullLocalizedCmsProperOverride && cmsProperOverrideSections?.length) {
-        if (!prefs.bilingualEnabled) {
-          return cmsProperOverrideSections;
-        }
-        return cmsProperOverrideSections.map((sec, idx) => {
-          const pdfSec = verbatimPdfHour.sections[idx];
-          return pdfSec
-            ? {
-                ...sec,
-                titleByLang: { ...sec.titleByLang, vi: pdfSec.titleByLang.vi },
-                blocksByLang: { ...sec.blocksByLang, vi: pdfSec.blocksByLang.vi },
-              }
-            : sec;
-        });
-      }
-
-      const mergedViBase = mergeCmsProperOverridesIntoBaseSections(
-        verbatimPdfHour.sections,
-        cmsProperOverrideSections
-      );
-      if (!prefs.bilingualEnabled) {
-        return mergedViBase;
-      }
-      // Bilingual VI + EN / EN + VI paired by liturgical slot using `/data/kpv-book-en/`
-      if (
-        hasEnglishKpvHour &&
-        englishPdfHour &&
-        (lang === 'en' || prefs.secondaryLanguage === 'en')
-      ) {
-        return mergeBilingualViAndEnHourSections(mergedViBase, englishPdfHour.sections, lang);
-      }
-      return mergedViBase.map((sec, idx) => {
-        const pairedCms = cmsHourSections[idx];
-        return pairedCms
-          ? {
-              ...sec,
-              titleByLang: { ...pairedCms.titleByLang, ...sec.titleByLang },
-              blocksByLang: { ...pairedCms.blocksByLang, ...sec.blocksByLang },
-            }
-          : sec;
-      });
-    }
-
-    // Fallback when EN dataset resolved before VI (or if VI failed while EN succeeded)
-    if (needsEnglishKpv && hasEnglishKpvHour && englishPdfHour) {
-      return englishPdfHour.sections;
-    }
-
-    if (showHourLoadingSkeleton) {
-      return [];
-    }
-
-    return cmsHourSections;
-  }, [
-    lang,
-    prefs.bilingualEnabled,
-    prefs.secondaryLanguage,
-    needsEnglishKpv,
-    hasEnglishKpvHour,
-    englishPdfHour,
-    verbatimPdfHour,
-    cmsHourSections,
-    cmsProperOverrideSections,
-    customPsalterHourSections,
-    hasFullLocalizedCmsProperOverride,
-    showHourLoadingSkeleton,
-  ]);
+  const hourSections: HourSectionItem[] = lohSelection.sections;
+  const isShowingEnglishFallbackForOtherLang = lohSelection.isEnglishFallbackForOtherLang;
+  const isShowingVietnameseFallbackForNonVi = lohSelection.isVietnameseFallbackForNonVi;
 
   // 4-Layer Slot-Based Liturgical Inheritance Resolver (Layer 4 Vincentian -> Layer 3 General Church -> Common Buffer -> Layer 2 Season -> Layer 1 Psalter Base)
   const slotInheritanceResult = useMemo(() => {
@@ -1527,7 +1479,7 @@ export function LiturgyWorkspace({
         targetSlug &&
         targetSlug !== 'seasonal-default' &&
         (isCommemorationActive || isTargetVincentianProper) &&
-        !(lang === 'en' && !prefs.bilingualEnabled && hasEnglishKpvHour)
+        !(lohSelection.sourceLang === 'en' && !prefs.bilingualEnabled)
       ) {
         const missalFeastForHour = isTargetVincentianProper
           ? findMissalFeastForCelebration(
@@ -1998,9 +1950,7 @@ export function LiturgyWorkspace({
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--v-rubric)' }} />
             <div className="space-y-0.5">
               <p className="font-semibold" style={{ color: 'var(--v-text-primary)' }}>
-                {lang === 'vi'
-                  ? 'Đang sử dụng chế độ lịch dự phòng an toàn'
-                  : 'Using safe fallback liturgical calendar'}
+                {uiLabel(lang, 'calendarFallbackTitle')}
               </p>
               {dayResolutionFallbackMessage && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
@@ -2036,7 +1986,7 @@ export function LiturgyWorkspace({
               }}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncingData ? 'animate-spin' : ''}`} />
-              <span>{lang === 'vi' ? 'Đồng bộ lại' : 'Retry Sync'}</span>
+              <span>{uiLabel(lang, 'retrySync')}</span>
             </button>
           </div>
         </div>
@@ -2102,9 +2052,10 @@ export function LiturgyWorkspace({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span data-testid="liturgical-cycle-label">
-                  {lang === 'vi'
-                    ? `Năm ${resolvedDay.sundayCycle} · Năm ${resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II'}`
-                    : `Year ${resolvedDay.sundayCycle} · Cycle ${resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II'}`}
+                  {uiLabel(lang, 'liturgicalCycleShort', {
+                    sunday: resolvedDay.sundayCycle,
+                    weekday: resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II',
+                  })}
                 </span>
                 {resolvedDay.vietnameseLunarDate?.isTraditionalDay &&
                   (lang === 'vi' || activeOption?.optionType === 'VIETNAM_TRADITIONAL') && (
@@ -2166,9 +2117,16 @@ export function LiturgyWorkspace({
                     className="text-xs italic"
                     style={{ color: 'var(--v-rubric)' }}
                   >
-                    {lang === 'vi'
-                      ? `Lễ Trọng được dời từ ngày ${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)} sang ngày ${resolvedDay.localDateISO.slice(8, 10)}/${resolvedDay.localDateISO.slice(5, 7)} theo Quy chế Năm Phụng Vụ (GNLYC)`
-                      : `Solemnity canonically transferred from ${resolvedDay.transferredFromISO} to ${resolvedDay.localDateISO} per GNLYC`}
+                    {uiLabel(lang, 'transferredSolemnityNotice', {
+                      from:
+                        lang === 'vi'
+                          ? `${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)}`
+                          : resolvedDay.transferredFromISO,
+                      to:
+                        lang === 'vi'
+                          ? `${resolvedDay.localDateISO.slice(8, 10)}/${resolvedDay.localDateISO.slice(5, 7)}`
+                          : resolvedDay.localDateISO,
+                    })}
                   </p>
                 )}
 
@@ -2209,9 +2167,7 @@ export function LiturgyWorkspace({
                     }}
                   >
                     <p className="font-semibold" style={{ color: 'var(--v-rubric)' }}>
-                      {lang === 'vi'
-                        ? 'Lưu ý Phụng Vụ (Trùng ngày lễ bậc cao hơn):'
-                        : 'Liturgical Note (Coinciding with Higher-Precedence Celebration):'}
+                      {uiLabel(lang, 'coincidingNoteHeading')}
                     </p>
                     <div className="flex flex-wrap items-center gap-2">
                       {resolvedDay.coincidingCommemorations.map((comm) => (
@@ -2219,7 +2175,7 @@ export function LiturgyWorkspace({
                           <span>
                             {comm.title}{' '}
                             <span style={{ color: 'var(--v-text-muted)' }}>
-                              ({lang === 'vi' ? 'nhường bậc theo Luật Phụng Vụ' : 'yields per GNLYC'})
+                              ({uiLabel(lang, 'yieldsPerGnlyc')})
                             </span>
                           </span>
                           {comm.linkedSaintIds.map((sId) => {
@@ -2238,7 +2194,7 @@ export function LiturgyWorkspace({
                                 style={{ color: 'var(--v-accent)' }}
                               >
                                 <span>
-                                  {lang === 'vi' ? 'Xem hồ sơ Di Sản' : 'View in Heritage'}
+                                  {uiLabel(lang, 'viewHeritageProfile')}
                                 </span>
                                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
@@ -2301,7 +2257,7 @@ export function LiturgyWorkspace({
                         const nextISO = prev.toISOString().slice(0, 10);
                         handleExplicitDateChange(nextISO);
                       }}
-                      aria-label={lang === 'vi' ? 'Ngày trước' : 'Previous day'}
+                      aria-label={uiLabel(lang, 'prevDay')}
                       className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
                       style={{ color: 'var(--v-text-muted)' }}
                     >
@@ -2310,7 +2266,7 @@ export function LiturgyWorkspace({
                   )}
                   <label
                     className="relative inline-flex items-center gap-1.5 font-medium capitalize cursor-pointer rounded-md px-1.5 py-1 hover:opacity-85 transition-opacity"
-                    title={lang === 'vi' ? 'Chọn ngày trên Lịch Phụng Vụ' : 'Choose liturgical date'}
+                    title={uiLabel(lang, 'chooseLiturgicalDate')}
                   >
                     <Calendar className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
                     <span>{formattedDate}</span>
@@ -2318,7 +2274,7 @@ export function LiturgyWorkspace({
                       <input
                         type="date"
                         data-testid="liturgy-date-picker"
-                        aria-label={lang === 'vi' ? 'Chọn ngày trên Lịch Phụng Vụ' : 'Select liturgical date'}
+                        aria-label={uiLabel(lang, 'chooseLiturgicalDate')}
                         value={resolvedDay.localDateISO}
                         onChange={(e) => {
                           if (e.target.value) {
@@ -2338,7 +2294,7 @@ export function LiturgyWorkspace({
                         const nextISO = next.toISOString().slice(0, 10);
                         handleExplicitDateChange(nextISO);
                       }}
-                      aria-label={lang === 'vi' ? 'Ngày kế tiếp' : 'Next day'}
+                      aria-label={uiLabel(lang, 'nextDay')}
                       className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
                       style={{ color: 'var(--v-text-muted)' }}
                     >
@@ -2349,11 +2305,7 @@ export function LiturgyWorkspace({
                     type="button"
                     data-testid="liturgy-today-btn"
                     onClick={handleJumpToTodayLive}
-                    title={
-                      lang === 'vi'
-                        ? 'Cập nhật về ngày hôm nay và đúng giờ kinh hiện tại'
-                        : 'Jump to today and the current live liturgical hour'
-                    }
+                    title={uiLabel(lang, 'todayTooltip')}
                     className="ml-1 px-2.5 py-1 rounded-md border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors hover:opacity-85 min-h-[32px]"
                     style={{
                       borderColor:
@@ -2370,15 +2322,7 @@ export function LiturgyWorkspace({
                           : 'var(--v-text-primary)',
                     }}
                   >
-                    {lang === 'vi'
-                      ? 'Hôm nay'
-                      : lang === 'fr'
-                        ? 'Aujourd’hui'
-                        : lang === 'es'
-                          ? 'Hoy'
-                          : lang === 'it'
-                            ? 'Oggi'
-                            : 'Today'}
+                    {uiLabel(lang, 'todayLabel')}
                   </button>
                 </div>
                 <span className="inline-flex items-center gap-1.5 tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
@@ -2577,11 +2521,7 @@ export function LiturgyWorkspace({
           >
             <img
               src={activeHeroImageUrl}
-              alt={
-                lang === 'vi'
-                  ? 'Sách Các Giờ Kinh Phụng Vụ mở trên bàn gỗ trong ánh nắng sớm nguyện đường'
-                  : 'Liturgy of the Hours breviary open on a wooden chapel desk in morning light'
-              }
+              alt={uiLabel(lang, 'heroImageAlt')}
               referrerPolicy="no-referrer"
               onError={() => {
                 if (activeHeroImageUrl !== DEFAULT_HERO_IMAGE_URL) {
@@ -2660,7 +2600,7 @@ export function LiturgyWorkspace({
         <div
           className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5"
           role="tablist"
-          aria-label={lang === 'vi' ? 'Phân hệ Phụng vụ' : 'Liturgy sections'}
+          aria-label={uiLabel(lang, 'liturgySectionsAria')}
         >
           {cms.moduleVisibility.liturgyHours && (
             <button
@@ -2979,12 +2919,12 @@ export function LiturgyWorkspace({
                     className="underline underline-offset-2 hover:opacity-80 font-medium"
                     style={{ color: 'var(--v-accent)' }}
                   >
-                    {lang === 'en' && !prefs.bilingualEnabled && englishPdfHour
+                    {lohSelection.sourceLang === 'en' && !prefs.bilingualEnabled && englishPdfHour
                       ? englishPdfHour.sourceLabel
                       : prefs.bilingualEnabled &&
                           englishPdfHour &&
                           verbatimPdfHour &&
-                          (lang === 'en' || prefs.secondaryLanguage === 'en')
+                          (lang !== 'vi' || prefs.secondaryLanguage !== 'vi')
                         ? `${verbatimPdfHour.sourceLabel} · ${englishPdfHour.sourceLabel}`
                         : (verbatimPdfHour?.sourceLabel ?? englishPdfHour?.sourceLabel ?? '')}
                   </button>
@@ -2994,16 +2934,14 @@ export function LiturgyWorkspace({
                 <div
                   data-testid="first-hour-of-day-toggle"
                   role="group"
-                  aria-label={
-                    lang === 'vi' ? 'Kinh đầu tiên trong ngày' : 'First hour of the day'
-                  }
+                  aria-label={uiLabel(lang, 'firstHourOfDayLabel')}
                   className="flex flex-wrap items-center gap-2 pt-1"
                 >
                   <span
                     className="text-xs font-semibold uppercase tracking-wider"
                     style={{ color: 'var(--v-text-muted)' }}
                   >
-                    {lang === 'vi' ? 'Kinh đầu tiên trong ngày:' : 'First hour of the day:'}
+                    {uiLabel(lang, 'firstHourOfDayLabel')}:
                   </span>
                   <div
                     className="inline-flex items-center rounded-lg border p-0.5 gap-1"
@@ -3027,7 +2965,7 @@ export function LiturgyWorkspace({
                           : { color: 'var(--v-text-muted)' }
                       }
                     >
-                      {lang === 'vi' ? 'Kinh Sách' : 'Office of Readings'}
+                      {getHourLabel('OFFICE_OF_READINGS', lang)}
                     </button>
                     <button
                       type="button"
@@ -3044,12 +2982,12 @@ export function LiturgyWorkspace({
                           : { color: 'var(--v-text-muted)' }
                       }
                     >
-                      {lang === 'vi' ? 'Kinh Sáng' : 'Morning Prayer'}
+                      {getHourLabel('MORNING_PRAYER', lang)}
                     </button>
                   </div>
                 </div>
               )}
-              {isShowingVietnameseFallbackForNonVi && (
+              {(isShowingEnglishFallbackForOtherLang || isShowingVietnameseFallbackForNonVi) && (
                 <div
                   data-testid="non-vi-liturgy-language-notice"
                   className="rounded-lg border px-3.5 py-2.5 text-xs leading-relaxed"
@@ -3059,15 +2997,11 @@ export function LiturgyWorkspace({
                     color: 'var(--v-text-muted)',
                   }}
                 >
-                  {lang === 'en'
-                    ? getEnglishKpvUnavailableNotice(currentHour, effectiveSeason)
-                    : lang === 'fr'
-                      ? 'Les textes liturgiques de cette heure sont affichés en vietnamien (édition officielle KPV) pendant la préparation de la traduction française.'
-                      : lang === 'es'
-                        ? 'Los textos litúrgicos de esta hora se muestran en vietnamita (edición oficial KPV) mientras se prepara la traducción al español.'
-                        : lang === 'it'
-                          ? 'I testi liturgici di questa ora sono mostrati in vietnamita (edizione ufficiale KPV) mentre è in preparazione la traduzione italiana.'
-                          : 'Liturgical texts for this hour are displayed in Vietnamese (official KPV edition) while multilingual texts for this day are being prepared.'}
+                  {isShowingEnglishFallbackForOtherLang
+                    ? uiLabel(lang, 'lohEnglishFallbackNotice')
+                    : lang === 'en'
+                      ? getEnglishKpvUnavailableNotice(currentHour, effectiveSeason)
+                      : uiLabel(lang, 'lohVietnameseFallbackNotice')}
                 </div>
               )}
               {showHourLoadingSkeleton && (
@@ -3081,25 +3015,21 @@ export function LiturgyWorkspace({
                   <span>{uiLabel(lang, 'kpvLoading')}</span>
                 </div>
               )}
-              {verbatimHourError && !isVerbatimHourLoading && (
+              {verbatimHourError && !isVerbatimHourLoading && !hasEnglishKpvHour && (
                 <div
                   className="inline-flex flex-wrap items-center gap-2 text-xs font-medium"
                   style={{ color: 'var(--v-rubric)' }}
                   role="alert"
                 >
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    {lang === 'vi'
-                      ? 'Không thể nạp đầy đủ bản văn sách kinh.'
-                      : 'Unable to load full liturgical hour texts.'}
-                  </span>
+                  <span>{uiLabel(lang, 'kpvLoadError')}</span>
                   <button
                     type="button"
                     onClick={() => setVerbatimRetryNonce((n) => n + 1)}
                     className="underline underline-offset-2 font-semibold hover:opacity-80"
                     style={{ color: 'var(--v-accent)' }}
                   >
-                    {lang === 'vi' ? 'Thử tải lại' : 'Retry'}
+                    {uiLabel(lang, 'retryLoad')}
                   </button>
                 </div>
               )}
@@ -3545,12 +3475,8 @@ export function LiturgyWorkspace({
                         role="group"
                         aria-label={
                           isHymnVariantSwitcher
-                            ? lang === 'vi'
-                              ? 'Chọn bài thánh thi'
-                              : 'Select hymn'
-                            : lang === 'vi'
-                              ? 'Chọn mẫu lời nguyện'
-                              : 'Select collect sample'
+                            ? uiLabel(lang, 'selectHymnAria')
+                            : uiLabel(lang, 'selectCollectAria')
                         }
                         className="flex flex-wrap items-center gap-2 pt-1 pb-1"
                       >
@@ -3697,17 +3623,13 @@ export function LiturgyWorkspace({
                     aria-hidden="true"
                   />
                   <h3 className="text-base sm:text-lg font-semibold">
-                    {lang === 'vi'
-                      ? 'Chưa có dữ liệu Bài đọc Thánh lễ riêng cho ngày này'
-                      : 'Mass Lectionary readings for this day are not yet available'}
+                    {uiLabel(lang, 'massUnavailableTitle')}
                   </h3>
                   <p
                     className="text-sm max-w-xl mx-auto leading-relaxed"
                     style={{ color: 'var(--v-text-muted)' }}
                   >
-                    {lang === 'vi'
-                      ? 'Hệ thống chỉ hiển thị Bài đọc Thánh lễ khi có bản văn chính xác theo ngày lễ (chẳng hạn các ngày lễ trong Sách Lễ Riêng Gia Đình Vinh Sơn hoặc ngày đã được biên tập). Quý cộng đoàn vui lòng đối chiếu Lịch Phụng Vụ của Hội Đồng Giám Mục Việt Nam cho Thánh lễ hôm nay.'
-                      : 'This workspace displays Mass readings only when exact Lectionary texts for the day or feast are present (such as the Vincentian Family Proper Missal). Please consult the official daily Lectionary for today’s Mass.'}
+                    {uiLabel(lang, 'massUnavailableBody')}
                   </p>
                   <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
                     <button
@@ -3720,7 +3642,7 @@ export function LiturgyWorkspace({
                         color: 'var(--v-accent)',
                       }}
                     >
-                      {lang === 'vi' ? 'Về Giờ Kinh Phụng Vụ' : 'Back to Liturgy of the Hours'}
+                      {uiLabel(lang, 'backToLiturgyHours')}
                     </button>
                     <button
                       type="button"

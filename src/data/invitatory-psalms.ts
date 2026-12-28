@@ -42,17 +42,32 @@ export interface InvitatoryToggleLabels {
   restoreLabel: string;
 }
 
-export function getInvitatoryToggleLabels(lang: string): InvitatoryToggleLabels {
-  if (lang === 'vi') {
-    return {
-      skipLabel: 'Thu gọn / Bỏ qua nếu đã đọc',
-      restoreLabel: 'Mở lại Thánh vịnh giáo đầu',
-    };
-  }
-  return {
+const INVITATORY_TOGGLE_LABELS_BY_LANG: Record<string, InvitatoryToggleLabels> = {
+  vi: {
+    skipLabel: 'Thu gọn / Bỏ qua nếu đã đọc',
+    restoreLabel: 'Mở lại Thánh vịnh giáo đầu',
+  },
+  en: {
     skipLabel: 'Skip if already prayed',
     restoreLabel: 'Show Invitatory',
-  };
+  },
+  fr: {
+    skipLabel: 'Ignorer si déjà prié',
+    restoreLabel: "Afficher l'Invitatoire",
+  },
+  es: {
+    skipLabel: 'Omitir si ya se rezó',
+    restoreLabel: 'Mostrar el Invitatorio',
+  },
+  it: {
+    skipLabel: 'Salta se già recitato',
+    restoreLabel: "Mostra l'Invitatorio",
+  },
+};
+
+export function getInvitatoryToggleLabels(lang: string): InvitatoryToggleLabels {
+  const normalized = (lang || 'vi').trim().toLowerCase();
+  return INVITATORY_TOGGLE_LABELS_BY_LANG[normalized] ?? INVITATORY_TOGGLE_LABELS_BY_LANG.en;
 }
 
 export interface InvitatoryPsalmDef {

@@ -432,7 +432,7 @@ export function HeritagePrayersView({
               >
                 {count > 0
                   ? `${catLabel} (${count})`
-                  : `${catLabel} · ${lang === 'vi' ? 'Đang cập nhật' : 'Updating'}`}
+                  : `${catLabel} · ${uiLabel(lang, 'updatingPlaceholder')}`}
               </button>
             );
           })}

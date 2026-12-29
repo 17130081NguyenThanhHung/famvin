@@ -1853,22 +1853,339 @@ export function extractPsalmMetadataHeaders(
   return out;
 }
 
-const TRAILING_GLORY_ELLIPSIS_RE = /\s+Glory\.\.\.\s*$/i;
+const TRAILING_GLORY_ELLIPSIS_RE = /\s*Glory(?:\s+Be)?\.\.\.\s*$/i;
 
 const SHORT_SEASONAL_RUBRIC_RE =
   /^(?:Mùa\s+(?:Chay|Phục\s+Sinh|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+(?:Chay|Phục\s+Sinh)|In\s+Lent|Outside\s+Lent|During\s+(?:Lent|Easter)|Or)\s*:?$/i;
 
+const MISCLASSIFIED_RUBRIC_VERSE_RE =
+  /^(?:Melody\s*:|If\s+this\s+feast\b|See\s+(?:p\.|page|Psalm)\b|Psalms?\s+and\s+canticle\s+see\b)|\bsee\s+p\.\s*\d+/i;
+
+const MISCLASSIFIED_ANTIPHON_VERSE_RE =
+  /^(?:Antiphon(?:\s+on\s+Psalms?)?|Antienne|Antífona|Antifona|Điệp\s+ca)\s*(?::\s*|\s+(?=[A-ZÀ-ỸĐ"“«]))(.+)$/i;
+
+const PSALM_SENTENCE_END_PUNCT_RE = /[.!?…”"»’]$/;
+
+const PSALM_RESP_REFRAIN_RE = /^R\.\s+\S/i;
+
+function isRawPsalmMetadataVerseLines(lines: string[]): boolean {
+  if (lines.length === 0 || lines.length > 3) return false;
+  if (isPsalmEpigraphMetadataLine(lines[lines.length - 1])) return true;
+  if (
+    lines.length === 2 &&
+    isLikelySubtitleLine(lines[0]) &&
+    !POETIC_VERSE_OPENING_RE.test(lines[0]) &&
+    !/[*†!?]$/.test(lines[1]) &&
+    PROSE_EPIGRAPH_SENTENCE_RE.test(lines[1])
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isMergeablePoeticVerse(block?: StructuredLiturgyBlock): block is StructuredLiturgyBlock & { lines: string[] } {
+  return Boolean(
+    block &&
+      block.type === 'verse' &&
+      block.label !== 'PETITION' &&
+      Array.isArray(block.lines) &&
+      block.lines.length > 0 &&
+      !isRawPsalmMetadataVerseLines(block.lines)
+  );
+}
+
+/**
+ * Strips glued trailing "Glory..." / "Glory Be..." suffixes, reclassifies misclassified
+ * 1-line `verse` blocks (Psalm 119 Hebrew letter titles, Latin incipits, rubrics such as
+ * `Melody:...`, `If this feast...`, `see p. ...`, and `Antiphon:` / `Antiphon on Psalms:` lines),
+ * and merges remaining orphan 1-line `verse` fragments into adjacent poetic stanzas
+ * BEFORE alternating `CHOIR_1` / `CHOIR_2` roles are assigned.
+ */
+export function reclassifyAndMergeOrphanPsalmVerses(
+  blocks: StructuredLiturgyBlock[]
+): { blocks: StructuredLiturgyBlock[]; changed: boolean } {
+  if (!Array.isArray(blocks) || blocks.length === 0) {
+    return { blocks, changed: false };
+  }
+
+  let changed = false;
+
+  // Pass 1: Strip trailing "Glory..." / "Glory Be..." and reclassify misclassified 1-line verse blocks
+  const pass1: StructuredLiturgyBlock[] = [];
+  for (let idx = 0; idx < blocks.length; idx += 1) {
+    const block = blocks[idx];
+    const prevBlock = pass1.length > 0 ? pass1[pass1.length - 1] : undefined;
+
+    if (block.type === 'antiphon' && typeof block.text === 'string' && TRAILING_GLORY_ELLIPSIS_RE.test(block.text)) {
+      const cleanedText = block.text.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trimEnd();
+      pass1.push({ ...block, text: cleanedText });
+      changed = true;
+      continue;
+    }
+
+    if (block.type === 'verse' && block.label !== 'PETITION') {
+      const rawLines =
+        block.lines && block.lines.length > 0
+          ? [...block.lines]
+          : block.text
+            ? block.text.split(/\r?\n/)
+            : [];
+      const cleanedLines = rawLines
+        .map((ln) => {
+          const trimmed = ln.trim();
+          const stripped = trimmed.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trimEnd();
+          if (stripped !== trimmed) changed = true;
+          return stripped;
+        })
+        .filter((ln) => ln.length > 0);
+
+      if (cleanedLines.length === 0) {
+        changed = true;
+        continue;
+      }
+
+      if (cleanedLines.length === 1) {
+        const only = cleanedLines[0];
+
+        // 1a. Psalm 119 Hebrew letter section headings (e.g. "II (Beth)", "VI (Vau)", "XVIII (Sade)")
+        if (PSALM_META_HEBREW_SECTION_RE.test(only)) {
+          pass1.push({
+            type: 'rubric',
+            label: 'PSALM_HEADER',
+            psalmTitle: only,
+          });
+          changed = true;
+          continue;
+        }
+
+        // 1b. Standalone Latin incipit (e.g. "Laudate, pueri", "Lauda, Jerusalem", "Laetatus sum")
+        if (isPsalmLatinIncipitLine(only)) {
+          pass1.push({
+            type: 'rubric',
+            label: 'PSALM_HEADER',
+            psalmSubtitle: only,
+          });
+          changed = true;
+          continue;
+        }
+
+        // 1b2. Standalone Scripture / Patristic epigraph citation stored as 1-line verse
+        if (isPsalmEpigraphMetadataLine(only)) {
+          pass1.push({
+            type: 'rubric',
+            label: 'PSALM_HEADER',
+            psalmEpigraph: only,
+          });
+          changed = true;
+          continue;
+        }
+
+        // 1b3. Psalm-prayer body stored as 1-line verse right after a "Psalm-prayer" rubric
+        if (
+          prevBlock &&
+          prevBlock.type === 'rubric' &&
+          typeof prevBlock.text === 'string' &&
+          /^Psalm[- ]prayer\s*:?$/i.test(prevBlock.text.trim())
+        ) {
+          pass1.pop();
+          pass1.push({
+            type: 'paragraph',
+            label: 'PSALM_PRAYER',
+            text: only,
+          });
+          changed = true;
+          continue;
+        }
+
+        // 1c. Rubric instructions misclassified as verse (e.g. "Melody:...", "If this feast...", "see p. ...")
+        if (MISCLASSIFIED_RUBRIC_VERSE_RE.test(only)) {
+          pass1.push({
+            type: 'rubric',
+            text: only,
+          });
+          changed = true;
+          continue;
+        }
+
+        // 1d. Misclassified Antiphon line ("Antiphon:...", "Antiphon on Psalms:...", "Antiphon Mary...")
+        const antMatch = only.match(MISCLASSIFIED_ANTIPHON_VERSE_RE);
+        if (antMatch && antMatch[1].trim()) {
+          const isViPrefix = /^Điệp\s+ca/i.test(only);
+          pass1.push({
+            type: 'antiphon',
+            role: 'ALL',
+            label: isViPrefix ? 'ĐC:' : 'Ant.',
+            text: antMatch[1].trim(),
+          });
+          changed = true;
+          continue;
+        }
+
+        // 1e. Trailing antiphon text split off a glued "...Antiphon 2" on the preceding antiphon block
+        if (
+          prevBlock &&
+          prevBlock.type === 'antiphon' &&
+          typeof prevBlock.text === 'string' &&
+          /Antiphon\s*([1-3])?\s*$/i.test(prevBlock.text)
+        ) {
+          const gluedMatch = prevBlock.text.match(/Antiphon\s*([1-3])?\s*$/i);
+          const antNum = gluedMatch?.[1];
+          prevBlock.text = prevBlock.text.replace(/\s*Antiphon\s*[1-3]?\s*$/i, '').trimEnd();
+          pass1.push({
+            type: 'antiphon',
+            role: 'ALL',
+            label: antNum ? `Ant. ${antNum}` : 'Ant.',
+            text: only,
+          });
+          changed = true;
+          continue;
+        }
+
+        // 1f. Flattened multi-couplet stanza collapsed onto 1 line with "*" pause markers
+        if (/\s\*\s/.test(only) && only.length >= 60) {
+          const splitLines = only
+            .replace(/\s+\*\s+/g, ' *\n')
+            .replace(/([.!?;])\s+(?=[A-ZÀ-ỸĐ“"])/g, '$1\n')
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean);
+          if (splitLines.length >= 2) {
+            pass1.push({
+              ...block,
+              lines: splitLines,
+            });
+            changed = true;
+            continue;
+          }
+        }
+      }
+
+      pass1.push({
+        ...block,
+        lines: cleanedLines,
+      });
+      continue;
+    }
+
+    pass1.push({ ...block });
+  }
+
+  // Track whether the psalm/canticle uses multi-line stanzas (vs. compact 1-line-per-stanza format)
+  const hasOriginalMultiLineVerse = blocks.some(
+    (b) =>
+      b.type === 'verse' &&
+      b.label !== 'PETITION' &&
+      Array.isArray(b.lines) &&
+      b.lines.filter((ln) => ln.trim().length > 0).length >= 2 &&
+      !isRawPsalmMetadataVerseLines(b.lines)
+  );
+
+  // Pass 2: Merge remaining orphan 1-line `verse` fragments into adjacent poetic stanzas
+  const working: StructuredLiturgyBlock[] = pass1.map((b) =>
+    b.type === 'verse' && Array.isArray(b.lines) ? { ...b, lines: [...b.lines] } : { ...b }
+  );
+  const merged: StructuredLiturgyBlock[] = [];
+
+  for (let i = 0; i < working.length; i += 1) {
+    const cur = working[i];
+    if (
+      cur.type === 'verse' &&
+      cur.label !== 'PETITION' &&
+      Array.isArray(cur.lines) &&
+      cur.lines.length === 1 &&
+      !isRawPsalmMetadataVerseLines(cur.lines)
+    ) {
+      const line0 = cur.lines[0].trim();
+      const prev = merged.length > 0 ? merged[merged.length - 1] : undefined;
+      const canMergePrev = isMergeablePoeticVerse(prev);
+      const next = i + 1 < working.length ? working[i + 1] : undefined;
+      const canMergeNext = isMergeablePoeticVerse(next);
+
+      // Responsorial canticle refrain (e.g. "R. Praise the Lord, all you nations." in 1 Tim 3:16)
+      if (PSALM_RESP_REFRAIN_RE.test(line0)) {
+        if (canMergePrev && prev) {
+          prev.lines = [...prev.lines, line0];
+          changed = true;
+          continue;
+        }
+        merged.push({ type: 'rubric', text: line0 });
+        changed = true;
+        continue;
+      }
+
+      if (canMergePrev || canMergeNext) {
+        const prevLastLine = canMergePrev && prev ? prev.lines[prev.lines.length - 1].trim() : '';
+        const prevEndsSentence = !canMergePrev || PSALM_SENTENCE_END_PUNCT_RE.test(prevLastLine);
+        const currStartsLower = /^\p{Ll}/u.test(line0);
+        const currEndsSentence = PSALM_SENTENCE_END_PUNCT_RE.test(line0);
+        const nextFirstLine = canMergeNext && next ? next.lines[0].trim() : '';
+
+        // In compact 1-line-per-stanza canticles (no multi-line stanzas at all), keep complete
+        // sentence-ending stanzas distinct instead of collapsing the entire canticle into 1 block.
+        if (!hasOriginalMultiLineVerse && prevEndsSentence && !currStartsLower && currEndsSentence) {
+          merged.push(cur);
+          continue;
+        }
+
+        // If prev ends with ":" introducing the next stanza, and this uppercase non-terminal line
+        // opens a lowercase continuation in `next` (e.g. Isaiah 45, Deut 32), attach to start of `next`.
+        const isColonCoupletOpener =
+          canMergePrev &&
+          canMergeNext &&
+          prevLastLine.endsWith(':') &&
+          !currStartsLower &&
+          !currEndsSentence &&
+          /^\p{Ll}/u.test(nextFirstLine);
+
+        if (isColonCoupletOpener && next) {
+          next.lines = [line0, ...next.lines];
+          changed = true;
+          continue;
+        }
+
+        // Rule 1: If previous verse does NOT end with sentence punctuation OR orphan starts lowercase -> append to prev
+        if (canMergePrev && prev && (!prevEndsSentence || currStartsLower)) {
+          prev.lines = [...prev.lines, line0];
+          changed = true;
+          continue;
+        }
+
+        // Rule 2: Else if a following verse exists -> prepend to start of next
+        if (canMergeNext && next) {
+          next.lines = [line0, ...next.lines];
+          changed = true;
+          continue;
+        }
+
+        // Rule 3: Else (end of Psalm/Canticle) -> append to end of prev
+        if (canMergePrev && prev) {
+          prev.lines = [...prev.lines, line0];
+          changed = true;
+          continue;
+        }
+      }
+    }
+
+    merged.push(cur);
+  }
+
+  return { blocks: merged, changed };
+}
+
 /**
  * Normalizes Psalm and Canticle body blocks so that:
- * 1. Flattened `paragraph` stanzas inside Canticles (or containing `*` / `†` pause markers)
+ * 1. Misclassified 1-line `verse` blocks (Psalm 119 Hebrew letter headings, Latin incipits,
+ *    rubrics like `Melody:...` / `If this feast...` / `see p. ...`, and `Antiphon:` lines)
+ *    are reclassified cleanly before stanza alternation.
+ * 2. Trailing glued `"Glory..."` / `"Glory Be..."` placeholders at the end of a verse line
+ *    are stripped cleanly (canonical Doxology is appended by `enrichPsalmCanticleClosingBlocks`).
+ * 3. Flattened `paragraph` stanzas inside Canticles (or containing `*` / `†` pause markers)
  *    are promoted into uniform `verse` stanza blocks matching Psalms 1 & 2.
- * 2. Trailing glued `"Glory..."` placeholders at the end of a verse line are stripped cleanly
- *    (canonical Doxology is appended by `enrichPsalmCanticleClosingBlocks`).
- * 3. Stanza `verse` blocks without explicit choir alternation (`role: 'ALL'` or undefined)
- *    receive alternating `CHOIR_1` / `CHOIR_2` roles per stanza so Choir mode shading and
- *    stanza spacing are 100% consistent across Psalms 1, 2, and Canticle 3 in both EN and VI.
+ * 4. Orphan 1-line `verse` fragments are merged into their proper adjacent stanza BEFORE
+ *    assigning alternating `CHOIR_1` / `CHOIR_2` roles so no orphan line ever renders as a
+ *    standalone shaded gray card.
  */
-function normalizePsalmAndCanticleStanzaBlocks(
+export function normalizePsalmAndCanticleStanzaBlocks(
   blocks: StructuredLiturgyBlock[],
   sectionTitle?: string
 ): StructuredLiturgyBlock[] {
@@ -1879,18 +2196,6 @@ function normalizePsalmAndCanticleStanzaBlocks(
   const isCanticle = CANTICLE_SECTION_TITLE_RE.test(sectionTitle.trim());
   const isDan35788 = /(?:Đn|Dn)\s*3\s*,\s*57\s*[-–—]\s*88/i.test(sectionTitle.trim());
   const hasAnyVerse = blocks.some((b) => b.type === 'verse' && b.label !== 'PETITION');
-  const hasDan35788Merged8Line =
-    isDan35788 &&
-    blocks.some((b) => {
-      if (b.type !== 'verse' || b.label === 'PETITION') return false;
-      const lines =
-        b.lines && b.lines.length > 0
-          ? b.lines
-          : b.text
-            ? b.text.split(/\r?\n/)
-            : [];
-      return lines.filter((ln) => ln.trim().length > 0).length === 8;
-    });
 
   // Identify closing boundary (doxology or closing antiphon after body) so trailing Psalm Prayers stay paragraphs
   let closingBoundaryIdx = blocks.length;
@@ -1914,13 +2219,73 @@ function normalizePsalmAndCanticleStanzaBlocks(
     }
   }
 
+  // Stage 1: Promote flattened Canticle body paragraphs into `verse` blocks (before orphan merge)
+  const promoted: StructuredLiturgyBlock[] = [];
+  let seenVerseBeforePromotion = false;
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i];
+    if (block.type === 'verse' && block.label !== 'PETITION') {
+      seenVerseBeforePromotion = true;
+      promoted.push(block);
+      continue;
+    }
+    if (
+      block.type === 'paragraph' &&
+      !block.label &&
+      block.text &&
+      i < closingBoundaryIdx
+    ) {
+      const txt = block.text.trim();
+      const hasPauseMarker = /[*†]/.test(txt);
+      const isShortRubric = txt.length < 40 && !hasPauseMarker && SHORT_SEASONAL_RUBRIC_RE.test(txt);
+      const isSandwichedBetweenVerses =
+        seenVerseBeforePromotion &&
+        blocks.slice(i + 1, closingBoundaryIdx).some((b) => b.type === 'verse' && b.label !== 'PETITION');
+
+      if (!isShortRubric && (hasPauseMarker || isSandwichedBetweenVerses || (isCanticle && !hasAnyVerse && txt.length >= 25))) {
+        const cleanedText = txt.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trim();
+        const lines = cleanedText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        seenVerseBeforePromotion = true;
+        promoted.push({
+          type: 'verse',
+          role: 'ALL',
+          lines: lines.length > 0 ? lines : [cleanedText],
+        });
+        continue;
+      }
+    }
+    promoted.push(block);
+  }
+
+  // Stage 2: Reclassify misclassified 1-line verse blocks, strip trailing "Glory...",
+  // and merge orphan 1-line verse fragments BEFORE assigning CHOIR_1 / CHOIR_2.
+  const { blocks: mergedBlocks, changed: didReclassifyOrMerge } =
+    reclassifyAndMergeOrphanPsalmVerses(promoted);
+
+  const hasDan35788Merged8Line =
+    isDan35788 &&
+    mergedBlocks.some((b) => {
+      if (b.type !== 'verse' || b.label === 'PETITION') return false;
+      const lines =
+        b.lines && b.lines.length > 0
+          ? b.lines
+          : b.text
+            ? b.text.split(/\r?\n/)
+            : [];
+      return lines.filter((ln) => ln.trim().length > 0).length === 8;
+    });
+
+  // Stage 3: Assign alternating CHOIR_1 / CHOIR_2 roles and clean stanza numbers
   const out: StructuredLiturgyBlock[] = [];
   let stanzaCounter = 0;
   let seenVerseInUnit = false;
-  let renumberStanzasInUnit = hasDan35788Merged8Line;
+  let renumberStanzasInUnit = hasDan35788Merged8Line || didReclassifyOrMerge;
 
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i];
+  for (let i = 0; i < mergedBlocks.length; i++) {
+    const block = mergedBlocks[i];
 
     // Reset stanza alternation per psalm division / sub-unit
     if (
@@ -1929,7 +2294,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
     ) {
       stanzaCounter = 0;
       seenVerseInUnit = false;
-      renumberStanzasInUnit = hasDan35788Merged8Line;
+      renumberStanzasInUnit = hasDan35788Merged8Line || didReclassifyOrMerge;
       out.push(block);
       continue;
     }
@@ -1946,7 +2311,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
       if (seenVerseInUnit) {
         stanzaCounter = 0;
         seenVerseInUnit = false;
-        renumberStanzasInUnit = hasDan35788Merged8Line;
+        renumberStanzasInUnit = hasDan35788Merged8Line || didReclassifyOrMerge;
       }
       out.push(block);
       continue;
@@ -1960,9 +2325,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
             ? block.text.split(/\r?\n/)
             : [];
       const cleanedLines = rawLines
-        .map((ln, idx) =>
-          idx === rawLines.length - 1 ? ln.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trimEnd() : ln
-        )
+        .map((ln) => ln.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trimEnd())
         .filter((ln) => ln.trim().length > 0);
 
       // Defensive guard: if any Tc Đn 3,57-88.56 stanza slips in with 8 merged lines,
@@ -1997,39 +2360,6 @@ function normalizePsalmAndCanticleStanzaBlocks(
         lines: cleanedLines.length > 0 ? cleanedLines : block.lines,
       });
       continue;
-    }
-
-    // Promote flattened Canticle body paragraphs into stanza `verse` blocks
-    if (
-      block.type === 'paragraph' &&
-      !block.label &&
-      block.text &&
-      i < closingBoundaryIdx
-    ) {
-      const txt = block.text.trim();
-      const hasPauseMarker = /[*†]/.test(txt);
-      const isShortRubric = txt.length < 40 && !hasPauseMarker && SHORT_SEASONAL_RUBRIC_RE.test(txt);
-      const isSandwichedBetweenVerses =
-        seenVerseInUnit &&
-        blocks.slice(i + 1, closingBoundaryIdx).some((b) => b.type === 'verse' && b.label !== 'PETITION');
-
-      if (!isShortRubric && (hasPauseMarker || isSandwichedBetweenVerses || (isCanticle && !hasAnyVerse && txt.length >= 25))) {
-        const cleanedText = txt.replace(TRAILING_GLORY_ELLIPSIS_RE, '').trim();
-        const lines = cleanedText
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean);
-
-        stanzaCounter += 1;
-        seenVerseInUnit = true;
-        out.push({
-          type: 'verse',
-          role: stanzaCounter % 2 === 1 ? 'CHOIR_1' : 'CHOIR_2',
-          stanza: stanzaCounter,
-          lines: lines.length > 0 ? lines : [cleanedText],
-        });
-        continue;
-      }
     }
 
     out.push(block);
@@ -2240,6 +2570,13 @@ export function normalizeDisplayBlocks(
           flushVerse();
           flushAntiphon();
           result.push({ type: 'rubric', label: 'HEADING', text: ln });
+          continue;
+        }
+
+        if (isHymnSection && /^Melody\s*:/i.test(ln)) {
+          flushVerse();
+          flushAntiphon();
+          result.push({ type: 'rubric', text: ln });
           continue;
         }
 

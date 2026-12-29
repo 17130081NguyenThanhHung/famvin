@@ -2705,12 +2705,10 @@
                 "text": "Psalms and canticle see Psalm 122(p. 367), 123(p. 281), 124(p. 282)."
               },
               {
-                "type": "verse",
+                "type": "antiphon",
                 "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Antiphon on Psalms: The mother of Jesus said: Do whatever he asks of you."
-                ]
+                "label": "Ant.",
+                "text": "The mother of Jesus said: Do whatever he asks of you."
               }
             ]
           },
@@ -2805,12 +2803,10 @@
                 "text": "Psalms and canticle see Psalm 122(p. 367), 123(p. 281), 124(p. 282)."
               },
               {
-                "type": "verse",
+                "type": "antiphon",
                 "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Antiphon on Psalms: The mother of Jesus said: Do whatever he asks of you."
-                ]
+                "label": "Ant.",
+                "text": "The mother of Jesus said: Do whatever he asks of you."
               }
             ]
           },
@@ -2905,12 +2901,10 @@
                 "text": "Psalms and canticle see Psalm 122(p. 367), 123(p. 281), 124(p. 282)."
               },
               {
-                "type": "verse",
+                "type": "antiphon",
                 "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Antiphon on Psalms: The mother of Jesus said: Do whatever he asks of you."
-                ]
+                "label": "Ant.",
+                "text": "The mother of Jesus said: Do whatever he asks of you."
               }
             ]
           },
@@ -4365,12 +4359,10 @@
                 "text": "Psalms and canticle see Psalm 122(p. 367), 123(p. 281), 124(p. 282)."
               },
               {
-                "type": "verse",
+                "type": "antiphon",
                 "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Antiphon on Psalms: Know that I am with you always, even until the end of the world."
-                ]
+                "label": "Ant.",
+                "text": "Know that I am with you always, even until the end of the world."
               }
             ]
           },
@@ -4443,12 +4435,10 @@
                 "text": "Psalms and canticle see Psalm 122(p. 367), 123(p. 281), 124(p. 282)."
               },
               {
-                "type": "verse",
+                "type": "antiphon",
                 "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Antiphon on Psalms: Know that I am with you always, even until the end of the world."
-                ]
+                "label": "Ant.",
+                "text": "Know that I am with you always, even until the end of the world."
               }
             ]
           },
@@ -4521,12 +4511,10 @@
                 "text": "Psalms and canticle see Psalm 122(p. 367), 123(p. 281), 124(p. 282)."
               },
               {
-                "type": "verse",
+                "type": "antiphon",
                 "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Antiphon on Psalms: Know that I am with you always, even until the end of the world."
-                ]
+                "label": "Ant.",
+                "text": "Know that I am with you always, even until the end of the world."
               }
             ]
           },
@@ -4762,7 +4750,7 @@
                   "They go out, they go out, full of tears,",
                   "carrying seed for the sowing:",
                   "they come back, they come back, full of song,",
-                  "carrying their sheaves.Glory..."
+                  "carrying their sheaves."
                 ]
               },
               {
@@ -5162,7 +5150,7 @@
               {
                 "type": "antiphon",
                 "label": "Ant. 1",
-                "text": "The saints endured many torments to gain the martyr's crown.\n\n\nAntiphon 2 Triumphant, the saints reach the kingdom, to be wreathed in splendor by the hand of God.\n\nOpen to me the gates of holiness:\nI will enter and give thanks.\nThis is the Lord's own gate\nwhere the just may enter.\nI will thank you for you have answered\nand you are my savior.\n\nThe stone which the builders rejected\nhas become the corner stone.\nThis is the work of the Lord,\na marvel in our eyes.\nThis day was made by the Lord;\nwe rejoice and are glad.\n\nO Lord, grant us salvation;\nO Lord, grant success.\nBlessed in the name of the Lord\nis he who comes.\nWe bless you from the house of the Lord;\nthe Lord God is our light.\n\nGo forward in procession with branches\neven to the altar.\nYou are my God, I thank you.\nMy God, I praise you.\nGive thanks to the Lord for he is good;\nfor his love endures for ever.  Glory..."
+                "text": "The saints endured many torments to gain the martyr's crown.\n\n\nAntiphon 2 Triumphant, the saints reach the kingdom, to be wreathed in splendor by the hand of God.\n\nOpen to me the gates of holiness:\nI will enter and give thanks.\nThis is the Lord's own gate\nwhere the just may enter.\nI will thank you for you have answered\nand you are my savior.\n\nThe stone which the builders rejected\nhas become the corner stone.\nThis is the work of the Lord,\na marvel in our eyes.\nThis day was made by the Lord;\nwe rejoice and are glad.\n\nO Lord, grant us salvation;\nO Lord, grant success.\nBlessed in the name of the Lord\nis he who comes.\nWe bless you from the house of the Lord;\nthe Lord God is our light.\n\nGo forward in procession with branches\neven to the altar.\nYou are my God, I thank you.\nMy God, I praise you.\nGive thanks to the Lord for he is good;\nfor his love endures for ever."
               }
             ],
             "citation": "Psalm 118"
@@ -5216,14 +5204,7 @@
                   "In His own body",
                   "He brought your sins to the Cross,",
                   "so that all of us, dead to sin,",
-                  "could live in accord with God's will."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 5,
-                "lines": [
+                  "could live in accord with God's will.",
                   "By His wounds you were healed."
                 ]
               },
@@ -6268,14 +6249,7 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "O Lord, my God, deliver me!"
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 4,
-                "lines": [
+                  "O Lord, my God, deliver me!",
                   "How gracious is the Lord, and just;",
                   "our God has compassion.",
                   "The Lord protects the simple hearts;",
@@ -6285,7 +6259,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "Turn back, my soul, to your rest",
                   "for the Lord has been good;",
@@ -6297,7 +6271,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 6,
+                "stanza": 5,
                 "lines": [
                   "I will walk in the presence of the Lord",
                   "in the land of the living."
@@ -9454,17 +9428,14 @@
                 "text": "Come daughters, draw close to the Lord, and share the splendor of his light (alleluia)."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Laudate, pueri"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmSubtitle": "Laudate, pueri"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "Praise, O servants of the Lord,",
                   "praise the name of the Lord!",
@@ -9477,7 +9448,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "High above all nations is the Lord,",
                   "above the heavens his glory.",
@@ -9490,7 +9461,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "From the dust he lifts up the lowly,",
                   "from the dungheap he raises the poor",
@@ -9518,17 +9489,14 @@
                 "text": "With all our heart we follow you in awe; we long to see you face to face. Lord, do not disappoint our hope (alleluia)."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Lauda, Jerusalem"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmSubtitle": "Lauda, Jerusalem"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "O praise the Lord, Jerusalem!",
                   "Zion praise your God!"
@@ -9537,7 +9505,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "He has strengthened the bars of your gates",
                   "he has blessed the children within you.",
@@ -9548,7 +9516,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "He sends out his word to the earth",
                   "and swiftly runs his command.",
@@ -9559,7 +9527,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "He hurls down hailstones like crumbs.",
                   "The waters are frozen at his touch;",
@@ -9570,7 +9538,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 6,
+                "stanza": 5,
                 "lines": [
                   "He makes his word known to Jacob,",
                   "to Israel his laws and decrees.",
@@ -10598,17 +10566,14 @@
                 "text": "I have kept myself for you alone, and now with lamp alight I run to meet my Spouse (alleluia)."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Laetatus sum"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmSubtitle": "Laetatus sum"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "I rejoiced when I heard them say:",
                   "“Let us go to God’s house.”",
@@ -10619,7 +10584,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Jerusalem is built as a city",
                   "strongly compact.",
@@ -10630,7 +10595,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "For Israel’s law it is,",
                   "there to praise the Lord’s name.",
@@ -10641,7 +10606,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "For the peace of Jerusalem pray:",
                   "“Peace be to your homes!",
@@ -10652,7 +10617,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 6,
+                "stanza": 5,
                 "lines": [
                   "For love of my brethren and friends",
                   "I say: “Peace upon you!”",
@@ -10679,17 +10644,14 @@
                 "text": "Blessed are the pure of heart, for they shall see God (alleluia)."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "Nisi Dominus"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmSubtitle": "Nisi Dominus"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "If the Lord does not build the house,",
                   "in vain do its builders labor;",
@@ -10700,7 +10662,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "In vain is your earlier rising,",
                   "your going later to rest,",
@@ -10711,7 +10673,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Truly sons are a gift from the Lord,",
                   "a blessing, the fruit of the womb.",
@@ -10722,7 +10684,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "O the happiness of the man",
                   "who has filled his quiver with these arrows!",

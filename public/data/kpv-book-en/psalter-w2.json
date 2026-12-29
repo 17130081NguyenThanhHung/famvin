@@ -3604,17 +3604,14 @@
                 "text": "Blessed are those who hear the word of God and cherish it in their hearts."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "VI (Vau)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "VI (Vau)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "Lord, let your love come upon me,",
                   "the saving help of your promise."
@@ -3623,7 +3620,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "And I shall answer those who taunt me",
                   "for I trust in your word."
@@ -3632,7 +3629,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Do not take the word of truth from my mouth",
                   "for I trust in your decrees.",
@@ -3643,7 +3640,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "I shall walk in the path of freedom",
                   "for I seek your precepts.",
@@ -3654,7 +3651,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 6,
+                "stanza": 5,
                 "lines": [
                   "Your commands have been my delight;",
                   "these I have loved.",
@@ -4013,17 +4010,14 @@
                 "text": "Blessed are those who hear the word of God and cherish it in their hearts."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "VI (Vau)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "VI (Vau)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "Lord, let your love come upon me,",
                   "the saving help of your promise."
@@ -4032,7 +4026,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "And I shall answer those who taunt me",
                   "for I trust in your word."
@@ -4041,7 +4035,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Do not take the word of truth from my mouth",
                   "for I trust in your decrees.",
@@ -4052,7 +4046,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "I shall walk in the path of freedom",
                   "for I seek your precepts.",
@@ -4063,7 +4057,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 6,
+                "stanza": 5,
                 "lines": [
                   "Your commands have been my delight;",
                   "these I have loved.",
@@ -4433,17 +4427,14 @@
                 "text": "Blessed are those who hear the word of God and cherish it in their hearts."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "VI (Vau)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "VI (Vau)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "Lord, let your love come upon me,",
                   "the saving help of your promise."
@@ -4452,7 +4443,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "And I shall answer those who taunt me",
                   "for I trust in your word."
@@ -4461,7 +4452,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Do not take the word of truth from my mouth",
                   "for I trust in your decrees.",
@@ -4472,7 +4463,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "I shall walk in the path of freedom",
                   "for I seek your precepts.",
@@ -4483,7 +4474,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 6,
+                "stanza": 5,
                 "lines": [
                   "Your commands have been my delight;",
                   "these I have loved.",
@@ -8546,17 +8537,14 @@
                 "text": "I have pondered my ways and turned back to your teaching."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "VIII (Heth)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "VIII (Heth)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "My part, I have resolved, O Lord,",
                   "is to obey your word.",
@@ -8567,7 +8555,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "I have pondered over my ways",
                   "and returned to your will.",
@@ -8578,7 +8566,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Though the nets of the wicked ensnared me",
                   "I remembered your law.",
@@ -8589,7 +8577,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "I am a friend of all who revere you,",
                   "who obey your precepts.",
@@ -8827,14 +8815,7 @@
                   "But you, O God, will bring them down",
                   "to the pit of death.",
                   "Deceitful and bloodthirsty men",
-                  "shall not live half their days."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 9,
-                "lines": [
+                  "shall not live half their days.",
                   "O Lord, I will trust in you."
                 ]
               },
@@ -8978,17 +8959,14 @@
                 "text": "I have pondered my ways and turned back to your teaching."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "VIII (Heth)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "VIII (Heth)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "My part, I have resolved, O Lord,",
                   "is to obey your word.",
@@ -8999,7 +8977,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "I have pondered over my ways",
                   "and returned to your will.",
@@ -9010,7 +8988,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Though the nets of the wicked ensnared me",
                   "I remembered your law.",
@@ -9021,7 +8999,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "I am a friend of all who revere you,",
                   "who obey your precepts.",
@@ -9259,14 +9237,7 @@
                   "But you, O God, will bring them down",
                   "to the pit of death.",
                   "Deceitful and bloodthirsty men",
-                  "shall not live half their days."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 9,
-                "lines": [
+                  "shall not live half their days.",
                   "O Lord, I will trust in you."
                 ]
               },
@@ -9421,17 +9392,14 @@
                 "text": "I have pondered my ways and turned back to your teaching."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "VIII (Heth)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "VIII (Heth)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "My part, I have resolved, O Lord,",
                   "is to obey your word.",
@@ -9442,7 +9410,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "I have pondered over my ways",
                   "and returned to your will.",
@@ -9453,7 +9421,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Though the nets of the wicked ensnared me",
                   "I remembered your law.",
@@ -9464,7 +9432,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "I am a friend of all who revere you,",
                   "who obey your precepts.",
@@ -9702,14 +9670,7 @@
                   "But you, O God, will bring them down",
                   "to the pit of death.",
                   "Deceitful and bloodthirsty men",
-                  "shall not live half their days."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 9,
-                "lines": [
+                  "shall not live half their days.",
                   "O Lord, I will trust in you."
                 ]
               },
@@ -11234,17 +11195,14 @@
                 "text": "More precious than gold or silver, Lord, is the way of life you teach us."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "IX (Teth)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "IX (Teth)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "Lord, you have been good to your servant",
                   "according to your word.",
@@ -11255,7 +11213,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Before I was afflicted I strayed",
                   "but now I keep your word.",
@@ -11266,7 +11224,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Though proud men smear me with lies",
                   "yet I keep your precepts.",
@@ -11277,7 +11235,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "It was good for me to be afflicted,",
                   "to learn your will.",
@@ -11639,17 +11597,14 @@
                 "text": "More precious than gold or silver, Lord, is the way of life you teach us."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "IX (Teth)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "IX (Teth)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "Lord, you have been good to your servant",
                   "according to your word.",
@@ -11660,7 +11615,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Before I was afflicted I strayed",
                   "but now I keep your word.",
@@ -11671,7 +11626,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Though proud men smear me with lies",
                   "yet I keep your precepts.",
@@ -11682,7 +11637,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "It was good for me to be afflicted,",
                   "to learn your will.",
@@ -12055,17 +12010,14 @@
                 "text": "More precious than gold or silver, Lord, is the way of life you teach us."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "IX (Teth)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "IX (Teth)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "Lord, you have been good to your servant",
                   "according to your word.",
@@ -12076,7 +12028,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Before I was afflicted I strayed",
                   "but now I keep your word.",
@@ -12087,7 +12039,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Though proud men smear me with lies",
                   "yet I keep your precepts.",
@@ -12098,7 +12050,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "It was good for me to be afflicted,",
                   "to learn your will.",
@@ -13770,17 +13722,14 @@
                 "text": "Let your loving kindness console me as you promised."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "X (Yod)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "X (Yod)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "It was your hands that made me and shaped me:",
                   "help me to learn your commands.",
@@ -13791,7 +13740,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Lord, I know that your decrees are right,",
                   "that you afflicted me justly.",
@@ -13802,7 +13751,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Let your love come and I shall live",
                   "for your law is my delight.",
@@ -13813,7 +13762,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "Let your faithful turn to me,",
                   "those who know your will.",
@@ -14164,17 +14113,14 @@
                 "text": "Let your loving kindness console me as you promised."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "X (Yod)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "X (Yod)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "It was your hands that made me and shaped me:",
                   "help me to learn your commands.",
@@ -14185,7 +14131,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Lord, I know that your decrees are right,",
                   "that you afflicted me justly.",
@@ -14196,7 +14142,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Let your love come and I shall live",
                   "for your law is my delight.",
@@ -14207,7 +14153,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "Let your faithful turn to me,",
                   "those who know your will.",
@@ -14569,17 +14515,14 @@
                 "text": "Let your loving kindness console me as you promised."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "X (Yod)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "X (Yod)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "It was your hands that made me and shaped me:",
                   "help me to learn your commands.",
@@ -14590,7 +14533,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Lord, I know that your decrees are right,",
                   "that you afflicted me justly.",
@@ -14601,7 +14544,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "Let your love come and I shall live",
                   "for your law is my delight.",
@@ -14612,7 +14555,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "Let your faithful turn to me,",
                   "those who know your will.",
@@ -16192,17 +16135,14 @@
                 "text": "Heaven and earth will pass away but my words will not pass away."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "XI (Caph)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "XI (Caph)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "I yearn for your saving help;",
                   "I hope in your word.",
@@ -16213,7 +16153,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Though parched and exhausted with waiting",
                   "I have not forgotten your commands.",
@@ -16224,7 +16164,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "For me the proud have dug pitfalls,",
                   "against your law.",
@@ -16235,7 +16175,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "They almost made an end of me on earth",
                   "but I kept your precepts.",
@@ -16552,17 +16492,14 @@
                 "text": "Heaven and earth will pass away but my words will not pass away."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "XI (Caph)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "XI (Caph)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "I yearn for your saving help;",
                   "I hope in your word.",
@@ -16573,7 +16510,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Though parched and exhausted with waiting",
                   "I have not forgotten your commands.",
@@ -16584,7 +16521,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "For me the proud have dug pitfalls,",
                   "against your law.",
@@ -16595,7 +16532,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "They almost made an end of me on earth",
                   "but I kept your precepts.",
@@ -16923,17 +16860,14 @@
                 "text": "Heaven and earth will pass away but my words will not pass away."
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 1,
-                "lines": [
-                  "XI (Caph)"
-                ]
+                "type": "rubric",
+                "label": "PSALM_HEADER",
+                "psalmTitle": "XI (Caph)"
               },
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 2,
+                "stanza": 1,
                 "lines": [
                   "I yearn for your saving help;",
                   "I hope in your word.",
@@ -16944,7 +16878,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 3,
+                "stanza": 2,
                 "lines": [
                   "Though parched and exhausted with waiting",
                   "I have not forgotten your commands.",
@@ -16955,7 +16889,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 4,
+                "stanza": 3,
                 "lines": [
                   "For me the proud have dug pitfalls,",
                   "against your law.",
@@ -16966,7 +16900,7 @@
               {
                 "type": "verse",
                 "role": "ALL",
-                "stanza": 5,
+                "stanza": 4,
                 "lines": [
                   "They almost made an end of me on earth",
                   "but I kept your precepts.",

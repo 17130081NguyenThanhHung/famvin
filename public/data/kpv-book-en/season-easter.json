@@ -342,12 +342,8 @@
                 ]
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 7,
-                "lines": [
-                  "Melody: Mainz 76.76 with Refrain"
-                ]
+                "type": "rubric",
+                "text": "Melody: Mainz 76.76 with Refrain"
               }
             ]
           },
@@ -497,12 +493,8 @@
                 ]
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 7,
-                "lines": [
-                  "Melody: Mainz 76.76 with Refrain"
-                ]
+                "type": "rubric",
+                "text": "Melody: Mainz 76.76 with Refrain"
               }
             ]
           },
@@ -652,12 +644,8 @@
                 ]
               },
               {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 7,
-                "lines": [
-                  "Melody: Mainz 76.76 with Refrain"
-                ]
+                "type": "rubric",
+                "text": "Melody: Mainz 76.76 with Refrain"
               }
             ]
           },

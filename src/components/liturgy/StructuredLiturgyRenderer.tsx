@@ -646,13 +646,25 @@ export function SingleBlockView({
       );
     }
 
-    const isChoir2 = block.role === 'CHOIR_2';
+    // Safety guard: only `type === 'antiphon'` ever renders as an AntiphonBox card,
+    // and an orphan single-line `verse` block must NEVER receive isolated CHOIR_2 gray box shading.
+    const effectiveVerseLines =
+      block.lines && block.lines.length > 0
+        ? block.lines.filter((ln) => ln.trim().length > 0)
+        : block.text
+          ? block.text
+              .split(/\r?\n/)
+              .map((ln) => ln.trim())
+              .filter(Boolean)
+          : [];
+    const isOrphanSingleLineVerse = effectiveVerseLines.length === 1;
+    const isChoir2 = block.role === 'CHOIR_2' && !isOrphanSingleLineVerse;
     const isChoirMode = readingLayout === 'CHOIR';
 
     return (
       <div
         data-liturgy-block="stanza"
-        data-choir-role={block.role || 'CHOIR_1'}
+        data-choir-role={isOrphanSingleLineVerse ? 'CHOIR_1' : block.role || 'CHOIR_1'}
         className={`my-3 rounded-lg transition-colors ${
           isChoirMode
             ? isChoir2

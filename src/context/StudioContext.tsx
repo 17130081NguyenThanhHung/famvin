@@ -328,6 +328,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const root = document.documentElement;
     root.lang = prefs.primaryLanguage;
+    root.setAttribute('data-theme', prefs.themePresetSlug);
     if (palette.isDark) {
       root.classList.add('dark');
     } else {
@@ -339,6 +340,8 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     root.style.setProperty('--v-text-primary', palette.textPrimary);
     root.style.setProperty('--v-text-muted', palette.textMuted);
     root.style.setProperty('--v-rubric', palette.rubric);
+    root.style.setProperty('--v-rubric-soft', 'color-mix(in srgb, var(--v-rubric) 80%, transparent)');
+    root.style.setProperty('--v-rubric-border', 'color-mix(in srgb, var(--v-rubric) 28%, transparent)');
     root.style.setProperty('--v-border', palette.border);
     root.style.setProperty('--v-accent', activeAccent.primary);
     root.style.setProperty('--v-accent-soft', activeAccent.softBg);
@@ -351,7 +354,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     // Update theme-color meta tag for PWA chrome
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', palette.bgPrimary);
-  }, [palette, activeAccent, fontFamily, effectiveFontSize, prefs.lineHeight, prefs.primaryLanguage]);
+  }, [palette, prefs.themePresetSlug, activeAccent, fontFamily, effectiveFontSize, prefs.lineHeight, prefs.primaryLanguage]);
 
   // Inject custom uploaded @font-face rules if Admin CMS added external font URLs
   useEffect(() => {

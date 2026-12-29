@@ -14,6 +14,7 @@ import {
   normalizePdfHourReadingSections,
   realignPdfHourSectionAntiphons,
 } from './liturgy-block-format';
+import { extractLeadingReadingSummary } from '../services/scripture-verse-formatter';
 import {
   composeAdventHourWithPsalter,
   getAdventDayKey,
@@ -592,25 +593,32 @@ export function buildOorReadingsSections(
 
   if (entry.reading1) {
     const r1Blocks: StructuredLiturgyBlock[] = [];
+    const { summary, bodyParagraphs } = extractLeadingReadingSummary(
+      entry.reading1.paragraphs ?? []
+    );
     if (entry.reading1.heading?.trim()) {
       r1Blocks.push({
         type: 'rubric',
-        label: 'HEADING',
+        label: 'READING_HEADING',
         text: entry.reading1.heading.trim(),
+      });
+    }
+    if (summary) {
+      r1Blocks.push({
+        type: 'rubric',
+        label: 'READING_SUMMARY',
+        text: summary,
       });
     }
     if (entry.reading1.source?.trim()) {
       r1Blocks.push({
         type: 'rubric',
-        label: 'NOTE',
+        label: 'READING_SOURCE',
         text: entry.reading1.source.trim(),
       });
     }
-    for (const para of entry.reading1.paragraphs ?? []) {
-      const cleaned = para?.trim();
-      if (cleaned) {
-        r1Blocks.push({ type: 'paragraph', text: cleaned });
-      }
+    for (const para of bodyParagraphs) {
+      r1Blocks.push({ type: 'paragraph', text: para });
     }
     sections.push({
       id: `${idPrefix}-reading-1`,
@@ -640,14 +648,14 @@ export function buildOorReadingsSections(
     if (entry.reading2.heading?.trim()) {
       r2Blocks.push({
         type: 'rubric',
-        label: 'HEADING',
+        label: 'READING_HEADING',
         text: entry.reading2.heading.trim(),
       });
     }
     if (entry.reading2.source?.trim()) {
       r2Blocks.push({
         type: 'rubric',
-        label: 'NOTE',
+        label: 'READING_SOURCE',
         text: entry.reading2.source.trim(),
       });
     }
@@ -7288,14 +7296,30 @@ export async function resolveEnglishKpvHourSections(params: {
 
         // First Reading
         const r1Blocks: StructuredLiturgyBlock[] = [];
-        if (entry.reading1.source?.trim()) {
-          r1Blocks.push({ type: 'rubric', text: entry.reading1.source.trim() });
-        }
+        const enR1Split = extractLeadingReadingSummary(entry.reading1.paragraphs ?? []);
         if (entry.reading1.heading?.trim()) {
-          r1Blocks.push({ type: 'rubric', label: 'HEADING', text: entry.reading1.heading.trim() });
+          r1Blocks.push({
+            type: 'rubric',
+            label: 'READING_HEADING',
+            text: entry.reading1.heading.trim(),
+          });
         }
-        for (const para of entry.reading1.paragraphs ?? []) {
-          if (para.trim()) r1Blocks.push({ type: 'paragraph', text: para.trim() });
+        if (enR1Split.summary) {
+          r1Blocks.push({
+            type: 'rubric',
+            label: 'READING_SUMMARY',
+            text: enR1Split.summary,
+          });
+        }
+        if (entry.reading1.source?.trim()) {
+          r1Blocks.push({
+            type: 'rubric',
+            label: 'READING_SOURCE',
+            text: entry.reading1.source.trim(),
+          });
+        }
+        for (const para of enR1Split.bodyParagraphs) {
+          r1Blocks.push({ type: 'paragraph', text: para });
         }
         sections.push({
           id: `en-oor-${key}-reading-1`,
@@ -7322,11 +7346,19 @@ export async function resolveEnglishKpvHourSections(params: {
 
         // Second Reading
         const r2Blocks: StructuredLiturgyBlock[] = [];
-        if (entry.reading2.source?.trim()) {
-          r2Blocks.push({ type: 'rubric', text: entry.reading2.source.trim() });
-        }
         if (entry.reading2.heading?.trim()) {
-          r2Blocks.push({ type: 'rubric', label: 'HEADING', text: entry.reading2.heading.trim() });
+          r2Blocks.push({
+            type: 'rubric',
+            label: 'READING_HEADING',
+            text: entry.reading2.heading.trim(),
+          });
+        }
+        if (entry.reading2.source?.trim()) {
+          r2Blocks.push({
+            type: 'rubric',
+            label: 'READING_SOURCE',
+            text: entry.reading2.source.trim(),
+          });
         }
         for (const para of entry.reading2.paragraphs ?? []) {
           if (para.trim()) r2Blocks.push({ type: 'paragraph', text: para.trim() });

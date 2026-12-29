@@ -94,7 +94,7 @@ function VincentianShell() {
     cloudSyncStatus,
     cloudSyncMessage,
   } = useAppData();
-  const { prefs, updatePrefs, setStudioDrawerOpen, effectiveTimezone } = useStudio();
+  const { prefs, updatePrefs, isStudioDrawerOpen, setStudioDrawerOpen, effectiveTimezone } = useStudio();
 
   const activeLangCodes = React.useMemo(
     () => cms.languages.map((l) => l.code),
@@ -354,11 +354,10 @@ function VincentianShell() {
     routeLiturgyState?.missalSaintSlug,
   ]);
 
-  // On Mobile (< 768px), open SaintProfileModal automatically when landing directly on /di-san/:saintSlug
+  // Open SaintProfileModal automatically when landing directly on /di-san/:saintSlug
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (activeRoute !== 'HERITAGE' || !heritageSaintSlug) return;
-    if (window.innerWidth >= 768) return;
     const matched = findSaintBySlug(cms.saints, heritageSaintSlug);
     if (matched) {
       setSelectedSaint(matched);
@@ -395,7 +394,7 @@ function VincentianShell() {
         setHeritageSubTab(parsed.subTab);
         setHeritageSaintSlug(parsed.saintSlug);
         setHeritageFocusNonce((n) => n + 1);
-        if (parsed.saintSlug && window.innerWidth < 768) {
+        if (parsed.saintSlug) {
           const matched = findSaintBySlug(cms.saints, parsed.saintSlug);
           setSelectedSaint(matched ?? null);
         } else {
@@ -626,9 +625,7 @@ function VincentianShell() {
   useEffect(() => {
     if (!distractionFree) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setDistractionFree(false);
-      }
+      if (e.key === 'Escape') setDistractionFree(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -790,7 +787,7 @@ function VincentianShell() {
       buildHeritagePath({ subTab: 'SAINTS', saintSlug, lang: prefs.primaryLanguage }),
       'push'
     );
-    if (typeof window !== 'undefined' && window.innerWidth < 768 && found) {
+    if (found) {
       setSelectedSaint(found);
     } else {
       setSelectedSaint(null);
@@ -1239,7 +1236,7 @@ function VincentianShell() {
       {!isDistractionFreeActive && (
         <>
           <footer
-            className="border-t pt-6 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-6"
+            className="border-t pt-6 pb-[calc(9.75rem+env(safe-area-inset-bottom))] lg:pb-8"
             style={{
               borderColor: 'var(--v-border)',
               backgroundColor: 'var(--v-bg-elevated)',
@@ -1278,54 +1275,97 @@ function VincentianShell() {
             </div>
           </footer>
 
-          {/* Thumb-Friendly Mobile & iPad Bottom Navigation Bar (< 1024px) */}
+          {/* Mobile & Tablet Floating Pill Bottom Navigation (< 1024px, synced with lg:flex Desktop Header) */}
           <nav
             aria-label={uiLabel(prefs.primaryLanguage, 'mobileNavAria')}
-            data-testid="mobile-bottom-nav"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-30 border-t backdrop-blur-md pb-safe"
+            data-testid="mobile-floating-bottom-nav"
+            className="lg:hidden fixed inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 rounded-full border backdrop-blur-md shadow-lg px-1.5 py-1.5"
             style={{
-              backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
+              backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 92%, transparent)',
               borderColor: 'var(--v-border)',
+              color: 'var(--v-text-primary)',
             }}
           >
             <div
-              className="max-w-2xl mx-auto h-14 grid"
+              className="grid items-center gap-1"
               style={{
-                gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
+                gridTemplateColumns: `repeat(${
+                  cms.moduleVisibility.vincentianPrayers ? 4 : 3
+                }, minmax(0, 1fr))`,
               }}
             >
-              {navItems.map((item) => {
-                const active = activeRoute === item.id;
+              {[
+                {
+                  id: 'LITURGY' as const,
+                  label: t('navLiturgy', prefs.primaryLanguage),
+                  icon: <BookOpen className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />,
+                },
+                {
+                  id: 'HERITAGE' as const,
+                  label: t('navHeritage', prefs.primaryLanguage),
+                  icon: <Landmark className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />,
+                },
+                ...(cms.moduleVisibility.vincentianPrayers
+                  ? [
+                      {
+                        id: 'PRAYERS' as const,
+                        label: t('navPrayers', prefs.primaryLanguage),
+                        icon: (
+                          <HeartHandshake
+                            className="w-[18px] h-[18px] shrink-0"
+                            aria-hidden="true"
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
+              ].map((item) => {
+                const active = !isStudioDrawerOpen && activeRoute === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => navigateRoute(item.id)}
                     aria-current={active ? 'page' : undefined}
-                    className="relative flex flex-col items-center justify-center gap-0.5 text-[11px] sm:text-xs font-semibold min-h-[48px] transition-colors"
+                    className="flex flex-col items-center justify-center gap-0.5 rounded-full min-h-[46px] px-1.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer"
                     style={{
-                      color: active ? 'var(--v-accent)' : 'var(--v-text-muted)',
+                      backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
+                      color: active ? 'var(--v-rubric)' : 'var(--v-text-primary)',
                     }}
                   >
-                    {active && (
-                      <span
-                        className="absolute top-0 inset-x-4 h-0.5 rounded-b-full"
-                        style={{ backgroundColor: 'var(--v-accent)' }}
-                        aria-hidden="true"
-                      />
-                    )}
                     {item.icon}
-                    <span className="truncate max-w-full px-1">{item.label}</span>
+                    <span className="truncate max-w-full leading-tight">{item.label}</span>
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                data-testid="mobile-nav-settings"
+                aria-haspopup="dialog"
+                aria-expanded={isStudioDrawerOpen}
+                onClick={() => setStudioDrawerOpen(true)}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-full min-h-[46px] px-1.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: isStudioDrawerOpen ? 'var(--v-accent-soft)' : 'transparent',
+                  color: isStudioDrawerOpen ? 'var(--v-rubric)' : 'var(--v-text-primary)',
+                }}
+              >
+                <SlidersHorizontal className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+                <span className="truncate max-w-full leading-tight">
+                  {uiLabel(prefs.primaryLanguage, 'navSettings')}
+                </span>
+              </button>
             </div>
           </nav>
         </>
       )}
 
       {/* Global Drawers & Modals */}
-      <ThemeStudioDrawer />
+      <ThemeStudioDrawer
+        onOpenAdmin={triggerDiscreetAdminEntry}
+        onOpenCredits={() => setCreditsModalOpen(true)}
+      />
       <BranchSelectorModal />
       <DailyNotificationModal />
       <TimezoneSelectorModal />

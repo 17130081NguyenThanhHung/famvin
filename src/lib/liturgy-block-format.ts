@@ -3948,10 +3948,10 @@ export function realignHourSectionItemAntiphons(
 // ---------------------------------------------------------------------------
 
 const SCRIPTURE_READING_TITLE_RE =
-  /^(?:Lời\s+Chúa|Bài\s+[Đđ]ọc(?:\s+(?:ngắn|I{1,2}|[12]))?|Short\s+Reading|First\s+Reading|Second\s+Reading|Scripture\s+Reading|Reading(?:\s+(?:I{1,2}|[12]))?|Parole\s+de\s+Dieu|Lecture(?:\s+(?:I{1,2}|[12]))?|Lectura(?:\s+(?:breve|I{1,2}|[12]))?|Lettura(?:\s+(?:breve|I{1,2}|[12]))?)(?:\s*[:(\-–—·•\s]|$)/i;
+  /^(?:Lời\s+Chúa|Bài\s+[Đđ]ọc(?:\s+(?:ngắn|I{1,2}|[12]))?|Tin\s+Mừng|Short\s+Reading|First\s+Reading|Second\s+Reading|Scripture\s+Reading|Reading(?:\s+(?:I{1,2}|[12]))?|Gospel|Parole\s+de\s+Dieu|Première\s+Lecture|Seconde\s+Lecture|Deuxième\s+Lecture|Lecture(?:\s+(?:I{1,2}|[12]))?|Évangile|Primera\s+Lectura|Segunda\s+Lectura|Lectura(?:\s+(?:breve|I{1,2}|[12]))?|Evangelio|Prima\s+Lettura|Seconda\s+Lettura|Lettura(?:\s+(?:breve|I{1,2}|[12]))?|Vangelo)(?:\s*[:(\-–—·•\s]|$)/i;
 
 const SECOND_READING_TITLE_RE =
-  /^(?:Bài\s+[Đđ]ọc\s+(?:II|2)|Second\s+Reading|Reading\s+(?:II|2)|Lecture\s+(?:II|2)|Lectura\s+(?:II|2)|Lettura\s+(?:II|2))/i;
+  /^(?:Bài\s+[Đđ]ọc\s+(?:II|2)|Second\s+Reading|Reading\s+(?:II|2)|Seconde\s+Lecture|Deuxième\s+Lecture|Lecture\s+(?:II|2)|Segunda\s+Lectura|Lectura\s+(?:II|2)|Seconda\s+Lettura|Lettura\s+(?:II|2))/i;
 
 /**
  * Biblical books that legitimately take a numeric prefix (1/2/3) in Vietnamese & international abbreviations / full English names.

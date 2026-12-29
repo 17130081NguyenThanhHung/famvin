@@ -8,6 +8,8 @@
   --v-text-primary: #1f1d1a;
   --v-text-muted: #57534E;
   --v-rubric: #8b1e24;
+  --v-rubric-soft: color-mix(in srgb, var(--v-rubric) 80%, transparent);
+  --v-rubric-border: color-mix(in srgb, var(--v-rubric) 28%, transparent);
   --v-border: #E5DDD0;
   --v-accent: #15803D;
   --v-accent-soft: rgba(21, 128, 61, 0.1);
@@ -18,6 +20,58 @@
   --prayer-font-size: 18px;
   --v-reader-size: calc(var(--prayer-font-size) - 1px);
   --v-reader-lh: 1.75;
+}
+
+:root[data-theme="pure-light"],
+.theme-pure-light {
+  --v-bg-primary: #FFFFFF;
+  --v-bg-secondary: #F6F6F4;
+  --v-bg-elevated: #FFFFFF;
+  --v-text-primary: #1f1d1a;
+  --v-text-muted: #57534E;
+  --v-rubric: #8b1e24;
+  --v-rubric-soft: color-mix(in srgb, var(--v-rubric) 80%, transparent);
+  --v-rubric-border: color-mix(in srgb, var(--v-rubric) 28%, transparent);
+  --v-border: #E7E5E4;
+}
+
+:root[data-theme="warm-sepia"],
+.theme-warm-sepia {
+  --v-bg-primary: #FBF9F5;
+  --v-bg-secondary: #F2ECE1;
+  --v-bg-elevated: #FFFDF9;
+  --v-text-primary: #1f1d1a;
+  --v-text-muted: #57534E;
+  --v-rubric: #8b1e24;
+  --v-rubric-soft: color-mix(in srgb, var(--v-rubric) 80%, transparent);
+  --v-rubric-border: color-mix(in srgb, var(--v-rubric) 28%, transparent);
+  --v-border: #E5DDD0;
+}
+
+:root[data-theme="soft-dark"],
+.theme-soft-dark {
+  --v-bg-primary: #171615;
+  --v-bg-secondary: #211F1D;
+  --v-bg-elevated: #262421;
+  --v-text-primary: #F3EFEA;
+  --v-text-muted: #B2AAA0;
+  --v-rubric: #F27D7D;
+  --v-rubric-soft: color-mix(in srgb, var(--v-rubric) 80%, transparent);
+  --v-rubric-border: color-mix(in srgb, var(--v-rubric) 28%, transparent);
+  --v-border: #34312D;
+}
+
+:root[data-theme="oled-black"],
+.theme-oled-black {
+  --v-bg-primary: #000000;
+  --v-bg-secondary: #0E0D0C;
+  --v-bg-elevated: #141312;
+  --v-text-primary: #F5F2EE;
+  --v-text-muted: #A8A29E;
+  --v-rubric: #F87171;
+  --v-rubric-soft: color-mix(in srgb, var(--v-rubric) 80%, transparent);
+  --v-rubric-border: color-mix(in srgb, var(--v-rubric) 28%, transparent);
+  --v-border: #262422;
 }
 
 @media (min-width: 640px) {

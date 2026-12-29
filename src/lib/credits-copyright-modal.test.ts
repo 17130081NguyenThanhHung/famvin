@@ -51,9 +51,9 @@ describe('Footer & CreditsCopyrightModal', () => {
     );
   });
 
-  it('wires the subtle footer button in App.tsx while preserving pb-24 lg:pb-6 safe padding', () => {
+  it('wires the subtle footer button in App.tsx while preserving safe bottom padding above mobile floating nav & Aa bar', () => {
     const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
-    assert.match(appSrc, /<footer[\s\S]*?pb-24 lg:pb-6/);
+    assert.match(appSrc, /<footer[\s\S]*?pb-\[calc\(9\.75rem\+env\(safe-area-inset-bottom\)\)\] lg:pb-8/);
     assert.ok(appSrc.includes('data-testid="footer-credits-copyright-btn"'));
     assert.ok(appSrc.includes("t('footerCreditsLink', prefs.primaryLanguage)"));
     assert.ok(appSrc.includes('<CreditsCopyrightModal'));

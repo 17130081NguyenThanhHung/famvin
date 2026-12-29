@@ -15,11 +15,8 @@ import {
   Bookmark,
   BookMarked,
   BookOpen,
-  Calendar,
   CheckCircle2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Globe2,
   Loader2,
@@ -93,6 +90,7 @@ import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
 import { SaintShortBioCard } from './SaintShortBioCard';
 import { formatMassReadingSectionLabel } from '../../services/mass-reading-labels';
+import { getLocalizedReadingLabel } from '../../services/scripture-verse-formatter';
 import {
   isSaintCelebrationForBioCard,
   resolveRomanSaintBiography,
@@ -126,6 +124,8 @@ import {
 } from './MorningEveningFixedRites';
 import { InDayOptionTabs } from './InDayOptionTabs';
 import { KpvBookBrowserModal } from './KpvBookBrowserModal';
+import { LiturgicalDayHeroCard } from './LiturgicalDayHeroCard';
+import { QuickDatePickerModal } from './QuickDatePickerModal';
 import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
 import {
   applyFirstHourOfDayToHourItems,
@@ -156,7 +156,6 @@ import { applySeasonalRubricsToHourItems } from '../../lib/seasonal-canticle-rub
 import {
   getHourLabel,
   getIntlLocale,
-  getLiturgicalColorLabel,
   localizeCitation,
   pickLocalized,
   uiLabel,
@@ -251,15 +250,6 @@ const LENT_ACCLAMATION_BY_LANG: Record<string, string> = {
   it: 'Lode e onore a te, Signore Gesù, Re di eterna gloria!',
 };
 
-const HERO_VESTMENT_SWATCH: Record<string, { bg: string; border: string }> = {
-  WHITE: { bg: '#FFFDF7', border: '#B48222' },
-  RED: { bg: '#B91C1C', border: '#991B1B' },
-  VIOLET: { bg: '#6D28D9', border: '#5B21B6' },
-  GREEN: { bg: '#15803D', border: '#166534' },
-  ROSE: { bg: '#DB2777', border: '#9D174D' },
-  BLACK: { bg: '#1F2937', border: '#4B5563' },
-};
-
 export function LiturgyWorkspace({
   simulation,
   onResetSimulation,
@@ -329,6 +319,7 @@ export function LiturgyWorkspace({
   const [selectedOptionId, setSelectedOptionId] = useState<string | null>(null);
   const [massReadingMode, setMassReadingMode] = useState<'PROPER' | 'SEASONAL'>('PROPER');
   const [kpvBookOpen, setKpvBookOpen] = useState(false);
+  const [quickDatePickerOpen, setQuickDatePickerOpen] = useState(false);
   const [selectedMissalSaintSlug, setSelectedMissalSaintSlug] = useState<string | null>(
     () => routeLiturgyState?.missalSaintSlug ?? null
   );
@@ -1917,6 +1908,11 @@ export function LiturgyWorkspace({
     }
   }, [resolvedDay.localDateISO, lang]);
 
+  const todayISO = useMemo(
+    () => getLocalClockSnapshot(nowInstant, effectiveTimezone).localDateISO,
+    [nowInstant, effectiveTimezone]
+  );
+
   const syncingData = userSyncStatus === 'syncing';
 
   const handleManualDataSync = async () => {
@@ -2055,392 +2051,265 @@ export function LiturgyWorkspace({
         </div>
       )}
 
-      {/* Editorial Sanctuary Hero Banner (hidden in Distraction-Free Mode) */}
+      {/* Dynamic Liturgical Day Hero Card + Operational Utility Toolbar (hidden in Distraction-Free Mode) */}
       {!distractionFree && (
-      <section
-        className="relative overflow-hidden rounded-2xl border"
-        style={{
-          borderColor: 'var(--v-border)',
-          backgroundColor: 'var(--v-bg-elevated)',
-        }}
-      >
-        <div className="grid grid-cols-1 lg:grid-cols-12">
-          <div className="lg:col-span-7 p-4 sm:p-6 lg:p-8 flex flex-col justify-between gap-4 sm:gap-6">
-            <div className="space-y-2.5 sm:space-y-3">
-              {/* Unboxed clean liturgical metadata line (Zero-Pill discipline) */}
-              <div
-                data-testid="liturgical-hero-meta"
-                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium uppercase tracking-wider"
-                style={{ color: 'var(--v-text-muted)' }}
-              >
-                <span style={{ color: 'var(--v-accent)' }}>{displayedCelebration.rankLabel}</span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-block w-2.5 h-2.5 rounded-full border shrink-0"
-                    style={{
-                      backgroundColor:
-                        (HERO_VESTMENT_SWATCH[displayedCelebration.color] ?? HERO_VESTMENT_SWATCH.GREEN).bg,
-                      borderColor:
-                        (HERO_VESTMENT_SWATCH[displayedCelebration.color] ?? HERO_VESTMENT_SWATCH.GREEN).border,
-                    }}
-                  />
-                  <span>
-                    {getLiturgicalColorLabel(displayedCelebration.color, lang)}
-                    {displayedCelebration.color === 'ROSE' && (
-                      <span
-                        data-testid="rose-optional-violet-note"
-                        className="normal-case font-normal opacity-85 ml-1"
-                      >
-                        (
-                        {resolvedDay.vestmentColorOptionalNote ??
-                          (lang === 'vi'
-                            ? 'tùy chọn màu Tím'
-                            : lang === 'fr'
-                              ? 'violet facultatif'
-                              : lang === 'es'
-                                ? 'morado opcional'
-                                : lang === 'it'
-                                  ? 'viola facoltativo'
-                                  : 'Violet optional')}
-                        )
-                      </span>
-                    )}
-                  </span>
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {t('psalterWeek', lang)} {effectivePsalterWeek}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span data-testid="liturgical-cycle-label">
-                  {uiLabel(lang, 'liturgicalCycleShort', {
-                    sunday: resolvedDay.sundayCycle,
-                    weekday: resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II',
-                  })}
-                </span>
-                {resolvedDay.vietnameseLunarDate?.isTraditionalDay &&
-                  (lang === 'vi' || activeOption?.optionType === 'VIETNAM_TRADITIONAL') && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span
-                        data-testid="vietnamese-lunar-date-label"
-                        style={{ color: 'var(--v-rubric)' }}
-                      >
-                        {resolvedDay.vietnameseLunarDate.labelVi}
-                      </span>
-                    </>
-                  )}
-              </div>
+        <div className="space-y-3">
+          <LiturgicalDayHeroCard
+            localDateISO={resolvedDay.localDateISO}
+            todayISO={todayISO}
+            lang={lang}
+            color={displayedCelebration.color}
+            rankLabel={displayedCelebration.rankLabel}
+            title={displayedCelebration.title}
+            subtitle={displayedCelebration.subtitle}
+            slug={displayedCelebration.slug}
+            psalterWeekLabel={`${t('psalterWeek', lang)} ${effectivePsalterWeek}`}
+            liturgicalCycleShortLabel={uiLabel(lang, 'liturgicalCycleShort', {
+              sunday: resolvedDay.sundayCycle,
+              weekday: resolvedDay.weekdayCycle === 'ODD' ? 'I' : 'II',
+            })}
+            sundayCycleBannerLabel={`${t('sundayCycle', prefs.primaryLanguage)} ${resolvedDay.sundayCycle} · ${t('weekdayCycle', prefs.primaryLanguage)} ${
+              resolvedDay.weekdayCycle === 'ODD'
+                ? t('cycleOdd', prefs.primaryLanguage)
+                : t('cycleEven', prefs.primaryLanguage)
+            }`}
+            seasonalContextTitle={resolvedDay.seasonalContextTitle}
+            calendarSourceLabel={resolvedDay.calendarSourceLabel}
+            seasonTransitionNote={
+              resolvedDay.seasonTransitionNote &&
+              (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id)
+                ? resolvedDay.seasonTransitionNote
+                : null
+            }
+            transferredFromNotice={
+              resolvedDay.transferredFromISO &&
+              (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id)
+                ? uiLabel(lang, 'transferredSolemnityNotice', {
+                    from:
+                      lang === 'vi'
+                        ? `${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)}`
+                        : resolvedDay.transferredFromISO,
+                    to:
+                      lang === 'vi'
+                        ? `${resolvedDay.localDateISO.slice(8, 10)}/${resolvedDay.localDateISO.slice(5, 7)}`
+                        : resolvedDay.localDateISO,
+                  })
+                : null
+            }
+            firstVespersNote={
+              isViewingFirstVespers || (resolvedDay.isFirstVespersActive && !isViewingTodayOwnHourOnEve)
+                ? t('firstVespersNote', prefs.primaryLanguage)
+                : null
+            }
+            roseOptionalVioletNote={
+              displayedCelebration.color === 'ROSE'
+                ? resolvedDay.vestmentColorOptionalNote ??
+                  (lang === 'vi'
+                    ? 'tùy chọn màu Tím'
+                    : lang === 'fr'
+                      ? 'violet facultatif'
+                      : lang === 'es'
+                        ? 'morado opcional'
+                        : lang === 'it'
+                          ? 'viola facoltativo'
+                          : 'Violet optional')
+                : null
+            }
+            vietnameseTraditionalLunarLabel={
+              lang === 'vi' && resolvedDay.vietnameseLunarDate?.isTraditionalDay
+                ? resolvedDay.vietnameseLunarDate.labelVi
+                : null
+            }
+            canChangeDate={Boolean(onJumpToDateISO)}
+            onPrevDay={() => {
+              const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
+              const prev = new Date(Date.UTC(y, m - 1, d - 1));
+              handleExplicitDateChange(prev.toISOString().slice(0, 10));
+            }}
+            onNextDay={() => {
+              const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
+              const next = new Date(Date.UTC(y, m - 1, d + 1));
+              handleExplicitDateChange(next.toISOString().slice(0, 10));
+            }}
+            onJumpToToday={handleJumpToTodayLive}
+            onOpenDatePicker={() => {
+              if (onJumpToDateISO) {
+                setQuickDatePickerOpen(true);
+              }
+            }}
+            activeHeroImageUrl={activeHeroImageUrl}
+            showHeroOverlay={heroBranding.showHeroOverlay}
+            formattedHeroQuote={formattedHeroQuote}
+            onHeroImageError={() => {
+              if (activeHeroImageUrl !== DEFAULT_HERO_IMAGE_URL) {
+                setHeroImageFailed(true);
+              }
+            }}
+          />
 
-              <h1 className="text-2xl sm:text-3xl lg:text-4xl font-semibold tracking-tight leading-tight">
-                {displayedCelebration.title}
-              </h1>
-
-              {displayedCelebration.subtitle && (
-                <p className="text-sm sm:text-base leading-relaxed" style={{ color: 'var(--v-text-muted)' }}>
-                  {displayedCelebration.subtitle}
-                </p>
-              )}
-
-              {(resolvedDay.seasonalContextTitle || resolvedDay.calendarSourceLabel) &&
-                displayedCelebration.slug !== 'seasonal-default' && (
-                  <p
-                    className="text-xs sm:text-sm flex flex-wrap items-center gap-x-2 gap-y-0.5"
-                    style={{ color: 'var(--v-text-muted)' }}
-                  >
-                    {resolvedDay.seasonalContextTitle && (
-                      <span>{resolvedDay.seasonalContextTitle}</span>
-                    )}
-                    {resolvedDay.seasonalContextTitle && resolvedDay.calendarSourceLabel && (
-                      <span aria-hidden="true">·</span>
-                    )}
-                    {resolvedDay.calendarSourceLabel && (
-                      <span className="italic">{resolvedDay.calendarSourceLabel}</span>
-                    )}
-                  </p>
-                )}
-
-              {resolvedDay.seasonTransitionNote &&
-                (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id) && (
-                  <p
-                    data-testid="season-transition-note"
-                    className="text-xs italic"
-                    style={{ color: 'var(--v-rubric)' }}
-                  >
-                    {resolvedDay.seasonTransitionNote}
-                  </p>
-                )}
-
-              {resolvedDay.transferredFromISO &&
-                (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id) && (
-                  <p
-                    data-testid="transferred-solemnity-notice"
-                    className="text-xs italic"
-                    style={{ color: 'var(--v-rubric)' }}
-                  >
-                    {uiLabel(lang, 'transferredSolemnityNotice', {
-                      from:
-                        lang === 'vi'
-                          ? `${resolvedDay.transferredFromISO.slice(8, 10)}/${resolvedDay.transferredFromISO.slice(5, 7)}`
-                          : resolvedDay.transferredFromISO,
-                      to:
-                        lang === 'vi'
-                          ? `${resolvedDay.localDateISO.slice(8, 10)}/${resolvedDay.localDateISO.slice(5, 7)}`
-                          : resolvedDay.localDateISO,
-                    })}
-                  </p>
-                )}
-
-              {resolvedDay.transferredOutCelebrations &&
-                resolvedDay.transferredOutCelebrations.length > 0 &&
-                (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id) && (
-                  <div
-                    data-testid="transferred-out-notice"
-                    className="rounded-xl border px-3.5 py-2 text-xs space-y-1"
-                    style={{
-                      borderColor: 'var(--v-border)',
-                      backgroundColor: 'var(--v-bg-secondary)',
-                      color: 'var(--v-text-primary)',
-                    }}
-                  >
-                    {resolvedDay.transferredOutCelebrations.map((item) => (
-                      <p key={item.id}>
-                        <span className="font-semibold" style={{ color: 'var(--v-rubric)' }}>
-                          {item.title}:
-                        </span>{' '}
-                        <span style={{ color: 'var(--v-text-muted)' }}>{item.reason}</span>
-                      </p>
-                    ))}
-                  </div>
-                )}
-
-              {resolvedDay.coincidingCommemorations &&
-                resolvedDay.coincidingCommemorations.length > 0 &&
-                resolvedDay.availableOptions.length <= 1 &&
-                !activeOption && (
-                  <div
-                    data-testid="coinciding-commemorations-notice"
-                    className="rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5"
-                    style={{
-                      borderColor: 'var(--v-border)',
-                      backgroundColor: 'var(--v-bg-secondary)',
-                      color: 'var(--v-text-primary)',
-                    }}
-                  >
-                    <p className="font-semibold" style={{ color: 'var(--v-rubric)' }}>
-                      {uiLabel(lang, 'coincidingNoteHeading')}
+          {/* Operational Utility Ribbon right below Hero Card */}
+          <div
+            data-testid="liturgy-utility-toolbar"
+            className="rounded-2xl border px-4 py-3.5 space-y-3"
+            style={{
+              borderColor: 'var(--v-border)',
+              backgroundColor: 'var(--v-bg-elevated)',
+            }}
+          >
+            {/* Transferred-out & coinciding commemoration notices (if any) */}
+            {resolvedDay.transferredOutCelebrations &&
+              resolvedDay.transferredOutCelebrations.length > 0 &&
+              (!activeOption || activeOption.celebrationId === resolvedDay.primaryCelebration.id) && (
+                <div
+                  data-testid="transferred-out-notice"
+                  className="rounded-xl border px-3.5 py-2 text-xs space-y-1"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
+                  }}
+                >
+                  {resolvedDay.transferredOutCelebrations.map((item) => (
+                    <p key={item.id}>
+                      <span className="font-semibold" style={{ color: 'var(--v-rubric)' }}>
+                        {item.title}:
+                      </span>{' '}
+                      <span style={{ color: 'var(--v-text-muted)' }}>{item.reason}</span>
                     </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {resolvedDay.coincidingCommemorations.map((comm) => (
-                        <div key={comm.optionId} className="flex flex-wrap items-center gap-2">
-                          <span>
-                            {comm.title}{' '}
-                            <span style={{ color: 'var(--v-text-muted)' }}>
-                              ({uiLabel(lang, 'yieldsPerGnlyc')})
-                            </span>
-                          </span>
-                          {comm.linkedSaintIds.map((sId) => {
-                            const saint = cms.saints.find((s) => s.id === sId);
-                            if (!saint) return null;
-                            return (
-                              <button
-                                key={sId}
-                                type="button"
-                                onClick={() =>
-                                  onOpenSaintInHeritage
-                                    ? onOpenSaintInHeritage(saint.id)
-                                    : onOpenSaintProfile(saint.id)
-                                }
-                                className="inline-flex items-center gap-1 underline underline-offset-2 font-semibold hover:opacity-80"
-                                style={{ color: 'var(--v-accent)' }}
-                              >
-                                <span>
-                                  {uiLabel(lang, 'viewHeritageProfile')}
-                                </span>
-                                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
-                            );
-                          })}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-              {/* Quick biography trigger button for Vincentian Saints/Blesseds */}
-              {linkedSaints.length > 0 && (
-                <div className="pt-1 flex flex-wrap gap-2">
-                  {linkedSaints.map((saint) => (
-                    <button
-                      key={saint.id}
-                      type="button"
-                      onClick={() => onOpenSaintProfile(saint.id)}
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-sm font-medium transition-colors hover:opacity-85 min-h-[40px]"
-                      style={{
-                        borderColor: 'var(--v-accent)',
-                        backgroundColor: 'var(--v-accent-soft)',
-                        color: 'var(--v-accent)',
-                      }}
-                    >
-                      <UserRound className="w-4 h-4" aria-hidden="true" />
-                      <span>
-                        {t('viewSaintBio', lang)}:{' '}
-                        {pickLocalized(saint.translations, lang)?.fullName ?? saint.id}
-                      </span>
-                    </button>
                   ))}
                 </div>
               )}
 
-              {(isViewingFirstVespers || (resolvedDay.isFirstVespersActive && !isViewingTodayOwnHourOnEve)) && (
-                <p
-                  className="text-sm italic pt-1"
-                  style={{ color: 'var(--v-rubric)' }}
-                >
-                  {t('firstVespersNote', prefs.primaryLanguage)}
-                </p>
-              )}
-            </div>
-
-            {/* Operational Utility Ribbon inside Hero */}
-            <div
-              className="pt-4 border-t flex flex-wrap items-center justify-between gap-3"
-              style={{ borderColor: 'var(--v-border)' }}
-            >
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs sm:text-sm">
-                <div className="inline-flex items-center gap-1">
-                  {onJumpToDateISO && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
-                        const prev = new Date(Date.UTC(y, m - 1, d - 1));
-                        const nextISO = prev.toISOString().slice(0, 10);
-                        handleExplicitDateChange(nextISO);
-                      }}
-                      aria-label={uiLabel(lang, 'prevDay')}
-                      className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
-                      style={{ color: 'var(--v-text-muted)' }}
-                    >
-                      <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  )}
-                  <label
-                    className="relative inline-flex items-center gap-1.5 font-medium capitalize cursor-pointer rounded-md px-1.5 py-1 hover:opacity-85 transition-opacity"
-                    title={uiLabel(lang, 'chooseLiturgicalDate')}
-                  >
-                    <Calendar className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
-                    <span>{formattedDate}</span>
-                    {onJumpToDateISO && (
-                      <input
-                        type="date"
-                        data-testid="liturgy-date-picker"
-                        aria-label={uiLabel(lang, 'chooseLiturgicalDate')}
-                        value={resolvedDay.localDateISO}
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            handleExplicitDateChange(e.target.value);
-                          }
-                        }}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                      />
-                    )}
-                  </label>
-                  {onJumpToDateISO && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const [y, m, d] = resolvedDay.localDateISO.split('-').map(Number);
-                        const next = new Date(Date.UTC(y, m - 1, d + 1));
-                        const nextISO = next.toISOString().slice(0, 10);
-                        handleExplicitDateChange(nextISO);
-                      }}
-                      aria-label={uiLabel(lang, 'nextDay')}
-                      className="p-1.5 rounded-md hover:opacity-80 transition-opacity"
-                      style={{ color: 'var(--v-text-muted)' }}
-                    >
-                      <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="liturgy-today-btn"
-                    onClick={handleJumpToTodayLive}
-                    title={uiLabel(lang, 'todayTooltip')}
-                    className="ml-1 px-2.5 py-1 rounded-md border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors hover:opacity-85 min-h-[32px]"
-                    style={{
-                      borderColor:
-                        simulation.enabled || manualHourOverride !== null
-                          ? 'var(--v-accent)'
-                          : 'var(--v-border)',
-                      backgroundColor:
-                        simulation.enabled || manualHourOverride !== null
-                          ? 'var(--v-accent-soft)'
-                          : 'var(--v-bg-secondary)',
-                      color:
-                        simulation.enabled || manualHourOverride !== null
-                          ? 'var(--v-accent)'
-                          : 'var(--v-text-primary)',
-                    }}
-                  >
-                    {uiLabel(lang, 'todayLabel')}
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  data-testid="timezone-selector-btn"
-                  aria-haspopup="dialog"
-                  aria-label={uiLabel(lang, 'tzSelectAria')}
-                  title={uiLabel(lang, 'tzButtonTooltip')}
-                  onClick={() => setTimezoneModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs sm:text-sm tabular-nums transition-colors hover:opacity-85 min-h-[34px] cursor-pointer"
+            {resolvedDay.coincidingCommemorations &&
+              resolvedDay.coincidingCommemorations.length > 0 &&
+              resolvedDay.availableOptions.length <= 1 &&
+              !activeOption && (
+                <div
+                  data-testid="coinciding-commemorations-notice"
+                  className="rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm space-y-1.5"
                   style={{
-                    borderColor:
-                      !simulation.enabled && !isAutoTimezone
-                        ? 'var(--v-accent)'
-                        : 'var(--v-border)',
-                    backgroundColor:
-                      !simulation.enabled && !isAutoTimezone
-                        ? 'var(--v-accent-soft)'
-                        : 'var(--v-bg-secondary)',
-                    color:
-                      !simulation.enabled && !isAutoTimezone
-                        ? 'var(--v-accent)'
-                        : 'var(--v-text-primary)',
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                    color: 'var(--v-text-primary)',
                   }}
                 >
-                  <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="font-semibold">{resolvedDay.localTimeDisplay}</span>
-                  <span style={{ color: 'var(--v-text-muted)' }}>·</span>
-                  <Globe2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate max-w-[140px] sm:max-w-[200px]">
-                    {resolvedDay.ianaTimezone}
-                  </span>
-                  {!simulation.enabled && (
-                    <span
-                      className="px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none whitespace-nowrap"
-                      style={{
-                        backgroundColor: isAutoTimezone
-                          ? 'var(--v-bg-elevated)'
-                          : 'var(--v-accent)',
-                        color: isAutoTimezone
-                          ? 'var(--v-text-muted)'
-                          : 'var(--v-accent-contrast)',
-                      }}
-                    >
-                      {isAutoTimezone
-                        ? uiLabel(lang, 'tzBadgeAuto')
-                        : uiLabel(lang, 'tzBadgeManual')}
+                  <p className="font-semibold" style={{ color: 'var(--v-rubric)' }}>
+                    {uiLabel(lang, 'coincidingNoteHeading')}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {resolvedDay.coincidingCommemorations.map((comm) => (
+                      <div key={comm.optionId} className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {comm.title}{' '}
+                          <span style={{ color: 'var(--v-text-muted)' }}>
+                            ({uiLabel(lang, 'yieldsPerGnlyc')})
+                          </span>
+                        </span>
+                        {comm.linkedSaintIds.map((sId) => {
+                          const saint = cms.saints.find((s) => s.id === sId);
+                          if (!saint) return null;
+                          return (
+                            <button
+                              key={sId}
+                              type="button"
+                              onClick={() =>
+                                onOpenSaintInHeritage
+                                  ? onOpenSaintInHeritage(saint.id)
+                                  : onOpenSaintProfile(saint.id)
+                              }
+                              className="inline-flex items-center gap-1 underline underline-offset-2 font-semibold hover:opacity-80"
+                              style={{ color: 'var(--v-accent)' }}
+                            >
+                              <span>{uiLabel(lang, 'viewHeritageProfile')}</span>
+                              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+            {/* Quick biography trigger button(s) for Vincentian Saints/Blesseds */}
+            {linkedSaints.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {linkedSaints.map((saint) => (
+                  <button
+                    key={saint.id}
+                    type="button"
+                    onClick={() => onOpenSaintProfile(saint.id)}
+                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-sm font-medium transition-colors hover:opacity-85 min-h-[40px]"
+                    style={{
+                      borderColor: 'var(--v-accent)',
+                      backgroundColor: 'var(--v-accent-soft)',
+                      color: 'var(--v-accent)',
+                    }}
+                  >
+                    <UserRound className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {t('viewSaintBio', lang)}:{' '}
+                      {pickLocalized(saint.translations, lang)?.fullName ?? saint.id}
                     </span>
-                  )}
-                  <ChevronDown
-                    className="w-3.5 h-3.5 shrink-0 opacity-75"
-                    aria-hidden="true"
-                  />
-                </button>
+                  </button>
+                ))}
               </div>
+            )}
+
+            {/* Primary Utility Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <button
+                type="button"
+                data-testid="timezone-selector-btn"
+                aria-haspopup="dialog"
+                aria-label={uiLabel(lang, 'tzSelectAria')}
+                title={uiLabel(lang, 'tzButtonTooltip')}
+                onClick={() => setTimezoneModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs sm:text-sm tabular-nums transition-colors hover:opacity-85 min-h-[44px] cursor-pointer"
+                style={{
+                  borderColor:
+                    !simulation.enabled && !isAutoTimezone
+                      ? 'var(--v-accent)'
+                      : 'var(--v-border)',
+                  backgroundColor:
+                    !simulation.enabled && !isAutoTimezone
+                      ? 'var(--v-accent-soft)'
+                      : 'var(--v-bg-secondary)',
+                  color:
+                    !simulation.enabled && !isAutoTimezone
+                      ? 'var(--v-accent)'
+                      : 'var(--v-text-primary)',
+                }}
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="font-semibold">{resolvedDay.localTimeDisplay}</span>
+                <span style={{ color: 'var(--v-text-muted)' }}>·</span>
+                <Globe2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate max-w-[140px] sm:max-w-[200px]">
+                  {resolvedDay.ianaTimezone}
+                </span>
+                {!simulation.enabled && (
+                  <span
+                    className="px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none whitespace-nowrap"
+                    style={{
+                      backgroundColor: isAutoTimezone
+                        ? 'var(--v-bg-elevated)'
+                        : 'var(--v-accent)',
+                      color: isAutoTimezone
+                        ? 'var(--v-text-muted)'
+                        : 'var(--v-accent-contrast)',
+                    }}
+                  >
+                    {isAutoTimezone
+                      ? uiLabel(lang, 'tzBadgeAuto')
+                      : uiLabel(lang, 'tzBadgeManual')}
+                  </span>
+                )}
+                <ChevronDown
+                  className="w-3.5 h-3.5 shrink-0 opacity-75"
+                  aria-hidden="true"
+                />
+              </button>
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -2558,115 +2427,71 @@ export function LiturgyWorkspace({
                   <span>{uiLabel(lang, 'openKpvBook')}</span>
                 </button>
               </div>
+            </div>
 
-              {lastUserSyncResult && (
-                <div
-                  role="status"
-                  data-testid="user-sync-feedback"
-                  className="w-full rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
-                  style={{
-                    borderColor:
-                      lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error'
-                        ? 'var(--v-rubric)'
-                        : 'var(--v-accent)',
-                    backgroundColor:
-                      lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error'
-                        ? 'var(--v-bg-secondary)'
-                        : 'var(--v-accent-soft)',
-                    color: 'var(--v-text-primary)',
-                  }}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error' ? (
-                      <WifiOff
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: 'var(--v-rubric)' }}
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <CheckCircle2
-                        className="w-3.5 h-3.5 shrink-0"
-                        style={{ color: 'var(--v-accent)' }}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="leading-relaxed">
-                      {formatUserSyncMessage(lastUserSyncResult, lang)}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {(pwaUpdateReady || lastUserSyncResult.appUpdateReady) && (
-                      <button
-                        type="button"
-                        onClick={() => void applyPwaUpdate()}
-                        className="px-2.5 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-90"
-                        style={{
-                          backgroundColor: 'var(--v-accent)',
-                          color: 'var(--v-accent-contrast)',
-                        }}
-                      >
-                        {uiLabel(lang, 'syncDataApplyAppUpdate')}
-                      </button>
-                    )}
+            {lastUserSyncResult && (
+              <div
+                role="status"
+                data-testid="user-sync-feedback"
+                className="w-full rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs"
+                style={{
+                  borderColor:
+                    lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error'
+                      ? 'var(--v-rubric)'
+                      : 'var(--v-accent)',
+                  backgroundColor:
+                    lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error'
+                      ? 'var(--v-bg-secondary)'
+                      : 'var(--v-accent-soft)',
+                  color: 'var(--v-text-primary)',
+                }}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  {lastUserSyncResult.status === 'offline' || lastUserSyncResult.status === 'error' ? (
+                    <WifiOff
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: 'var(--v-rubric)' }}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CheckCircle2
+                      className="w-3.5 h-3.5 shrink-0"
+                      style={{ color: 'var(--v-accent)' }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="leading-relaxed">
+                    {formatUserSyncMessage(lastUserSyncResult, lang)}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {(pwaUpdateReady || lastUserSyncResult.appUpdateReady) && (
                     <button
                       type="button"
-                      onClick={dismissUserSyncFeedback}
-                      aria-label={uiLabel(lang, 'syncDataDismiss')}
-                      className="p-1 rounded-md hover:opacity-75"
-                      style={{ color: 'var(--v-text-muted)' }}
+                      onClick={() => void applyPwaUpdate()}
+                      className="px-2.5 py-1 rounded-md text-xs font-semibold transition-opacity hover:opacity-90"
+                      style={{
+                        backgroundColor: 'var(--v-accent)',
+                        color: 'var(--v-accent-contrast)',
+                      }}
                     >
-                      <X className="w-3.5 h-3.5" />
+                      {uiLabel(lang, 'syncDataApplyAppUpdate')}
                     </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div
-            data-testid="homepage-hero-banner"
-            className="order-first lg:order-last lg:col-span-5 relative h-36 sm:h-48 lg:h-auto lg:min-h-full bg-stone-900"
-          >
-            <img
-              src={activeHeroImageUrl}
-              alt={uiLabel(lang, 'heroImageAlt')}
-              referrerPolicy="no-referrer"
-              onError={() => {
-                if (activeHeroImageUrl !== DEFAULT_HERO_IMAGE_URL) {
-                  setHeroImageFailed(true);
-                }
-              }}
-              className="w-full h-full object-cover"
-            />
-            <div
-              data-testid="homepage-hero-overlay"
-              className={`absolute inset-0 ${
-                heroBranding.showHeroOverlay
-                  ? 'bg-gradient-to-t from-black/70 via-black/20 to-transparent'
-                  : ''
-              } flex items-end p-4 sm:p-5`}
-            >
-              <div className="text-white space-y-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]">
-                <p className="text-[11px] sm:text-xs uppercase tracking-widest opacity-85">
-                  {t('sundayCycle', prefs.primaryLanguage)} {resolvedDay.sundayCycle} ·{' '}
-                  {t('weekdayCycle', prefs.primaryLanguage)}{' '}
-                  {resolvedDay.weekdayCycle === 'ODD'
-                    ? t('cycleOdd', prefs.primaryLanguage)
-                    : t('cycleEven', prefs.primaryLanguage)}
-                </p>
-                {formattedHeroQuote && (
-                  <p
-                    data-testid="homepage-hero-quote"
-                    className="font-editorial text-base sm:text-lg italic opacity-95"
+                  )}
+                  <button
+                    type="button"
+                    onClick={dismissUserSyncFeedback}
+                    aria-label={uiLabel(lang, 'syncDataDismiss')}
+                    className="p-1 rounded-md hover:opacity-75"
+                    style={{ color: 'var(--v-text-muted)' }}
                   >
-                    {formattedHeroQuote}
-                  </p>
-                )}
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
-      </section>
       )}
 
       {/* In-day Option Tabs (1-tap switch synced across all 7 Hours, Daily Mass Readings & Vincentian Missal) */}
@@ -3224,7 +3049,7 @@ export function LiturgyWorkspace({
                       className="h-12 w-full rounded-lg border-l-[3px]"
                       style={{
                         backgroundColor: 'var(--v-bg-secondary)',
-                        borderLeftColor: 'var(--v-border)',
+                        borderLeftColor: 'var(--v-rubric-border)',
                       }}
                     />
                     <div className="space-y-2 pt-1">
@@ -3466,15 +3291,31 @@ export function LiturgyWorkspace({
                               </h3>
                               <p
                                 className="font-reader-note italic font-medium mt-0.5 pl-6"
-                                style={{ color: 'var(--v-rubric)' }}
+                                style={{ color: 'var(--v-rubric-soft)' }}
                                 data-testid="magnificat-section-citation"
                               >
                                 {localizeCitation(section.citation || 'Lc 1,46-55', lang)}
                               </p>
                             </div>
+                          ) : isReadingSection ? (
+                            <h3
+                              className="font-reader-subheading inline-flex items-center gap-1.5 shrink-0"
+                              style={{ color: 'var(--v-rubric)' }}
+                            >
+                              <BookOpen
+                                className="w-4 h-4 shrink-0 text-[var(--v-rubric)]"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {getLocalizedReadingLabel(
+                                  section.titleByLang?.vi ?? sectionTitle,
+                                  lang
+                                )}
+                              </span>
+                            </h3>
                           ) : (
                             <h3
-                              className={`font-reader-subheading${isReadingSection ? ' shrink-0' : ''}`}
+                              className="font-reader-subheading"
                               style={{ color: 'var(--v-rubric)' }}
                             >
                               {sectionTitle}
@@ -3525,14 +3366,14 @@ export function LiturgyWorkspace({
                                 data-testid={isReadingSection ? 'reading-citation' : undefined}
                                 className={
                                   isReadingSection
-                                    ? 'font-reader-note italic font-medium text-right truncate'
+                                    ? 'font-reader-note italic font-medium text-right truncate text-[var(--v-rubric-soft)]'
                                     : 'font-reader-note font-medium'
                                 }
-                                style={{
-                                  color: isReadingSection
-                                    ? 'var(--v-rubric)'
-                                    : 'var(--v-text-muted)',
-                                }}
+                                style={
+                                  isReadingSection
+                                    ? undefined
+                                    : { color: 'var(--v-text-muted)' }
+                                }
                                 title={localizeCitation(section.citation, lang)}
                               >
                                 {localizeCitation(section.citation, lang)}
@@ -3641,6 +3482,9 @@ export function LiturgyWorkspace({
                             : undefined) ??
                           flatSectionMeta
                         : undefined;
+                      const isHourReadingSection = isScriptureReadingTitle(
+                        section.titleByLang?.vi ?? sectionTitle
+                      );
                       return (
                         <StructuredLiturgyRenderer
                           primaryBlocks={pBlocks}
@@ -3649,6 +3493,7 @@ export function LiturgyWorkspace({
                           secondaryLangLabel={secondaryLangLabel}
                           sectionTitle={sectionTitle}
                           sectionCitation={section.citation}
+                          isReadingSection={isHourReadingSection}
                           closingAntiphon={primaryClosingAntiphon}
                           secondaryClosingAntiphon={secondaryClosingAntiphon}
                           psalmodyClosing={section.psalmodyClosing}
@@ -3839,6 +3684,39 @@ export function LiturgyWorkspace({
                 });
                 const isReadingBookmarked = bookmarkedIdSet.has(readingBookmarkId);
 
+                const isMassScriptureReading =
+                  reading.partType === 'FIRST_READING' ||
+                  reading.partType === 'SECOND_READING' ||
+                  reading.partType === 'GOSPEL';
+                const displayMassLabel = isMassScriptureReading
+                  ? getLocalizedReadingLabel(label, lang, { partType: reading.partType })
+                  : label;
+                const secondaryRubricIntro = isMassBilingualActive
+                  ? pickLocalized(reading.rubricIntroByLang, prefs.secondaryLanguage)
+                  : undefined;
+                const effectiveMassPrimaryBlocks =
+                  isMassScriptureReading && rubricIntro?.trim()
+                    ? [
+                        {
+                          type: 'rubric' as const,
+                          label: 'READING_SOURCE',
+                          text: rubricIntro.trim(),
+                        },
+                        ...pBlocks,
+                      ]
+                    : pBlocks;
+                const effectiveMassSecondaryBlocks =
+                  isMassScriptureReading && sBlocks.length > 0 && secondaryRubricIntro?.trim()
+                    ? [
+                        {
+                          type: 'rubric' as const,
+                          label: 'READING_SOURCE',
+                          text: secondaryRubricIntro.trim(),
+                        },
+                        ...sBlocks,
+                      ]
+                    : sBlocks;
+
                 return (
                   <section
                     key={reading.id}
@@ -3846,25 +3724,51 @@ export function LiturgyWorkspace({
                     className="space-y-3 pb-8 border-b last:border-b-0 last:pb-0 scroll-mt-24"
                     style={{ borderColor: 'var(--v-border)' }}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div
+                      className="flex flex-wrap items-center justify-between gap-2"
+                      data-testid={isMassScriptureReading ? 'mass-reading-section-header' : undefined}
+                    >
                       <h3
-                        className="font-reader-subheading"
+                        className={
+                          isMassScriptureReading
+                            ? 'font-reader-subheading inline-flex items-center gap-1.5'
+                            : 'font-reader-subheading'
+                        }
                         style={{ color: 'var(--v-rubric)' }}
                       >
-                        {label}
+                        {isMassScriptureReading && (
+                          <BookOpen
+                            className="w-4 h-4 shrink-0 text-[var(--v-rubric)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{displayMassLabel}</span>
                       </h3>
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {citation && (
                           <span
-                            className="font-reader-note font-semibold tracking-wide"
-                            style={{ color: 'var(--v-text-muted)' }}
+                            data-testid={
+                              isMassScriptureReading
+                                ? `mass-reading-citation-${reading.partType.toLowerCase()}`
+                                : undefined
+                            }
+                            className={
+                              isMassScriptureReading
+                                ? 'font-reader-note italic font-medium text-[var(--v-rubric-soft)]'
+                                : 'font-reader-note font-semibold tracking-wide'
+                            }
+                            style={
+                              isMassScriptureReading
+                                ? undefined
+                                : { color: 'var(--v-text-muted)' }
+                            }
                           >
                             {localizeCitation(citation, lang)}
                           </span>
                         )}
                         <PassageBookmarkButton
                           isBookmarked={isReadingBookmarked}
-                          passageTitle={label}
+                          passageTitle={displayMassLabel}
                           onToggle={() => {
                             const extraLead = [
                               psalmResponse
@@ -3885,7 +3789,7 @@ export function LiturgyWorkspace({
                               formattedDate,
                               celebrationTitle: displayedCelebration.title,
                               contextLabel: t('tabMass', lang),
-                              title: label,
+                              title: displayMassLabel,
                               citation: citation || undefined,
                               excerpt,
                               fullText,
@@ -3908,17 +3812,17 @@ export function LiturgyWorkspace({
                           }}
                           title={
                             citation
-                              ? `${label} (${localizeCitation(citation, lang)}) — ${displayedCelebration.title}`
-                              : `${label} — ${displayedCelebration.title}`
+                              ? `${displayMassLabel} (${localizeCitation(citation, lang)}) — ${displayedCelebration.title}`
+                              : `${displayMassLabel} — ${displayedCelebration.title}`
                           }
                           subtitle={`${t('brandTitle', lang)} · ${formattedDate}`}
                           excerpt={pBlocks.find((b) => b.text)?.text}
-                          ariaLabel={`${uiLabel(lang, 'shareButton')}: ${label}`}
+                          ariaLabel={`${uiLabel(lang, 'shareButton')}: ${displayMassLabel}`}
                         />
                       </div>
                     </div>
 
-                    {prefs.showRubrics && rubricIntro && (
+                    {!isMassScriptureReading && prefs.showRubrics && rubricIntro && (
                       <p className="font-reader-rubric italic" style={{ color: 'var(--v-rubric)' }}>
                         {rubricIntro}
                       </p>
@@ -3956,10 +3860,13 @@ export function LiturgyWorkspace({
                     )}
 
                     <StructuredLiturgyRenderer
-                      primaryBlocks={pBlocks}
-                      secondaryBlocks={sBlocks}
+                      primaryBlocks={effectiveMassPrimaryBlocks}
+                      secondaryBlocks={effectiveMassSecondaryBlocks}
                       primaryLangLabel={primaryLangLabel}
                       secondaryLangLabel={secondaryLangLabel}
+                      sectionTitle={displayMassLabel}
+                      sectionCitation={citation || undefined}
+                      isReadingSection={isMassScriptureReading}
                       enablePsalmodyClosure={false}
                       secondaryUnavailableNotice={massSecondaryUnavailableNotice}
                     />
@@ -4023,8 +3930,8 @@ export function LiturgyWorkspace({
                           )}
                           {part.lines && part.lines.length > 0 && (
                             <div
-                              className="font-reader leading-[var(--v-reader-lh)] space-y-1 pl-4 border-l-2"
-                              style={{ borderColor: 'var(--v-accent)' }}
+                              className="font-reader leading-[var(--v-reader-lh)] space-y-1 pl-4 border-l-2 border-[var(--v-rubric-border)]"
+                              style={{ borderLeftColor: 'var(--v-rubric-border)' }}
                             >
                               {part.lines.map((ln, lIdx) => (
                                 <p key={lIdx}>{ln}</p>
@@ -4058,8 +3965,8 @@ export function LiturgyWorkspace({
           aria-label={uiLabel(lang, 'fabQuickControls')}
           className={`lg:hidden fixed right-3.5 max-w-[calc(100vw-1.75rem)] sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:max-w-none z-30 ${
             distractionFree
-              ? 'bottom-4'
-              : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]'
+              ? 'bottom-[calc(1rem+env(safe-area-inset-bottom))]'
+              : 'bottom-[calc(5.25rem+env(safe-area-inset-bottom))]'
           } ${
             floatingBarVisible
               ? 'translate-y-0 opacity-100 pointer-events-auto transition-all duration-200'
@@ -4191,6 +4098,18 @@ export function LiturgyWorkspace({
           </div>
         </div>
       )}
+
+      <QuickDatePickerModal
+        open={quickDatePickerOpen}
+        selectedDateISO={resolvedDay.localDateISO}
+        todayISO={todayISO}
+        lang={lang}
+        onSelectDate={(iso) => {
+          handleExplicitDateChange(iso);
+        }}
+        onJumpToToday={handleJumpToTodayLive}
+        onClose={() => setQuickDatePickerOpen(false)}
+      />
 
       <KpvBookBrowserModal
         open={kpvBookOpen}

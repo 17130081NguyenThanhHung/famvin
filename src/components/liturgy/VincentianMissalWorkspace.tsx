@@ -10,13 +10,18 @@ import {
 } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
-import { getIntlLocale, getLiturgicalColorLabel, uiLabel } from '../../lib/i18n';
+import { getIntlLocale, getLiturgicalColorLabel, localizeCitation, uiLabel } from '../../lib/i18n';
 import {
   loadVincentianMissal,
   VINCENTIAN_MISSAL_PDF_URL,
   type VincentianMissalArchive,
 } from '../../lib/vincentian-missal-loader';
 import { buildLiturgyPath } from '../../services/app-router';
+import {
+  extractLeadingReadingSummary,
+  getLocalizedReadingLabel,
+  ScriptureReadingParagraphs,
+} from '../../services/scripture-verse-formatter';
 import {
   buildUnifiedVincentianMissalEntries,
   findMissalEntryBySlug,
@@ -89,9 +94,11 @@ function formatAltarDate(day: number, month: number, lang: string): string {
 function MissalPartSection({
   part,
   showRubrics,
+  lang,
 }: {
   part: UnifiedMissalPartItem;
   showRubrics: boolean;
+  lang: string;
 }) {
   if (part.partType === 'GLORIA_RUBRIC' || part.partType === 'CREDO_RUBRIC') {
     if (!showRubrics) return null;
@@ -114,41 +121,99 @@ function MissalPartSection({
     );
   }
 
+  const isScriptureReadingPart =
+    part.partType === 'FIRST_READING' ||
+    part.partType === 'SECOND_READING' ||
+    part.partType === 'GOSPEL';
+
+  const displayLabel = isScriptureReadingPart
+    ? getLocalizedReadingLabel(part.label, lang, { partType: part.partType })
+    : part.label;
+
+  const { summary: readingSummary, bodyParagraphs } =
+    isScriptureReadingPart && !part.richHtml && part.paragraphs && part.paragraphs.length > 0
+      ? extractLeadingReadingSummary(part.paragraphs)
+      : { summary: null, bodyParagraphs: part.paragraphs ?? [] };
+
   return (
     <section
       className="pt-6 border-t space-y-3"
       style={{ borderColor: 'var(--v-border)' }}
     >
-      {/* Header row: Left crimson liturgical heading, Right-aligned crimson italic Scripture citation */}
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h3
-          className="font-editorial text-lg sm:text-xl font-semibold tracking-tight"
-          style={{ color: 'var(--v-rubric)' }}
-        >
-          {part.label}
-        </h3>
+      {/* Line 1: Left crimson liturgical heading (+ BookOpen for readings), Right-aligned subtle crimson italic citation */}
+      <div
+        className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1"
+        data-testid={isScriptureReadingPart ? 'missal-reading-header' : undefined}
+      >
+        {isScriptureReadingPart ? (
+          <h3
+            className="font-reader-subheading inline-flex items-center gap-1.5"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            <BookOpen
+              className="w-4 h-4 shrink-0 text-[var(--v-rubric)]"
+              aria-hidden="true"
+            />
+            <span>{displayLabel}</span>
+          </h3>
+        ) : (
+          <h3
+            className="font-editorial text-lg sm:text-xl font-semibold tracking-tight"
+            style={{ color: 'var(--v-rubric)' }}
+          >
+            {displayLabel}
+          </h3>
+        )}
         {part.citation && (
           <span
             data-testid={`missal-citation-${part.partType.toLowerCase()}`}
-            className="text-xs sm:text-sm italic font-medium text-right ml-auto"
-            style={{ color: 'var(--v-rubric)' }}
+            className="text-xs sm:text-sm italic font-medium text-right ml-auto text-[var(--v-rubric-soft)]"
           >
-            {part.citation}
+            {localizeCitation(part.citation, lang)}
           </span>
         )}
       </div>
 
-      {part.subtitle && (
-        <p className="text-sm font-medium italic" style={{ color: 'var(--v-text-muted)' }}>
-          {part.subtitle}
+      {/* Line 2: Content heading (sentence-case rubric for readings, muted italic subtitle otherwise) */}
+      {part.subtitle &&
+        (isScriptureReadingPart ? (
+          <h4
+            data-liturgy-block="reading-heading"
+            className="font-editorial font-semibold text-[1.08em] sm:text-[1.15em] leading-snug text-[var(--v-rubric)]"
+          >
+            {part.subtitle}
+          </h4>
+        ) : (
+          <p className="text-sm font-medium italic" style={{ color: 'var(--v-text-muted)' }}>
+            {part.subtitle}
+          </p>
+        ))}
+
+      {/* Line 3 (optional): Thematic summary in muted gray italic ABOVE the source line */}
+      {readingSummary && (
+        <p
+          data-liturgy-block="reading-summary"
+          className="italic text-[var(--v-text-muted)] text-sm sm:text-[15px] leading-relaxed"
+        >
+          {readingSummary}
         </p>
       )}
 
-      {part.intro && showRubrics && (
-        <p className="text-sm italic leading-relaxed" style={{ color: 'var(--v-rubric)' }}>
-          {part.intro}
-        </p>
-      )}
+      {/* Line 4: Source / attribution line (bold non-italic for readings, italic rubric otherwise) */}
+      {part.intro &&
+        (isScriptureReadingPart ? (
+          <p
+            data-liturgy-block="reading-source"
+            className="font-reader font-semibold not-italic leading-[var(--v-reader-lh)]"
+            style={{ color: 'var(--v-text-primary)' }}
+          >
+            {part.intro}
+          </p>
+        ) : showRubrics ? (
+          <p className="text-sm italic leading-relaxed" style={{ color: 'var(--v-rubric)' }}>
+            {part.intro}
+          </p>
+        ) : null)}
 
       {part.psalmResponse && (
         <p className="font-reader leading-relaxed">
@@ -161,7 +226,10 @@ function MissalPartSection({
 
       {part.richHtml ? (
         part.partType === 'RESPONSORIAL_PSALM' ? (
-          <div className="pl-3 sm:pl-4 border-l" style={{ borderColor: 'var(--v-border)' }}>
+          <div
+            className="pl-3 sm:pl-4 border-l-2 border-[var(--v-rubric-border)]"
+            style={{ borderLeftColor: 'var(--v-rubric-border)' }}
+          >
             <SafeRichTextRenderer
               html={part.richHtml}
               hideRubrics={!showRubrics}
@@ -180,7 +248,11 @@ function MissalPartSection({
           {part.stanzas && part.stanzas.length > 0 && (
             <div className="space-y-4 font-reader leading-relaxed">
               {part.stanzas.map((stanza, sIdx) => (
-                <div key={sIdx} className="space-y-0.5 pl-3 sm:pl-4 border-l" style={{ borderColor: 'var(--v-border)' }}>
+                <div
+                  key={sIdx}
+                  className="space-y-0.5 pl-3 sm:pl-4 border-l-2 border-[var(--v-rubric-border)]"
+                  style={{ borderLeftColor: 'var(--v-rubric-border)' }}
+                >
                   {stanza.map((line, lIdx) => (
                     <p key={lIdx}>{line}</p>
                   ))}
@@ -191,8 +263,8 @@ function MissalPartSection({
 
           {part.lines && part.lines.length > 0 && (
             <div
-              className="space-y-1 font-reader leading-relaxed pl-3 sm:pl-4 border-l"
-              style={{ borderColor: 'var(--v-border)' }}
+              className="space-y-1 font-reader leading-relaxed pl-3 sm:pl-4 border-l-2 border-[var(--v-rubric-border)]"
+              style={{ borderLeftColor: 'var(--v-rubric-border)' }}
             >
               {part.lines.map((line, idx) => (
                 <p key={idx}>{line}</p>
@@ -200,21 +272,14 @@ function MissalPartSection({
             </div>
           )}
 
-          {part.paragraphs && part.paragraphs.length > 0 && (
-            <div className="space-y-3 font-reader leading-relaxed">
-              {part.paragraphs.map((para, idx) => {
-                const trimmed = para.trim();
-                const isAcclamationClose = /^(Đó là [Ll]ời Chúa\.?|Lời Chúa\.?)$/i.test(trimmed);
-                if (isAcclamationClose) {
-                  return (
-                    <p key={idx} className="italic font-medium" style={{ color: 'var(--v-rubric)' }}>
-                      {trimmed}
-                    </p>
-                  );
-                }
-                return <p key={idx}>{trimmed}</p>;
-              })}
-            </div>
+          {bodyParagraphs.length > 0 && (
+            <ScriptureReadingParagraphs
+              paragraphs={bodyParagraphs}
+              className="space-y-3"
+              paragraphClassName="font-reader m-0 leading-[var(--v-reader-lh)]"
+              enableVerseNumbers={isScriptureReadingPart}
+              highlightClosingAcclamation
+            />
           )}
         </>
       )}
@@ -743,6 +808,7 @@ export function VincentianMissalWorkspace({
                       key={part.id}
                       part={part}
                       showRubrics={showRubrics}
+                      lang={lang}
                     />
                   ))}
                 </div>

@@ -262,8 +262,8 @@ test('Structured psalmMeta works uniformly across all 5 languages, hides missing
   assert.ok(fullHtml.includes('pb-1'));
   assert.ok(fullHtml.includes('text-center'));
   assert.ok(fullHtml.includes('font-semibold'));
-  assert.ok(fullHtml.includes('text-[#8b1e1e]'));
-  assert.ok(fullHtml.includes('text-[#8b1e24]/85'));
+  assert.ok(fullHtml.includes('text-[var(--v-rubric)]'));
+  assert.ok(fullHtml.includes('text-[var(--v-rubric-soft)]'));
   assert.ok(fullHtml.includes('italic'));
   assert.ok(fullHtml.includes('text-sm'));
   assert.ok(fullHtml.includes('text-[var(--v-text-muted)]'));

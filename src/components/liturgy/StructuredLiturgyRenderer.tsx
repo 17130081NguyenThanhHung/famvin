@@ -9,11 +9,20 @@ import {
   type AntiphonRef,
   enrichPsalmCanticleClosingBlocks,
   isLiturgicalRedHeading,
+  isScriptureReadingTitle,
   normalizeDisplayBlocks,
   parsePsalmMetadataLines,
   parseRomanDivisionFromAntiphon,
 } from '../../lib/liturgy-block-format';
 import { parseSafeLiturgicalInline } from '../../services/liturgical-smart-formatter';
+import {
+  extractLeadingReadingSummary,
+  formatScriptureVerses,
+  isClosingReadingAcclamation,
+  ScriptureReadingParagraphs,
+  ScriptureVerseText,
+  type ScriptureVerseToken,
+} from '../../services/scripture-verse-formatter';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
 
 interface StructuredLiturgyRendererProps {
@@ -23,6 +32,7 @@ interface StructuredLiturgyRendererProps {
   secondaryLangLabel?: string;
   sectionTitle?: string;
   sectionCitation?: string;
+  isReadingSection?: boolean;
   closingAntiphon?: AntiphonRef | null;
   secondaryClosingAntiphon?: AntiphonRef | null;
   psalmodyClosing?: PsalmodyClosingMeta;
@@ -33,6 +43,107 @@ interface StructuredLiturgyRendererProps {
   overrideLang?: string;
   overrideShowRubrics?: boolean;
   secondaryUnavailableNotice?: string;
+}
+
+const READING_SOURCE_NOTE_RE =
+  /^(?:✠\s*)?(?:Trích\s+|Bài\s+trích\s+|Tin\s+Mừng\s+|A\s+reading\s+from\s+|From\s+|Reading\s+from\s+|Lecture\s+|De\s+la\s+|Du\s+|Lectura\s+|Del\s+|Lettura\s+|Dal(?:la|lo|l['’])?\s+)/i;
+
+function isPlainScriptureParagraphBlock(block?: StructuredLiturgyBlock): boolean {
+  return Boolean(
+    block &&
+      block.type === 'paragraph' &&
+      !block.html &&
+      !block.label &&
+      block.text &&
+      !block.text.includes('[red]')
+  );
+}
+
+/**
+ * Ensures reading sections conform to the 4-part header ordering:
+ * READING_HEADING -> optional READING_SUMMARY (above source) -> READING_SOURCE -> body paragraphs.
+ * Handles both newly tagged OOR blocks and legacy reading blocks where `NOTE` (source) preceded a
+ * leading thematic summary paragraph.
+ */
+function prepareReadingDisplayBlocks(
+  blocks: StructuredLiturgyBlock[],
+  isReadingSection: boolean
+): StructuredLiturgyBlock[] {
+  if (!isReadingSection || blocks.length === 0) return blocks;
+
+  const hasExplicitSummary = blocks.some(
+    (b) => b.type === 'rubric' && b.label === 'READING_SUMMARY'
+  );
+  const firstPlainParaIdx = blocks.findIndex((b) => isPlainScriptureParagraphBlock(b));
+
+  const out: StructuredLiturgyBlock[] = blocks.map((b, idx) => {
+    if (
+      b.type === 'rubric' &&
+      b.label === 'NOTE' &&
+      b.text &&
+      (firstPlainParaIdx === -1 || idx < firstPlainParaIdx) &&
+      READING_SOURCE_NOTE_RE.test(b.text.trim())
+    ) {
+      return { ...b, label: 'READING_SOURCE' };
+    }
+    return b;
+  });
+
+  const ensureHeadingFirst = (list: StructuredLiturgyBlock[]): StructuredLiturgyBlock[] => {
+    const headingIdx = list.findIndex(
+      (b) => b.type === 'rubric' && (b.label === 'READING_HEADING' || b.label === 'HEADING')
+    );
+    if (headingIdx > 0) {
+      const headingBlock = list[headingIdx];
+      return [headingBlock, ...list.slice(0, headingIdx), ...list.slice(headingIdx + 1)];
+    }
+    return list;
+  };
+
+  if (hasExplicitSummary || firstPlainParaIdx === -1) {
+    return ensureHeadingFirst(out);
+  }
+
+  // Gather contiguous leading plain paragraphs to check if paragraphs[0] is a thematic summary
+  const trailingParagraphs: string[] = [];
+  for (let i = firstPlainParaIdx; i < out.length; i += 1) {
+    const blk = out[i];
+    if (!isPlainScriptureParagraphBlock(blk)) break;
+    trailingParagraphs.push(blk.text!.trim());
+  }
+
+  const { summary } = extractLeadingReadingSummary(trailingParagraphs);
+  if (!summary) {
+    return ensureHeadingFirst(out);
+  }
+
+  // Remove the summary paragraph from its old position and insert it ABOVE READING_SOURCE
+  const withoutSummary = [
+    ...out.slice(0, firstPlainParaIdx),
+    ...out.slice(firstPlainParaIdx + 1),
+  ];
+  const sourceIdx = withoutSummary.findIndex(
+    (b) => b.type === 'rubric' && b.label === 'READING_SOURCE'
+  );
+  const summaryBlock: StructuredLiturgyBlock = {
+    type: 'rubric',
+    label: 'READING_SUMMARY',
+    text: summary,
+  };
+  const resultWithSummary =
+    sourceIdx >= 0
+      ? [
+          ...withoutSummary.slice(0, sourceIdx),
+          summaryBlock,
+          ...withoutSummary.slice(sourceIdx),
+        ]
+      : [
+          ...withoutSummary.slice(0, firstPlainParaIdx),
+          summaryBlock,
+          ...withoutSummary.slice(firstPlainParaIdx),
+        ];
+
+  return ensureHeadingFirst(resultWithSummary);
 }
 
 function SafeInlineText({
@@ -100,9 +211,9 @@ function SafeInlineText({
 
 /**
  * Centered Psalm / Canticle Metadata Header rendered cleanly below opening `Ant.` / `ĐC:` boxes:
- * - `psalmTitle`: centered, bold (`font-semibold`), liturgical crimson (`#8b1e1e` / `var(--v-rubric)`).
- * - `psalmSubtitle`: centered, warm muted crimson, smaller than `psalmTitle`.
- * - `psalmEpigraph`: centered, italic, muted gray, small (`text-sm`), generous bottom spacing before Stanza 1.
+ * - `psalmTitle`: centered, bold (`font-semibold`), liturgical rubric (`var(--v-rubric)`).
+ * - `psalmSubtitle`: centered, soft liturgical rubric (`var(--v-rubric-soft)`), smaller than `psalmTitle`.
+ * - `psalmEpigraph`: centered, italic, muted (`var(--v-text-muted)`), small (`text-sm`), generous bottom spacing before Stanza 1.
  * Any missing/empty field is omitted cleanly.
  */
 export function PsalmMetadataHeaderView({
@@ -123,7 +234,7 @@ export function PsalmMetadataHeaderView({
       {title && (
         <p
           data-liturgy-field="psalm-title"
-          className="m-0 text-center font-reader-subheading font-semibold text-[#8b1e1e] dark:text-[var(--v-rubric)] leading-snug"
+          className="m-0 text-center font-reader-subheading font-semibold text-[var(--v-rubric)] leading-snug"
         >
           {title}
         </p>
@@ -131,7 +242,7 @@ export function PsalmMetadataHeaderView({
       {subtitle && (
         <p
           data-liturgy-field="psalm-subtitle"
-          className="m-0 text-center font-reader text-[0.94em] font-normal text-[#8b1e24]/85 dark:text-[var(--v-rubric)]/85 leading-snug"
+          className="m-0 text-center font-reader text-[0.94em] font-normal text-[var(--v-rubric-soft)] leading-snug"
         >
           {subtitle}
         </p>
@@ -149,7 +260,7 @@ export function PsalmMetadataHeaderView({
 }
 
 /**
- * Centered bold liturgical crimson (#8b1e24) Roman numeral psalm division header
+ * Centered bold liturgical rubric (`var(--v-rubric)`) Roman numeral psalm division header
  * (`I`, `II`, `III`, etc.) displayed on its own line immediately above each division's `ĐC:` box.
  */
 function RomanDivisionHeading({
@@ -165,8 +276,8 @@ function RomanDivisionHeading({
       data-liturgy-unit-divider={withUnitDividerTop ? 'true' : undefined}
       className={
         withUnitDividerTop
-          ? 'mt-7 pt-6 border-t border-[var(--v-border)]/70 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[#8b1e24] dark:text-[var(--v-rubric)]'
-          : 'mt-5 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[#8b1e24] dark:text-[var(--v-rubric)]'
+          ? 'mt-7 pt-6 border-t border-[var(--v-border)]/70 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[var(--v-rubric)]'
+          : 'mt-5 mb-1.5 text-center font-reader-subheading font-bold tracking-widest text-[var(--v-rubric)]'
       }
     >
       {numeral}
@@ -291,6 +402,9 @@ export function SingleBlockView({
   readingLayout,
   fallbackIntercessionResponse,
   withUnitDividerTop = false,
+  isReadingSection = false,
+  isPoeticHymnSection = false,
+  precomputedVerseTokens,
 }: {
   block: StructuredLiturgyBlock;
   lang: string;
@@ -298,6 +412,9 @@ export function SingleBlockView({
   readingLayout: 'FOCUS' | 'CHOIR' | 'STUDY';
   fallbackIntercessionResponse?: string;
   withUnitDividerTop?: boolean;
+  isReadingSection?: boolean;
+  isPoeticHymnSection?: boolean;
+  precomputedVerseTokens?: ScriptureVerseToken[];
 }) {
   if (block.html) {
     if (block.type === 'antiphon') {
@@ -374,7 +491,7 @@ export function SingleBlockView({
       return (
         <p
           data-liturgy-block="no-doxology-rubric"
-          className="text-red-700 dark:text-red-400 italic font-normal text-sm my-2.5 leading-[var(--v-reader-lh)]"
+          className="text-[var(--v-rubric)] italic font-normal text-sm my-2.5 leading-[var(--v-reader-lh)]"
         >
           {block.text}
         </p>
@@ -408,7 +525,7 @@ export function SingleBlockView({
           <p className="m-0 leading-[var(--v-reader-lh)]">
             <span
               data-liturgy-tag="intercession-response-label"
-              className="font-semibold not-italic mr-2 text-[#8b1e24] dark:text-[var(--v-rubric)]"
+              className="font-semibold not-italic mr-2 text-[var(--v-rubric)]"
               style={{ color: 'var(--v-rubric)' }}
             >
               {respTag}
@@ -471,6 +588,43 @@ export function SingleBlockView({
           numeral={block.text}
           withUnitDividerTop={withUnitDividerTop}
         />
+      );
+    }
+
+    if (block.label === 'READING_HEADING' || (isReadingSection && block.label === 'HEADING')) {
+      if (!block.text) return null;
+      return (
+        <h4
+          data-liturgy-block="reading-heading"
+          className="font-editorial font-semibold text-[1.08em] sm:text-[1.15em] leading-snug text-[var(--v-rubric)] mt-1 mb-1.5"
+        >
+          {block.text}
+        </h4>
+      );
+    }
+
+    if (block.label === 'READING_SUMMARY') {
+      if (!block.text) return null;
+      return (
+        <p
+          data-liturgy-block="reading-summary"
+          className="italic text-[var(--v-text-muted)] text-sm sm:text-[15px] leading-relaxed my-1.5"
+        >
+          {block.text}
+        </p>
+      );
+    }
+
+    if (block.label === 'READING_SOURCE') {
+      if (!block.text) return null;
+      return (
+        <p
+          data-liturgy-block="reading-source"
+          className="font-reader font-semibold not-italic my-2.5 leading-[var(--v-reader-lh)]"
+          style={{ color: 'var(--v-text-primary)' }}
+        >
+          {block.text}
+        </p>
       );
     }
 
@@ -613,8 +767,8 @@ export function SingleBlockView({
           {secondParts.length > 0 && (
             <div
               data-liturgy-block="petition-part-2"
-              className="ml-2 pl-3.5 border-l-2 italic font-normal space-y-1"
-              style={{ borderColor: 'var(--v-border)', color: 'var(--v-text-primary)' }}
+              className="ml-2 pl-3.5 border-l-2 border-[var(--v-rubric-border)] italic font-normal space-y-1"
+              style={{ borderLeftColor: 'var(--v-rubric-border)', color: 'var(--v-text-primary)' }}
             >
               {secondParts.map((line, idx) => (
                 <p key={idx} className="m-0 leading-[var(--v-reader-lh)] italic font-normal">
@@ -634,7 +788,7 @@ export function SingleBlockView({
               style={{ color: 'var(--v-text-primary)' }}
             >
               <span
-                className="font-semibold not-italic mr-1.5 text-[#8b1e24] dark:text-[var(--v-rubric)]"
+                className="font-semibold not-italic mr-1.5 text-[var(--v-rubric)]"
                 style={{ color: 'var(--v-rubric)' }}
               >
                 {respTag}
@@ -660,6 +814,7 @@ export function SingleBlockView({
     const isOrphanSingleLineVerse = effectiveVerseLines.length === 1;
     const isChoir2 = block.role === 'CHOIR_2' && !isOrphanSingleLineVerse;
     const isChoirMode = readingLayout === 'CHOIR';
+    const hasRubricBorderLeft = (isChoirMode && isChoir2) || isPoeticHymnSection;
 
     return (
       <div
@@ -668,13 +823,20 @@ export function SingleBlockView({
         className={`my-3 rounded-lg transition-colors ${
           isChoirMode
             ? isChoir2
-              ? 'pl-5 sm:pl-8 pr-3 py-2.5'
-              : 'px-3 py-2.5'
-            : 'py-1'
+              ? 'pl-5 sm:pl-8 pr-3 py-2.5 border-l-2 border-[var(--v-rubric-border)]'
+              : isPoeticHymnSection
+                ? 'pl-3.5 pr-3 py-2.5 border-l-2 border-[var(--v-rubric-border)]'
+                : 'px-3 py-2.5'
+            : isPoeticHymnSection
+              ? 'pl-3.5 py-1 border-l-2 border-[var(--v-rubric-border)]'
+              : 'py-1'
         }`}
         style={
-          isChoirMode && isChoir2
-            ? { backgroundColor: 'var(--v-bg-secondary)' }
+          hasRubricBorderLeft
+            ? {
+                ...(isChoirMode && isChoir2 ? { backgroundColor: 'var(--v-bg-secondary)' } : {}),
+                borderLeftColor: 'var(--v-rubric-border)',
+              }
             : undefined
         }
       >
@@ -779,6 +941,18 @@ export function SingleBlockView({
   }
 
   // Default: paragraph
+  if (isReadingSection && !block.label && block.text && isClosingReadingAcclamation(block.text)) {
+    return (
+      <p
+        data-liturgy-block="reading-acclamation"
+        className="font-reader my-3 italic font-medium leading-[var(--v-reader-lh)]"
+        style={{ color: 'var(--v-rubric)' }}
+      >
+        {block.text.trim()}
+      </p>
+    );
+  }
+
   return (
     <p className="font-reader my-3 leading-[var(--v-reader-lh)]">
       {block.label && (
@@ -789,9 +963,37 @@ export function SingleBlockView({
           {block.label}
         </span>
       )}
-      <SafeInlineText text={block.text} showRubrics={showRubrics} />
+      {precomputedVerseTokens ? (
+        <ScriptureVerseText tokens={precomputedVerseTokens} />
+      ) : (
+        <SafeInlineText text={block.text} showRubrics={showRubrics} />
+      )}
     </p>
   );
+}
+
+function buildPrecomputedVerseTokenMap(
+  blocks: StructuredLiturgyBlock[],
+  isReadingSection: boolean
+): Map<number, ScriptureVerseToken[]> {
+  const map = new Map<number, ScriptureVerseToken[]>();
+  if (!isReadingSection || blocks.length === 0) return map;
+  const indices: number[] = [];
+  const texts: string[] = [];
+  blocks.forEach((b, idx) => {
+    if (isPlainScriptureParagraphBlock(b)) {
+      indices.push(idx);
+      texts.push(b.text!.trim());
+    }
+  });
+  if (texts.length === 0) return map;
+  const tokenized = formatScriptureVerses(texts);
+  indices.forEach((blockIdx, listIdx) => {
+    if (tokenized[listIdx]) {
+      map.set(blockIdx, tokenized[listIdx]);
+    }
+  });
+  return map;
 }
 
 export function StructuredLiturgyRenderer({
@@ -801,6 +1003,7 @@ export function StructuredLiturgyRenderer({
   secondaryLangLabel,
   sectionTitle,
   sectionCitation,
+  isReadingSection,
   closingAntiphon,
   secondaryClosingAntiphon,
   psalmodyClosing,
@@ -816,18 +1019,26 @@ export function StructuredLiturgyRenderer({
   const effectiveLang = overrideLang ?? prefs.primaryLanguage;
   const effectiveShowRubrics = overrideShowRubrics ?? prefs.showRubrics;
 
+  const effectiveIsReadingSection =
+    isReadingSection ?? isScriptureReadingTitle(sectionTitle);
+  const isPoeticHymnSection = Boolean(
+    sectionTitle &&
+      /te\s*deum|thánh\s*thi|hymn|hymne|himno|inno/i.test(sectionTitle)
+  );
+
   const normalizedPrimary = useMemo(() => {
     const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle, {
       sundayCycle,
       psalmMeta,
     });
-    if (!enablePsalmodyClosure) return normalized;
+    const prepared = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
+    if (!enablePsalmodyClosure) return prepared;
     const explicitClosing =
       psalmodyClosing?.explicitClosingAntiphonByLang?.[effectiveLang] ??
       psalmodyClosing?.explicitClosingAntiphonByLang?.vi ??
       psalmodyClosing?.explicitClosingAntiphonByLang?.en ??
       null;
-    return enrichPsalmCanticleClosingBlocks(normalized, {
+    return enrichPsalmCanticleClosingBlocks(prepared, {
       sectionTitle,
       sectionCitation,
       lang: effectiveLang,
@@ -842,6 +1053,7 @@ export function StructuredLiturgyRenderer({
     sectionTitle,
     sectionCitation,
     effectiveLang,
+    effectiveIsReadingSection,
     closingAntiphon,
     psalmodyClosing,
     psalmMeta,
@@ -855,13 +1067,14 @@ export function StructuredLiturgyRenderer({
       sundayCycle,
       psalmMeta: secondaryPsalmMeta,
     });
-    if (!enablePsalmodyClosure) return normalized;
+    const prepared = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
+    if (!enablePsalmodyClosure) return prepared;
     const explicitClosing =
       psalmodyClosing?.explicitClosingAntiphonByLang?.[prefs.secondaryLanguage] ??
       psalmodyClosing?.explicitClosingAntiphonByLang?.en ??
       psalmodyClosing?.explicitClosingAntiphonByLang?.vi ??
       null;
-    return enrichPsalmCanticleClosingBlocks(normalized, {
+    return enrichPsalmCanticleClosingBlocks(prepared, {
       sectionTitle,
       sectionCitation,
       lang: prefs.secondaryLanguage,
@@ -876,6 +1089,7 @@ export function StructuredLiturgyRenderer({
     sectionTitle,
     sectionCitation,
     prefs.secondaryLanguage,
+    effectiveIsReadingSection,
     secondaryClosingAntiphon,
     closingAntiphon,
     psalmodyClosing,
@@ -883,6 +1097,20 @@ export function StructuredLiturgyRenderer({
     sundayCycle,
     enablePsalmodyClosure,
   ]);
+
+  const primaryVerseTokensMap = useMemo(
+    () => buildPrecomputedVerseTokenMap(normalizedPrimary, effectiveIsReadingSection),
+    [normalizedPrimary, effectiveIsReadingSection]
+  );
+
+  const secondaryVerseTokensMap = useMemo(
+    () =>
+      buildPrecomputedVerseTokenMap(
+        normalizedSecondary ?? [],
+        effectiveIsReadingSection
+      ),
+    [normalizedSecondary, effectiveIsReadingSection]
+  );
 
   const resolveScopedIntercessionResponse = (
     blocks: StructuredLiturgyBlock[],
@@ -905,6 +1133,70 @@ export function StructuredLiturgyRenderer({
     return undefined;
   };
 
+  const renderBlockList = (
+    blocks: StructuredLiturgyBlock[],
+    listLang: string,
+    listShowRubrics: boolean
+  ) => {
+    if (!effectiveIsReadingSection) {
+      return (
+        <div className="space-y-1">
+          {blocks.map((block, idx) => (
+            <SingleBlockView
+              key={idx}
+              block={block}
+              lang={listLang}
+              showRubrics={listShowRubrics}
+              readingLayout={prefs.readingLayout}
+              fallbackIntercessionResponse={resolveScopedIntercessionResponse(blocks, idx)}
+              withUnitDividerTop={shouldRenderUnitDividerBefore(blocks, idx)}
+              isPoeticHymnSection={isPoeticHymnSection}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    const nodes: React.ReactNode[] = [];
+    let i = 0;
+    while (i < blocks.length) {
+      if (isPlainScriptureParagraphBlock(blocks[i])) {
+        const startIdx = i;
+        const run: string[] = [];
+        while (i < blocks.length && isPlainScriptureParagraphBlock(blocks[i])) {
+          run.push(blocks[i].text!.trim());
+          i += 1;
+        }
+        nodes.push(
+          <ScriptureReadingParagraphs
+            key={`scripture-run-${startIdx}`}
+            paragraphs={run}
+            className="space-y-3 my-3"
+            paragraphClassName="font-reader m-0 leading-[var(--v-reader-lh)]"
+          />
+        );
+      } else {
+        const block = blocks[i];
+        const idx = i;
+        nodes.push(
+          <SingleBlockView
+            key={idx}
+            block={block}
+            lang={listLang}
+            showRubrics={listShowRubrics}
+            readingLayout={prefs.readingLayout}
+            fallbackIntercessionResponse={resolveScopedIntercessionResponse(blocks, idx)}
+            withUnitDividerTop={shouldRenderUnitDividerBefore(blocks, idx)}
+            isReadingSection
+            isPoeticHymnSection={isPoeticHymnSection}
+          />
+        );
+        i += 1;
+      }
+    }
+    return <div className="space-y-1">{nodes}</div>;
+  };
+
   const hasSecondaryContent = Boolean(normalizedSecondary && normalizedSecondary.length > 0);
   const isBilingual =
     !overrideLang &&
@@ -913,21 +1205,7 @@ export function StructuredLiturgyRenderer({
     (hasSecondaryContent || Boolean(secondaryUnavailableNotice));
 
   if (!isBilingual) {
-    return (
-      <div className="space-y-1">
-        {normalizedPrimary.map((block, idx) => (
-          <SingleBlockView
-            key={idx}
-            block={block}
-            lang={effectiveLang}
-            showRubrics={effectiveShowRubrics}
-            readingLayout={prefs.readingLayout}
-            fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
-            withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
-          />
-        ))}
-      </div>
-    );
+    return renderBlockList(normalizedPrimary, effectiveLang, effectiveShowRubrics);
   }
 
   if (prefs.bilingualLayout === 'SPLIT') {
@@ -942,19 +1220,7 @@ export function StructuredLiturgyRenderer({
               {primaryLangLabel}
             </div>
           )}
-          <div className="space-y-1">
-            {normalizedPrimary.map((block, idx) => (
-              <SingleBlockView
-                key={idx}
-                block={block}
-                lang={prefs.primaryLanguage}
-                showRubrics={prefs.showRubrics}
-                readingLayout={prefs.readingLayout}
-                fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
-                withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
-              />
-            ))}
-          </div>
+          {renderBlockList(normalizedPrimary, prefs.primaryLanguage, prefs.showRubrics)}
         </div>
 
         <div
@@ -970,22 +1236,11 @@ export function StructuredLiturgyRenderer({
             </div>
           )}
           {hasSecondaryContent ? (
-            <div className="space-y-1">
-              {(normalizedSecondary ?? []).map((block, idx) => (
-                <SingleBlockView
-                  key={idx}
-                  block={block}
-                  lang={prefs.secondaryLanguage}
-                  showRubrics={prefs.showRubrics}
-                  readingLayout={prefs.readingLayout}
-                  fallbackIntercessionResponse={resolveScopedIntercessionResponse(
-                    normalizedSecondary ?? [],
-                    idx
-                  )}
-                  withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedSecondary ?? [], idx)}
-                />
-              ))}
-            </div>
+            renderBlockList(
+              normalizedSecondary ?? [],
+              prefs.secondaryLanguage,
+              prefs.showRubrics
+            )
           ) : (
             <p
               data-testid="bilingual-secondary-unavailable"
@@ -1004,19 +1259,7 @@ export function StructuredLiturgyRenderer({
   if (!hasSecondaryContent && secondaryUnavailableNotice) {
     return (
       <div className="space-y-2">
-        <div className="space-y-1">
-          {normalizedPrimary.map((block, idx) => (
-            <SingleBlockView
-              key={idx}
-              block={block}
-              lang={prefs.primaryLanguage}
-              showRubrics={prefs.showRubrics}
-              readingLayout={prefs.readingLayout}
-              fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
-              withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
-            />
-          ))}
-        </div>
+        {renderBlockList(normalizedPrimary, prefs.primaryLanguage, prefs.showRubrics)}
         <p
           data-testid="bilingual-secondary-unavailable"
           className="text-xs italic leading-relaxed pt-1"
@@ -1047,6 +1290,9 @@ export function StructuredLiturgyRenderer({
                 showRubrics={prefs.showRubrics}
                 readingLayout={prefs.readingLayout}
                 fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
+                isReadingSection={effectiveIsReadingSection}
+                isPoeticHymnSection={isPoeticHymnSection}
+                precomputedVerseTokens={primaryVerseTokensMap.get(idx)}
               />
             )}
             {sBlock && (
@@ -1060,6 +1306,9 @@ export function StructuredLiturgyRenderer({
                     normalizedSecondary ?? [],
                     idx
                   )}
+                  isReadingSection={effectiveIsReadingSection}
+                  isPoeticHymnSection={isPoeticHymnSection}
+                  precomputedVerseTokens={secondaryVerseTokensMap.get(idx)}
                 />
               </div>
             )}

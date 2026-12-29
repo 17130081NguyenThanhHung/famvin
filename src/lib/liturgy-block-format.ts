@@ -1,4 +1,8 @@
-import type { HourSectionItem, StructuredLiturgyBlock } from '../types/liturgy';
+import type {
+  HourSectionItem,
+  PsalmMetadataHeader,
+  StructuredLiturgyBlock,
+} from '../types/liturgy';
 
 const RED_HEADING_RE =
   /^(?:Ca\s+[Vv][iị]nh(?:\s*[·•:\-–—/]?\s*.*)?|T[Vv]\s*\d+(?:\s*[A-Za-z])?(?:\s*\(\d+\))?(?:[,.\s\-–—].*)?|Thánh\s+[Vv]ịnh\s*(?:\d+(?:\s*[A-Za-z])?(?:\s*\(\d+\))?(?:[,.\s\-–—].*)?|Giáo\s+đầu(?:\s+.*)?)|Thánh\s+[Tt]hi(?:\s*[·•:\-–—(\s].*)?|Thánh\s+ca\s*(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ][a-zà-ỹđ]*\s*\d+.*|“|")|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ][a-zà-ỹđ]*\s*\d+.*)|(?:Giờ\s+(?:Ba|Sáu|Chín))(?:\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi)?|Mùa\s+(?:Phục\s+Sinh|Chay|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+Phục\s+Sinh|\*?Kết\s+thúc(?:\s*:.*)?|[IVX]{1,4}\.)$/i;
@@ -10,7 +14,7 @@ const HYMN_INTERNAL_HEADING_RE =
   /^(?:Thánh\s+[Tt]hi(?:\s*[·•:\-–—(\s].*)?|(?:Giờ\s+(?:Ba|Sáu|Chín))(?:\s*[·•:\-–—]?\s*Thánh\s+[Tt]hi)?|Mùa\s+(?:Phục\s+Sinh|Chay|Vọng|Giáng\s+Sinh|Thường\s+Niên)|Ngoài\s+Mùa\s+Phục\s+Sinh|\*?Kết\s+thúc(?:\s*:.*)?|[IVX]{1,4}\.)$/i;
 
 const PSALM_OR_CANTICLE_SECTION_RE =
-  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+|Thánh\s+ca|Psalmody|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis)/i;
+  /^(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+|Thánh\s+ca|Psalmody|Invitatory\s*(?:Psalm\b|[·•:\-–—]\s*(?:Ps(?:alm|aume)?|Salmo|T[Vv]))|Psaume\s+invitatoire|Salmo\s+invitatorio|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis)/i;
 
 const CANTICLE_SECTION_TITLE_RE =
   /(?:^|\b)(?:Tc\s+|Thánh\s+ca|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis)(?:\b|$)/i;
@@ -417,6 +421,16 @@ const INTERCESSION_OR_DIVIDER_RE = /^(?:Or|Hoặc)\s*:?$/i;
 const INTERCESSION_INTRO_CONTINUATION_RE =
   /^(?:Let\s+us\s+(?:make|pray|ask|cry|turn|call|worship)|Now\s+let\s+us\s+|We\s+worship\s+him\b|In\s+our\s+need\b|Chúng\s+ta\s+hãy\b|Ta\s+hãy\b)/i;
 
+const INTERCESSION_PETITION_DASH_RE = /\s[-–—]\s?|,\s*[-–—]\s*/;
+
+const INTERCESSION_SENTENCE_END_RE = /[.!?…”"’)]$/;
+
+const INTERCESSION_DANGLING_END_RE =
+  /(?:[,;:]|\b(?:was|is|are|were|that|which|who|whom|whose|to|in|of|for|by|with|from|and|or|the|a|an|your|our|his|her|their|của|là|mà|để|cho|và|với|trong|trên|bởi|từ|về|khi|như|vì))$/i;
+
+const INTERCESSION_INVITATION_COLON_VERB_RE =
+  /(?:cầu\s+xin(?:\s+\S+)?|nguyện\s+xin(?:\s+\S+)?|kêu\s+xin(?:\s+\S+)?|cầu\s+nguyện|nguyện\s+cầu|van\s+xin(?:\s+\S+)?|khẩn\s+cầu|khẩn\s+nguyện|nài\s+xin(?:\s+\S+)?|thưa(?:\s+\S+){0,3}\s+rằng|tung\s+hô|ca\s+ngợi(?:\s+\S+)?|cảm\s+tạ(?:\s+\S+)?|let\s+us\s+(?:pray|ask|say|cry|call)[^:]{0,40}|saying|we\s+(?:pray|ask|say|cry)[^:]{0,20})\s*$/i;
+
 function stripLeadingResponsePrefix(text: string): string {
   return text.trim().replace(/^(?:℟\.?|R\.\/?|Đ:?)\s*/i, '').trim();
 }
@@ -425,6 +439,343 @@ function isSameNormalizedText(a?: string, b?: string): boolean {
   if (!a || !b) return false;
   const norm = (s: string) => s.trim().replace(/[.!?:;,\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
   return norm(a) === norm(b);
+}
+
+/**
+ * Locates the opening invitation colon inside a single merged Intercessions paragraph
+ * without being fooled by colons inside the first petition (e.g. "Chúa đã hứa : ở đâu...")
+ * or Scripture quotes inside the invitation (e.g. "Chúa Giêsu đã nói: \"...\" Vậy ta hãy cầu nguyện:").
+ */
+function findInvitationColonIndex(raw: string): number {
+  const prefixWindow = raw.slice(0, 280);
+  const colons: number[] = [];
+  for (let idx = 16; idx < prefixWindow.length; idx += 1) {
+    if (prefixWindow[idx] === ':') {
+      colons.push(idx);
+    }
+  }
+  if (colons.length === 0) return -1;
+  if (colons.length === 1) return colons[0];
+
+  for (const idx of colons) {
+    const before = raw.slice(0, idx).trim();
+    const after = raw.slice(idx + 1).trim();
+    if (!after) continue;
+    // Skip colons followed by lowercase text (e.g., "điều răn mới : là phải yêu thương nhau.")
+    if (/^\p{Ll}/u.test(after)) continue;
+    if (INTERCESSION_INVITATION_COLON_VERB_RE.test(before)) {
+      return idx;
+    }
+  }
+
+  return colons[colons.length - 1];
+}
+
+function isFollowedByResponseInIncompleteChain(
+  blocks: StructuredLiturgyBlock[],
+  startIdx: number
+): boolean {
+  for (let j = startIdx; j < blocks.length; j += 1) {
+    const b = blocks[j];
+    if (b.type === 'response') return true;
+    if (b.type !== 'paragraph' || !b.text) return false;
+    const t = b.text.trim();
+    if (!t || INTERCESSION_OR_DIVIDER_RE.test(t) || INTERCESSION_PETITION_DASH_RE.test(t)) {
+      return false;
+    }
+    if (INTERCESSION_SENTENCE_END_RE.test(t) && !INTERCESSION_DANGLING_END_RE.test(t)) {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Defensive runtime merger for Intercessions ("Lời cầu" / "Intercessions"):
+ * Runs BEFORE inserting any `R.` / `Đ:` refrains so split-line orphan `paragraph` fragments
+ * (such as multi-line EN/VI petition openings sitting before a `response` block, or trailing
+ * lowercase / leading-dash continuation fragments) are cleanly rejoined onto their petition
+ * with a single space and zero dropped words, while preserving Intro, Refrain, and "Or:"/"Hoặc:" boundaries.
+ */
+export function mergeSplitIntercessionBlocks(
+  blocks: StructuredLiturgyBlock[]
+): StructuredLiturgyBlock[] {
+  if (!Array.isArray(blocks) || blocks.length <= 1) return blocks;
+
+  const out: StructuredLiturgyBlock[] = [];
+  let state: 'EXPECT_INTRO' | 'EXPECT_RESPONSE' | 'PETITIONS' = 'EXPECT_INTRO';
+  let activeResponse: string | undefined;
+  let pendingPrefix: string[] = [];
+  let petitionsStartOutIdx = -1;
+
+  const flushPendingPrefix = () => {
+    if (pendingPrefix.length === 0) return;
+    const merged = pendingPrefix.join(' ').replace(/\s+/g, ' ').trim();
+    pendingPrefix = [];
+    if (merged) {
+      out.push({ type: 'paragraph', text: merged });
+    }
+  };
+
+  for (let i = 0; i < blocks.length; i += 1) {
+    const block = blocks[i];
+
+    // Already-normalized Intercessions response/petition blocks
+    if (block.type === 'rubric' && block.label === 'INTERCESSION_RESPONSE') {
+      flushPendingPrefix();
+      activeResponse = stripLeadingResponsePrefix(block.text ?? '');
+      out.push(block);
+      state = 'PETITIONS';
+      petitionsStartOutIdx = out.length;
+      continue;
+    }
+    if (block.type === 'verse' && block.label === 'PETITION') {
+      flushPendingPrefix();
+      out.push(block);
+      state = 'PETITIONS';
+      if (petitionsStartOutIdx < 0) petitionsStartOutIdx = out.length - 1;
+      continue;
+    }
+
+    // "Or:" / "Hoặc:" resets state for an alternative Intercessions set
+    if (
+      (block.type === 'paragraph' || block.type === 'rubric') &&
+      block.text &&
+      INTERCESSION_OR_DIVIDER_RE.test(block.text.trim())
+    ) {
+      flushPendingPrefix();
+      out.push(block);
+      state = 'EXPECT_INTRO';
+      activeResponse = undefined;
+      petitionsStartOutIdx = -1;
+      continue;
+    }
+
+    if (block.type === 'rubric') {
+      flushPendingPrefix();
+      out.push(block);
+      continue;
+    }
+
+    if (state === 'EXPECT_INTRO') {
+      if (block.type === 'response' && block.leader && block.people) {
+        activeResponse = stripLeadingResponsePrefix(block.people);
+        out.push(block);
+        state = 'PETITIONS';
+        petitionsStartOutIdx = out.length;
+        continue;
+      }
+
+      if (block.type === 'paragraph' && block.text) {
+        const txt = block.text.trim();
+        if (isSelfContainedMergedIntercessionBlock(block)) {
+          out.push(block);
+          state = 'PETITIONS';
+          petitionsStartOutIdx = out.length;
+          continue;
+        }
+        const introSentences = txt.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ"“])/);
+        if (
+          introSentences.length === 2 &&
+          !txt.endsWith(':') &&
+          splitPetitionTwoParts(introSentences[1]).length === 2 &&
+          blocks.length >= 3
+        ) {
+          out.push(block);
+          state = 'PETITIONS';
+          petitionsStartOutIdx = out.length;
+          continue;
+        }
+        out.push(block);
+        state = 'EXPECT_RESPONSE';
+        continue;
+      }
+
+      out.push(block);
+      continue;
+    }
+
+    if (state === 'EXPECT_RESPONSE') {
+      const nextBlock = blocks[i + 1];
+
+      if (block.type === 'antiphon' && block.text) {
+        const cleaned = stripLeadingResponsePrefix(block.text);
+        const isMisTaggedIntroContinuation =
+          Boolean(nextBlock) &&
+          nextBlock.type === 'paragraph' &&
+          Boolean(nextBlock.text) &&
+          !nextBlock.text!.includes('\n') &&
+          !INTERCESSION_PETITION_DASH_RE.test(nextBlock.text!) &&
+          nextBlock.text!.trim().length <= 140 &&
+          (cleaned.endsWith(':') || INTERCESSION_INTRO_CONTINUATION_RE.test(cleaned)) &&
+          i + 2 < blocks.length;
+
+        if (isMisTaggedIntroContinuation) {
+          out.push(block);
+          continue;
+        }
+
+        activeResponse = cleaned;
+        out.push(block);
+        state = 'PETITIONS';
+        petitionsStartOutIdx = out.length;
+        continue;
+      }
+
+      if (block.type === 'paragraph' && block.text) {
+        const raw = block.text.trim();
+        const cleaned = stripLeadingResponsePrefix(raw);
+        const looksLikePetition =
+          raw.includes('\n') ||
+          INTERCESSION_PETITION_DASH_RE.test(raw) ||
+          /^[^:\n]{12,}:\s+.+/.test(raw);
+        const hasMoreBlocks = i + 1 < blocks.length;
+
+        if (!looksLikePetition && cleaned.length > 0 && cleaned.length <= 160 && hasMoreBlocks) {
+          activeResponse = cleaned;
+          out.push(block);
+          state = 'PETITIONS';
+          petitionsStartOutIdx = out.length;
+          continue;
+        }
+
+        state = 'PETITIONS';
+        petitionsStartOutIdx = out.length;
+      } else {
+        state = 'PETITIONS';
+        petitionsStartOutIdx = out.length;
+      }
+    }
+
+    // state === 'PETITIONS'
+    if (block.type === 'antiphon' && block.text) {
+      flushPendingPrefix();
+      activeResponse = stripLeadingResponsePrefix(block.text);
+      out.push(block);
+      petitionsStartOutIdx = out.length;
+      continue;
+    }
+
+    if (block.type === 'paragraph' && block.text) {
+      const txt = block.text.trim();
+      if (!txt) continue;
+
+      // 1. Trailing continuation of the immediately preceding petition block
+      if (pendingPrefix.length === 0 && petitionsStartOutIdx >= 0 && out.length > petitionsStartOutIdx) {
+        const prev = out[out.length - 1];
+        const startsLowerOrDash = /^\p{Ll}/u.test(txt) || /^[-–—]\s*/.test(txt);
+        if (startsLowerOrDash && prev.type === 'response') {
+          const prevPeople = (prev.people ?? '').trim();
+          const prevIsRefrainResponse =
+            Boolean(activeResponse) && isSameNormalizedText(prevPeople, activeResponse);
+          if (
+            !prevIsRefrainResponse &&
+            prevPeople &&
+            (!INTERCESSION_SENTENCE_END_RE.test(prevPeople) || INTERCESSION_DANGLING_END_RE.test(prevPeople))
+          ) {
+            out[out.length - 1] = {
+              ...prev,
+              people: `${prevPeople} ${txt}`.replace(/\s+/g, ' ').trim(),
+            };
+            continue;
+          }
+        } else if (startsLowerOrDash && prev.type === 'paragraph' && prev.text) {
+          const prevText = prev.text.trim();
+          if (
+            !INTERCESSION_SENTENCE_END_RE.test(prevText) ||
+            INTERCESSION_DANGLING_END_RE.test(prevText)
+          ) {
+            out[out.length - 1] = {
+              ...prev,
+              text: `${prevText} ${txt}`.replace(/\s+/g, ' ').trim(),
+            };
+            continue;
+          }
+        }
+      }
+
+      // 2. Incomplete opening fragment(s) before a following response or continuation paragraph
+      const nextBlock = blocks[i + 1];
+      const hasDash = INTERCESSION_PETITION_DASH_RE.test(txt);
+      const isIncompleteEnding =
+        !INTERCESSION_SENTENCE_END_RE.test(txt) || INTERCESSION_DANGLING_END_RE.test(txt);
+
+      if (!hasDash && nextBlock) {
+        if (nextBlock.type === 'response') {
+          const nextLeader = (nextBlock.leader ?? '').trim();
+          const nextStartsLower = /^\p{Ll}/u.test(nextLeader);
+          const nextPeopleIsRefrain =
+            Boolean(activeResponse) &&
+            Boolean(nextBlock.people) &&
+            isSameNormalizedText(nextBlock.people, activeResponse);
+          if (isIncompleteEnding || nextStartsLower || nextPeopleIsRefrain) {
+            pendingPrefix.push(txt);
+            continue;
+          }
+        } else if (
+          nextBlock.type === 'paragraph' &&
+          nextBlock.text &&
+          !INTERCESSION_OR_DIVIDER_RE.test(nextBlock.text.trim())
+        ) {
+          const nextTxt = nextBlock.text.trim();
+          const nextStartsLowerOrDash = /^\p{Ll}/u.test(nextTxt) || /^[-–—]\s*/.test(nextTxt);
+          if (
+            isIncompleteEnding &&
+            (nextStartsLowerOrDash || isFollowedByResponseInIncompleteChain(blocks, i + 1))
+          ) {
+            pendingPrefix.push(txt);
+            continue;
+          }
+        }
+      }
+
+      // 3. Complete paragraph (flush any accumulated opening fragments onto its front)
+      if (pendingPrefix.length > 0) {
+        const merged = [...pendingPrefix, txt].join(' ').replace(/\s+/g, ' ').trim();
+        pendingPrefix = [];
+        out.push({ ...block, text: merged });
+      } else {
+        out.push(block);
+      }
+      continue;
+    }
+
+    if (block.type === 'response') {
+      if (pendingPrefix.length > 0) {
+        const prefixJoined = pendingPrefix.join(' ').replace(/\s+/g, ' ').trim();
+        pendingPrefix = [];
+        const leader = (block.leader ?? '').trim();
+        const people = (block.people ?? '').trim();
+        if (leader && people && activeResponse && isSameNormalizedText(people, activeResponse)) {
+          // Split Vế 1 (prefixJoined) + Vế 2 (leader) + Refrain (people) -> canonical 2-part response
+          out.push({
+            ...block,
+            leader: prefixJoined,
+            people: leader,
+          });
+        } else if (leader) {
+          out.push({
+            ...block,
+            leader: `${prefixJoined} ${leader}`.replace(/\s+/g, ' ').trim(),
+          });
+        } else {
+          out.push({
+            ...block,
+            leader: prefixJoined,
+          });
+        }
+        continue;
+      }
+      out.push(block);
+      continue;
+    }
+
+    flushPendingPrefix();
+    out.push(block);
+  }
+
+  flushPendingPrefix();
+  return out;
 }
 
 /**
@@ -530,7 +881,7 @@ function isSelfContainedMergedIntercessionBlock(block: StructuredLiturgyBlock): 
   // Single paragraph holding multiple petitions separated by sentence boundaries + dashes or colons
   const sentenceCount = raw.split(/(?<=[.!?])\s+(?=[A-ZĐÀ-Ỹ"“])/).length;
   if (sentenceCount >= 4) return true;
-  if (sentenceCount >= 3 && /\s[-–—]\s?/.test(raw)) return true;
+  if (sentenceCount >= 3 && INTERCESSION_PETITION_DASH_RE.test(raw)) return true;
   return false;
 }
 
@@ -541,21 +892,55 @@ function isSelfContainedMergedIntercessionBlock(block: StructuredLiturgyBlock): 
  * - Congregational response (`rubric` with `label: 'INTERCESSION_RESPONSE'`)
  * - Each individual petition (`verse` with `label: 'PETITION'`, cleanly split into 2 lines:
  *   Vế 1 = invocation/statement, Vế 2 = petition clause, plus `people` = congregational response).
+ *
+ * Always merges split-line orphan `paragraph` fragments BEFORE inserting `R.` / `Đ:`,
+ * and guarantees `R.` / `Đ:` is emitted at most once per complete petition (never mid-sentence
+ * and never twice consecutively).
  */
 export function formatIntercessionsBlocks(
-  blocks: StructuredLiturgyBlock[]
+  rawBlocks: StructuredLiturgyBlock[]
 ): StructuredLiturgyBlock[] {
+  const blocks = mergeSplitIntercessionBlocks(rawBlocks);
   const result: StructuredLiturgyBlock[] = [];
 
+  const pushIntercessionResponse = (text: string) => {
+    const cleaned = stripLeadingResponsePrefix(text);
+    if (!cleaned) return;
+    const prev = result[result.length - 1];
+    if (
+      prev &&
+      prev.type === 'rubric' &&
+      prev.label === 'INTERCESSION_RESPONSE' &&
+      isSameNormalizedText(prev.text, cleaned)
+    ) {
+      return;
+    }
+    result.push({
+      type: 'rubric',
+      label: 'INTERCESSION_RESPONSE',
+      text: cleaned,
+    });
+  };
+
   const pushPetitionText = (sent: string, responseText?: string) => {
-    const parts = splitPetitionTwoParts(sent, responseText);
+    const trimmed = sent.trim();
+    if (!trimmed || INTERCESSION_OR_DIVIDER_RE.test(trimmed)) return;
+    // Never emit a bare repeated refrain as a petition with R. appended again
+    if (responseText && isSameNormalizedText(stripLeadingResponsePrefix(trimmed), responseText)) {
+      return;
+    }
+    const parts = splitPetitionTwoParts(trimmed, responseText);
     if (parts.length === 0) return;
+    const lastPart = parts[parts.length - 1].trim();
+    const attachResponse =
+      Boolean(responseText) &&
+      !isSameNormalizedText(stripLeadingResponsePrefix(lastPart), responseText);
     result.push({
       type: 'verse',
       role: 'CHOIR_1',
       label: 'PETITION',
       lines: parts,
-      ...(responseText ? { people: responseText } : {}),
+      ...(attachResponse && responseText ? { people: responseText } : {}),
     });
   };
 
@@ -573,17 +958,13 @@ export function formatIntercessionsBlocks(
       if (
         rawLines.length >= 3 &&
         rawLines[0].endsWith(':') &&
-        !/\s[-–—]\s?/.test(rawLines[1]) &&
+        !INTERCESSION_PETITION_DASH_RE.test(rawLines[1]) &&
         rawLines[1].length <= 160
       ) {
         const invitation = rawLines[0];
         const responseText = stripLeadingResponsePrefix(rawLines[1]);
         result.push({ type: 'paragraph', text: invitation });
-        result.push({
-          type: 'rubric',
-          label: 'INTERCESSION_RESPONSE',
-          text: responseText,
-        });
+        pushIntercessionResponse(responseText);
         for (let i = 2; i < rawLines.length; i++) {
           pushPetitionText(rawLines[i], responseText);
         }
@@ -594,8 +975,7 @@ export function formatIntercessionsBlocks(
     // 1. Check for opening invitation ending with ":" within the first 280 chars.
     let remainder = raw;
     let activeResponse: string | undefined;
-    const prefixWindow = raw.slice(0, 280);
-    const colonIdx = prefixWindow.lastIndexOf(':');
+    const colonIdx = findInvitationColonIndex(raw);
     if (colonIdx > 15) {
       const invitation = raw.slice(0, colonIdx + 1).trim();
       remainder = raw.slice(colonIdx + 1).trim();
@@ -605,14 +985,10 @@ export function formatIntercessionsBlocks(
       if (firstSentenceMatch) {
         const candResp = stripLeadingResponsePrefix(firstSentenceMatch[1]);
         const afterResp = firstSentenceMatch[2].trim();
-        const hasPetitionDash = /\s[-–—]\s?/.test(candResp);
+        const hasPetitionDash = INTERCESSION_PETITION_DASH_RE.test(candResp);
         if (!hasPetitionDash && candResp.length <= 160) {
           activeResponse = candResp;
-          result.push({
-            type: 'rubric',
-            label: 'INTERCESSION_RESPONSE',
-            text: candResp,
-          });
+          pushIntercessionResponse(candResp);
           remainder = afterResp;
         }
       }
@@ -628,8 +1004,8 @@ export function formatIntercessionsBlocks(
     if (
       colonIdx <= 15 &&
       sentences.length >= 2 &&
-      !/\s[-–—]\s?/.test(sentences[0]) &&
-      sentences.slice(1).some((s) => /\s[-–—]\s?/.test(s))
+      !INTERCESSION_PETITION_DASH_RE.test(sentences[0]) &&
+      sentences.slice(1).some((s) => INTERCESSION_PETITION_DASH_RE.test(s))
     ) {
       result.push({ type: 'paragraph', text: sentences[0] });
       startIdx = 1;
@@ -682,7 +1058,7 @@ export function formatIntercessionsBlocks(
     // Already normalized blocks (idempotency)
     if (block.type === 'rubric' && block.label === 'INTERCESSION_RESPONSE') {
       activeResponse = stripLeadingResponsePrefix(block.text ?? '');
-      result.push({ ...block, text: activeResponse });
+      pushIntercessionResponse(activeResponse);
       state = 'PETITIONS';
       continue;
     }
@@ -714,11 +1090,7 @@ export function formatIntercessionsBlocks(
         // e.g. psalter-w3 D0 MP: leader = invitation ending in ":", people = congregational response
         result.push({ type: 'paragraph', text: block.leader.trim() });
         activeResponse = stripLeadingResponsePrefix(block.people);
-        result.push({
-          type: 'rubric',
-          label: 'INTERCESSION_RESPONSE',
-          text: activeResponse,
-        });
+        pushIntercessionResponse(activeResponse);
         state = 'PETITIONS';
         continue;
       }
@@ -765,7 +1137,7 @@ export function formatIntercessionsBlocks(
           nextBlock.type === 'paragraph' &&
           Boolean(nextBlock.text) &&
           !nextBlock.text!.includes('\n') &&
-          !/\s[-–—]\s?/.test(nextBlock.text!) &&
+          !INTERCESSION_PETITION_DASH_RE.test(nextBlock.text!) &&
           nextBlock.text!.trim().length <= 140 &&
           (cleaned.endsWith(':') || INTERCESSION_INTRO_CONTINUATION_RE.test(cleaned)) &&
           i + 2 < blocks.length;
@@ -776,11 +1148,7 @@ export function formatIntercessionsBlocks(
         }
 
         activeResponse = cleaned;
-        result.push({
-          type: 'rubric',
-          label: 'INTERCESSION_RESPONSE',
-          text: activeResponse,
-        });
+        pushIntercessionResponse(activeResponse);
         state = 'PETITIONS';
         continue;
       }
@@ -790,17 +1158,13 @@ export function formatIntercessionsBlocks(
         const cleaned = stripLeadingResponsePrefix(raw);
         const looksLikePetition =
           raw.includes('\n') ||
-          /\s[-–—]\s?/.test(raw) ||
+          INTERCESSION_PETITION_DASH_RE.test(raw) ||
           /^[^:\n]{12,}:\s+.+/.test(raw);
         const hasMoreBlocks = i + 1 < blocks.length;
 
         if (!looksLikePetition && cleaned.length > 0 && cleaned.length <= 160 && hasMoreBlocks) {
           activeResponse = cleaned;
-          result.push({
-            type: 'rubric',
-            label: 'INTERCESSION_RESPONSE',
-            text: activeResponse,
-          });
+          pushIntercessionResponse(activeResponse);
           state = 'PETITIONS';
           continue;
         }
@@ -827,7 +1191,7 @@ export function formatIntercessionsBlocks(
             prev.label === 'PETITION' &&
             prev.lines &&
             prev.lines.length === 1 &&
-            !/[.!?]$/.test(prev.lines[0].trim())
+            !INTERCESSION_SENTENCE_END_RE.test(prev.lines[0].trim())
           ) {
             prev.lines = [prev.lines[0], leader];
             prev.people = activeResponse;
@@ -836,12 +1200,15 @@ export function formatIntercessionsBlocks(
           }
         } else {
           // Standard EN response-structured petition: leader = Vế 1, people = Vế 2
+          const attachResponse =
+            Boolean(activeResponse) &&
+            !isSameNormalizedText(stripLeadingResponsePrefix(people), activeResponse);
           result.push({
             type: 'verse',
             role: 'CHOIR_1',
             label: 'PETITION',
             lines: [leader, people],
-            ...(activeResponse ? { people: activeResponse } : {}),
+            ...(attachResponse && activeResponse ? { people: activeResponse } : {}),
           });
         }
         continue;
@@ -855,37 +1222,13 @@ export function formatIntercessionsBlocks(
 
     if (block.type === 'paragraph' && block.text) {
       const txt = block.text.trim();
-      const nextBlock = blocks[i + 1];
-      // Lookahead for split paragraph + response pair (e.g. psalter-w3 D0 MP)
-      if (
-        nextBlock &&
-        nextBlock.type === 'response' &&
-        nextBlock.people &&
-        activeResponse &&
-        isSameNormalizedText(nextBlock.people, activeResponse) &&
-        !/[.!?]$/.test(txt)
-      ) {
-        result.push({
-          type: 'verse',
-          role: 'CHOIR_1',
-          label: 'PETITION',
-          lines: [txt],
-          people: activeResponse,
-        });
-        continue;
-      }
-
       pushPetitionText(txt, activeResponse);
       continue;
     }
 
     if (block.type === 'antiphon' && block.text) {
       activeResponse = stripLeadingResponsePrefix(block.text);
-      result.push({
-        type: 'rubric',
-        label: 'INTERCESSION_RESPONSE',
-        text: activeResponse,
-      });
+      pushIntercessionResponse(activeResponse);
       continue;
     }
 
@@ -945,9 +1288,167 @@ function expandParagraphText(text: string): StructuredLiturgyBlock[] {
   return [{ type: 'paragraph', text: cleaned }];
 }
 
+// ---------------------------------------------------------------------------
+// Psalm / Canticle Metadata Header (psalmTitle / psalmSubtitle / psalmEpigraph)
+// ---------------------------------------------------------------------------
+
+const PSALM_META_TITLE_LINE_RE =
+  /^(?:(?:Ps(?:alm|aume)?|Salmo|T[Vv]|Thánh\s+[Vv]ịnh)\s*\d+[A-Za-z]?(?:\s*(?:[:.,]\s*[\d,\-–—\s]+|\(\d+\)|[·•:\-–—]\s*.*))?|(?:Canticle|Cantique|C[áa]ntico|Thánh\s+ca|Tc)(?:\s*(?:[—–\-:·•]\s*.+|\s+(?:of|from|de|del|di)\s+.+|\s+[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ.,:\-–—\s]*))|[IVX]{1,5}\s*\([A-Za-zÀ-ỹ'’-]{2,18}\))$/i;
+
+const PSALM_META_HEBREW_SECTION_RE = /^[IVX]{1,5}\s*\([A-Za-zÀ-ỹ'’-]{2,18}\)$/i;
+
+const PSALM_EPIGRAPH_CITATION_RE =
+  /\((?:(?:cf\.?|x\.?|xem|see|v\.?)\s+)?(?:[1-3]\s*)?[A-ZĐÀ-Ỹ][A-Za-zÀ-ỹĐđ.\s'’-]{1,40}(?:\s+\d{1,3}(?:[,.:;\-\d\s–—a-zA-Z]*)?)?\)\s*[.!?]?\s*$/;
+
+const PSALM_EPIGRAPH_NON_CITATION_PAREN_RE =
+  /\((?:Repeat\s+Invitatory|The\s+Antiphon|Antiphon|Chú\s+ý|Không\s+đọc|p\.\s*\d+|or\s+Psalm|alleluia|halêluia|optional|omitted)/i;
+
+const PSALM_NON_META_RUBRIC_RE =
+  /^(?:Part\s+[IVX\d]+\b|Psalms?\s+and\s+canticle\s+see\b|See\s+(?:Psalm|page|p\.)|Invitatory\s+Psalm\s+\d+\s*\(|Repeat\s+Invitatory|\(?\s*The\s+Antiphon\s+is\b|\(?\s*Repeat\s+Invitatory|\(?\s*Chú\s+ý\s*:|\(?\s*Không\s+đọc\s+kinh|In\s+Lent\b|Outside\s+Lent\b|During\s+(?:Lent|Easter)\b|Mùa\s+(?:Chay|Phục\s+Sinh|Vọng|Giáng\s+Sinh|Thường\s+Niên)\b|Ngoài\s+Mùa\b|(?:Or|Hoặc)\s*:?$)/i;
+
+const PSALM_INVITATORY_NOISE_RUBRIC_RE =
+  /^\(?\s*(?:The\s+Antiphon\s+is\s+recited\s+and\s+then\s+repeated|Repeat\s+Invitatory\s+Antiphon)\.?\)?$/i;
+
+const PSALM_LATIN_INCIPIT_RE =
+  /^(?:Venite,\s*exultemus|Jubilate\s+Deo|Deus\s+misereatur|Domini\s+est\s+terra|Deus,\s*Deus\s+meus|Cantate\s+Domino|Laudate,\s*pueri|Lauda,\s*Jerusalem|Laetatus\s+sum|Nisi\s+Dominus|Miserere\s+mei(?:,\s*Deus)?|De\s+profundis|Confitemini\s+Domino|Dixit\s+Dominus|Beatus\s+vir|Dominus\s+regit\s+me|In\s+exitu\s+Israel|Credidi|Levavi\s+oculos|Ecce\s+quam\s+bonum|Super\s+flumina|Exaudi,\s*Domine|Ad\s+te,\s*Domine|Caeli\s+enarrant|Omnes\s+gentes|Quam\s+dilecta|Fundamenta\s+eius|Bonum\s+est\s+confiteri|Verba\s+mea|Domine,\s*Dominus\s+noster|Conserva\s+me|Iudica\s+me|Te\s+decet\s+hymnus|Exsurgat\s+Deus|Inclina,\s*Domine|Misericordias\s+Domini|Dominus\s+regnavit|Benedic,\s*anima\s+mea|Qui\s+habitat|Afferte\s+Domino|Exaltabo\s+te|Laudate\s+Dominum|Benedictus\s+Dominus|In\s+convertendo|Memento,\s*Domine|Domine,\s*probasti|Voce\s+mea|Dilexi,\s*quoniam|Beati\s+omnes|Saepe\s+expugnaverunt|Domine,\s*non\s+est|Quare\s+fremuerunt|Domine,\s*quid\s+multiplicati|Cum\s+invocarem|Domine,\s*ne\s+in\s+furore|In\s+Domino\s+confido|Salvum\s+me\s+fac|Usquequo,\s*Domine|Dixit\s+insipiens|Domine,\s*quis\s+habitabit|Exaudiat\s+te|Deus,\s*Deus\s+meus,\s*respice|Afferte|Benedicam\s+Dominum|Noli\s+aemulari|Quemadmodum|Eructavit\s+cor|Deus\s+noster\s+refugium|Magnus\s+Dominus|Audite\s+haec|Deus\s+deorum|Exaudi,\s*Deus|Quid\s+gloriaris|Deus,\s*in\s+nomine|Nonne\s+Deo|Exaudi,\s*Deus,\s*orationem|Quam\s+bonus\s+Israel|Ut\s+quid,\s*Deus|Confitebimur\s+tibi|Notus\s+in\s+Iudaea|Attendite,\s*popule|Deus,\s*venerunt|Qui\s+regis\s+Israel|Exsultate\s+Deo|Deus\s+stetit|Benedixisti,\s*Domine|Domine,\s*Deus\s+salutis|Domine,\s*refugium|Deus\s+ultionum|Paratum\s+cor|Beati\s+immaculati|Ad\s+Dominum\s+cum\s+tribularer|Ad\s+te\s+levavi|Nisi\s+quia\s+Dominus|Qui\s+confidunt|Eripe\s+me,\s*Domine|Domine,\s*clamavi|Domine,\s*exaudi|Lauda,\s*anima\s+mea)(?:\s+[a-z]{2,14})?$/i;
+
+const POETIC_VERSE_OPENING_RE =
+  /^(?:O\s+(?:Lord|God|praise|blessed|give|sing|come|gates|Israel|Zion|Jerusalem|my\s+soul|my\s+God)|Happy\s+(?:the|are|is)|Blessed\s+(?:be|are|is)|Praise\s+(?:the|him|God)|Sing\s+(?:to|a\s+new)|Give\s+thanks|Come,\s+(?:let|then|bless)|I\s+(?:will|love|lift|cried|call|give|thank|praise|rejoice|trust|wait|have\s+set|lift\s+up)|My\s+(?:soul|heart|God|shepherd|king|mouth|voice)|The\s+Lord\s+(?:is\s+my|hears|watches|guards|reigns|said|spoke|built|has\s+done|brought|takes)|When\s+(?:the\s+Lord|Israel)|Why\s+do|How\s+(?:great|good|lovely|long|blessed)|Hear\s+(?:my|us|me|O)|Save\s+(?:me|us|your)|Have\s+mercy|Out\s+of\s+the\s+depths|In\s+you,\s+O\s+Lord|To\s+you,\s+O\s+Lord|Lord,\s+(?:you|I|hear|remember|my|now|our)|Mighty\s+and\s+wonderful|Let\s+(?:the|all|us|Israel|my)|May\s+(?:God|the\s+Lord)|Cry\s+out|Go\s+within|Know\s+that|Who\s+(?:shall|is)|For\s+(?:he\s+is|the\s+Lord|you)|Lạy\s+Chúa|Hãy\s+|Hát\s+lên|Chúc\s+tụng|Phúc\s+thay|Sao\s+|Tôi\s+|Linh\s+hồn\s+tôi|Muôn\s+lạy)/i;
+
+const PROSE_EPIGRAPH_SENTENCE_RE =
+  /^(?:Whoever|Those\s+who|He\s+is\s+seated|This\s+psalm|Ths\s+psalm|Christ|Jesus|You\s+are\s+God:\s*we\s+praise|The\s+dawn\s+from\s+on\s+high|Blessed\s+be\s+the\s+God|Just\s+as|Companions\s+with|Loving\s+God|God\s+(?:has|is|calls|raises|will)|Our\s+Lord|In\s+Christ|By\s+his|Through\s+him|The\s+Church|We\s+(?:praise|are|share)|Whoever\s+follows|Nhờ\s+|Chính\s+|Ai\s+|Đức\s+Ki-?tô|Chúa\s+Ki-?tô|Thánh\s+vịnh\s+này)/i;
+
+export function isPsalmTitleMetadataLine(raw?: string): boolean {
+  if (!raw) return false;
+  const line = raw.trim();
+  if (!line || line.length > 110) return false;
+  if (/[*†]/.test(line)) return false;
+  if (PSALM_NON_META_RUBRIC_RE.test(line)) return false;
+  if (PSALM_EPIGRAPH_CITATION_RE.test(line) && !PSALM_META_HEBREW_SECTION_RE.test(line)) {
+    return false;
+  }
+  return PSALM_META_TITLE_LINE_RE.test(line);
+}
+
+export function isPsalmEpigraphMetadataLine(raw?: string): boolean {
+  if (!raw) return false;
+  const line = raw.trim();
+  if (!line || line.length < 18 || line.length > 360) return false;
+  if (/[*†]/.test(line)) return false;
+  if (PSALM_META_HEBREW_SECTION_RE.test(line)) return false;
+  if (PSALM_EPIGRAPH_NON_CITATION_PAREN_RE.test(line)) return false;
+  if (!PSALM_EPIGRAPH_CITATION_RE.test(line)) return false;
+  const openIdx = line.lastIndexOf('(');
+  return openIdx >= 12;
+}
+
+export function isPsalmLatinIncipitLine(raw?: string): boolean {
+  if (!raw) return false;
+  const line = raw.trim();
+  if (!line || line.length > 60) return false;
+  if (/[*†!?]/.test(line)) return false;
+  return PSALM_LATIN_INCIPIT_RE.test(line);
+}
+
+function isLikelySubtitleLine(raw?: string): boolean {
+  if (!raw) return false;
+  const line = raw.trim();
+  if (!line || line.length < 4 || line.length > 115) return false;
+  if (/[*†]/.test(line)) return false;
+  if (/[,;!?:\u2014]$/.test(line)) return false;
+  if (PSALM_NON_META_RUBRIC_RE.test(line)) return false;
+  if (/^[a-zà-ỹđ]/.test(line)) return false;
+  return true;
+}
+
+function hasAnyPsalmMetadata(meta?: PsalmMetadataHeader | null): boolean {
+  if (!meta) return false;
+  return Boolean(
+    meta.psalmTitle?.trim() || meta.psalmSubtitle?.trim() || meta.psalmEpigraph?.trim()
+  );
+}
+
+function mergePsalmMetadata(
+  base?: PsalmMetadataHeader | null,
+  extra?: PsalmMetadataHeader | null
+): PsalmMetadataHeader {
+  const clean = (v?: string) => (v && v.trim() ? v.trim() : undefined);
+  const title = clean(base?.psalmTitle) ?? clean(extra?.psalmTitle);
+  const subtitle = clean(base?.psalmSubtitle) ?? clean(extra?.psalmSubtitle);
+  const epigraph = clean(base?.psalmEpigraph) ?? clean(extra?.psalmEpigraph);
+  const out: PsalmMetadataHeader = {};
+  if (title) out.psalmTitle = title;
+  if (subtitle) out.psalmSubtitle = subtitle;
+  if (epigraph) out.psalmEpigraph = epigraph;
+  return out;
+}
+
+/**
+ * Classifies 1..N raw metadata lines into structured `{ psalmTitle, psalmSubtitle, psalmEpigraph }`
+ * fields. Empty/absent fields are omitted cleanly.
+ */
+export function parsePsalmMetadataLines(
+  rawLines: string[],
+  options?: { preferEpigraphForSingleSentence?: boolean }
+): PsalmMetadataHeader {
+  const lines = rawLines
+    .flatMap((l) => l.split(/\r?\n/))
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return {};
+
+  if (lines.length === 1) {
+    const only = lines[0];
+    if (isPsalmTitleMetadataLine(only)) {
+      return { psalmTitle: only };
+    }
+    if (isPsalmEpigraphMetadataLine(only)) {
+      return { psalmEpigraph: only };
+    }
+    if (
+      options?.preferEpigraphForSingleSentence &&
+      /[.!?]$/.test(only) &&
+      !isPsalmLatinIncipitLine(only)
+    ) {
+      return { psalmEpigraph: only };
+    }
+    return { psalmSubtitle: only };
+  }
+
+  const meta: PsalmMetadataHeader = {};
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    const remaining = lines.slice(i + 1);
+    if (!meta.psalmTitle && isPsalmTitleMetadataLine(ln)) {
+      meta.psalmTitle = ln;
+      continue;
+    }
+    if (
+      !meta.psalmTitle &&
+      i === 0 &&
+      /^[IVX]{1,4}\.?$/.test(ln) &&
+      remaining.some((r) => isPsalmEpigraphMetadataLine(r))
+    ) {
+      meta.psalmTitle = ln.replace(/\.$/, '');
+      continue;
+    }
+    if (isPsalmEpigraphMetadataLine(ln)) {
+      meta.psalmEpigraph = meta.psalmEpigraph ? `${meta.psalmEpigraph} ${ln}` : ln;
+      continue;
+    }
+    if (!meta.psalmSubtitle) {
+      meta.psalmSubtitle = ln;
+      continue;
+    }
+    meta.psalmEpigraph = meta.psalmEpigraph ? `${meta.psalmEpigraph} ${ln}` : ln;
+  }
+
+  return meta;
+}
+
 /**
  * Marks psalm subtitles and Scripture epigraph quotes appearing AFTER a Psalm/Canticle
- * heading and BEFORE the first `ĐC:` antiphon as thin-italic `EPIGRAPH` blocks.
+ * heading and BEFORE the first `ĐC:` antiphon as `EPIGRAPH` blocks with parsed metadata fields.
  */
 function markPreAntiphonEpigraphs(
   blocks: StructuredLiturgyBlock[],
@@ -958,13 +1459,23 @@ function markPreAntiphonEpigraphs(
   const convertRangeToEpigraphs = (startIdx: number, endIdx: number) => {
     for (let i = startIdx; i < endIdx; i++) {
       const b = out[i];
-      if (b.type === 'rubric' && (b.label === 'HEADING' || b.label === 'ROMAN_DIVISION')) continue;
-      if (b.type === 'rubric' && b.label === 'EPIGRAPH') continue;
+      if (b.type === 'rubric' && (b.label === 'HEADING' || b.label === 'ROMAN_DIVISION' || b.label === 'PSALM_HEADER')) continue;
+      if (b.type === 'rubric' && b.label === 'EPIGRAPH') {
+        if (!hasAnyPsalmMetadata(b)) {
+          const lines = (b.lines && b.lines.length > 0 ? b.lines : b.text ? [b.text] : []).filter(Boolean);
+          const parsed = parsePsalmMetadataLines(lines, { preferEpigraphForSingleSentence: true });
+          out[i] = { ...b, ...parsed };
+        }
+        continue;
+      }
       if (b.type === 'verse') {
         const lines = (b.lines && b.lines.length > 0 ? b.lines : [b.text ?? '']).filter(Boolean);
-        out[i] = { type: 'rubric', label: 'EPIGRAPH', lines };
+        const parsed = parsePsalmMetadataLines(lines, { preferEpigraphForSingleSentence: true });
+        out[i] = { type: 'rubric', label: 'EPIGRAPH', lines, ...parsed };
       } else if (b.type === 'paragraph' && b.text) {
-        out[i] = { type: 'rubric', label: 'EPIGRAPH', lines: [b.text] };
+        const lines = [b.text];
+        const parsed = parsePsalmMetadataLines(lines, { preferEpigraphForSingleSentence: true });
+        out[i] = { type: 'rubric', label: 'EPIGRAPH', lines, ...parsed };
       }
     }
   };
@@ -996,6 +1507,345 @@ function markPreAntiphonEpigraphs(
         out.slice(antIdx + 1).some((x) => x.type === 'verse' || x.type === 'paragraph');
       if (antIdx > i + 1 && hasBodyAfterAnt) {
         convertRangeToEpigraphs(i + 1, antIdx);
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Inspects lines of a raw `verse` or `paragraph` block sitting immediately after an opening
+ * `Ant.` / `ĐC:` (or at the top of a Psalm without an internal opening antiphon) and determines
+ * how many leading lines (or all lines) are Psalm metadata (title / subtitle / Scripture epigraph).
+ * Never extracts real poetic psalm verses.
+ */
+function inspectRawBlockForLeadingPsalmMetadata(
+  rawLines: string[],
+  hasFollowingBodyBlock: boolean,
+  alreadyHasTitleOrSubtitle: boolean
+): { metaLines: string[]; remainingLines: string[] } | null {
+  const lines = rawLines.map((l) => l.trim()).filter(Boolean);
+  if (lines.length === 0) return null;
+
+  // Case A: 3-line standalone or leading [title / Hebrew letter, subtitle, epigraph]
+  if (
+    lines.length >= 3 &&
+    (lines.length > 3 || hasFollowingBodyBlock) &&
+    isPsalmTitleMetadataLine(lines[0]) &&
+    isLikelySubtitleLine(lines[1]) &&
+    (isPsalmEpigraphMetadataLine(lines[2]) ||
+      (lines.length === 3 &&
+        hasFollowingBodyBlock &&
+        !/[*†!?]$/.test(lines[2]) &&
+        !/^[a-zà-ỹđ]/.test(lines[2]) &&
+        lines[2].length >= 25))
+  ) {
+    return { metaLines: lines.slice(0, 3), remainingLines: lines.slice(3) };
+  }
+
+  // Case B1: 2-line standalone or leading [title / Roman / subtitle, epigraph with (Citation)]
+  if (
+    lines.length >= 2 &&
+    (lines.length > 2 || hasFollowingBodyBlock) &&
+    isPsalmEpigraphMetadataLine(lines[1]) &&
+    (isPsalmTitleMetadataLine(lines[0]) ||
+      /^[IVX]{1,4}\.?$/.test(lines[0]) ||
+      isLikelySubtitleLine(lines[0]))
+  ) {
+    return { metaLines: lines.slice(0, 2), remainingLines: lines.slice(2) };
+  }
+
+  // Case B2: 2-line standalone or leading [Psalm title / Hebrew letter, Latin incipit or thematic subtitle]
+  if (
+    lines.length >= 2 &&
+    (lines.length > 2 || hasFollowingBodyBlock) &&
+    isPsalmTitleMetadataLine(lines[0]) &&
+    (isPsalmLatinIncipitLine(lines[1]) ||
+      (isLikelySubtitleLine(lines[1]) && !POETIC_VERSE_OPENING_RE.test(lines[1])))
+  ) {
+    // If line 2 is also a citation epigraph it was already caught in Case A
+    return { metaLines: lines.slice(0, 2), remainingLines: lines.slice(2) };
+  }
+
+  // Case B3: Standalone 2-line [thematic subtitle, prose epigraph sentence without parenthetical citation]
+  // e.g. Psalm 63: ["A soul thirsting for God", "Whoever has left the darkness of sin yearns for God."]
+  //      Psalm 5:  ["A morning prayer asking for help", "Those who welcome the Word as the guest of their hearts will have abiding joy."]
+  if (
+    lines.length === 2 &&
+    hasFollowingBodyBlock &&
+    isLikelySubtitleLine(lines[0]) &&
+    lines[0].length <= 85 &&
+    !POETIC_VERSE_OPENING_RE.test(lines[0]) &&
+    !/[*†]/.test(lines[1]) &&
+    !/[!?]$/.test(lines[1]) &&
+    !/^[a-zà-ỹđ]/.test(lines[1]) &&
+    lines[1].length >= 30 &&
+    (PROSE_EPIGRAPH_SENTENCE_RE.test(lines[1]) ||
+      (/\.$/.test(lines[1]) && lines[1].length >= 42 && !POETIC_VERSE_OPENING_RE.test(lines[1])))
+  ) {
+    return { metaLines: lines, remainingLines: [] };
+  }
+
+  // Case C: 1-line metadata (or 1 leading title/epigraph/Latin-incipit line glued onto a stanza)
+  if (lines.length === 1 && hasFollowingBodyBlock) {
+    const only = lines[0];
+    if (
+      isPsalmTitleMetadataLine(only) ||
+      isPsalmEpigraphMetadataLine(only) ||
+      isPsalmLatinIncipitLine(only)
+    ) {
+      return { metaLines: [only], remainingLines: [] };
+    }
+    // Single short thematic subtitle paragraph right after a parsed title (e.g. block 1 = "Psalm 126", block 2 = "Joyful hope in God")
+    if (
+      alreadyHasTitleOrSubtitle &&
+      isLikelySubtitleLine(only) &&
+      only.length <= 85 &&
+      !/[.!?]$/.test(only) &&
+      !POETIC_VERSE_OPENING_RE.test(only)
+    ) {
+      return { metaLines: [only], remainingLines: [] };
+    }
+  } else if (lines.length > 1) {
+    const first = lines[0];
+    if (isPsalmTitleMetadataLine(first) || isPsalmEpigraphMetadataLine(first)) {
+      return { metaLines: [first], remainingLines: lines.slice(1) };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Extracts structured Psalm/Canticle Metadata Headers (`psalmTitle`, `psalmSubtitle`, `psalmEpigraph`)
+ * immediately below opening `Ant.` / `ĐC:` boxes (or at the start of Psalms without an internal
+ * opening antiphon such as Invitatory Psalms), stripping raw title/subtitle/epigraph lines out of
+ * body `verse`/`paragraph` blocks so they never render as plain black text.
+ */
+export function extractPsalmMetadataHeaders(
+  blocks: StructuredLiturgyBlock[],
+  sectionTitle?: string,
+  explicitMeta?: PsalmMetadataHeader
+): StructuredLiturgyBlock[] {
+  if (!blocks || blocks.length === 0) {
+    if (hasAnyPsalmMetadata(explicitMeta)) {
+      return [{ type: 'rubric', label: 'PSALM_HEADER', ...mergePsalmMetadata(explicitMeta) }];
+    }
+    return blocks;
+  }
+
+  const trimmedTitle = (sectionTitle ?? '').trim();
+  const isPsalmOrCanticle =
+    Boolean(trimmedTitle && isPsalmOrCanticleTitle(trimmedTitle)) &&
+    !isIntercessionsTitle(trimmedTitle) &&
+    !isResponsoryTitle(trimmedTitle) &&
+    !GOSPEL_CANTICLE_ANTIPHON_SECTION_RE.test(trimmedTitle) &&
+    !HYMN_SECTION_TITLE_RE.test(trimmedTitle);
+
+  if (!isPsalmOrCanticle && !hasAnyPsalmMetadata(explicitMeta)) {
+    return blocks;
+  }
+
+  // First strip any Invitatory instructional rubric noise like "(The Antiphon is recited and then repeated)"
+  const cleanedInput = blocks.filter(
+    (b) =>
+      !(
+        b.type === 'rubric' &&
+        !b.label &&
+        b.text &&
+        PSALM_INVITATORY_NOISE_RUBRIC_RE.test(b.text.trim())
+      )
+  );
+
+  // Locate opening antiphon positions that are followed by spoken psalm body blocks
+  const isBodyLike = (b: StructuredLiturgyBlock): boolean =>
+    (b.type === 'verse' && b.label !== 'PETITION') ||
+    (b.type === 'paragraph' && !b.label && Boolean(b.text?.trim()));
+
+  const out: StructuredLiturgyBlock[] = [];
+  let idx = 0;
+  let appliedExplicitMeta = false;
+
+  const consumeMetadataSlotAt = (startIdx: number, attachExplicit: boolean): number => {
+    let cursor = startIdx;
+    const collectedLines: string[] = [];
+    let collectedMeta: PsalmMetadataHeader = {};
+    let consumedAny = false;
+    let remainingTailBlock: StructuredLiturgyBlock | null = null;
+
+    while (cursor < cleanedInput.length) {
+      const b = cleanedInput[cursor];
+      if (!b || b.html) break;
+
+      if (b.type === 'antiphon' || b.type === 'doxology' || b.type === 'response') {
+        break;
+      }
+
+      // Already structured PSALM_HEADER or EPIGRAPH block right below Ant. / at start
+      if (b.type === 'rubric' && (b.label === 'PSALM_HEADER' || b.label === 'EPIGRAPH')) {
+        if (hasAnyPsalmMetadata(b)) {
+          collectedMeta = mergePsalmMetadata(collectedMeta, {
+            psalmTitle: b.psalmTitle,
+            psalmSubtitle: b.psalmSubtitle,
+            psalmEpigraph: b.psalmEpigraph,
+          });
+        } else {
+          const rLines = (b.lines && b.lines.length > 0 ? b.lines : b.text ? [b.text] : []).filter(Boolean);
+          collectedLines.push(...rLines);
+        }
+        consumedAny = true;
+        cursor += 1;
+        continue;
+      }
+
+      // Post-antiphon HEADING block that is a psalm/canticle title (e.g. "Tv 126" or "Psalm 126")
+      if (
+        b.type === 'rubric' &&
+        b.label === 'HEADING' &&
+        b.text &&
+        isPsalmTitleMetadataLine(b.text.trim()) &&
+        cleanedInput.slice(cursor + 1).some(isBodyLike)
+      ) {
+        collectedLines.push(b.text.trim());
+        consumedAny = true;
+        cursor += 1;
+        continue;
+      }
+
+      // Plain unlabeled rubric block right after Ant. (e.g. "Deus, Deus meus", "Joyful hope in God", "(2 Corinthians 1:7)")
+      if (b.type === 'rubric' && !b.label) {
+        const rLines = (
+          b.lines && b.lines.length > 0
+            ? b.lines
+            : b.text
+              ? b.text.split(/\r?\n/)
+              : []
+        )
+          .map((l) => l.trim())
+          .filter(Boolean);
+        const allMetaSafe =
+          rLines.length > 0 &&
+          rLines.every(
+            (l) =>
+              !PSALM_NON_META_RUBRIC_RE.test(l) &&
+              !/[*†]/.test(l) &&
+              !/[,;!?]$/.test(l) &&
+              l.length <= 360
+          );
+        const hasBodyAfter = cleanedInput.slice(cursor + 1).some(isBodyLike);
+        if (allMetaSafe && hasBodyAfter) {
+          collectedLines.push(...rLines);
+          consumedAny = true;
+          cursor += 1;
+          continue;
+        }
+        break;
+      }
+
+      // Raw verse or unlabeled paragraph block right below Ant. / at start
+      if (
+        (b.type === 'verse' && b.label !== 'PETITION') ||
+        (b.type === 'paragraph' && !b.label)
+      ) {
+        const rawLines =
+          b.lines && b.lines.length > 0
+            ? b.lines.flatMap((ln) => ln.split(/\r?\n/))
+            : (b.text ?? '').split(/\r?\n/);
+        const hasFollowingBody = cleanedInput.slice(cursor + 1).some(isBodyLike);
+        const alreadyHasSome =
+          consumedAny || collectedLines.length > 0 || hasAnyPsalmMetadata(collectedMeta);
+        const inspected = inspectRawBlockForLeadingPsalmMetadata(
+          rawLines,
+          hasFollowingBody,
+          alreadyHasSome
+        );
+        if (!inspected) break;
+
+        collectedLines.push(...inspected.metaLines);
+        consumedAny = true;
+        cursor += 1;
+
+        if (inspected.remainingLines.length > 0) {
+          remainingTailBlock =
+            b.type === 'verse'
+              ? { ...b, lines: inspected.remainingLines }
+              : { ...b, text: inspected.remainingLines.join('\n') };
+          break;
+        }
+        continue;
+      }
+
+      break;
+    }
+
+    const parsedFromLines =
+      collectedLines.length > 0
+        ? parsePsalmMetadataLines(collectedLines, {
+            preferEpigraphForSingleSentence:
+              collectedLines.length === 1 &&
+              !isPsalmLatinIncipitLine(collectedLines[0]) &&
+              /[.!?]$/.test(collectedLines[0]),
+          })
+        : {};
+
+    const combined = mergePsalmMetadata(
+      attachExplicit ? explicitMeta : undefined,
+      mergePsalmMetadata(collectedMeta, parsedFromLines)
+    );
+
+    if (hasAnyPsalmMetadata(combined)) {
+      if (attachExplicit && hasAnyPsalmMetadata(explicitMeta)) {
+        appliedExplicitMeta = true;
+      }
+      out.push({
+        type: 'rubric',
+        label: 'PSALM_HEADER',
+        ...combined,
+      });
+    } else if (consumedAny) {
+      // Fallback: preserve original blocks if parsing yielded nothing
+      return startIdx;
+    }
+
+    if (remainingTailBlock) {
+      out.push(remainingTailBlock);
+    }
+
+    return cursor;
+  };
+
+  // Check whether the section starts with verses/rubrics directly (no opening antiphon before first body block)
+  const firstAntIdx = cleanedInput.findIndex((b) => b.type === 'antiphon');
+  const firstBodyIdx = cleanedInput.findIndex(isBodyLike);
+  const startsWithoutOpeningAntiphon =
+    firstAntIdx < 0 || (firstBodyIdx >= 0 && firstBodyIdx < firstAntIdx);
+
+  if (startsWithoutOpeningAntiphon) {
+    // Skip any leading ROMAN_DIVISION / HEADING blocks before checking index slot
+    while (
+      idx < cleanedInput.length &&
+      cleanedInput[idx].type === 'rubric' &&
+      (cleanedInput[idx].label === 'ROMAN_DIVISION' ||
+        (cleanedInput[idx].label === 'HEADING' &&
+          !isPsalmTitleMetadataLine(cleanedInput[idx].text)))
+    ) {
+      out.push(cleanedInput[idx]);
+      idx += 1;
+    }
+    idx = consumeMetadataSlotAt(idx, true);
+  }
+
+  while (idx < cleanedInput.length) {
+    const block = cleanedInput[idx];
+    out.push(block);
+    idx += 1;
+
+    if (block.type === 'antiphon') {
+      // Only treat as an opening antiphon if spoken psalm body blocks follow it
+      const hasBodyAfter = cleanedInput.slice(idx).some(isBodyLike);
+      if (hasBodyAfter) {
+        idx = consumeMetadataSlotAt(idx, !appliedExplicitMeta);
       }
     }
   }
@@ -1067,6 +1917,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
   const out: StructuredLiturgyBlock[] = [];
   let stanzaCounter = 0;
   let seenVerseInUnit = false;
+  let renumberStanzasInUnit = hasDan35788Merged8Line;
 
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
@@ -1078,6 +1929,15 @@ function normalizePsalmAndCanticleStanzaBlocks(
     ) {
       stanzaCounter = 0;
       seenVerseInUnit = false;
+      renumberStanzasInUnit = hasDan35788Merged8Line;
+      out.push(block);
+      continue;
+    }
+
+    if (block.type === 'rubric' && block.label === 'PSALM_HEADER') {
+      if (!seenVerseInUnit) {
+        renumberStanzasInUnit = true;
+      }
       out.push(block);
       continue;
     }
@@ -1086,6 +1946,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
       if (seenVerseInUnit) {
         stanzaCounter = 0;
         seenVerseInUnit = false;
+        renumberStanzasInUnit = hasDan35788Merged8Line;
       }
       out.push(block);
       continue;
@@ -1123,7 +1984,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
       stanzaCounter += 1;
       seenVerseInUnit = true;
       const role =
-        !hasDan35788Merged8Line && (block.role === 'CHOIR_1' || block.role === 'CHOIR_2')
+        !renumberStanzasInUnit && (block.role === 'CHOIR_1' || block.role === 'CHOIR_2')
           ? block.role
           : stanzaCounter % 2 === 1
             ? 'CHOIR_1'
@@ -1132,7 +1993,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
       out.push({
         ...block,
         role,
-        stanza: hasDan35788Merged8Line ? stanzaCounter : block.stanza ?? stanzaCounter,
+        stanza: renumberStanzasInUnit ? stanzaCounter : block.stanza ?? stanzaCounter,
         lines: cleanedLines.length > 0 ? cleanedLines : block.lines,
       });
       continue;
@@ -1189,6 +2050,7 @@ function normalizePsalmAndCanticleStanzaBlocks(
  */
 export interface NormalizeDisplayBlocksOptions {
   sundayCycle?: 'A' | 'B' | 'C';
+  psalmMeta?: PsalmMetadataHeader;
 }
 
 export function normalizeDisplayBlocks(
@@ -1499,8 +2361,16 @@ export function normalizeDisplayBlocks(
       ? normalizeGospelCanticleAntiphonBlocks(withEpigraphs, sectionTitle, options?.sundayCycle)
       : withEpigraphs;
 
-  // Post-pass 5: Ensure uniform Psalm & Canticle stanza blocks (alternating choir roles + no flattened Canticle paragraphs)
-  return normalizePsalmAndCanticleStanzaBlocks(afterGospelAntiphons, sectionTitle);
+  // Post-pass 5: Extract structured Psalm Metadata Headers (psalmTitle / psalmSubtitle / psalmEpigraph)
+  // below opening Ant./ĐC: boxes so title/subtitle/epigraph lines never render as plain black verses.
+  const withPsalmHeaders = extractPsalmMetadataHeaders(
+    afterGospelAntiphons,
+    sectionTitle,
+    options?.psalmMeta
+  );
+
+  // Post-pass 6: Ensure uniform Psalm & Canticle stanza blocks (alternating choir roles + no flattened Canticle paragraphs)
+  return normalizePsalmAndCanticleStanzaBlocks(withPsalmHeaders, sectionTitle);
 }
 
 export interface AntiphonRef {
@@ -1575,7 +2445,7 @@ export function createCanonicalDoxologyBlock(lang?: string): StructuredLiturgyBl
 }
 
 const NON_PSALM_CLOSURE_TITLE_RE =
-  /^(?:Giáo\s+đầu|Invitatory|Mở\s+đầu|Thánh\s+[Tt]hi|Hymn|Hymne|Himno|Inno|Te\s+Deum|Lời\s+Chúa|Bài\s+đọc|Reading|Short\s+Reading|Lecture|Lectura|Lettura|Xướng\s+đáp|Short\s+Responsory|Responsory|Répons|Responsorio|Lời\s+cầu|Intercessions|Prière\s+d['’]intercession|Preces|Intercessioni|Lời\s+nguyện|Prayer|Collect|Oraison|Oración|Orazione|Kết\s+thúc|Conclusion|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng|Xét\s+mình|Giờ\s+Kinh)\b/i;
+  /^(?:Giáo\s+đầu|Invitatory(?!\s*(?:Psalm\b|[·•:\-–—]\s*(?:Ps(?:alm|aume)?|Salmo|T[Vv]|Thánh\s+vịnh)))|Introduction|Introducción|Introduzione|Invitatoire|Invitatorio|Opening|Mở\s+đầu|Thánh\s+[Tt]hi|Hymn|Hymne|Himno|Inno|Te\s+Deum|Lời\s+Chúa|Bài\s+đọc|Reading|Short\s+Reading|Lecture|Lectura|Lettura|Xướng\s+đáp|Short\s+Responsory|Responsory|Répons|Responsorio|Lời\s+cầu|Intercessions|Prière\s+d['’]intercession|Preces|Intercessioni|Lời\s+nguyện|Prayer|Collect|Oraison|Oración|Orazione|Kết\s+thúc|Conclusion|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli|Điệp\s+ca\s+Thánh\s+ca\s+Tin\s+Mừng|Xét\s+mình|Giờ\s+Kinh)\b/i;
 
 const BARE_TC_TIN_MUNG_ANTIPHON_RE =
   /^Tc\s+Tin\s+Mừng(?:\s+ĐC\b.*|\s*$)/i;
@@ -1584,7 +2454,7 @@ const NON_PSALM_CONTAINS_RE =
   /\b(?:Te\s+Deum|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli)\b|&\s*(?:Lời\s+Nguyện|Prayer|Oraison)\b/i;
 
 const PSALM_OR_CANTICLE_CLOSURE_TITLE_RE =
-  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ]*)|Thánh\s+ca|Ps(?:alm|aume)?\s*\d+|Salmo\s*\d+|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
+  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ]*)|Thánh\s+ca|Ps(?:alm|aume)?\s*(?:\d+|invitatoire)|Salmo\s*(?:\d+|invitatorio)|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
 
 const PSALM_OR_CANTICLE_CITATION_RE =
   /^(?:T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Ps(?:alm)?\s*\d+|Đn\s*3\s*[,.:]\s*57|Dn\s*3\s*[,.:]\s*57|Lc\s*1\s*[,.:]\s*(?:46|68)|Lc\s*2\s*[,.:]\s*29|(?:Ep|Kh|Pl|Cl|Is|Tb|Xh|Gr|Ed|Kb|Gđt|Kn|Hc|Đnl|1\s*Sm|1\s*Sb|1\s*Pr|1\s*Tm)\s+\d+)/i;
@@ -1599,9 +2469,10 @@ const DOXOLOGY_TEXT_RE =
   /(?:Vinh\s+danh\s+Chúa\s+Cha|Sáng\s+danh\s+Đức\s+Chúa\s+Cha|Glory\s+(?:be\s+)?to\s+the\s+Father|Gloire\s+au\s+Père|Gloria\s+al\s+Padre|Glória\s+Patri)/i;
 
 const INVITATORY_PSALM_CLOSURE_RE =
-  /(?:^|\b)(?:T[Vv]|Thánh\s+[Vv]ịnh|Ps(?:alm|aume)?|Salmo)\s*(?:94|95|99|100|66|67|23|24)\b/i;
+  /(?:^|\b)(?:T[Vv]|Thánh\s+[Vv]ịnh|Ps(?:alm|aume)?|Salmo)\s*(?:94|95|99|100|66|67|23|24)\b|Thánh\s+vịnh\s+giáo\s+đầu|Invitatory\s+Psalm|Psaume\s+invitatoire|Salmo\s+invitatorio/i;
 
-const GIAO_DAU_SECTION_RE = /^(?:Giáo\s+đầu|Invitatory)\b/i;
+const GIAO_DAU_SECTION_RE =
+  /^(?:Giáo\s+đầu|Invitatory|Introduction|Invitatoire|Invitatorio|Introducción|Introduzione|Opening)\b/i;
 
 const GOSPEL_CANTICLE_BODY_RE =
   /(?:Thánh\s+ca\s+Tin\s+Mừng|Tc\s+Tin\s+Mừng|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)/i;
@@ -2263,15 +3134,12 @@ function closeSinglePsalmUnit(
 
   if (!omitDoxology) {
     if (existingDoxology) {
-      // Upgrade single-line canonical Vietnamese doxology to clean 2-stanza layout without duplicating
-      if (
-        existingDoxology.type === 'doxology' &&
-        !existingDoxology.lines &&
-        /Vinh\s+danh\s+Chúa\s+Cha/i.test(existingDoxology.text ?? '')
-      ) {
-        output.push(createCanonicalDoxologyBlock(lang));
-      } else {
+      // Preserve custom HTML doxology blocks; otherwise emit canonical 2-stanza localized Doxology
+      // (fixes single-line legacy doxologies and EN fallback doxologies rendered under fr/es/it).
+      if (existingDoxology.html) {
         output.push(existingDoxology);
+      } else {
+        output.push(createCanonicalDoxologyBlock(lang));
       }
     } else {
       output.push(createCanonicalDoxologyBlock(lang));

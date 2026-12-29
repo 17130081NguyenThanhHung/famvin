@@ -5029,34 +5029,23 @@ function buildEnInvitatorySections(
   ];
 
   const ps95Template = ordinaryRites?.invitatoryPsalms?.PSALM_95;
-  const ps95Blocks: StructuredLiturgyBlock[] = ps95Template?.blocks?.length
-    ? ps95Template.blocks.map((blk) => {
-        if (
-          blk.type === 'rubric' &&
-          /Repeat\s+Invitatory\s+Antiphon/i.test(blk.text ?? '')
-        ) {
-          return {
-            type: 'antiphon' as const,
-            role: 'ALL' as const,
-            label: 'Ant.',
-            text: invitatoryAntiphon,
-          };
-        }
-        return {
+  const ps95Verses: StructuredLiturgyBlock[] = ps95Template?.blocks?.length
+    ? ps95Template.blocks
+        .filter(
+          (blk) =>
+            blk.type === 'verse' &&
+            !/^Psalm\s+95$/i.test((blk.lines?.[0] ?? blk.text ?? '').trim())
+        )
+        .map((blk, idx) => ({
           ...blk,
+          role: idx % 2 === 0 ? 'CHOIR_1' : 'CHOIR_2',
+          stanza: idx + 1,
           ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
-        };
-      })
+        }))
     : [
         {
-          type: 'antiphon',
-          role: 'ALL',
-          label: 'Ant.',
-          text: invitatoryAntiphon,
-        },
-        {
           type: 'verse',
-          role: 'ALL',
+          role: 'CHOIR_1',
           stanza: 1,
           lines: [
             'Come, let us sing to the Lord',
@@ -5065,21 +5054,18 @@ function buildEnInvitatorySections(
             'and sing joyful songs to the Lord.',
           ],
         },
-        {
-          type: 'doxology',
-          role: 'ALL',
-          lines: [
-            'Glory to the Father, and to the Son, and to the Holy Spirit:',
-            'as it was in the beginning, is now, and will be for ever. Amen.',
-          ],
-        },
-        {
-          type: 'antiphon',
-          role: 'ALL',
-          label: 'Ant.',
-          text: invitatoryAntiphon,
-        },
       ];
+
+  const ps95Blocks: StructuredLiturgyBlock[] = [
+    {
+      type: 'rubric',
+      label: 'PSALM_HEADER',
+      psalmTitle: 'Psalm 95',
+      psalmSubtitle: 'Venite, exultemus · A call to praise God',
+      lines: ['Psalm 95', 'Venite, exultemus · A call to praise God'],
+    },
+    ...ps95Verses,
+  ];
 
   return [
     {
@@ -5090,6 +5076,7 @@ function buildEnInvitatorySections(
     {
       id: 'en-oor-invitatory',
       title: 'Invitatory · Psalm 95',
+      citation: 'Psalm 95',
       blocks: ps95Blocks,
     },
   ];
@@ -5657,15 +5644,24 @@ function hydrateEnglishInvitatoryStub(
     if (antText) {
       hydratedBlocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: antText });
     }
+    hydratedBlocks.push({
+      type: 'rubric',
+      label: 'PSALM_HEADER',
+      psalmTitle: 'Psalm 95',
+      psalmSubtitle: 'Venite, exultemus · A call to praise God',
+      lines: ['Psalm 95', 'Venite, exultemus · A call to praise God'],
+    });
+    let stanzaIdx = 0;
     for (const blk of ps95.blocks) {
-      if (blk.type === 'antiphon' && antText && /repeat\s+invitatory\s+antiphon/i.test(blk.text ?? '')) {
-        hydratedBlocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: antText });
-      } else {
-        hydratedBlocks.push({
-          ...blk,
-          ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
-        });
-      }
+      if (blk.type !== 'verse') continue;
+      if (/^Psalm\s+95$/i.test((blk.lines?.[0] ?? blk.text ?? '').trim())) continue;
+      stanzaIdx += 1;
+      hydratedBlocks.push({
+        ...blk,
+        role: stanzaIdx % 2 === 1 ? 'CHOIR_1' : 'CHOIR_2',
+        stanza: stanzaIdx,
+        ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+      });
     }
     return {
       ...sec,
@@ -6302,25 +6298,24 @@ export function buildVincentianEnFullHourSections(params: {
     const invTemplate = ordinaryRites?.invitatoryPsalms?.PSALM_95;
     const invBlocks: StructuredLiturgyBlock[] = [
       { type: 'antiphon', role: 'ALL', label: 'Ant.', text: invAnt },
+      {
+        type: 'rubric',
+        label: 'PSALM_HEADER',
+        psalmTitle: 'Psalm 95',
+        psalmSubtitle: 'Venite, exultemus · A call to praise God',
+        lines: ['Psalm 95', 'Venite, exultemus · A call to praise God'],
+      },
     ];
     if (invTemplate?.blocks?.length) {
-      let seenDoxology = false;
+      let stanzaIdx = 0;
       for (const blk of invTemplate.blocks) {
-        if (blk.type === 'doxology') {
-          seenDoxology = true;
-          invBlocks.push({ ...blk });
-          continue;
-        }
-        // Skip trailing duplicate Glory to the Father response block in PSALM_95 template
-        if (seenDoxology && blk.type === 'response') {
-          continue;
-        }
-        if (blk.type === 'antiphon' && /Repeat\s+Invitatory\s+Antiphon/i.test(blk.text ?? '')) {
-          invBlocks.push({ type: 'antiphon', role: 'ALL', label: 'Ant.', text: invAnt });
-          continue;
-        }
+        if (blk.type !== 'verse') continue;
+        if (/^Psalm\s+95$/i.test((blk.lines?.[0] ?? blk.text ?? '').trim())) continue;
+        stanzaIdx += 1;
         invBlocks.push({
           ...blk,
+          role: stanzaIdx % 2 === 1 ? 'CHOIR_1' : 'CHOIR_2',
+          stanza: stanzaIdx,
           ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
         });
       }

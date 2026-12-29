@@ -21,6 +21,12 @@ export type LiturgicalSeasonCode =
 
 export type ChoirRole = 'PRESIDER' | 'CONGREGATION' | 'CHOIR_1' | 'CHOIR_2' | 'ALL' | 'READER';
 
+export interface PsalmMetadataHeader {
+  psalmTitle?: string;
+  psalmSubtitle?: string;
+  psalmEpigraph?: string;
+}
+
 export interface StructuredLiturgyBlock {
   type: 'rubric' | 'antiphon' | 'verse' | 'response' | 'paragraph' | 'doxology';
   role?: ChoirRole;
@@ -32,6 +38,10 @@ export interface StructuredLiturgyBlock {
   lines?: string[];
   leader?: string;
   people?: string;
+  /** Optional structured Psalm/Canticle metadata header fields */
+  psalmTitle?: string;
+  psalmSubtitle?: string;
+  psalmEpigraph?: string;
 }
 
 export interface RankRuleRecord {
@@ -227,6 +237,11 @@ export interface HourSectionItem {
   citation?: string;
   blocksByLang: Record<string, StructuredLiturgyBlock[]>;
   psalmodyClosing?: PsalmodyClosingMeta;
+  /** Optional structured Psalm/Canticle header metadata (per language or flat fallback) */
+  psalmMetaByLang?: Record<string, PsalmMetadataHeader>;
+  psalmTitle?: string;
+  psalmSubtitle?: string;
+  psalmEpigraph?: string;
   /** Optional alternative prayer variants (e.g. Mẫu 1 / Mẫu 2 Collects from commons.json) */
   alternativeVariants?: Array<{
     label: string;

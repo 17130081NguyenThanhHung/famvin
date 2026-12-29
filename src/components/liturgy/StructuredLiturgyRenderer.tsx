@@ -1,11 +1,16 @@
 import React, { useMemo } from 'react';
-import type { PsalmodyClosingMeta, StructuredLiturgyBlock } from '../../types/liturgy';
+import type {
+  PsalmMetadataHeader,
+  PsalmodyClosingMeta,
+  StructuredLiturgyBlock,
+} from '../../types/liturgy';
 import { useStudio } from '../../context/StudioContext';
 import {
   type AntiphonRef,
   enrichPsalmCanticleClosingBlocks,
   isLiturgicalRedHeading,
   normalizeDisplayBlocks,
+  parsePsalmMetadataLines,
   parseRomanDivisionFromAntiphon,
 } from '../../lib/liturgy-block-format';
 import { parseSafeLiturgicalInline } from '../../services/liturgical-smart-formatter';
@@ -21,6 +26,8 @@ interface StructuredLiturgyRendererProps {
   closingAntiphon?: AntiphonRef | null;
   secondaryClosingAntiphon?: AntiphonRef | null;
   psalmodyClosing?: PsalmodyClosingMeta;
+  psalmMeta?: PsalmMetadataHeader;
+  secondaryPsalmMeta?: PsalmMetadataHeader;
   sundayCycle?: 'A' | 'B' | 'C';
   enablePsalmodyClosure?: boolean;
   overrideLang?: string;
@@ -88,6 +95,56 @@ function SafeInlineText({
         return <React.Fragment key={idx}>{run.text}</React.Fragment>;
       })}
     </>
+  );
+}
+
+/**
+ * Centered Psalm / Canticle Metadata Header rendered cleanly below opening `Ant.` / `ĐC:` boxes:
+ * - `psalmTitle`: centered, bold (`font-semibold`), liturgical crimson (`#8b1e1e` / `var(--v-rubric)`).
+ * - `psalmSubtitle`: centered, warm muted crimson, smaller than `psalmTitle`.
+ * - `psalmEpigraph`: centered, italic, muted gray, small (`text-sm`), generous bottom spacing before Stanza 1.
+ * Any missing/empty field is omitted cleanly.
+ */
+export function PsalmMetadataHeaderView({
+  psalmTitle,
+  psalmSubtitle,
+  psalmEpigraph,
+}: PsalmMetadataHeader) {
+  const title = psalmTitle?.trim();
+  const subtitle = psalmSubtitle?.trim();
+  const epigraph = psalmEpigraph?.trim();
+  if (!title && !subtitle && !epigraph) return null;
+
+  return (
+    <div
+      data-liturgy-block="psalm-header"
+      className="mt-3 mb-4 pb-1 text-center space-y-1 max-w-2xl mx-auto"
+    >
+      {title && (
+        <p
+          data-liturgy-field="psalm-title"
+          className="m-0 text-center font-reader-subheading font-semibold text-[#8b1e1e] dark:text-[var(--v-rubric)] leading-snug"
+        >
+          {title}
+        </p>
+      )}
+      {subtitle && (
+        <p
+          data-liturgy-field="psalm-subtitle"
+          className="m-0 text-center font-reader text-[0.94em] font-normal text-[#8b1e24]/85 dark:text-[var(--v-rubric)]/85 leading-snug"
+        >
+          {subtitle}
+        </p>
+      )}
+      {epigraph && (
+        <p
+          data-liturgy-field="psalm-epigraph"
+          className="m-0 pt-0.5 text-center italic font-normal text-sm text-[var(--v-text-muted)] leading-[var(--v-reader-lh)]"
+        >
+          {epigraph}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -280,7 +337,19 @@ export function SingleBlockView({
   }
 
   if (block.type === 'rubric') {
-    if (block.label === 'EPIGRAPH') {
+    if (block.label === 'PSALM_HEADER' || block.label === 'EPIGRAPH') {
+      const hasStructuredFields = Boolean(
+        block.psalmTitle?.trim() || block.psalmSubtitle?.trim() || block.psalmEpigraph?.trim()
+      );
+      if (hasStructuredFields) {
+        return (
+          <PsalmMetadataHeaderView
+            psalmTitle={block.psalmTitle}
+            psalmSubtitle={block.psalmSubtitle}
+            psalmEpigraph={block.psalmEpigraph}
+          />
+        );
+      }
       const epigraphLines =
         block.lines && block.lines.length > 0
           ? block.lines
@@ -288,20 +357,15 @@ export function SingleBlockView({
             ? [block.text]
             : [];
       if (epigraphLines.length === 0) return null;
+      const parsed = parsePsalmMetadataLines(epigraphLines, {
+        preferEpigraphForSingleSentence: true,
+      });
       return (
-        <div
-          className="my-2 pl-3 border-l-2 space-y-0.5 font-reader-rubric font-normal italic"
-          style={{
-            color: 'var(--v-text-muted)',
-            borderColor: 'var(--v-border)',
-          }}
-        >
-          {epigraphLines.map((line, idx) => (
-            <p key={idx} className="m-0">
-              {line}
-            </p>
-          ))}
-        </div>
+        <PsalmMetadataHeaderView
+          psalmTitle={parsed.psalmTitle}
+          psalmSubtitle={parsed.psalmSubtitle}
+          psalmEpigraph={parsed.psalmEpigraph}
+        />
       );
     }
 
@@ -519,7 +583,15 @@ export function SingleBlockView({
             : [];
       const firstPart = pLines[0] ?? '';
       const secondParts = pLines.slice(1);
-      const repeatedResponse = (block.people || fallbackIntercessionResponse || '').trim();
+      const lastLine = (pLines[pLines.length - 1] ?? '').trim();
+      const rawRepeated = (block.people || fallbackIntercessionResponse || '').trim();
+      const normCompare = (s: string) =>
+        s.trim().replace(/^(?:℟\.?|R\.\/?|Đ:?)\s*/i, '').replace(/[.!?:;,\s]+$/g, '').replace(/\s+/g, ' ').toLowerCase();
+      const isDuplicateOfLastLine =
+        Boolean(rawRepeated) &&
+        Boolean(lastLine) &&
+        normCompare(lastLine) === normCompare(rawRepeated);
+      const repeatedResponse = isDuplicateOfLastLine ? '' : rawRepeated;
       const respTag = lang === 'vi' ? 'Đ:' : '℟.';
       return (
         <div
@@ -720,6 +792,8 @@ export function StructuredLiturgyRenderer({
   closingAntiphon,
   secondaryClosingAntiphon,
   psalmodyClosing,
+  psalmMeta,
+  secondaryPsalmMeta,
   sundayCycle,
   enablePsalmodyClosure = true,
   overrideLang,
@@ -731,7 +805,10 @@ export function StructuredLiturgyRenderer({
   const effectiveShowRubrics = overrideShowRubrics ?? prefs.showRubrics;
 
   const normalizedPrimary = useMemo(() => {
-    const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle, { sundayCycle });
+    const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle, {
+      sundayCycle,
+      psalmMeta,
+    });
     if (!enablePsalmodyClosure) return normalized;
     const explicitClosing =
       psalmodyClosing?.explicitClosingAntiphonByLang?.[effectiveLang] ??
@@ -755,13 +832,17 @@ export function StructuredLiturgyRenderer({
     effectiveLang,
     closingAntiphon,
     psalmodyClosing,
+    psalmMeta,
     sundayCycle,
     enablePsalmodyClosure,
   ]);
 
   const normalizedSecondary = useMemo(() => {
     if (!secondaryBlocks) return undefined;
-    const normalized = normalizeDisplayBlocks(secondaryBlocks, sectionTitle, { sundayCycle });
+    const normalized = normalizeDisplayBlocks(secondaryBlocks, sectionTitle, {
+      sundayCycle,
+      psalmMeta: secondaryPsalmMeta,
+    });
     if (!enablePsalmodyClosure) return normalized;
     const explicitClosing =
       psalmodyClosing?.explicitClosingAntiphonByLang?.[prefs.secondaryLanguage] ??
@@ -786,25 +867,31 @@ export function StructuredLiturgyRenderer({
     secondaryClosingAntiphon,
     closingAntiphon,
     psalmodyClosing,
+    secondaryPsalmMeta,
     sundayCycle,
     enablePsalmodyClosure,
   ]);
 
-  const primaryIntercessionResp = useMemo(
-    () =>
-      normalizedPrimary
-        .find((b) => b.type === 'rubric' && b.label === 'INTERCESSION_RESPONSE' && b.text)
-        ?.text?.trim(),
-    [normalizedPrimary]
-  );
-
-  const secondaryIntercessionResp = useMemo(
-    () =>
-      (normalizedSecondary ?? [])
-        .find((b) => b.type === 'rubric' && b.label === 'INTERCESSION_RESPONSE' && b.text)
-        ?.text?.trim(),
-    [normalizedSecondary]
-  );
+  const resolveScopedIntercessionResponse = (
+    blocks: StructuredLiturgyBlock[],
+    idx: number
+  ): string | undefined => {
+    for (let j = idx - 1; j >= 0; j -= 1) {
+      const candidate = blocks[j];
+      if (!candidate) continue;
+      if (candidate.type === 'rubric' && candidate.label === 'INTERCESSION_RESPONSE' && candidate.text) {
+        return candidate.text.trim();
+      }
+      if (
+        (candidate.type === 'rubric' || candidate.type === 'paragraph') &&
+        candidate.text &&
+        /^(?:Or|Hoặc)\s*:?$/i.test(candidate.text.trim())
+      ) {
+        return undefined;
+      }
+    }
+    return undefined;
+  };
 
   const hasSecondaryContent = Boolean(normalizedSecondary && normalizedSecondary.length > 0);
   const isBilingual =
@@ -823,7 +910,7 @@ export function StructuredLiturgyRenderer({
             lang={effectiveLang}
             showRubrics={effectiveShowRubrics}
             readingLayout={prefs.readingLayout}
-            fallbackIntercessionResponse={primaryIntercessionResp}
+            fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
             withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
           />
         ))}
@@ -851,7 +938,7 @@ export function StructuredLiturgyRenderer({
                 lang={prefs.primaryLanguage}
                 showRubrics={prefs.showRubrics}
                 readingLayout={prefs.readingLayout}
-                fallbackIntercessionResponse={primaryIntercessionResp}
+                fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
                 withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
               />
             ))}
@@ -879,7 +966,10 @@ export function StructuredLiturgyRenderer({
                   lang={prefs.secondaryLanguage}
                   showRubrics={prefs.showRubrics}
                   readingLayout={prefs.readingLayout}
-                  fallbackIntercessionResponse={secondaryIntercessionResp}
+                  fallbackIntercessionResponse={resolveScopedIntercessionResponse(
+                    normalizedSecondary ?? [],
+                    idx
+                  )}
                   withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedSecondary ?? [], idx)}
                 />
               ))}
@@ -910,7 +1000,7 @@ export function StructuredLiturgyRenderer({
               lang={prefs.primaryLanguage}
               showRubrics={prefs.showRubrics}
               readingLayout={prefs.readingLayout}
-              fallbackIntercessionResponse={primaryIntercessionResp}
+              fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
               withUnitDividerTop={shouldRenderUnitDividerBefore(normalizedPrimary, idx)}
             />
           ))}
@@ -944,7 +1034,7 @@ export function StructuredLiturgyRenderer({
                 lang={prefs.primaryLanguage}
                 showRubrics={prefs.showRubrics}
                 readingLayout={prefs.readingLayout}
-                fallbackIntercessionResponse={primaryIntercessionResp}
+                fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
               />
             )}
             {sBlock && (
@@ -954,7 +1044,10 @@ export function StructuredLiturgyRenderer({
                   lang={prefs.secondaryLanguage}
                   showRubrics={prefs.showRubrics}
                   readingLayout={prefs.readingLayout}
-                  fallbackIntercessionResponse={secondaryIntercessionResp}
+                  fallbackIntercessionResponse={resolveScopedIntercessionResponse(
+                    normalizedSecondary ?? [],
+                    idx
+                  )}
                 />
               </div>
             )}

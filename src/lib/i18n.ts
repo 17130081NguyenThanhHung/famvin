@@ -504,6 +504,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     fabScrollTop: 'Quay lại đầu trang',
     fabFocusShort: 'Tập trung',
     fabExitShort: 'Thoát',
+    fabToggleControls: 'Mở công cụ đọc kinh',
+    fabCollapseControls: 'Thu gọn công cụ đọc kinh',
     prayersOtherCategory: 'Các kinh nguyện khác',
     updatingPlaceholder: 'Đang cập nhật',
     lohEnglishFallbackNotice:
@@ -898,6 +900,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     fabScrollTop: 'Back to top',
     fabFocusShort: 'Focus',
     fabExitShort: 'Exit',
+    fabToggleControls: 'Open reading controls',
+    fabCollapseControls: 'Collapse reading controls',
     prayersOtherCategory: 'Other Prayers',
     updatingPlaceholder: 'Updating',
     lohEnglishFallbackNotice:
@@ -1292,6 +1296,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     fabScrollTop: 'Haut de page',
     fabFocusShort: 'Focus',
     fabExitShort: 'Quitter',
+    fabToggleControls: 'Ouvrir les outils de lecture',
+    fabCollapseControls: 'Réduire les outils de lecture',
     prayersOtherCategory: 'Autres prières',
     updatingPlaceholder: 'En cours de mise à jour',
     lohEnglishFallbackNotice:
@@ -1686,6 +1692,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     fabScrollTop: 'Volver arriba',
     fabFocusShort: 'Enfoque',
     fabExitShort: 'Salir',
+    fabToggleControls: 'Abrir controles de lectura',
+    fabCollapseControls: 'Contraer controles de lectura',
     prayersOtherCategory: 'Otras oraciones',
     updatingPlaceholder: 'En actualización',
     lohEnglishFallbackNotice:
@@ -2080,6 +2088,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     fabScrollTop: 'Torna in alto',
     fabFocusShort: 'Focus',
     fabExitShort: 'Esci',
+    fabToggleControls: 'Apri controlli di lettura',
+    fabCollapseControls: 'Comprimi controlli di lettura',
     prayersOtherCategory: 'Altre preghiere',
     updatingPlaceholder: 'In aggiornamento',
     lohEnglishFallbackNotice:

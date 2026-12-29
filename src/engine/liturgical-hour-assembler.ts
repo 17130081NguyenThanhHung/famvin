@@ -28,6 +28,10 @@ import type {
   StructuredLiturgyBlock,
 } from '../types/liturgy';
 import { applySeasonalMiddayHymnPriorityToPdfSections } from '../data/hour-supplements';
+import {
+  isIntercessionsTitle,
+  mergeSplitIntercessionBlocks,
+} from '../lib/liturgy-block-format';
 
 /**
  * Canonical Liturgical Rank Assembly Mode following the General Instruction of the Liturgy of the Hours (GILH):
@@ -1208,6 +1212,36 @@ function applyGospelCanticleAntiphon(
   return next;
 }
 
+function normalizeIntercessionsInResolution(
+  resolution: VerbatimHourResolution | null
+): VerbatimHourResolution | null {
+  if (!resolution || !Array.isArray(resolution.sections)) return resolution;
+  let changed = false;
+  const nextSections = resolution.sections.map((sec) => {
+    if (!sec || !sec.blocksByLang) return sec;
+    const titles = Object.values(sec.titleByLang ?? {});
+    if (!titles.some((t) => isIntercessionsTitle(t))) {
+      return sec;
+    }
+    let secChanged = false;
+    const nextBlocksByLang: typeof sec.blocksByLang = { ...sec.blocksByLang };
+    for (const [langKey, langBlocks] of Object.entries(sec.blocksByLang)) {
+      if (!Array.isArray(langBlocks) || langBlocks.length <= 1) continue;
+      const merged = mergeSplitIntercessionBlocks(langBlocks);
+      if (merged.length !== langBlocks.length) {
+        nextBlocksByLang[langKey as keyof typeof nextBlocksByLang] = merged;
+        secChanged = true;
+      }
+    }
+    if (secChanged) {
+      changed = true;
+      return { ...sec, blocksByLang: nextBlocksByLang };
+    }
+    return sec;
+  });
+  return changed ? { ...resolution, sections: nextSections } : resolution;
+}
+
 /**
  * High-level entry point requested by the Liturgical Architecture specification:
  * `assembleLiturgicalHour(date, hour, option)` — delegates cleanly to the verbatim KPV
@@ -1249,7 +1283,7 @@ export async function assembleLiturgicalHour(
     : option?.rankCode ??
       (useVigilCelebration ? fv!.celebration.rankCode : resolvedDay.primaryCelebration.rankCode);
 
-  return resolveVerbatimPdfHourSections({
+  const res = await resolveVerbatimPdfHourSections({
     resolvedDay,
     activeHour: hour,
     displayedSlug,
@@ -1262,6 +1296,7 @@ export async function assembleLiturgicalHour(
     sourceMonth: option?.sourceMonth ?? (useVigilCelebration ? fv!.sourceMonth : resolvedDay.sourceMonth),
     sourceDay: option?.sourceDay ?? (useVigilCelebration ? fv!.sourceDay : resolvedDay.sourceDay),
   });
+  return normalizeIntercessionsInResolution(res);
 }
 
 /**
@@ -1291,7 +1326,7 @@ export async function assembleEnglishLiturgicalHour(
     ? resolvedDay.primaryCelebration.rankCode
     : option?.rankCode ?? resolvedDay.primaryCelebration.rankCode;
 
-  return resolveEnglishKpvHourSections({
+  const res = await resolveEnglishKpvHourSections({
     resolvedDay,
     activeHour: hour,
     displayedSlug,
@@ -1304,4 +1339,5 @@ export async function assembleEnglishLiturgicalHour(
     sourceMonth: option?.sourceMonth ?? resolvedDay.sourceMonth,
     sourceDay: option?.sourceDay ?? resolvedDay.sourceDay,
   });
+  return normalizeIntercessionsInResolution(res);
 }

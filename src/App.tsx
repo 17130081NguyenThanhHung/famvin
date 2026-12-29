@@ -1100,7 +1100,9 @@ function VincentianShell() {
       {/* Main Content Container */}
       <main
         className={`flex-1 max-w-7xl w-full mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 ${
-          isDistractionFreeActive ? 'pb-12' : 'pb-24 lg:pb-12'
+          isDistractionFreeActive
+            ? 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:pb-12'
+            : 'pb-8 md:pb-12'
         }`}
       >
         {accessDeniedMessage && (
@@ -1237,7 +1239,7 @@ function VincentianShell() {
       {!isDistractionFreeActive && (
         <>
           <footer
-            className="border-t py-6 pb-24 lg:pb-6"
+            className="border-t pt-6 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-24 lg:pb-6"
             style={{
               borderColor: 'var(--v-border)',
               backgroundColor: 'var(--v-bg-elevated)',

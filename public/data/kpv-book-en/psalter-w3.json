@@ -1188,44 +1188,28 @@
                 "people": "Enlighten your people, Lord."
               },
               {
-                "type": "paragraph",
-                "text": "Blessed are you, O God, our light,"
+                "type": "response",
+                "role": "ALL",
+                "leader": "Blessed are you, O God, our light,",
+                "people": "you have given us a new day resplendent with your glory."
               },
               {
                 "type": "response",
                 "role": "ALL",
-                "leader": "you have given us a new day resplendent with your glory.",
-                "people": "Enlighten your people, Lord."
-              },
-              {
-                "type": "paragraph",
-                "text": "You enlightened the world through the resurrection of your Son,"
+                "leader": "You enlightened the world through the resurrection of your Son,",
+                "people": "through your Church shed this light on all people."
               },
               {
                 "type": "response",
                 "role": "ALL",
-                "leader": "through your Church shed this light on all people.",
-                "people": "Enlighten your people, Lord."
-              },
-              {
-                "type": "paragraph",
-                "text": "You gave the disciples of your only begotten Son the Spirit’s gift of understanding,"
+                "leader": "You gave the disciples of your only begotten Son the Spirit’s gift of understanding,",
+                "people": "through the same Spirit keep the Church faithful to you."
               },
               {
                 "type": "response",
                 "role": "ALL",
-                "leader": "through the same Spirit keep the Church faithful to you.",
-                "people": "Enlighten your people, Lord."
-              },
-              {
-                "type": "paragraph",
-                "text": "Light of nations, remember those who remain in darkness,"
-              },
-              {
-                "type": "response",
-                "role": "ALL",
-                "leader": "open their eyes and let them recognize you, the only true God.",
-                "people": "Enlighten your people, Lord."
+                "leader": "Light of nations, remember those who remain in darkness,",
+                "people": "open their eyes and let them recognize you, the only true God."
               }
             ]
           },

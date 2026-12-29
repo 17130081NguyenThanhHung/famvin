@@ -187,12 +187,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_2',
         stanza: 2,
@@ -206,12 +200,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_1',
         stanza: 3,
@@ -223,12 +211,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_2',
         stanza: 4,
@@ -238,12 +220,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
           'when at Meriba and Massah they challenged me and provoked me,',
           'although they had seen all of my works.',
         ],
-      },
-      {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
       },
       {
         type: 'verse',
@@ -332,12 +308,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_2',
         stanza: 2,
@@ -348,12 +318,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_1',
         stanza: 3,
@@ -361,6 +325,13 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
           'Go within his gates, giving thanks.',
           'Enter his courts with songs of praise.',
           'Give thanks to him and bless his name.',
+        ],
+      },
+      {
+        type: 'verse',
+        role: 'CHOIR_2',
+        stanza: 4,
+        lines: [
           'Indeed, how good is the Lord,',
           'eternal his merciful love.',
           'He is faithful from age to age.',
@@ -453,12 +424,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_2',
         stanza: 2,
@@ -477,12 +442,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
           'With fairness you rule the peoples,',
           'you guide the nations on earth.',
         ],
-      },
-      {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
       },
       {
         type: 'verse',
@@ -614,12 +573,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_2',
         stanza: 2,
@@ -643,12 +596,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
         ],
       },
       {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
-      },
-      {
         type: 'verse',
         role: 'CHOIR_2',
         stanza: 4,
@@ -667,12 +614,6 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
           'The Lord, the mighty, the valiant,',
           'the Lord, the valiant in war.',
         ],
-      },
-      {
-        type: 'antiphon',
-        role: 'ALL',
-        label: 'Ant.',
-        text: '(Repeat Invitatory Antiphon)',
       },
       {
         type: 'verse',
@@ -700,21 +641,42 @@ export const INVITATORY_PSALMS: Record<InvitatoryPsalmId, InvitatoryPsalmDef> = 
 
 export const INVITATORY_PSALM_ORDER: InvitatoryPsalmId[] = ['94', '99', '66', '23'];
 
-const GIAO_DAU_RE = /^giáo\s+đầu\b|^invitatory\b|^introduction\b/i;
+const GIAO_DAU_RE =
+  /^(?:giáo\s+đầu|invitatory(?!\s*(?:psalm\b|[·•:\-–—]\s*(?:ps|psalm|psaume|salmo|tv|thánh\s+vịnh)))|introduction|invitatoire|invitatorio|introducción|introduzione)\b/i;
 const INVITATORY_PSALM_TITLE_RE =
-  /^(?:invitatory\s*[·–—-]\s*)?(?:tv|thánh\s+vịnh|ps|psalm)\s*(?:94|95|99|100|66|67|23|24)\b|^thánh\s+vịnh\s+giáo\s+đầu\b|^invitatory$/i;
-const HYMN_TITLE_RE = /^thánh\s+thi\b|^hymn\b/i;
+  /^(?:invitatory\s*[·•:\-–—]\s*)?(?:tv|thánh\s+vịnh|ps|psalm|psaume|salmo)\s*(?:94|95|99|100|66|67|23|24)\b|^thánh\s+vịnh\s+giáo\s+đầu\b|^invitatory\s+psalm\b|^psaume\s+invitatoire\b|^salmo\s+invitatorio\b/i;
+const HYMN_TITLE_RE = /^(?:thánh\s+thi|hymn|hymne|himno|inno)\b/i;
+
+function getCandidateSectionTitles(
+  item?: { title?: string; titleByLang?: Record<string, string> }
+): string[] {
+  if (!item || typeof item !== 'object') return [];
+  const out: string[] = [];
+  if (item.title && item.title.trim()) out.push(item.title.trim());
+  if (item.titleByLang && typeof item.titleByLang === 'object') {
+    for (const v of Object.values(item.titleByLang)) {
+      if (typeof v === 'string' && v.trim()) out.push(v.trim());
+    }
+  }
+  return out;
+}
+
+function sectionMatchesRe(
+  item: { title?: string; titleByLang?: Record<string, string> } | undefined,
+  re: RegExp
+): boolean {
+  return getCandidateSectionTitles(item).some((t) => re.test(t));
+}
 
 /**
- * Returns the index of the Giáo đầu / Invitatory section if present near the start of an hour.
+ * Returns the index of the Giáo đầu / Invitatory / Introduction section if present near the start of an hour.
  */
 export function findGiaoDauIndex(sections: Array<{ title?: string; titleByLang?: Record<string, string> }>): number {
   const limit = Math.min(sections.length, 3);
   for (let i = 0; i < limit; i++) {
     const item = sections[i];
     if (!item || typeof item !== 'object') continue;
-    const title = item.title ?? item.titleByLang?.vi ?? item.titleByLang?.en ?? '';
-    if (GIAO_DAU_RE.test(title.trim())) return i;
+    if (sectionMatchesRe(item, GIAO_DAU_RE)) return i;
   }
   return -1;
 }
@@ -732,21 +694,15 @@ export function findInvitatoryPsalmIndex(
     if (nextIdx >= sections.length) return -1;
     const item = sections[nextIdx];
     if (!item || typeof item !== 'object') return -1;
-    const title =
-      item.title ??
-      item.titleByLang?.vi ??
-      item.titleByLang?.en ??
-      '';
-    if (HYMN_TITLE_RE.test(title.trim())) return -1;
-    return INVITATORY_PSALM_TITLE_RE.test(title.trim()) ? nextIdx : -1;
+    if (sectionMatchesRe(item, HYMN_TITLE_RE)) return -1;
+    return sectionMatchesRe(item, INVITATORY_PSALM_TITLE_RE) ? nextIdx : -1;
   }
   const end = Math.min(sections.length, 2);
   for (let i = 0; i < end; i++) {
     const item = sections[i];
     if (!item || typeof item !== 'object') continue;
-    const title = item.title ?? item.titleByLang?.vi ?? item.titleByLang?.en ?? '';
-    if (HYMN_TITLE_RE.test(title.trim())) return -1;
-    if (INVITATORY_PSALM_TITLE_RE.test(title.trim())) return i;
+    if (sectionMatchesRe(item, HYMN_TITLE_RE)) return -1;
+    if (sectionMatchesRe(item, INVITATORY_PSALM_TITLE_RE)) return i;
   }
   return -1;
 }
@@ -776,45 +732,75 @@ function sanitizeInlineInvitatoryGiaoDauBlocks(
   return out;
 }
 
+/**
+ * Builds clean, canonical English Invitatory Psalm blocks matching the Vietnamese layout:
+ * - Centered Psalm Metadata Header (`psalmTitle` + `psalmSubtitle`)
+ * - All stanzas alternating CHOIR_1 / CHOIR_2 with ZERO interleaved antiphons and ZERO mid-psalm Glory Be
+ * - Closing Doxology (localized for active language vi|en|fr|es|it) and Closing Antiphon are appended
+ *   uniformly ONCE at the very end by `enrichPsalmCanticleClosingBlocks`.
+ */
 export function buildEnInvitatoryPsalmBlocks(
   def: InvitatoryPsalmDef,
-  antiphonEn?: string
+  _antiphonEn?: string
 ): StructuredLiturgyBlock[] {
-  const cleanAnt = antiphonEn?.trim() || '';
-  const bodyBlocks: StructuredLiturgyBlock[] = def.versesEn.map((blk) => {
-    if (blk.type === 'antiphon' && cleanAnt) {
-      return {
-        ...blk,
-        text: cleanAnt,
-      };
-    }
-    return {
+  const bodyBlocks: StructuredLiturgyBlock[] = def.versesEn
+    .filter((blk) => blk.type !== 'antiphon' && blk.type !== 'doxology')
+    .map((blk, idx) => ({
       ...blk,
+      role: idx % 2 === 0 ? 'CHOIR_1' : 'CHOIR_2',
+      stanza: idx + 1,
       ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
-    };
-  });
+    }));
 
-  const out: StructuredLiturgyBlock[] = [
-    { type: 'rubric', label: 'EPIGRAPH', lines: def.epigraphEn },
-    ...bodyBlocks,
+  return [
     {
-      type: 'doxology',
-      role: 'ALL',
-      lines: [
-        'Glory to the Father, and to the Son, and to the Holy Spirit:',
-        'as it was in the beginning, is now, and will be for ever. Amen.',
-      ],
+      type: 'rubric',
+      label: 'PSALM_HEADER',
+      psalmTitle: def.shortLabelByLang.en,
+      psalmSubtitle: def.epigraphEn[0],
+      lines: [def.shortLabelByLang.en, ...def.epigraphEn].filter(Boolean),
     },
+    ...bodyBlocks,
   ];
-  if (cleanAnt) {
-    out.push({
-      type: 'antiphon',
-      role: 'ALL',
-      label: 'Ant.',
-      text: cleanAnt,
-    });
-  }
-  return out;
+}
+
+export function buildViInvitatoryPsalmBlocks(
+  def: InvitatoryPsalmDef
+): StructuredLiturgyBlock[] {
+  const bodyBlocks: StructuredLiturgyBlock[] = def.versesVi
+    .filter((blk) => blk.type !== 'antiphon' && blk.type !== 'doxology')
+    .map((blk, idx) => ({
+      ...blk,
+      role: idx % 2 === 0 ? 'CHOIR_1' : 'CHOIR_2',
+      stanza: idx + 1,
+      ...(Array.isArray(blk.lines) ? { lines: [...blk.lines] } : {}),
+    }));
+
+  return [
+    {
+      type: 'rubric',
+      label: 'PSALM_HEADER',
+      psalmSubtitle: def.epigraphVi[0],
+      lines: [...def.epigraphVi],
+    },
+    ...bodyBlocks,
+  ];
+}
+
+/**
+ * Removes any duplicate pre-hymn Invitatory Psalm sections that might otherwise leak
+ * below the primary Invitatory Psalm section (e.g., an extra Psalm 95 stub before Hymn).
+ */
+function deduplicatePreHymnInvitatoryPsalms(
+  sections: HourSectionItem[],
+  primaryPsalmIdx: number
+): HourSectionItem[] {
+  const hymnIdx = sections.findIndex((s) => sectionMatchesRe(s, HYMN_TITLE_RE));
+  const preHymnLimit = hymnIdx >= 0 ? hymnIdx : sections.length;
+  return sections.filter((sec, idx) => {
+    if (idx <= primaryPsalmIdx || idx >= preHymnLimit) return true;
+    return !sectionMatchesRe(sec, INVITATORY_PSALM_TITLE_RE);
+  });
 }
 
 /**
@@ -854,10 +840,7 @@ export function applyInvitatoryPsalmSelectionToHourItems(
     cloned.some((s) => Array.isArray(s.blocksByLang?.en) && s.blocksByLang.en.length > 0);
 
   const def = INVITATORY_PSALMS[selectedId];
-  const psalmBlocksVi: StructuredLiturgyBlock[] = [
-    { type: 'rubric', label: 'EPIGRAPH', lines: def.epigraphVi },
-    ...def.versesVi,
-  ];
+  const psalmBlocksVi = buildViInvitatoryPsalmBlocks(def);
   const detectedAntEn =
     options?.invitatoryAntiphonEn?.trim() ||
     cloned
@@ -888,13 +871,20 @@ export function applyInvitatoryPsalmSelectionToHourItems(
         it: def.titleByLang.it,
       },
       citation: def.citation,
+      psalmodyClosing: {
+        ...(existing.psalmodyClosing ?? {}),
+        keepAsSingleUnit: true,
+      },
       blocksByLang: {
         ...(existing.blocksByLang ?? {}),
         ...(includeVi ? { vi: psalmBlocksVi } : {}),
         ...(includeEn ? { en: psalmBlocksEn } : {}),
       },
     };
-    return { sections: cloned, invitatoryPsalmSectionId: id };
+    return {
+      sections: deduplicatePreHymnInvitatoryPsalms(cloned, psalmIdx),
+      invitatoryPsalmSectionId: id,
+    };
   }
 
   // Case: Giáo đầu / Introduction exists without a separate Invitatory Psalm section
@@ -915,8 +905,15 @@ export function applyInvitatoryPsalmSelectionToHourItems(
   const insertedId = `${gdSec.id || 'gd'}-invitatory-tv-${def.id}`;
   const insertedSection: HourSectionItem = {
     id: insertedId,
-    titleByLang: def.titleByLang,
+    titleByLang: {
+      ...(includeVi ? { vi: def.titleByLang.vi } : {}),
+      en: def.titleByLang.en,
+      fr: def.titleByLang.fr,
+      es: def.titleByLang.es,
+      it: def.titleByLang.it,
+    },
     citation: def.citation,
+    psalmodyClosing: { keepAsSingleUnit: true },
     blocksByLang: {
       ...(includeVi ? { vi: psalmBlocksVi } : {}),
       ...(includeEn ? { en: psalmBlocksEn } : {}),
@@ -924,7 +921,10 @@ export function applyInvitatoryPsalmSelectionToHourItems(
   };
 
   cloned.splice(gdIdx + 1, 0, insertedSection);
-  return { sections: cloned, invitatoryPsalmSectionId: insertedId };
+  return {
+    sections: deduplicatePreHymnInvitatoryPsalms(cloned, gdIdx + 1),
+    invitatoryPsalmSectionId: insertedId,
+  };
 }
 
 export interface SimplePdfSection {
@@ -994,7 +994,7 @@ export function applyInvitatoryPsalmSelectionToPdfSections<T extends SimplePdfSe
 }
 
 const INTRO_OR_INVITATORY_TITLE_RE =
-  /^(?:giáo\s+đầu|thánh\s+vịnh\s+giáo\s+đầu|kinh\s+mời\s+gọi|mời\s+gọi|invitatory|introduction|opening)\b/i;
+  /^(?:giáo\s+đầu|thánh\s+vịnh\s+giáo\s+đầu|kinh\s+mời\s+gọi|mời\s+gọi|invitatory|invitatoire|invitatorio|introduction|introducción|introduzione|opening)\b/i;
 
 function buildStandardNonFirstHourBlocksVi(isLent: boolean): StructuredLiturgyBlock[] {
   return [
@@ -1097,17 +1097,11 @@ function buildInvitatoryOpeningBlocksEn(
   return out;
 }
 
-function getPrimarySectionTitle(sec: HourSectionItem): string {
-  return (sec.titleByLang?.vi ?? sec.titleByLang?.en ?? '').trim();
-}
-
 function isPreHymnOpeningOrInvitatorySection(sec: HourSectionItem): boolean {
-  const title = getPrimarySectionTitle(sec);
-  if (!title) return false;
-  if (HYMN_TITLE_RE.test(title)) return false;
+  if (sectionMatchesRe(sec, HYMN_TITLE_RE)) return false;
   return (
-    INTRO_OR_INVITATORY_TITLE_RE.test(title) ||
-    INVITATORY_PSALM_TITLE_RE.test(title)
+    sectionMatchesRe(sec, INTRO_OR_INVITATORY_TITLE_RE) ||
+    sectionMatchesRe(sec, INVITATORY_PSALM_TITLE_RE)
   );
 }
 
@@ -1169,7 +1163,7 @@ export function applyFirstHourOfDayToHourItems(params: {
   );
 
   // Locate the Hymn boundary so we never touch Psalmody/Readings after the Hymn
-  const hymnIdx = cloned.findIndex((s) => HYMN_TITLE_RE.test(getPrimarySectionTitle(s)));
+  const hymnIdx = cloned.findIndex((s) => sectionMatchesRe(s, HYMN_TITLE_RE));
   const preHymnEnd = hymnIdx >= 0 ? hymnIdx : Math.min(cloned.length, 3);
 
   // CASE 1: Current hour is NOT the first hour of the day -> strip Invitatory completely, show standard opening
@@ -1181,13 +1175,16 @@ export function applyFirstHourOfDayToHourItems(params: {
 
     const existingOpening = cloned
       .slice(0, preHymnEnd)
-      .find((sec) => INTRO_OR_INVITATORY_TITLE_RE.test(getPrimarySectionTitle(sec)));
+      .find((sec) => sectionMatchesRe(sec, INTRO_OR_INVITATORY_TITLE_RE));
 
     const standardOpening: HourSectionItem = {
       id: existingOpening?.id || `standard-opening-${activeHour.toLowerCase()}`,
       titleByLang: {
         vi: 'Giáo đầu',
         en: 'Introduction',
+        fr: 'Introduction',
+        es: 'Introducción',
+        it: 'Introduzione',
       },
       blocksByLang: {
         vi: buildStandardNonFirstHourBlocksVi(isLent),
@@ -1228,6 +1225,9 @@ export function applyFirstHourOfDayToHourItems(params: {
         ...(existingGd.titleByLang ?? {}),
         ...(hasViBlocks ? { vi: existingGd.titleByLang?.vi || 'Giáo đầu' } : {}),
         en: existingGd.titleByLang?.en || 'Invitatory',
+        fr: existingGd.titleByLang?.fr || 'Invitatoire',
+        es: existingGd.titleByLang?.es || 'Invitatorio',
+        it: existingGd.titleByLang?.it || 'Invitatorio',
       },
       blocksByLang: {
         ...(existingGd.blocksByLang ?? {}),
@@ -1241,6 +1241,9 @@ export function applyFirstHourOfDayToHourItems(params: {
       titleByLang: {
         ...(hasViBlocks ? { vi: 'Giáo đầu' } : {}),
         en: 'Invitatory',
+        fr: 'Invitatoire',
+        es: 'Invitatorio',
+        it: 'Invitatorio',
       },
       blocksByLang: {
         ...(hasViBlocks ? { vi: buildInvitatoryOpeningBlocksVi([], invitatoryAntiphonVi) } : {}),

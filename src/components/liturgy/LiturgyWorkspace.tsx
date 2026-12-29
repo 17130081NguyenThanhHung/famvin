@@ -79,6 +79,11 @@ import {
   shouldScrollToCanvasOnHourChange,
 } from '../../services/mobile-reader-navigation';
 import {
+  computeFloatingToolbarVisibility,
+  DEFAULT_FLOATING_TOOLBAR_HIDE_AFTER_Y,
+  DEFAULT_FLOATING_TOOLBAR_MIN_DELTA_Y,
+} from '../../services/floating-toolbar-behavior';
+import {
   buildLiturgyPath,
   type LiturgySubModule,
 } from '../../services/app-router';
@@ -371,7 +376,8 @@ export function LiturgyWorkspace({
   };
   const [pendingScrollSectionId, setPendingScrollSectionId] = useState<string | null>(null);
   const [lectionaryResult, setLectionaryResult] = useState<LectionaryResolutionResult | null>(null);
-  const [showFloatingBar, setShowFloatingBar] = useState(false);
+  const [floatingBarVisible, setFloatingBarVisible] = useState(true);
+  const [isFabExpanded, setIsFabExpanded] = useState(false);
   const [bookmarks, setBookmarks] = useState<LiturgicalBookmark[]>(() =>
     loadLiturgicalBookmarks()
   );
@@ -380,15 +386,54 @@ export function LiturgyWorkspace({
   const readingCanvasRef = useRef<HTMLElement | null>(null);
   const stickyHourBarRef = useRef<HTMLDivElement | null>(null);
   const hourButtonRefs = useRef<Partial<Record<LiturgicalHourType, HTMLButtonElement | null>>>({});
+  const floatingBarVisibleRef = useRef(true);
+  const prevFloatingScrollYRef = useRef(0);
 
-  // Show compact Mobile/Tablet Floating Action Bar once the user scrolls past the Hero
+  // Auto-hide Mobile/Tablet Floating Action Bar on downward scroll and reveal on upward scroll / top / bottom
   useEffect(() => {
-    const onScroll = () => {
-      setShowFloatingBar(window.scrollY > 280);
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
+    prevFloatingScrollYRef.current = window.scrollY;
+
+    const evaluateVisibility = () => {
+      rafId = null;
+      const currentScrollY = window.scrollY;
+      const prevScrollY = prevFloatingScrollYRef.current;
+      const nextVisible = computeFloatingToolbarVisibility({
+        scrollY: currentScrollY,
+        prevScrollY,
+        viewportHeight: window.innerHeight,
+        scrollHeight: document.documentElement.scrollHeight,
+        wasVisible: floatingBarVisibleRef.current,
+      });
+
+      if (
+        nextVisible !== floatingBarVisibleRef.current ||
+        currentScrollY <= DEFAULT_FLOATING_TOOLBAR_HIDE_AFTER_Y ||
+        Math.abs(currentScrollY - prevScrollY) > DEFAULT_FLOATING_TOOLBAR_MIN_DELTA_Y
+      ) {
+        prevFloatingScrollYRef.current = currentScrollY;
+      }
+
+      if (nextVisible !== floatingBarVisibleRef.current) {
+        floatingBarVisibleRef.current = nextVisible;
+        setFloatingBarVisible(nextVisible);
+      }
     };
-    onScroll();
+
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(evaluateVisibility);
+    };
+
+    evaluateVisibility();
     window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
   }, []);
 
   const bookmarkedIdSet = useMemo(
@@ -3576,19 +3621,44 @@ export function LiturgyWorkspace({
                       </div>
                       );
                     })()}
-                    <StructuredLiturgyRenderer
-                      primaryBlocks={pBlocks}
-                      secondaryBlocks={sBlocks}
-                      primaryLangLabel={primaryLangLabel}
-                      secondaryLangLabel={secondaryLangLabel}
-                      sectionTitle={sectionTitle}
-                      sectionCitation={section.citation}
-                      closingAntiphon={primaryClosingAntiphon}
-                      secondaryClosingAntiphon={secondaryClosingAntiphon}
-                      psalmodyClosing={section.psalmodyClosing}
-                      sundayCycle={effectiveSundayCycle}
-                      secondaryUnavailableNotice={secondaryUnavailableNotice}
-                    />
+                    {(() => {
+                      const flatSectionMeta =
+                        section.psalmTitle || section.psalmSubtitle || section.psalmEpigraph
+                          ? {
+                              psalmTitle: section.psalmTitle,
+                              psalmSubtitle: section.psalmSubtitle,
+                              psalmEpigraph: section.psalmEpigraph,
+                            }
+                          : undefined;
+                      const primaryPsalmMeta =
+                        section.psalmMetaByLang?.[lang] ??
+                        (lang !== 'vi' ? section.psalmMetaByLang?.en : undefined) ??
+                        flatSectionMeta;
+                      const secondaryPsalmMeta = isBilingualActive
+                        ? section.psalmMetaByLang?.[prefs.secondaryLanguage] ??
+                          (prefs.secondaryLanguage !== 'vi'
+                            ? section.psalmMetaByLang?.en
+                            : undefined) ??
+                          flatSectionMeta
+                        : undefined;
+                      return (
+                        <StructuredLiturgyRenderer
+                          primaryBlocks={pBlocks}
+                          secondaryBlocks={sBlocks}
+                          primaryLangLabel={primaryLangLabel}
+                          secondaryLangLabel={secondaryLangLabel}
+                          sectionTitle={sectionTitle}
+                          sectionCitation={section.citation}
+                          closingAntiphon={primaryClosingAntiphon}
+                          secondaryClosingAntiphon={secondaryClosingAntiphon}
+                          psalmodyClosing={section.psalmodyClosing}
+                          psalmMeta={primaryPsalmMeta}
+                          secondaryPsalmMeta={secondaryPsalmMeta}
+                          sundayCycle={effectiveSundayCycle}
+                          secondaryUnavailableNotice={secondaryUnavailableNotice}
+                        />
+                      );
+                    })()}
                   </section>
                 );
               })}
@@ -3980,101 +4050,145 @@ export function LiturgyWorkspace({
       </article>
       )}
 
-      {/* Compact Floating Action Bar on Mobile & iPad when scrolling through prayers */}
-      {showFloatingBar && activeSubModule !== 'BOOKMARKS' && (
+      {/* Compact Floating Action Bar on Mobile (< 640px collapsible Aa) & Tablet (sm..lg centered) */}
+      {activeSubModule !== 'BOOKMARKS' && (
         <div
           data-testid="mobile-floating-reading-bar"
           role="toolbar"
           aria-label={uiLabel(lang, 'fabQuickControls')}
-          className={`lg:hidden fixed left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2 py-1.5 rounded-2xl border shadow-lg backdrop-blur-md transition-all ${
-            distractionFree ? 'bottom-4' : 'bottom-[68px]'
+          className={`lg:hidden fixed right-3.5 max-w-[calc(100vw-1.75rem)] sm:right-auto sm:left-1/2 sm:-translate-x-1/2 sm:max-w-none z-30 ${
+            distractionFree
+              ? 'bottom-4'
+              : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))]'
+          } ${
+            floatingBarVisible
+              ? 'translate-y-0 opacity-100 pointer-events-auto transition-all duration-200'
+              : 'translate-y-6 opacity-0 pointer-events-none transition-all duration-200'
           }`}
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
-            borderColor: 'var(--v-border)',
-          }}
         >
-          <button
-            type="button"
-            data-testid="fab-font-dec"
-            disabled={prefs.fontSizePx <= MIN_PRAYER_FONT_SIZE_PX}
-            onClick={() =>
-              updatePrefs({ fontSizePx: Math.max(MIN_PRAYER_FONT_SIZE_PX, prefs.fontSizePx - 1) })
-            }
-            aria-label={uiLabel(lang, 'fabDecreaseFont')}
-            className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80"
-            style={{
-              backgroundColor: 'var(--v-bg-secondary)',
-              color: 'var(--v-text-primary)',
-            }}
-          >
-            A−
-          </button>
-
-          <button
-            type="button"
-            data-testid="fab-font-inc"
-            disabled={prefs.fontSizePx >= MAX_PRAYER_FONT_SIZE_PX}
-            onClick={() =>
-              updatePrefs({ fontSizePx: Math.min(MAX_PRAYER_FONT_SIZE_PX, prefs.fontSizePx + 1) })
-            }
-            aria-label={uiLabel(lang, 'fabIncreaseFont')}
-            className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80"
-            style={{
-              backgroundColor: 'var(--v-bg-secondary)',
-              color: 'var(--v-text-primary)',
-            }}
-          >
-            A+
-          </button>
-
-          {onToggleDistractionFree && (
+          {!isFabExpanded && (
             <button
               type="button"
-              data-testid="fab-focus-toggle"
-              onClick={onToggleDistractionFree}
-              aria-pressed={distractionFree}
-              aria-label={
-                distractionFree
-                  ? uiLabel(lang, 'distractionFreeExit')
-                  : uiLabel(lang, 'distractionFreeEnter')
-              }
-              className="min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              data-testid="fab-aa-toggle"
+              aria-expanded={isFabExpanded}
+              aria-label={uiLabel(lang, 'fabToggleControls')}
+              onClick={() => setIsFabExpanded(true)}
+              className="sm:hidden w-11 h-11 rounded-full border shadow-lg backdrop-blur-md inline-flex items-center justify-center text-sm font-bold tracking-tight transition-colors hover:opacity-90"
               style={{
-                backgroundColor: distractionFree
-                  ? 'var(--v-accent)'
-                  : 'var(--v-accent-soft)',
-                color: distractionFree
-                  ? 'var(--v-accent-contrast)'
-                  : 'var(--v-accent)',
+                backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
+                borderColor: 'var(--v-border)',
+                color: 'var(--v-text-primary)',
               }}
             >
-              {distractionFree ? (
-                <Minimize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>
-                {distractionFree
-                  ? uiLabel(lang, 'fabExitShort')
-                  : uiLabel(lang, 'fabFocusShort')}
-              </span>
+              Aa
             </button>
           )}
 
-          <button
-            type="button"
-            data-testid="fab-scroll-top"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            aria-label={uiLabel(lang, 'fabScrollTop')}
-            className="min-h-[44px] min-w-[44px] rounded-xl inline-flex items-center justify-center transition-colors hover:opacity-80"
+          <div
+            className={`${
+              isFabExpanded ? 'flex' : 'hidden sm:flex'
+            } items-center gap-1 px-2 py-1.5 rounded-2xl border shadow-lg backdrop-blur-md`}
             style={{
-              backgroundColor: 'var(--v-bg-secondary)',
-              color: 'var(--v-text-primary)',
+              backgroundColor: 'color-mix(in srgb, var(--v-bg-elevated) 95%, transparent)',
+              borderColor: 'var(--v-border)',
             }}
           >
-            <ArrowUp className="w-4 h-4" aria-hidden="true" />
-          </button>
+            <button
+              type="button"
+              data-testid="fab-font-dec"
+              disabled={prefs.fontSizePx <= MIN_PRAYER_FONT_SIZE_PX}
+              onClick={() =>
+                updatePrefs({ fontSizePx: Math.max(MIN_PRAYER_FONT_SIZE_PX, prefs.fontSizePx - 1) })
+              }
+              aria-label={uiLabel(lang, 'fabDecreaseFont')}
+              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-xs font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80 shrink-0"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                color: 'var(--v-text-primary)',
+              }}
+            >
+              A−
+            </button>
+
+            <button
+              type="button"
+              data-testid="fab-font-inc"
+              disabled={prefs.fontSizePx >= MAX_PRAYER_FONT_SIZE_PX}
+              onClick={() =>
+                updatePrefs({ fontSizePx: Math.min(MAX_PRAYER_FONT_SIZE_PX, prefs.fontSizePx + 1) })
+              }
+              aria-label={uiLabel(lang, 'fabIncreaseFont')}
+              className="min-h-[44px] min-w-[44px] px-2.5 rounded-xl text-sm font-bold tabular-nums transition-colors disabled:opacity-40 hover:opacity-80 shrink-0"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                color: 'var(--v-text-primary)',
+              }}
+            >
+              A+
+            </button>
+
+            {onToggleDistractionFree && (
+              <button
+                type="button"
+                data-testid="fab-focus-toggle"
+                onClick={onToggleDistractionFree}
+                aria-pressed={distractionFree}
+                aria-label={
+                  distractionFree
+                    ? uiLabel(lang, 'distractionFreeExit')
+                    : uiLabel(lang, 'distractionFreeEnter')
+                }
+                className="min-h-[44px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                style={{
+                  backgroundColor: distractionFree
+                    ? 'var(--v-accent)'
+                    : 'var(--v-accent-soft)',
+                  color: distractionFree
+                    ? 'var(--v-accent-contrast)'
+                    : 'var(--v-accent)',
+                }}
+              >
+                {distractionFree ? (
+                  <Minimize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>
+                  {distractionFree
+                    ? uiLabel(lang, 'fabExitShort')
+                    : uiLabel(lang, 'fabFocusShort')}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="fab-scroll-top"
+              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+              aria-label={uiLabel(lang, 'fabScrollTop')}
+              className="min-h-[44px] min-w-[44px] rounded-xl inline-flex items-center justify-center transition-colors hover:opacity-80 shrink-0"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                color: 'var(--v-text-primary)',
+              }}
+            >
+              <ArrowUp className="w-4 h-4" aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="fab-collapse-btn"
+              onClick={() => setIsFabExpanded(false)}
+              aria-label={uiLabel(lang, 'fabCollapseControls')}
+              className="sm:hidden min-h-[44px] min-w-[44px] rounded-xl inline-flex items-center justify-center transition-colors hover:opacity-80 shrink-0"
+              style={{
+                backgroundColor: 'var(--v-bg-secondary)',
+                color: 'var(--v-text-muted)',
+              }}
+            >
+              <X className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 

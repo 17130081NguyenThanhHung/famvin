@@ -835,9 +835,9 @@ export function SingleBlockView({
 
     const stanzaClassName = suppressPoeticBorderLeft
       ? isChoirMode && isChoir2
-        ? 'px-3 py-2 rounded-lg transition-colors'
-        : 'py-0.5 transition-colors'
-      : `my-3 rounded-lg transition-colors ${
+        ? 'text-left px-3 py-2 rounded-lg transition-colors'
+        : 'text-left py-0.5 transition-colors'
+      : `text-left my-3 rounded-lg transition-colors ${
           isChoirMode
             ? isChoir2
               ? 'pl-5 sm:pl-8 pr-3 py-2.5 border-l-2 border-[var(--v-rubric-border)]'
@@ -990,7 +990,7 @@ export function SingleBlockView({
     <p
       className={`font-reader ${
         suppressPoeticBorderLeft ? 'm-0 py-0.5' : 'my-3'
-      } leading-[var(--v-reader-lh)]${isReadingSection && !block.label ? ' text-justify' : ''}`}
+      } leading-[var(--v-reader-lh)]${isReadingSection && !block.label ? ' text-left md:text-justify' : ''}`}
     >
       {block.label && (
         <span
@@ -1231,7 +1231,7 @@ export function StructuredLiturgyRenderer({
             <div
               key={`poetic-group-${startIdx}`}
               data-liturgy-block="poetic-group"
-              className="my-3 pl-4 border-l-2 border-[var(--v-rubric-border)] space-y-3"
+              className="text-left my-3 pl-4 border-l-2 border-[var(--v-rubric-border)] space-y-3"
               style={{ borderLeftColor: 'var(--v-rubric-border)' }}
             >
               {runBlocks.map((b, offset) => (
@@ -1307,7 +1307,7 @@ export function StructuredLiturgyRenderer({
             key={`scripture-run-${startIdx}`}
             paragraphs={run}
             className="space-y-3 my-3"
-            paragraphClassName="font-reader m-0 leading-[var(--v-reader-lh)] text-justify"
+            paragraphClassName="font-reader m-0 leading-[var(--v-reader-lh)] text-left md:text-justify"
           />
         );
       } else {

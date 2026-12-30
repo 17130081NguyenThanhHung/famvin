@@ -233,6 +233,13 @@ export interface PsalmodyClosingMeta {
 
 export type LanguageCode = 'vi' | 'en' | 'fr' | 'es' | 'it';
 
+/**
+ * Optional 2-year Biblical lectionary cycle for Office of Readings (GILH §145).
+ * Canonical default across all 5 languages is the single-year fixed cycle (`undefined`),
+ * while `yearCycle?: 'I' | 'II'` supports optional Year I (odd) / Year II (even) readings.
+ */
+export type OorYearCycle = 'I' | 'II';
+
 export interface HourSectionItem {
   id: string;
   titleByLang: Record<string, string>;
@@ -247,6 +254,8 @@ export interface HourSectionItem {
   /** Optional Psalm-prayer text (flat fallback or per-language override; never auto-populated for VI) */
   psalmPrayer?: string;
   psalmPrayerByLang?: Partial<Record<LanguageCode, string>>;
+  /** Optional 2-year OOR lectionary cycle marker ('I' | 'II'); omitted in canonical single-year default */
+  yearCycle?: OorYearCycle;
   /** Optional alternative prayer variants (e.g. Mẫu 1 / Mẫu 2 Collects from commons.json) */
   alternativeVariants?: Array<{
     label: string;

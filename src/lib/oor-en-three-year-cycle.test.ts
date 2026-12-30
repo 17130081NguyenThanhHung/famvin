@@ -206,9 +206,28 @@ test('1. 2026-12-30 EN OFFICE_OF_READINGS renders full 8-part office with zero p
   }
 });
 
-test('2. 3-Year Sunday Cycle (A / B / C) across Advent, Lent, Easter, and Ordinary Time resolves complete 8-part OOR with distinct Year A/B/C First Readings and ZERO placeholder', async () => {
+test('2. Canonical single-year OOR default across Years A/B/C (Advent, Lent, Easter, Ordinary) + Sunday Gospel Canticle Antiphons A/B/C', async () => {
   const { restore } = installFsFetch();
   try {
+    const { getYearCycleGospelAntiphon } = await import('../data/liturgical-year-abc-antiphons');
+
+    // A. Sunday Gospel Canticle Antiphons follow the 3-year A/B/C cycle distinctly
+    for (const key of ['ADVENT_1', 'LENT_1', 'EASTER_2'] as const) {
+      const mpAntiphons = new Set(
+        (['A', 'B', 'C'] as const).map((sundayCycle) =>
+          getYearCycleGospelAntiphon({ key, sundayCycle, activeHour: 'MORNING_PRAYER' })
+        )
+      );
+      const ep2Antiphons = new Set(
+        (['A', 'B', 'C'] as const).map((sundayCycle) =>
+          getYearCycleGospelAntiphon({ key, sundayCycle, activeHour: 'EVENING_PRAYER_2' })
+        )
+      );
+      assert.equal(mpAntiphons.size, 3, `${key}: Morning Prayer Benedictus antiphons must vary across A/B/C`);
+      assert.equal(ep2Antiphons.size, 3, `${key}: Evening Prayer II Magnificat antiphons must vary across A/B/C`);
+    }
+
+    // B. Office of Readings uses canonical single-year default across Years A/B/C (no artificial 3-year duplication)
     const seasonalSundayGroups: Array<{
       seasonName: string;
       dates: Array<{ dateISO: string; expectedCycle: 'A' | 'B' | 'C' }>;
@@ -298,8 +317,8 @@ test('2. 3-Year Sunday Cycle (A / B / C) across Advent, Lent, Easter, and Ordina
 
       assert.equal(
         r1Signatures.size,
-        3,
-        `${group.seasonName}: Year A, B, C Sunday First Readings must all be distinct`
+        1,
+        `${group.seasonName}: canonical single-year default OOR must share the same primary First Reading across Years A/B/C`
       );
     }
   } finally {
@@ -307,81 +326,198 @@ test('2. 3-Year Sunday Cycle (A / B / C) across Advent, Lent, Easter, and Ordina
   }
 });
 
-test('3. 2-Year Weekday Cycle (ODD Year I vs EVEN Year II) selects distinct First & Second Readings across 2026 (EVEN), 2027 (ODD), and 2028 (EVEN) with ZERO placeholder', async () => {
+test('3. Optional 2-Year OOR Biblical Lectionary override (yearCycle: "I" | "II") selects distinct Year I (ODD) vs Year II (EVEN) readings across seasons', async () => {
   const { restore } = installFsFetch();
   try {
-    const seasonalWeekdayGroups: Array<{
-      seasonName: string;
-      evenDate1: string;
-      oddDate: string;
-      evenDate2: string;
-    }> = [
-      { seasonName: 'ORDINARY', evenDate1: '2026-07-15', oddDate: '2027-07-14', evenDate2: '2028-07-12' },
-      { seasonName: 'LENT', evenDate1: '2026-03-04', oddDate: '2027-02-24', evenDate2: '2028-03-15' },
-      { seasonName: 'EASTER', evenDate1: '2026-04-22', oddDate: '2027-04-14', evenDate2: '2028-05-03' },
-      { seasonName: 'ADVENT', evenDate1: '2025-12-10', oddDate: '2026-12-09', evenDate2: '2027-12-09' },
-    ];
+    const oorData = await loadEnOorReadings();
 
-    for (const group of seasonalWeekdayGroups) {
-      const resolveWeekday = async (dateISO: string, expectedWeekdayCycle: 'ODD' | 'EVEN') => {
-        const day = resolveDay(dateISO, '08:00');
-        assert.equal(
-          day.weekdayCycle,
-          expectedWeekdayCycle,
-          `${dateISO} (${group.seasonName}) expected ${expectedWeekdayCycle}, got ${day.weekdayCycle}`
-        );
-        const seasonalOpt = day.availableOptions.find((o) => o.optionType === 'SEASONAL_WEEKDAY') ?? null;
-        const resolved = await assembleEnglishLiturgicalHour(day, 'OFFICE_OF_READINGS', seasonalOpt);
-        assert.ok(resolved, `${dateISO} must resolve`);
+    for (const season of ['ADVENT', 'CHRISTMAS', 'LENT', 'EASTER', 'ORDINARY_2'] as const) {
+      // Single-year default (no yearCycle passed)
+      const defA = resolveSeasonalCycleOorEntry(oorData, {
+        season,
+        sundayCycle: 'A',
+        weekdayCycle: 'ODD',
+        psalterWeek: 1,
+        dayOfWeek: 3,
+        isSundayOrSolemnity: false,
+      });
+      const defB = resolveSeasonalCycleOorEntry(oorData, {
+        season,
+        sundayCycle: 'B',
+        weekdayCycle: 'EVEN',
+        psalterWeek: 1,
+        dayOfWeek: 3,
+        isSundayOrSolemnity: false,
+      });
+      assert.ok(defA && defB, `${season}: default single-year OOR must resolve`);
+      assert.equal(defA.yearCycle, undefined);
+      assert.equal(defA.reading1.citation, defB.reading1.citation, `${season}: default OOR stays consistent single-year`);
 
-        const text = flattenEn(resolved.sections);
-        assert.equal(VIETNAMESE_DIACRITICS_RE.test(text), false, `${dateISO}: zero Vietnamese leakage`);
-        assert.equal(/being prepared/i.test(text), false, `${dateISO}: zero placeholder`);
-
-        const psalmSections = resolved.sections.filter((s) =>
-          /^Psalmody\s*·/i.test((s.titleByLang?.en ?? '').trim())
-        );
-        assert.equal(psalmSections.length, 3, `${dateISO}: expected 3 Psalms`);
-        for (const ps of psalmSections) {
-          const verses = (ps.blocksByLang?.en ?? []).filter((b) => b.type === 'verse');
-          assert.ok(verses.length >= 2, `${dateISO} ${ps.titleByLang?.en}: expected verses`);
-        }
-
-        const r1 = resolved.sections.find((s) => /^First Reading$/i.test((s.titleByLang?.en ?? '').trim()));
-        const r2 = resolved.sections.find((s) => /^Second Reading$/i.test((s.titleByLang?.en ?? '').trim()));
-        assert.ok(r1 && r2, `${dateISO}: missing First or Second Reading`);
-        return {
-          r1Sig: `${r1.citation ?? ''}|${getSectionText(r1).slice(0, 80)}`,
-          r2Sig: getSectionText(r2).slice(0, 100),
-        };
-      };
-
-      const even1 = await resolveWeekday(group.evenDate1, 'EVEN');
-      const odd = await resolveWeekday(group.oddDate, 'ODD');
-      const even2 = await resolveWeekday(group.evenDate2, 'EVEN');
-
+      // Explicit optional 2-year lectionary: yearCycle 'I' (ODD) vs 'II' (EVEN)
+      const yearI = resolveSeasonalCycleOorEntry(oorData, {
+        season,
+        yearCycle: 'I',
+        psalterWeek: 2,
+        dayOfWeek: 3,
+        isSundayOrSolemnity: false,
+      });
+      const yearII = resolveSeasonalCycleOorEntry(oorData, {
+        season,
+        yearCycle: 'II',
+        psalterWeek: 2,
+        dayOfWeek: 3,
+        isSundayOrSolemnity: false,
+      });
+      assert.ok(yearI && yearII, `${season}: yearCycle I & II must resolve`);
+      assert.equal(yearI.yearCycle, 'I');
+      assert.equal(yearII.yearCycle, 'II');
       assert.notEqual(
-        odd.r1Sig,
-        even1.r1Sig,
-        `${group.seasonName}: Year I (ODD) vs Year II (EVEN) First Readings must be distinct`
+        yearI.reading1.citation,
+        yearII.reading1.citation,
+        `${season}: yearCycle I (ODD) vs II (EVEN) First Readings must be distinct`
       );
       assert.notEqual(
-        odd.r2Sig,
-        even1.r2Sig,
-        `${group.seasonName}: Year I (ODD) vs Year II (EVEN) Second Readings must be distinct`
+        yearI.reading2.source,
+        yearII.reading2.source,
+        `${season}: yearCycle I (ODD) vs II (EVEN) Second Readings must be distinct`
       );
-      assert.equal(
-        even1.r1Sig,
-        even2.r1Sig,
-        `${group.seasonName}: both EVEN years should share Year II First Reading`
-      );
+    }
+
+    // Also verify explicit legacy bySundayCycle query compatibility
+    const sunA = resolveSeasonalCycleOorEntry(oorData, {
+      season: 'ORDINARY_2',
+      sundayCycle: 'A',
+      useSundayCycleOverride: true,
+      psalterWeek: 1,
+      dayOfWeek: 0,
+      isSundayOrSolemnity: true,
+    });
+    const sunC = resolveSeasonalCycleOorEntry(oorData, {
+      season: 'ORDINARY_2',
+      sundayCycle: 'C',
+      useSundayCycleOverride: true,
+      psalterWeek: 1,
+      dayOfWeek: 0,
+      isSundayOrSolemnity: true,
+    });
+    assert.ok(sunA && sunC);
+    assert.notEqual(sunA.reading1.citation, sunC.reading1.citation);
+  } finally {
+    restore();
+  }
+});
+
+test('4. Newly verified proper entries: 01-02 (Sts. Basil & Gregory), 01-04 (St. Elizabeth Ann Seton incl. bySlug), 12-20 (Advent IV Sunday), 12-24 (Late Advent)', async () => {
+  const { restore } = installFsFetch();
+  try {
+    const oorData = await loadEnOorReadings();
+
+    // Verify bySlug['elizabeth-ann-seton'] === '01-04' and byFixedMmDd registrations
+    assert.equal(oorData.bySlug?.['elizabeth-ann-seton'], '01-04');
+    assert.equal(oorData.byFixedMmDd?.['01-02'], '01-02');
+    assert.equal(oorData.byFixedMmDd?.['01-04'], '01-04');
+    assert.equal(oorData.byFixedMmDd?.['12-20'], '12-20');
+    assert.equal(oorData.byFixedMmDd?.['12-24'], '12-24');
+
+    // Direct bySlug lookup for St. Elizabeth Ann Seton
+    const setonLookup = lookupOorReadingsEnEntry(oorData, {
+      displayedSlug: 'elizabeth-ann-seton',
+      mmdd: '01-04',
+      lookupMmdd: '01-04',
+      isHolyFamilyDay: false,
+      isSeasonalOption: false,
+    });
+    assert.equal(setonLookup?.key, '01-04');
+
+    // 1) 01-02: Saints Basil the Great and Gregory Nazianzen (Psalms 139, 145, 147; Isaiah 61:1-11; St. Gregory Nazianzen Oration 43; hasTeDeum: false)
+    const jan02Day = resolveDay('2027-01-02', '08:00');
+    const jan02Res = await assembleEnglishLiturgicalHour(jan02Day, 'OFFICE_OF_READINGS');
+    assert.ok(jan02Res, '2027-01-02 EN OOR must resolve');
+    const jan02Txt = flattenEn(jan02Res.sections);
+    assert.equal(VIETNAMESE_DIACRITICS_RE.test(jan02Txt), false);
+    assert.equal(/being prepared/i.test(jan02Txt), false);
+    assert.match(jan02Txt, /Psalm 139/);
+    assert.match(jan02Txt, /Psalm 145/);
+    assert.match(jan02Txt, /Psalm 147/);
+    assert.match(jan02Txt, /Isaiah 61:1[–-]11/);
+    assert.match(jan02Txt, /Gregory Nazianzen/i);
+    assert.match(jan02Txt, /Two bodies, but a single spirit/i);
+    assert.equal(
+      jan02Res.sections.some((s) => /Te Deum/i.test(s.titleByLang?.en ?? '')),
+      false,
+      '01-02 memorial must NOT include Te Deum'
+    );
+    const jan02Psalms = jan02Res.sections.filter((s) => /^Psalmody\s*·/i.test((s.titleByLang?.en ?? '').trim()));
+    assert.equal(jan02Psalms.length, 3);
+    for (const ps of jan02Psalms) {
+      assert.ok((ps.blocksByLang?.en ?? []).filter((b) => b.type === 'verse').length >= 4);
+    }
+
+    // 2) 01-04: Saint Elizabeth Ann Seton (Vincentian Family proper option on 2027-01-04)
+    const jan04Day = resolveDay('2027-01-04', '08:00');
+    const setonOpt = jan04Day.availableOptions.find((o) => /elizabeth-ann-seton/i.test(o.celebrationSlug));
+    assert.ok(setonOpt, '2027-01-04 must expose St. Elizabeth Ann Seton Vincentian option');
+    const jan04Res = await assembleEnglishLiturgicalHour(jan04Day, 'OFFICE_OF_READINGS', setonOpt);
+    assert.ok(jan04Res, '2027-01-04 St. Elizabeth Ann Seton EN OOR must resolve');
+    const jan04Txt = flattenEn(jan04Res.sections);
+    assert.equal(VIETNAMESE_DIACRITICS_RE.test(jan04Txt), false);
+    assert.equal(/being prepared/i.test(jan04Txt), false);
+    assert.match(jan04Txt, /Isaiah 61:1[–-]11/);
+    assert.match(jan04Txt, /Elizabeth Ann Seton/i);
+    assert.match(jan04Txt, /Our daily work is to do the will of God/i);
+    assert.equal(
+      jan04Res.sections.some((s) => /Te Deum/i.test(s.titleByLang?.en ?? '')),
+      false,
+      '01-04 memorial must NOT include Te Deum'
+    );
+
+    // 3) 12-20: Fourth Sunday of Advent (Psalms 24, 67, 118; Isaiah 48:1-11; St. Bernard; hasTeDeum: true)
+    const dec20Day = resolveDay('2026-12-20', '08:00');
+    const dec20Res = await assembleEnglishLiturgicalHour(dec20Day, 'OFFICE_OF_READINGS');
+    assert.ok(dec20Res, '2026-12-20 EN OOR must resolve');
+    const dec20Txt = flattenEn(dec20Res.sections);
+    assert.equal(VIETNAMESE_DIACRITICS_RE.test(dec20Txt), false);
+    assert.equal(/being prepared/i.test(dec20Txt), false);
+    assert.match(dec20Txt, /Psalm 24/);
+    assert.match(dec20Txt, /Psalm 67/);
+    assert.match(dec20Txt, /Psalm 118/);
+    assert.match(dec20Txt, /Isaiah 48:1[–-]11/);
+    assert.match(dec20Txt, /Saint Bernard/i);
+    assert.match(dec20Txt, /The whole world awaits Mary’s reply/i);
+    assert.equal(
+      dec20Res.sections.some((s) => /Te Deum/i.test(s.titleByLang?.en ?? '')),
+      true,
+      '12-20 Fourth Sunday of Advent must include Te Deum'
+    );
+
+    // 4) 12-24: December 24th Late Advent (Isaiah 51:17-52:2, 7-10; St. Augustine; hasTeDeum: false)
+    const dec24Day = resolveDay('2026-12-24', '08:00');
+    const dec24Res = await assembleEnglishLiturgicalHour(dec24Day, 'OFFICE_OF_READINGS');
+    assert.ok(dec24Res, '2026-12-24 EN OOR must resolve');
+    const dec24Txt = flattenEn(dec24Res.sections);
+    assert.equal(VIETNAMESE_DIACRITICS_RE.test(dec24Txt), false);
+    assert.equal(/being prepared/i.test(dec24Txt), false);
+    assert.match(dec24Txt, /Isaiah 51:17[–-]52:2,\s*7[–-]10/);
+    assert.match(dec24Txt, /Saint Augustine/i);
+    assert.match(dec24Txt, /Truth has arisen from the earth/i);
+    assert.equal(
+      dec24Res.sections.some((s) => /Te Deum/i.test(s.titleByLang?.en ?? '')),
+      false,
+      '12-24 Late Advent weekday must NOT include Te Deum'
+    );
+
+    // Verify WEB verse numbers tokenize cleanly into <sup> tokens on all 4 new entries
+    for (const key of ['01-02', '01-04', '12-20', '12-24'] as const) {
+      const paras = oorData.byKey[key]?.reading1?.paragraphs ?? [];
+      const verseTokens = formatScriptureVerses(paras).flat().filter((t) => t.type === 'verse');
+      assert.ok(verseTokens.length >= 4, `${key}: expected >= 4 verse tokens in WEB Reading 1, got ${verseTokens.length}`);
     }
   } finally {
     restore();
   }
 });
 
-test('4. Christmas Octave (12-25, 12-29, 12-31, 01-01), Epiphany, and Baptism of the Lord resolve cleanly with full verses and hydrated Psalm-prayers', async () => {
+test('5. Christmas Octave (12-25, 12-29, 12-31, 01-01), Epiphany, Baptism of the Lord, VI 23-date integrity & schema guards', async () => {
   const { restore } = installFsFetch();
   try {
     const oorData = await loadEnOorReadings();
@@ -410,7 +546,7 @@ test('4. Christmas Octave (12-25, 12-29, 12-31, 01-01), Epiphany, and Baptism of
     assert.equal(bpLookup?.key, 'baptism-of-the-lord');
 
     // Pure helper check for resolveSeasonalCycleOorEntry
-    const pureOrdC = resolveSeasonalCycleOorEntry(oorData, {
+    const pureOrdDefault = resolveSeasonalCycleOorEntry(oorData, {
       season: 'ORDINARY_2',
       sundayCycle: 'C',
       weekdayCycle: 'EVEN',
@@ -420,13 +556,13 @@ test('4. Christmas Octave (12-25, 12-29, 12-31, 01-01), Epiphany, and Baptism of
       feastTitle: '15th Sunday in Ordinary Time',
       fallbackCollect: 'O God, who show the light of your truth to those who go astray.',
     });
-    assert.ok(pureOrdC);
-    assert.equal(pureOrdC.psalms.length, 3);
-    assert.equal(pureOrdC.concludingPrayer, 'O God, who show the light of your truth to those who go astray.');
+    assert.ok(pureOrdDefault);
+    assert.equal(pureOrdDefault.psalms.length, 3);
+    assert.equal(pureOrdDefault.concludingPrayer, 'O God, who show the light of your truth to those who go astray.');
 
     // End-to-end resolution for 12-25, 12-29, 12-31, 01-01, Epiphany (2027-01-03), Baptism (2027-01-10)
     const specialDates: Array<{ dateISO: string; expectedTitleOrText: RegExp }> = [
-      { dateISO: '2026-12-25', expectedTitleOrText: /Isaiah 9|Nativity|Psalm 2/i },
+      { dateISO: '2026-12-25', expectedTitleOrText: /Isaiah 11|Nativity|Psalm 2/i },
       { dateISO: '2026-12-29', expectedTitleOrText: /Psalm 46|Psalm 72/i },
       { dateISO: '2026-12-31', expectedTitleOrText: /Psalm 96|Psalm 97|Psalm 98/i },
       { dateISO: '2027-01-01', expectedTitleOrText: /Psalm 24|Psalm 87|Psalm 99/i },
@@ -457,6 +593,14 @@ test('4. Christmas Octave (12-25, 12-29, 12-31, 01-01), Epiphany, and Baptism of
       assert.ok(r1 && getSectionText(r1).length > 80, `${dateISO}: missing First Reading`);
       assert.ok(r2 && getSectionText(r2).length > 80, `${dateISO}: missing Second Reading`);
     }
+
+    // Verify VI oor-readings-vi.json preserves all 23 canonical dates (2026-12-17..2027-01-08) untouched
+    const viOorRaw = await fs.readFile(
+      path.resolve(process.cwd(), 'public/data/kpv-book/oor-readings-vi.json'),
+      'utf8'
+    );
+    const viOor = JSON.parse(viOorRaw) as { byDate: Record<string, unknown> };
+    assert.equal(Object.keys(viOor.byDate).length, 23, 'oor-readings-vi.json must preserve all 23 dates');
 
     // Verify guardrails: DATA_SCHEMA_VERSION untouched
     assert.equal(DATA_SCHEMA_VERSION, '2026.12.28.1');

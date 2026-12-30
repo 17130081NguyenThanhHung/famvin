@@ -7,6 +7,7 @@ import {
 import type {
   HourSectionItem,
   LiturgicalHourType,
+  OorYearCycle,
   ResolvedLiturgicalDay,
   StructuredLiturgyBlock,
 } from '../types/liturgy';
@@ -294,6 +295,8 @@ export interface KpvEnOorEntry {
   };
   responsory2: KpvEnOorResponsory;
   hasTeDeum?: boolean;
+  /** Optional 2-year Biblical lectionary cycle marker ('I' | 'II'); omitted for canonical single-year default */
+  yearCycle?: OorYearCycle;
   concludingPrayer: string;
 }
 
@@ -324,7 +327,11 @@ export interface KpvEnSeasonalCycleOor {
     people: string;
   };
   concludingPrayer: string;
+  /** Canonical single-year fixed OOR readings (default matching kpv.vn & divineoffice.org) */
+  defaultReading?: KpvEnSeasonalCycleReadings;
+  /** Legacy / optional 3-year Sunday readings map (retained for explicit query compatibility) */
   bySundayCycle?: Partial<Record<'A' | 'B' | 'C', KpvEnSeasonalCycleReadings>>;
+  /** Optional 2-year Biblical lectionary readings map ('ODD' = Year I, 'EVEN' = Year II) */
   byWeekdayCycle?: Partial<Record<'ODD' | 'EVEN', KpvEnSeasonalCycleReadings>>;
 }
 
@@ -4821,6 +4828,9 @@ const EN_OOR_PSALM_FALLBACKS: Record<string, StructuredLiturgyBlock[]> = {
 };
 
 const EN_OOR_SLUG_ALIASES: Record<string, string> = {
+  'advent-sunday-4': 'advent-sunday-4',
+  'fourth-sunday-of-advent': 'advent-sunday-4',
+  'sunday-4-advent': 'advent-sunday-4',
   'st-stephen': 'saint-stephen',
   'stephen-first-martyr': 'saint-stephen',
   'saint-stephen': 'saint-stephen',
@@ -4835,6 +4845,12 @@ const EN_OOR_SLUG_ALIASES: Record<string, string> = {
   'nativity-of-the-lord': 'nativity-of-the-lord',
   'mary-mother-of-god': 'mary-mother-of-god',
   'solemnity-of-mary-mother-of-god': 'mary-mother-of-god',
+  'sts-basil-gregory': 'basil-and-gregory',
+  'basil-and-gregory': 'basil-and-gregory',
+  'saints-basil-and-gregory': 'basil-and-gregory',
+  'elizabeth-ann-seton': 'elizabeth-ann-seton',
+  'st-elizabeth-ann-seton': 'elizabeth-ann-seton',
+  'saint-elizabeth-ann-seton': 'elizabeth-ann-seton',
   epiphany: 'epiphany-of-the-lord',
   'epiphany-of-the-lord': 'epiphany-of-the-lord',
   'solemnity-of-the-epiphany': 'epiphany-of-the-lord',
@@ -5037,6 +5053,14 @@ export function shouldIncludeEnglishTeDeum(params: {
   return false;
 }
 
+function isLateAdventMmdd(mmdd?: string): boolean {
+  if (!mmdd) return false;
+  const m = mmdd.match(/^12-(\d{2})$/);
+  if (!m) return false;
+  const d = Number(m[1]);
+  return d >= 17 && d <= 24;
+}
+
 export function lookupOorReadingsEnEntry(
   oorData: KpvEnOorReadingsData,
   params: {
@@ -5046,6 +5070,7 @@ export function lookupOorReadingsEnEntry(
     isHolyFamilyDay: boolean;
     isEpiphanyDay?: boolean;
     isBaptismDay?: boolean;
+    isAdventSunday4?: boolean;
     isSeasonalOption: boolean;
   }
 ): { key: string; entry: KpvEnOorEntry } | null {
@@ -5056,6 +5081,7 @@ export function lookupOorReadingsEnEntry(
     isHolyFamilyDay,
     isEpiphanyDay,
     isBaptismDay,
+    isAdventSunday4,
     isSeasonalOption,
   } = params;
   const bySlug = oorData.bySlug ?? {};
@@ -5067,6 +5093,11 @@ export function lookupOorReadingsEnEntry(
     const entry = byKey[k];
     return entry ? { key: k, entry } : null;
   };
+
+  if (isAdventSunday4) {
+    const adv4 = tryKey(bySlug['advent-sunday-4'] ?? byFixedMmDd['12-20'] ?? '12-20');
+    if (adv4) return adv4;
+  }
 
   if (isHolyFamilyDay) {
     const hf = tryKey(bySlug['holy-family'] ?? 'holy-family');
@@ -5089,7 +5120,11 @@ export function lookupOorReadingsEnEntry(
     if (slugHit) return slugHit;
   }
 
-  if (!isSeasonalOption || isChristmasOctaveDate(`2026-${mmdd}`)) {
+  if (
+    !isSeasonalOption ||
+    isChristmasOctaveDate(`2026-${mmdd}`) ||
+    isLateAdventMmdd(mmdd)
+  ) {
     const fixedHit = tryKey(byFixedMmDd[lookupMmdd] ?? byFixedMmDd[mmdd]);
     if (fixedHit) return fixedHit;
   }
@@ -5099,15 +5134,23 @@ export function lookupOorReadingsEnEntry(
 
 /**
  * Pure helper that builds a complete 8-part English Office of Readings entry (`KpvEnOorEntry`)
- * for ANY day across all 365/366 days of Years A, B, C (Sundays/Solemnities) and Years I/II
- * (ODD/EVEN weekdays), combining `oorData.seasonalCycles` and `oorData.psalterOorSchedule`.
+ * combining `oorData.seasonalCycles` and `oorData.psalterOorSchedule`.
+ *
+ * Canonical liturgical cycle rule (matching kpv.vn & divineoffice.org):
+ * - Default (when `yearCycle` is omitted): single-year fixed cycle via `defaultReading`
+ *   (falling back cleanly to the season's primary reading if `defaultReading` is absent).
+ * - Optional 2-year Biblical lectionary (`yearCycle: 'I' | 'II'`): `'I' -> ODD`, `'II' -> EVEN`.
+ * - Optional legacy Sunday cycle query (`useSundayCycleOverride: true` or no `defaultReading`):
+ *   honors `bySundayCycle[sundayCycle]`.
  */
 export function resolveSeasonalCycleOorEntry(
   oorData: KpvEnOorReadingsData,
   params: {
     season: string;
-    sundayCycle: 'A' | 'B' | 'C';
-    weekdayCycle: 'ODD' | 'EVEN';
+    sundayCycle?: 'A' | 'B' | 'C';
+    weekdayCycle?: 'ODD' | 'EVEN';
+    yearCycle?: OorYearCycle;
+    useSundayCycleOverride?: boolean;
     psalterWeek: 1 | 2 | 3 | 4;
     dayOfWeek: number;
     isSundayOrSolemnity: boolean;
@@ -5117,8 +5160,10 @@ export function resolveSeasonalCycleOorEntry(
 ): KpvEnOorEntry | null {
   const {
     season,
-    sundayCycle,
-    weekdayCycle,
+    sundayCycle = 'A',
+    weekdayCycle = 'ODD',
+    yearCycle,
+    useSundayCycleOverride = false,
     psalterWeek,
     dayOfWeek,
     isSundayOrSolemnity,
@@ -5143,15 +5188,35 @@ export function resolveSeasonalCycleOorEntry(
   const cycleData = seasonalCycles[mappedSeason] ?? seasonalCycles.ORDINARY;
   if (!cycleData) return null;
 
-  const readingsBundle = isSundayOrSolemnity
-    ? cycleData.bySundayCycle?.[sundayCycle] ??
+  let readingsBundle: KpvEnSeasonalCycleReadings | undefined;
+  if (yearCycle === 'I' || yearCycle === 'II') {
+    const requestedParity: 'ODD' | 'EVEN' = yearCycle === 'I' ? 'ODD' : 'EVEN';
+    readingsBundle =
+      cycleData.byWeekdayCycle?.[requestedParity] ??
+      cycleData.defaultReading ??
+      cycleData.byWeekdayCycle?.ODD ??
+      cycleData.bySundayCycle?.A;
+  } else if (useSundayCycleOverride && isSundayOrSolemnity) {
+    readingsBundle =
+      cycleData.bySundayCycle?.[sundayCycle] ??
+      cycleData.defaultReading ??
       cycleData.bySundayCycle?.A ??
       cycleData.byWeekdayCycle?.[weekdayCycle] ??
-      cycleData.byWeekdayCycle?.ODD
-    : cycleData.byWeekdayCycle?.[weekdayCycle] ??
-      cycleData.byWeekdayCycle?.ODD ??
-      cycleData.byWeekdayCycle?.EVEN ??
-      cycleData.bySundayCycle?.A;
+      cycleData.byWeekdayCycle?.ODD;
+  } else if (cycleData.defaultReading) {
+    readingsBundle = cycleData.defaultReading;
+  } else {
+    // Backwards-compatible fallback when a JSON payload does not yet declare defaultReading
+    readingsBundle = isSundayOrSolemnity
+      ? cycleData.bySundayCycle?.[sundayCycle] ??
+        cycleData.bySundayCycle?.A ??
+        cycleData.byWeekdayCycle?.[weekdayCycle] ??
+        cycleData.byWeekdayCycle?.ODD
+      : cycleData.byWeekdayCycle?.[weekdayCycle] ??
+        cycleData.byWeekdayCycle?.ODD ??
+        cycleData.byWeekdayCycle?.EVEN ??
+        cycleData.bySundayCycle?.A;
+  }
 
   if (!readingsBundle) return null;
 
@@ -5213,6 +5278,7 @@ export function resolveSeasonalCycleOorEntry(
       ...(readingsBundle.responsory2.citation ? { citation: readingsBundle.responsory2.citation } : {}),
       pairs: (readingsBundle.responsory2.pairs ?? []).map((p) => ({ ...p })),
     },
+    ...(yearCycle ? { yearCycle } : {}),
     concludingPrayer: fallbackCollect?.trim() || cycleData.concludingPrayer,
   };
 }
@@ -7823,6 +7889,9 @@ export async function resolveEnglishKpvHourSections(params: {
         loadEnOrdinaryRites().catch(() => null),
       ]);
 
+      const isAdventSunday4 =
+        effectiveSeason === 'ADVENT' && effectiveSeasonWeek === 4 && dayOfWeek === 0;
+
       const oorMatch = oorData
         ? lookupOorReadingsEnEntry(oorData, {
             displayedSlug,
@@ -7831,6 +7900,7 @@ export async function resolveEnglishKpvHourSections(params: {
             isHolyFamilyDay,
             isEpiphanyDay,
             isBaptismDay,
+            isAdventSunday4,
             isSeasonalOption,
           })
         : null;
@@ -7871,11 +7941,7 @@ export async function resolveEnglishKpvHourSections(params: {
         });
 
         if (seasonalEntry) {
-          resolvedKey = `seasonal-${effectiveSeason.toLowerCase()}-${
-            isSundayOrSolemnity
-              ? effectiveSeasonal.sundayCycle.toLowerCase()
-              : effectiveSeasonal.weekdayCycle.toLowerCase()
-          }-w${effectivePsalterWeek}-d${dayOfWeek}`;
+          resolvedKey = `seasonal-${effectiveSeason.toLowerCase()}-default-w${effectivePsalterWeek}-d${dayOfWeek}`;
           resolvedEntry = seasonalEntry;
         }
       }

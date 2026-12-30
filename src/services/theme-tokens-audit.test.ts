@@ -322,4 +322,106 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
     const enBorderLefts = enHtml.match(/\bborder-l-2\b/g) ?? [];
     assert.equal(enBorderLefts.length, 1);
   });
+
+  it('uses responsive text-left md:text-justify on reading prose paragraphs and strict text-left on poetry blocks with zero hardcoded red colors', () => {
+    // 1. ScriptureReadingParagraphs inside StructuredLiturgyRenderer (isReadingSection)
+    const readingHtml = renderToStaticMarkup(
+      React.createElement(StructuredLiturgyRenderer, {
+        primaryBlocks: [
+          { type: 'rubric', label: 'READING_HEADING', text: 'Anointed to bring good news' },
+          { type: 'rubric', label: 'READING_SOURCE', text: 'From the book of the prophet Isaiah' },
+          {
+            type: 'paragraph',
+            text: '1 The Spirit of the Lord is on me, because he has anointed me to preach good news to the humble.',
+          },
+          {
+            type: 'paragraph',
+            text: '2 He has sent me to bind up the brokenhearted and to proclaim liberty to the captives.',
+          },
+        ],
+        sectionTitle: 'First Reading',
+        isReadingSection: true,
+        overrideLang: 'en',
+        overrideShowRubrics: true,
+        overrideReadingLayout: 'CHOIR',
+      })
+    );
+    assert.ok(readingHtml.includes('text-left md:text-justify'), 'ScriptureReadingParagraphs must use text-left md:text-justify');
+    assert.equal(/(?<!md:)text-justify\b/.test(readingHtml), false, 'Reading prose must NOT use bare text-justify without md: prefix');
+
+    // 2. Plain reading body paragraph rendered directly via SingleBlockView (isReadingSection)
+    const singleReadingParaHtml = renderToStaticMarkup(
+      React.createElement(SingleBlockView, {
+        block: {
+          type: 'paragraph',
+          text: 'Our daily work is to do the will of God with a cheerful and peaceful heart.',
+        },
+        lang: 'en',
+        showRubrics: true,
+        readingLayout: 'CHOIR',
+        isReadingSection: true,
+      })
+    );
+    assert.ok(singleReadingParaHtml.includes('text-left md:text-justify'), 'SingleBlockView reading paragraph must use text-left md:text-justify');
+    assert.equal(/(?<!md:)text-justify\b/.test(singleReadingParaHtml), false, 'SingleBlockView reading paragraph must NOT use bare text-justify');
+
+    // 3. Poetic blocks (Hymn poetic-group, Psalm stanzas, Te Deum) remain strictly text-left (never text-justify) and 0 hardcoded red colors
+    const hymnHtml = renderToStaticMarkup(
+      React.createElement(StructuredLiturgyRenderer, {
+        primaryBlocks: [
+          {
+            type: 'verse',
+            role: 'CHOIR_1',
+            lines: ['Bethlehem, of noblest cities', 'none can once with thee compare;'],
+          },
+          {
+            type: 'verse',
+            role: 'CHOIR_2',
+            lines: ['thou alone the Lord from heaven', 'didst for us incarnate bear.'],
+          },
+        ],
+        sectionTitle: 'Hymn',
+        overrideLang: 'en',
+        overrideShowRubrics: true,
+        overrideReadingLayout: 'CHOIR',
+      })
+    );
+    assert.ok(hymnHtml.includes('data-liturgy-block="poetic-group"'));
+    assert.ok(hymnHtml.includes('text-left'));
+    assert.equal(hymnHtml.includes('text-justify'), false, 'Hymn poetic blocks must never use text-justify');
+
+    const psalmHtml = renderToStaticMarkup(
+      React.createElement(StructuredLiturgyRenderer, {
+        primaryBlocks: [
+          { type: 'antiphon', label: 'Ant. 1', text: 'Lift up your gates, O ancient doors.' },
+          {
+            type: 'verse',
+            role: 'CHOIR_1',
+            lines: ['The Lord’s is the earth and its fullness, *', 'the world and all its peoples.'],
+          },
+          {
+            type: 'verse',
+            role: 'CHOIR_2',
+            lines: ['It is he who set it on the seas; *', 'on the waters he made it firm.'],
+          },
+        ],
+        sectionTitle: 'Psalmody · Psalm 24',
+        overrideLang: 'en',
+        overrideShowRubrics: true,
+        overrideReadingLayout: 'CHOIR',
+      })
+    );
+    assert.ok(psalmHtml.includes('data-liturgy-block="stanza"'));
+    assert.ok(psalmHtml.includes('text-left'));
+    assert.equal(psalmHtml.includes('text-justify'), false, 'Psalm stanzas must never use text-justify');
+
+    const combinedHtml = `${readingHtml}\n${singleReadingParaHtml}\n${hymnHtml}\n${psalmHtml}`;
+    for (const { label, regex } of FORBIDDEN_COLOR_PATTERNS) {
+      assert.equal(
+        regex.test(combinedHtml),
+        false,
+        `Rendered reading/poetry HTML must not contain forbidden hardcoded color "${label}"`
+      );
+    }
+  });
 });

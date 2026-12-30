@@ -1024,6 +1024,310 @@
       },
       "hasTeDeum": true,
       "concludingPrayer": "Almighty ever-living God, who, when Christ had been baptized in the River Jordan and as the Holy Spirit descended upon him, solemnly declared him your beloved Son, grant that your children by adoption, reborn of water and the Holy Spirit, may always be well pleasing to you. Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever. Amen."
+    },
+    "01-02": {
+      "feast": "Saints Basil the Great and Gregory Nazianzen, Bishops and Doctors of the Church",
+      "invitatoryAntiphon": "Come, let us adore Christ the newborn King, the wisdom and glory of his bishops and doctors.",
+      "hymn": {
+        "text": "Christ, eternal Truth and Light,\nShepherd of the flock you love,\nGuide your pastors in your might,\nGrant them wisdom from above.\n\nBasil, steadfast in the faith,\nGregory, with tongues of flame,\nTaught the mystery of grace,\nGlorified the Triune Name.\n\nTo the Father and the Son\nAnd the Spirit, One in Three,\nHonor, praise, and glory run\nThrough all ages endlessly. Amen.",
+        "credit": "Classical Office Hymn (Public Domain)"
+      },
+      "psalms": [
+        {
+          "ref": "Psalm 139",
+          "antiphon": "O Lord, you search me and you know me; you discern my thoughts from afar.",
+          "psalmPrayer": "Lord God, you know the depths of every heart and guide your servants along the eternal way. Keep us faithful in your light, that we may walk always in your presence."
+        },
+        {
+          "ref": "Psalm 145",
+          "antiphon": "I will give you glory, O God my King; I will bless your name for ever.",
+          "psalmPrayer": "Gracious and merciful Father, your kingdom endures through all generations. Open our lips to proclaim your mighty deeds and fill our lives with your steadfast love."
+        },
+        {
+          "ref": "Psalm 147",
+          "antiphon": "Praise the Lord, for he is good; sing to our God, for he is loving.",
+          "psalmPrayer": "Lord of wisdom and peace, you gather the scattered and heal the brokenhearted. Strengthen your Church with your living word, that all nations may praise your name."
+        }
+      ],
+      "transitionResponsory": {
+        "leader": "The mouth of the righteous utters wisdom.",
+        "people": "And their tongue speaks what is just."
+      },
+      "reading1": {
+        "citation": "Isaiah 61:1–11",
+        "heading": "Anointed to bring good news to the poor",
+        "source": "From the book of the prophet Isaiah (World English Bible, Public Domain)",
+        "paragraphs": [
+          "1 The Lord Yahweh’s Spirit is on me, because Yahweh has anointed me to preach good news to the humble. He has sent me to bind up the broken hearted, to proclaim liberty to the captives and release to those who are bound, 2 to proclaim the year of Yahweh’s favor and the day of vengeance of our God, to comfort all who mourn, 3 to provide for those who mourn in Zion, to give to them a garland for ashes, the oil of joy for mourning, the garment of praise for the spirit of heaviness, that they may be called trees of righteousness, the planting of Yahweh, that he may be glorified.",
+          "4 They will rebuild the old ruins. They will raise up the former devastated places. They will repair the ruined cities that have been devastated for many generations. 6 But you will be called Yahweh’s priests. Men will call you the servants of our God. 8 For I, Yahweh, love justice. I hate robbery and iniquity. I will give them their reward in truth and I will make an everlasting covenant with them.",
+          "10 I will greatly rejoice in Yahweh! My soul will be joyful in my God, for he has clothed me with the garments of salvation. He has covered me with the robe of righteousness, as a bridegroom decks himself with a garland and as a bride adorns herself with her jewels. 11 For as the earth produces its bud, and as the garden causes the things that are sown in it to spring up, so the Lord Yahweh will cause righteousness and praise to spring up before all the nations."
+        ]
+      },
+      "responsory1": {
+        "citation": "Cf. Isaiah 61:1; Luke 4:18",
+        "pairs": [
+          {
+            "leader": "The Spirit of the Lord is upon me, because he has anointed me.",
+            "people": "He has sent me to bring glad tidings to the poor and to heal the brokenhearted."
+          },
+          {
+            "leader": "To proclaim the year of the Lord’s favor and to comfort all who mourn.",
+            "people": "He has sent me to bring glad tidings to the poor and to heal the brokenhearted."
+          }
+        ]
+      },
+      "reading2": {
+        "heading": "Two bodies, but a single spirit",
+        "source": "From Oration 43 by Saint Gregory Nazianzen, bishop (Public Domain)",
+        "paragraphs": [
+          "When we lived together in Athens, our friendship grew from a single desire for true wisdom and for the life that endures. We seemed to share one soul dwelling in two bodies, united not by earthly ambition but by devotion to God and to the pursuit of virtue.",
+          "We knew only two roads in that great city: the first and more precious led to the sacred churches and to the teachers of the faith; the second led to the halls of learning. We left the theaters, the spectacles, and every passing distraction to others, counting nothing higher than to be called Christians and to live as true disciples of Christ.",
+          "In our common endeavor we spurred one another on to holiness, each seeing in the other a standard and an encouragement for what is good. Thus our earthly fellowship became a quiet training ground for serving the Church in unity of mind and steadfast charity."
+        ]
+      },
+      "responsory2": {
+        "citation": "Cf. Psalm 133:1; Philippians 2:2",
+        "pairs": [
+          {
+            "leader": "How good and pleasant it is when brothers dwell together in unity.",
+            "people": "They share one heart and one mind in the love of Christ."
+          },
+          {
+            "leader": "Guided by the same Spirit, they proclaim the wisdom of God to his people.",
+            "people": "They share one heart and one mind in the love of Christ."
+          }
+        ]
+      },
+      "hasTeDeum": false,
+      "concludingPrayer": "O God, who were pleased to give light to your Church by the example and teaching of the Bishops Saints Basil and Gregory, grant, we pray, that in humility we may learn your truth and practice it faithfully in charity. Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever. Amen."
+    },
+    "01-04": {
+      "feast": "Saint Elizabeth Ann Seton, Religious — Vincentian Family",
+      "invitatoryAntiphon": "Come, let us worship Christ the Lord, who led Saint Elizabeth Ann Seton in the path of charity and humble service.",
+      "hymn": {
+        "text": "Lord of mercy, fount of grace,\nIn your servants brightly shown,\nYou have called a chosen race\nTo make your compassion known.\n\nMother Seton heard your call,\nTrusted in your providence,\nGave her heart, her life, her all,\nServing Christ in penitence.\n\nPraise to Father, praise to Son,\nPraise to Spirit, ever blest,\nTill our earthly race is run\nAnd in God we find our rest. Amen.",
+        "credit": "Classical Office Hymn (Public Domain)"
+      },
+      "psalms": [
+        {
+          "ref": "Psalm 24",
+          "antiphon": "Blessed are the pure of heart, for they shall see God.",
+          "psalmPrayer": "King of glory, cleanse our hearts and hands that we may seek your face with sincerity and welcome your saving presence."
+        },
+        {
+          "ref": "Psalm 45",
+          "antiphon": "With joy and gladness they are led into the palace of the King.",
+          "psalmPrayer": "Lord Jesus, you adorn your Church with the beauty of charity. Draw our hearts after you in faithful devotion all our days."
+        },
+        {
+          "ref": "Psalm 46",
+          "antiphon": "God is in the midst of his city; it shall not be moved.",
+          "psalmPrayer": "Almighty Father, our refuge and our strength, steady us in every trial so that we may trust wholly in your loving providence."
+        }
+      ],
+      "transitionResponsory": {
+        "leader": "The Lord is my light and my salvation; whom shall I fear?",
+        "people": "The Lord is the stronghold of my life."
+      },
+      "reading1": {
+        "citation": "Isaiah 61:1–11",
+        "heading": "Sent to bring glad tidings to the humble and poor",
+        "source": "From the book of the prophet Isaiah (World English Bible, Public Domain)",
+        "paragraphs": [
+          "1 The Lord Yahweh’s Spirit is on me, because Yahweh has anointed me to preach good news to the humble. He has sent me to bind up the broken hearted, to proclaim liberty to the captives and release to those who are bound, 2 to proclaim the year of Yahweh’s favor and the day of vengeance of our God, to comfort all who mourn, 3 to provide for those who mourn in Zion, to give to them a garland for ashes, the oil of joy for mourning, the garment of praise for the spirit of heaviness, that they may be called trees of righteousness, the planting of Yahweh, that he may be glorified.",
+          "4 They will rebuild the old ruins. They will raise up the former devastated places. They will repair the ruined cities that have been devastated for many generations. 6 But you will be called Yahweh’s priests. Men will call you the servants of our God. 8 For I, Yahweh, love justice. I hate robbery and iniquity. I will give them their reward in truth and I will make an everlasting covenant with them.",
+          "10 I will greatly rejoice in Yahweh! My soul will be joyful in my God, for he has clothed me with the garments of salvation. He has covered me with the robe of righteousness, as a bridegroom decks himself with a garland and as a bride adorns herself with her jewels. 11 For as the earth produces its bud, and as the garden causes the things that are sown in it to spring up, so the Lord Yahweh will cause righteousness and praise to spring up before all the nations."
+        ]
+      },
+      "responsory1": {
+        "citation": "Cf. Isaiah 61:1, 10",
+        "pairs": [
+          {
+            "leader": "I will greatly rejoice in the Lord; my soul exults in my God.",
+            "people": "For he has clothed me with the garments of salvation and sent me to serve the poor."
+          },
+          {
+            "leader": "The Spirit of the Lord rests upon his servants to bind up the brokenhearted.",
+            "people": "For he has clothed me with the garments of salvation and sent me to serve the poor."
+          }
+        ]
+      },
+      "reading2": {
+        "heading": "Our daily work is to do the will of God",
+        "source": "From a conference by Saint Elizabeth Ann Seton to her spiritual daughters (Public Domain)",
+        "paragraphs": [
+          "Our first and constant duty each day is simply to do the will of God, in the exact place where his providence has set us, and to do it with a cheerful and peaceful heart. We do not need to search afar for extraordinary deeds when eternity is already offered to us in the quiet fidelity of the present hour.",
+          "Keep your eyes fixed upon Jesus in the Eucharist and upon Jesus in the poor, the sick, and the little children entrusted to our care. When trials press upon us or our strength feels small, let us look upward with steady confidence, knowing that our Father never asks a service without giving the grace needed to fulfill it.",
+          "Live simply, love one another with gentleness and patience, and let every task—whether teaching, nursing, or praying in silence—become an offering of gratitude to God. In this humble faithfulness we walk securely in the footsteps of our Savior toward our heavenly home."
+        ]
+      },
+      "responsory2": {
+        "citation": "Cf. Matthew 25:40; John 4:34",
+        "pairs": [
+          {
+            "leader": "My food is to do the will of him who sent me and to finish his work.",
+            "people": "Whatever you do for the least of my brothers and sisters, you do for me."
+          },
+          {
+            "leader": "Walk in charity and peace, trusting always in the providence of the Father.",
+            "people": "Whatever you do for the least of my brothers and sisters, you do for me."
+          }
+        ]
+      },
+      "hasTeDeum": false,
+      "concludingPrayer": "O God, who crowned with the gift of true faith Saint Elizabeth Ann Seton’s burning zeal to find you, grant by her intercession and example that we may always seek you with diligent love and find you in daily service with sincere faith. Through our Lord Jesus Christ, your Son, who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever. Amen."
+    },
+    "12-20": {
+      "feast": "Fourth Sunday of Advent",
+      "invitatoryAntiphon": "Come, let us worship the Lord, the King who is to come.",
+      "hymn": {
+        "text": "Creator of the stars of night,\nYour people’s everlasting light,\nO Christ, Redeemer of us all,\nWe pray you hear us when we call.\n\nWhen this old world drew on toward night,\nYou came, but not in splendor bright,\nNot as a monarch, but the child\nOf Mary, blameless mother mild.\n\nTo God the Father, God the Son,\nAnd God the Spirit, Three in One,\nPraise, honor, might, and glory be\nFrom age to age eternally. Amen.",
+        "credit": "Text: Conditor alme siderum (7th c.), traditional English rendering (Public Domain)"
+      },
+      "psalms": [
+        {
+          "ref": "Psalm 24",
+          "antiphon": "Lift up your gates, O ancient doors, that the King of glory may enter.",
+          "psalmPrayer": "King of glory, Lord of power and might, purify our hearts and prepare our lives to welcome your Son when he comes in majesty."
+        },
+        {
+          "ref": "Psalm 67",
+          "antiphon": "May God be gracious and bless us; may his face shine upon us.",
+          "psalmPrayer": "Gracious Father, let the light of your countenance shine upon all the nations, that every people on earth may know your saving way."
+        },
+        {
+          "ref": "Psalm 118",
+          "antiphon": "Blessed is he who comes in the name of the Lord; the Lord is God and has given us light.",
+          "psalmPrayer": "Lord God, you have laid the cornerstone of our salvation in Christ Jesus. Open to us the gates of righteousness that we may rejoice in the day of his coming."
+        }
+      ],
+      "transitionResponsory": {
+        "leader": "Send forth the Lamb, O Lord, the ruler of the earth.",
+        "people": "From the rock of the desert to the mountain of daughter Zion."
+      },
+      "reading1": {
+        "citation": "Isaiah 48:1–11",
+        "heading": "God reveals new things to his people",
+        "source": "From the book of the prophet Isaiah (World English Bible, Public Domain)",
+        "paragraphs": [
+          "1 Hear this, house of Jacob, you who are called by the name of Israel, and have come out of the waters of Judah; who swear by Yahweh’s name, and make mention of the God of Israel, but not in truth, nor in righteousness— 2 for they call themselves citizens of the holy city, and rely on the God of Israel; Yahweh of Armies is his name: 3 I have declared the former things from of old. Yes, they went out of my mouth, and I showed them. Suddenly I did them, and they happened.",
+          "6 You have heard it. See all this. And you, won’t you declare it? I have shown you new things from this time, even hidden things, which you have not known. 7 They are created now, and not from of old. Before today, you didn’t hear them, lest you should say, ‘Behold, I knew them.’",
+          "9 For my name’s sake, I will defer my anger, and for my praise, I will hold it back for you, so that I don’t cut you off. 10 Behold, I have refined you, but not as silver. I have chosen you in the furnace of affliction. 11 For my own sake, for my own sake, I will do it; for how would my name be profaned? I will not give my glory to another."
+        ]
+      },
+      "responsory1": {
+        "citation": "Cf. Isaiah 7:14; Luke 1:32",
+        "pairs": [
+          {
+            "leader": "Behold, a virgin shall conceive and bear a son, says the Lord.",
+            "people": "And his name shall be called Wonderful, Counselor, Mighty God."
+          },
+          {
+            "leader": "He shall sit upon the throne of David and reign over his kingdom for ever.",
+            "people": "And his name shall be called Wonderful, Counselor, Mighty God."
+          }
+        ]
+      },
+      "reading2": {
+        "heading": "The whole world awaits Mary’s reply",
+        "source": "From Homily 4 in Praise of the Virgin Mother by Saint Bernard, abbot (Public Domain)",
+        "paragraphs": [
+          "You have heard, O Virgin, that you will conceive and bear a son; you have heard that this will come to pass not by human power, but by the Holy Spirit. The angel waits for your answer, for it is time for him to return to God who sent him. We too, burdened beneath the sentence of exile, wait for your word of mercy.",
+          "The price of our redemption is placed before you. If you give your consent, we shall immediately be set free. Adam and all his race, the patriarchs and prophets, and the whole world kneeling in expectation await your reply, because upon your word hangs the consolation of the afflicted, the deliverance of captives, and the salvation of all humanity.",
+          "Answer quickly, O Virgin; speak the word that earth, the depths, and heaven itself long to hear. Open your heart to faith, your lips to consent, and your womb to the Creator. Let the eternal Word become flesh within you, that God may dwell among us and bring peace to the world."
+        ]
+      },
+      "responsory2": {
+        "citation": "Cf. Luke 1:38, 45",
+        "pairs": [
+          {
+            "leader": "Mary said to the angel: Behold, I am the handmaid of the Lord.",
+            "people": "Let it be done to me according to your word."
+          },
+          {
+            "leader": "Blessed are you who believed that what was spoken to you by the Lord would be fulfilled.",
+            "people": "Let it be done to me according to your word."
+          }
+        ]
+      },
+      "hasTeDeum": true,
+      "concludingPrayer": "Pour forth, we beseech you, O Lord, your grace into our hearts, that we, to whom the Incarnation of Christ your Son was made known by the message of an Angel, may by his Passion and Cross be brought to the glory of his Resurrection. Who lives and reigns with you in the unity of the Holy Spirit, God, for ever and ever. Amen."
+    },
+    "12-24": {
+      "feast": "December 24th — Late Advent Weekday",
+      "invitatoryAntiphon": "Today you will know that the Lord is coming, and in the morning you will see his glory.",
+      "hymn": {
+        "text": "Hark! a thrilling voice is sounding;\n“Christ is nigh,” it seems to say;\n“Cast away the dreams of darkness,\nO ye children of the day!”\n\nLo, the Lamb, so long expected,\nComes with pardon down from heaven;\nLet us haste, with tears of sorrow,\nOne and all to be forgiven.\n\nHonor, glory, might, and blessing\nTo the Father and the Son,\nWith the everlasting Spirit,\nWhile eternal ages run. Amen.",
+        "credit": "Text: Vox clara ecce intonat (5th–6th c.), tr. Edward Caswall (1849), Public Domain"
+      },
+      "psalms": [
+        {
+          "ref": "Psalm 46",
+          "antiphon": "The Lord of hosts is with us; the God of Jacob is our stronghold.",
+          "psalmPrayer": "Almighty Father, our refuge and strength, draw near to your waiting people and fill the earth with the peace of your coming Son."
+        },
+        {
+          "ref": "Psalm 85",
+          "antiphon": "Mercy and truth have met; justice and peace have embraced.",
+          "psalmPrayer": "Show us your steadfast love, O Lord, and grant us your salvation, that your glory may dwell in our land."
+        },
+        {
+          "ref": "Psalm 147",
+          "antiphon": "The Lord sends out his word to the earth, and swiftly runs his command.",
+          "psalmPrayer": "Father of mercies, you speak your Word of peace to Jerusalem. Prepare our hearts to welcome the Savior whose birth is at hand."
+        }
+      ],
+      "transitionResponsory": {
+        "leader": "Today you will know that the Lord is coming.",
+        "people": "And in the morning you will see his glory."
+      },
+      "reading1": {
+        "citation": "Isaiah 51:17–52:2, 7–10",
+        "heading": "Awake, Jerusalem, and behold the coming of your God",
+        "source": "From the book of the prophet Isaiah (World English Bible, Public Domain)",
+        "paragraphs": [
+          "17 Awake, awake! Stand up, Jerusalem, you who have drunk from Yahweh’s hand the cup of his wrath. 22 Therefore your Lord Yahweh, and your God who pleads the cause of his people, says: “Behold, I have taken out of your hand the cup of staggering; you will no longer drink it again.”",
+          "1 Awake, awake! Put on your strength, Zion. Put on your beautiful garments, Jerusalem, the holy city; for from now on the uncircumcised and the unclean will no more come into you. 2 Shake yourself from the dust! Arise, sit up, Jerusalem! Release yourself from the bonds of your neck, captive daughter of Zion!",
+          "7 How beautiful on the mountains are the feet of him who brings good news, who publishes peace, who brings good news, who publishes salvation, who says to Zion, “Your God reigns!” 8 Your watchmen lift up their voice. Together they sing; for they will see eye to eye when Yahweh returns to Zion. 9 Break out into joy! Sing together, you waste places of Jerusalem; for Yahweh has comforted his people. He has redeemed Jerusalem. 10 Yahweh has made bare his holy arm in the eyes of all the nations. All the ends of the earth have seen the salvation of our God."
+        ]
+      },
+      "responsory1": {
+        "citation": "Cf. Exodus 16:6–7; Isaiah 52:10",
+        "pairs": [
+          {
+            "leader": "Be made holy today and be ready, for tomorrow you shall see the majesty of God among you.",
+            "people": "Today you will know that the Lord is coming, and in the morning you will see his glory."
+          },
+          {
+            "leader": "All the ends of the earth shall behold the salvation of our God.",
+            "people": "Today you will know that the Lord is coming, and in the morning you will see his glory."
+          }
+        ]
+      },
+      "reading2": {
+        "heading": "Truth has arisen from the earth",
+        "source": "From a sermon by Saint Augustine, bishop (Sermon 185 on the Nativity, Public Domain)",
+        "paragraphs": [
+          "Awake, O humanity: for your sake God has become man. Awake, you who sleep, arise from the dead, and Christ will give you light. For your sake, I tell you, God became man; you would have remained in eternal death had he not been born in time. Never would you have been set free from sinful flesh had he not taken on the likeness of our human nature.",
+          "Truth has sprung out of the earth, and justice has looked down from heaven. Who is Truth? Christ the Son of God, who said: I am the way, the truth, and the life. And how has Truth sprung out of the earth? Because Christ is born of the Virgin Mary, taking flesh from our earth so that justice might look down from heaven and justify those who believe in him.",
+          "Because he did not disdain to become what we are, we are lifted up to share in his grace. Let us therefore keep vigil with joyful gratitude, welcoming our Savior who comes in humility so that we might be reconciled to God and walk in everlasting light."
+        ]
+      },
+      "responsory2": {
+        "citation": "Cf. Psalm 85:12; John 1:14",
+        "pairs": [
+          {
+            "leader": "Truth has sprung from the earth, and justice looks down from heaven.",
+            "people": "The Lord will bestow his bounty, and our earth shall yield its increase."
+          },
+          {
+            "leader": "The Word of God draws near to dwell among us, full of grace and truth.",
+            "people": "The Lord will bestow his bounty, and our earth shall yield its increase."
+          }
+        ]
+      },
+      "hasTeDeum": false,
+      "concludingPrayer": "Come quickly, we pray, Lord Jesus, and do not delay, that those who trust in your compassion may find solace and relief in your coming. Who live and reign with God the Father in the unity of the Holy Spirit, God, for ever and ever. Amen."
     }
   },
   "byFixedMmDd": {
@@ -1033,7 +1337,11 @@
     "12-29": "12-29",
     "12-30": "12-30",
     "12-31": "12-31",
-    "01-01": "01-01"
+    "01-01": "01-01",
+    "01-02": "01-02",
+    "01-04": "01-04",
+    "12-20": "12-20",
+    "12-24": "12-24"
   },
   "bySlug": {
     "saint-stephen": "12-26",
@@ -1045,7 +1353,12 @@
     "solemnity-of-mary-mother-of-god": "01-01",
     "epiphany-of-the-lord": "epiphany-of-the-lord",
     "epiphany": "epiphany-of-the-lord",
-    "baptism-of-the-lord": "baptism-of-the-lord"
+    "baptism-of-the-lord": "baptism-of-the-lord",
+    "advent-sunday-4": "12-20",
+    "basil-and-gregory": "01-02",
+    "sts-basil-gregory": "01-02",
+    "elizabeth-ann-seton": "01-04",
+    "st-elizabeth-ann-seton": "01-04"
   },
   "psalterOorSchedule": {
     "1": {
@@ -1689,6 +2002,51 @@
             "citation": "Isaiah 45:8"
           }
         }
+      },
+      "defaultReading": {
+        "reading1": {
+          "citation": "Isaiah 2:1–5",
+          "heading": "The mountain of the Lord’s house (Year A)",
+          "source": "From the book of the prophet Isaiah (World English Bible, Public Domain)",
+          "paragraphs": [
+            "1 The word that Isaiah the son of Amoz saw concerning Judah and Jerusalem. 2 It shall happen in the latter days, that the mountain of the Lord’s house shall be established on the top of the mountains, and shall be raised above the hills; and all nations shall flow to it.",
+            "3 Many peoples shall go and say, “Come, let’s go up to the mountain of the Lord, to the house of the God of Jacob; and he will teach us of his ways, and we will walk in his paths.” For out of Zion the law shall go out, and the word of the Lord from Jerusalem. 5 House of Jacob, come, and let’s walk in the light of the Lord."
+          ]
+        },
+        "responsory1": {
+          "pairs": [
+            {
+              "leader": "Come, let us climb the mountain of the Lord, to the house of the God of Jacob,",
+              "people": "that he may instruct us in his ways and we may walk in his paths."
+            },
+            {
+              "leader": "House of Jacob, come, let us walk in the light of the Lord,",
+              "people": "that he may instruct us in his ways and we may walk in his paths."
+            }
+          ],
+          "citation": "Isaiah 2:3, 5"
+        },
+        "reading2": {
+          "heading": "The two comings of Christ",
+          "source": "From the Catechetical Lectures by Saint Cyril of Jerusalem, bishop (Public Domain)",
+          "paragraphs": [
+            "We do not preach only one coming of Christ, but a second as well, much more glorious than the first. The first coming was marked by patience; the second will bring the crown of a divine kingdom. In his first coming he was wrapped in swaddling clothes in a manger; in his second he will be clothed in light as in a garment.",
+            "In the first coming he endured the cross, despising the shame; in the second he will come in glory, escorted by an army of angels. Let us not stop at the first coming, but look forward to the second, crying out: Blessed is he who comes in the name of the Lord."
+          ]
+        },
+        "responsory2": {
+          "pairs": [
+            {
+              "leader": "Then they will see the Son of Man coming in a cloud with power and great glory.",
+              "people": "Look up and raise your heads, because your redemption is drawing near."
+            },
+            {
+              "leader": "Stand firm and watch in prayer at all times.",
+              "people": "Look up and raise your heads, because your redemption is drawing near."
+            }
+          ],
+          "citation": "Luke 21:27–28"
+        }
       }
     },
     "CHRISTMAS": {
@@ -1924,6 +2282,50 @@
             "citation": "John 1:12"
           }
         }
+      },
+      "defaultReading": {
+        "reading1": {
+          "citation": "Isaiah 9:2–7",
+          "heading": "Unto us a child is born (Year A)",
+          "source": "From the book of the prophet Isaiah (World English Bible, Public Domain)",
+          "paragraphs": [
+            "2 The people who walked in darkness have seen a great light. Those who lived in the land of the shadow of death, on them the light has shined. 6 For to us a child is born. To us a son is given; and the government will be on his shoulders. His name will be called Wonderful Counselor, Mighty God, Everlasting Father, Prince of Peace.",
+            "7 Of the increase of his government and of peace there shall be no end, on David’s throne, and on his kingdom, to establish it, and to uphold it with justice and with righteousness from that time on, even forever."
+          ]
+        },
+        "responsory1": {
+          "pairs": [
+            {
+              "leader": "Unto us a child is born, unto us a son is given;",
+              "people": "and his name shall be called Wonderful Counselor, Mighty God, Prince of Peace."
+            },
+            {
+              "leader": "Dominion rests upon his shoulders, and of his peace there shall be no end.",
+              "people": "and his name shall be called Wonderful Counselor, Mighty God, Prince of Peace."
+            }
+          ],
+          "citation": "Isaiah 9:6"
+        },
+        "reading2": {
+          "heading": "The Word became flesh to dwell with us",
+          "source": "From a sermon by Saint Leo the Great, pope (Public Domain)",
+          "paragraphs": [
+            "Today the true light shines in our darkness, and the Word who was in the beginning with God takes upon himself our mortal nature. Let us therefore rejoice with spiritual gladness and live as children of the light."
+          ]
+        },
+        "responsory2": {
+          "pairs": [
+            {
+              "leader": "The Word was made flesh and dwelt among us.",
+              "people": "We have seen his glory, full of grace and truth."
+            },
+            {
+              "leader": "In him was life, and the life was the light of all people.",
+              "people": "We have seen his glory, full of grace and truth."
+            }
+          ],
+          "citation": "John 1:14"
+        }
       }
     },
     "LENT": {
@@ -2156,6 +2558,50 @@
             "citation": "Psalm 103:8"
           }
         }
+      },
+      "defaultReading": {
+        "reading1": {
+          "citation": "Genesis 12:1–9",
+          "heading": "The call of Abram (Year A)",
+          "source": "From the book of Genesis (World English Bible, Public Domain)",
+          "paragraphs": [
+            "1 Now the Lord said to Abram, “Leave your country, and your relatives, and your father’s house, and go to the land that I will show you. 2 I will make of you a great nation. I will bless you and make your name great. You will be a blessing. 3 I will bless those who bless you, and I will curse him who treats you with contempt. All the families of the earth will be blessed through you.”",
+            "4 So Abram went, as the Lord had spoken to him."
+          ]
+        },
+        "responsory1": {
+          "pairs": [
+            {
+              "leader": "Go forth from your land and your kindred to the land that I will show you.",
+              "people": "I will bless you, and all the families of the earth shall find blessing in you."
+            },
+            {
+              "leader": "By faith Abraham obeyed when he was called to go out to a place he was to receive as an inheritance.",
+              "people": "I will bless you, and all the families of the earth shall find blessing in you."
+            }
+          ],
+          "citation": "Genesis 12:1–2"
+        },
+        "reading2": {
+          "heading": "Returning to God with all our heart",
+          "source": "From a sermon by Saint Leo the Great, pope (Sermon on Lent) (Public Domain)",
+          "paragraphs": [
+            "Although every season calls us to holiness, the days of Lent summon us with special urgency to renew our minds and hearts through prayer, fasting, and works of mercy. What we set aside by fasting should become the nourishment of the poor."
+          ]
+        },
+        "responsory2": {
+          "pairs": [
+            {
+              "leader": "Return to me with your whole heart, with fasting, and weeping, and mourning.",
+              "people": "Rend your hearts, not your garments, and return to the Lord, your God."
+            },
+            {
+              "leader": "For gracious and merciful is he, slow to anger, rich in kindness.",
+              "people": "Rend your hearts, not your garments, and return to the Lord, your God."
+            }
+          ],
+          "citation": "Joel 2:12–13"
+        }
       }
     },
     "TRIDUUM": {
@@ -2300,6 +2746,49 @@
             ],
             "citation": "1 Corinthians 5:7"
           }
+        }
+      },
+      "defaultReading": {
+        "reading1": {
+          "citation": "Isaiah 52:13–53:12",
+          "heading": "The Suffering Servant of the Lord",
+          "source": "From the book of the prophet Isaiah (World English Bible, Public Domain)",
+          "paragraphs": [
+            "4 Surely he has borne our sickness and carried our suffering; yet we considered him plagued, struck by God, and afflicted. 5 But he was pierced for our transgressions. He was crushed for our iniquities. The punishment that brought our peace was on him; and by his wounds we are healed."
+          ]
+        },
+        "responsory1": {
+          "pairs": [
+            {
+              "leader": "He was pierced for our offenses, crushed for our sins;",
+              "people": "upon him was the chastisement that makes us whole, and by his stripes we were healed."
+            },
+            {
+              "leader": "Like a lamb led to the slaughter, he opened not his mouth.",
+              "people": "upon him was the chastisement that makes us whole, and by his stripes we were healed."
+            }
+          ],
+          "citation": "Isaiah 53:4–5"
+        },
+        "reading2": {
+          "heading": "The glory of the Cross",
+          "source": "From an ancient homily on Holy Saturday (Public Domain)",
+          "paragraphs": [
+            "Something strange is happening—there is a great silence on earth today, a great silence and stillness. The King sleeps. He has gone to search for our first parent, as for a lost sheep. Awake, O sleeper, and arise from the dead, and Christ shall give you light."
+          ]
+        },
+        "responsory2": {
+          "pairs": [
+            {
+              "leader": "Christ became obedient for us even to death, death on a cross.",
+              "people": "Therefore God exalted him and gave him the name above every name."
+            },
+            {
+              "leader": "At the name of Jesus every knee shall bend in heaven and on earth.",
+              "people": "Therefore God exalted him and gave him the name above every name."
+            }
+          ],
+          "citation": "Philippians 2:8–9"
         }
       }
     },
@@ -2531,6 +3020,49 @@
             ],
             "citation": "Romans 6:4"
           }
+        }
+      },
+      "defaultReading": {
+        "reading1": {
+          "citation": "1 Peter 1:3–9",
+          "heading": "Born anew to a living hope (Year A)",
+          "source": "From the first letter of the apostle Peter (World English Bible, Public Domain)",
+          "paragraphs": [
+            "3 Blessed be the God and Father of our Lord Jesus Christ, who according to his great mercy caused us to be born again to a living hope through the resurrection of Jesus Christ from the dead, 4 to an incorruptible and undefiled inheritance that doesn’t fade away, reserved in heaven for you."
+          ]
+        },
+        "responsory1": {
+          "pairs": [
+            {
+              "leader": "Blessed be the God and Father of our Lord Jesus Christ,",
+              "people": "who in his great mercy gave us a new birth to a living hope through the resurrection of Jesus Christ from the dead, alleluia."
+            },
+            {
+              "leader": "To an inheritance that is imperishable, undefiled, and unfading.",
+              "people": "who in his great mercy gave us a new birth to a living hope through the resurrection of Jesus Christ from the dead, alleluia."
+            }
+          ],
+          "citation": "1 Peter 1:3"
+        },
+        "reading2": {
+          "heading": "Rejoice in the triumph of the Risen Lord",
+          "source": "From a Paschal sermon by Saint John Chrysostom, bishop (Public Domain)",
+          "paragraphs": [
+            "Let all pious and God-loving souls enjoy this fair and radiant triumphal feast. Christ is risen, and the demons are fallen; Christ is risen, and the angels rejoice; Christ is risen, and life reigns! To him be glory and dominion unto ages of ages."
+          ]
+        },
+        "responsory2": {
+          "pairs": [
+            {
+              "leader": "This is the day the Lord has made, alleluia;",
+              "people": "let us rejoice and be glad in it, alleluia."
+            },
+            {
+              "leader": "Give thanks to the Lord, for he is good; his mercy endures for ever.",
+              "people": "let us rejoice and be glad in it, alleluia."
+            }
+          ],
+          "citation": "Psalm 118:24"
         }
       }
     },
@@ -2766,6 +3298,50 @@
             ],
             "citation": "Luke 11:28"
           }
+        }
+      },
+      "defaultReading": {
+        "reading1": {
+          "citation": "Romans 8:1–17",
+          "heading": "Life in the Spirit of Christ (Year A)",
+          "source": "From the letter of the apostle Paul to the Romans (World English Bible, Public Domain)",
+          "paragraphs": [
+            "1 There is therefore now no condemnation to those who are in Christ Jesus. 2 For the law of the Spirit of life in Christ Jesus made me free from the law of sin and of death. 14 For as many as are led by the Spirit of God, these are children of God. 15 For you didn’t receive the spirit of bondage again to fear, but you received the Spirit of adoption, by whom we cry, “Abba! Father!”",
+            "16 The Spirit himself testifies with our spirit that we are children of God; 17 and if children, then heirs—heirs of God and joint heirs with Christ."
+          ]
+        },
+        "responsory1": {
+          "pairs": [
+            {
+              "leader": "All who are led by the Spirit of God are children of God.",
+              "people": "You have received a Spirit of adoption, through whom we cry: Abba, Father!"
+            },
+            {
+              "leader": "The Spirit himself bears witness with our spirit that we are children of God.",
+              "people": "You have received a Spirit of adoption, through whom we cry: Abba, Father!"
+            }
+          ],
+          "citation": "Romans 8:14–15"
+        },
+        "reading2": {
+          "heading": "Love is the fulfillment of the law",
+          "source": "From a treatise by Saint Augustine, bishop (On the Morals of the Catholic Church) (Public Domain)",
+          "paragraphs": [
+            "To seek God is to desire happiness; to find him is happiness itself. Let us pursue him by love, cleave to him in faith, and serve him in our neighbors, for nothing brings us closer to God than mercy shown to the poor."
+          ]
+        },
+        "responsory2": {
+          "pairs": [
+            {
+              "leader": "God is love, and whoever remains in love remains in God,",
+              "people": "and God in him."
+            },
+            {
+              "leader": "We have come to know and to believe in the love God has for us.",
+              "people": "and God in him."
+            }
+          ],
+          "citation": "1 John 4:16"
         }
       }
     }

@@ -194,3 +194,14 @@ Khi đối chiếu dữ liệu giữa các ấn bản Phụng Vụ (HĐGMVN, US/
 - **Lễ Hiển Linh & Lễ Mình Máu Thánh Chúa**:
   - Đều được chuyển sang **Chúa Nhật** (Hiển Linh: Chúa Nhật trong khoảng `02/01–08/01`; Mình Máu Thánh Chúa: Chúa Nhật sau Lễ Chúa Ba Ngôi, `E + 63`) — áp dụng đồng nhất cho cả **Việt Nam (`VN`) và Hoa Kỳ (`US`)**.
 
+### 4.5 Chu kỳ Phụng Vụ Chuẩn hóa (Canonical Liturgical Cycle Rules — GILH & Lectionary)
+
+Hệ thống áp dụng nhất quán 3 tầng chu kỳ chuẩn phụng vụ trên toàn bộ 5 ngôn ngữ (`vi / en / fr / es / it`), tránh nhân bản giả tạo dữ liệu Kinh Sách sang 3 năm A/B/C:
+
+| Thành phần Phụng vụ | Chu kỳ Chuẩn (Canonical Cycle) | Ghi chú kỹ thuật & mở rộng |
+| :--- | :--- | :--- |
+| **Thánh vịnh / Kinh Sáng (Lauds) / Giờ Trưa (Daytime) / Kinh Chiều (Vespers)** | **Chu kỳ Thánh vịnh 4 tuần (`W1–W4`)** + Phần Riêng Các Mùa & Các Thánh | Không đổi theo năm A/B/C; giữ nguyên nền `psalter-w1..4.json` kết hợp Propers. |
+| **Kinh Sách — Bài đọc I & II (`OFFICE_OF_READINGS`)** | **Chu kỳ cố định 1 năm (Single-year fixed cycle)** làm mặc định | Khớp chuẩn `kpv.vn` & `divineoffice.org` (dùng `defaultReading` trong `seasonalCycles` và các mục riêng `byKey` / `byFixedMmDd` / `bySlug`). Giữ trường tùy chọn `yearCycle?: 'I' \| 'II'` (`'I' → ODD`, `'II' → EVEN`) để sẵn sàng mở rộng chu kỳ Kinh Thánh 2 năm (GILH §145) khi được yêu cầu rõ ràng. |
+| **Điệp ca Thánh ca Tin Mừng Chúa Nhật (`Benedictus` / `Magnificat`) & Bài đọc Thánh Lễ (`Mass Readings`)** | **Chu kỳ Chúa Nhật 3 năm (`A · B · C`)**; ngày thường Thánh Lễ: **Năm I (Lẻ / `ODD`) & Năm II (Chẵn / `EVEN`)** | Điệp ca Tin Mừng Chúa Nhật dùng `LITURGICAL_YEAR_ABC_ANTIPHONS` (`src/data/liturgical-year-abc-antiphons.ts`); Bài đọc Thánh Lễ phân nhánh theo `sundayCycle` (`A / B / C`) và `weekdayCycle` (`ODD / EVEN`). |
+
+

@@ -180,6 +180,7 @@ import {
   resolveLectionaryReadingsForDay,
   type LectionaryResolutionResult,
 } from '../../lib/lectionary-loader';
+import { buildExternalLiturgyFallbackUrl } from '../../lib/liturgical-key';
 import {
   assembleVincentianMemorialHourSections,
   isVincentianProperCelebration,
@@ -1769,6 +1770,7 @@ export function LiturgyWorkspace({
       isFeastOrMemorial:
         displayedCelebration.slug !== 'seasonal-default' &&
         !rankCodeForMass.includes('WEEKDAY'),
+      rankCode: rankCodeForMass,
       lang,
     })
       .then((res) => {
@@ -2716,6 +2718,25 @@ export function LiturgyWorkspace({
                   >
                     {uiLabel(lang, 'retryLoad')}
                   </button>
+                  <a
+                    href={buildExternalLiturgyFallbackUrl({
+                      lang,
+                      dateISO: resolvedDay.localDateISO,
+                      mode: 'HOURS',
+                      hour: currentHour,
+                    })}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="external-liturgy-fallback-btn"
+                    className="inline-flex items-center px-3 py-1 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-elevated)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    {uiLabel(lang, lang === 'vi' ? 'externalOpenKpvBtn' : 'externalOpenDivineOfficeBtn')}
+                  </a>
                 </div>
               )}
             </header>
@@ -2823,6 +2844,44 @@ export function LiturgyWorkspace({
               </div>
             ) : (
             <div className="space-y-9">
+              {displayedHourSections.length === 0 && (
+                <div
+                  data-testid="hour-sections-unavailable-notice"
+                  className="rounded-xl border p-6 sm:p-8 text-center space-y-3"
+                  style={{
+                    borderColor: 'var(--v-border)',
+                    backgroundColor: 'var(--v-bg-secondary)',
+                  }}
+                >
+                  <p
+                    className="text-sm max-w-xl mx-auto leading-relaxed"
+                    style={{ color: 'var(--v-text-muted)' }}
+                  >
+                    {uiLabel(lang, 'kpvLoadError')}
+                  </p>
+                  <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+                    <a
+                      href={buildExternalLiturgyFallbackUrl({
+                        lang,
+                        dateISO: resolvedDay.localDateISO,
+                        mode: 'HOURS',
+                        hour: currentHour,
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="external-liturgy-fallback-btn"
+                      className="inline-flex items-center px-4 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[40px]"
+                      style={{
+                        borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-elevated)',
+                        color: 'var(--v-text-primary)',
+                      }}
+                    >
+                      {uiLabel(lang, lang === 'vi' ? 'externalOpenKpvBtn' : 'externalOpenDivineOfficeBtn')}
+                    </a>
+                  </div>
+                </div>
+              )}
               {displayedHourSections.map((section, sectionIdx) => {
                 const sectionTitle =
                   section.titleByLang?.[lang] ??
@@ -3384,6 +3443,24 @@ export function LiturgyWorkspace({
                     >
                       {uiLabel(lang, 'missalSourceBookName')}
                     </button>
+                    <a
+                      href={buildExternalLiturgyFallbackUrl({
+                        lang,
+                        dateISO: resolvedDay.localDateISO,
+                        mode: 'MASS',
+                      })}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="external-liturgy-fallback-btn"
+                      className="inline-flex items-center px-4 py-2 rounded-lg border text-xs font-semibold transition-opacity hover:opacity-85 min-h-[40px]"
+                      style={{
+                        borderColor: 'var(--v-border)',
+                        backgroundColor: 'var(--v-bg-elevated)',
+                        color: 'var(--v-text-primary)',
+                      }}
+                    >
+                      {uiLabel(lang, lang === 'vi' ? 'externalOpenKpvBtn' : 'externalOpenDivineOfficeBtn')}
+                    </a>
                   </div>
                 </div>
               )}

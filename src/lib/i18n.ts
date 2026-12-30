@@ -651,6 +651,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAboutSourcesBody: 'Bản tiếng Việt sử dụng ấn bản Các Giờ Kinh Phụng Vụ (HĐGMVN / Nhóm Phiên Dịch KPV) và Phần Riêng Gia Đình Vinh Sơn; bản tiếng Anh theo nguồn Phụng vụ ICEL & Phần Riêng Vinh Sơn.',
     drawerAdminLinkLabel: 'Quản trị nội dung (Admin)',
     drawerAdminLinkDesc: 'Mở trang quản trị hoặc đăng nhập biên tập viên',
+    externalOpenKpvBtn: 'Xem tại kpv.vn ↗',
+    externalOpenDivineOfficeBtn: 'Xem tại divineoffice.org ↗',
   },
   en: {
     branchPrefix: 'Branch:',
@@ -1091,6 +1093,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAboutSourcesBody: 'Vietnamese texts follow the official Vietnamese Breviary (KPV) and Vincentian Proper; English texts follow ICEL liturgical editions and the Vincentian Proper.',
     drawerAdminLinkLabel: 'Content Administration (Admin)',
     drawerAdminLinkDesc: 'Open admin workspace or sign in as editor',
+    externalOpenKpvBtn: 'Open on kpv.vn ↗',
+    externalOpenDivineOfficeBtn: 'Open on divineoffice.org ↗',
   },
   fr: {
     branchPrefix: 'Branche :',
@@ -1531,6 +1535,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAboutSourcesBody: 'Les textes vietnamiens suivent l’édition officielle KPV et le Propre Vincentien ; les textes anglais suivent les éditions ICEL et le Propre Vincentien.',
     drawerAdminLinkLabel: 'Administration du contenu (Admin)',
     drawerAdminLinkDesc: 'Ouvrir l’espace d’administration ou se connecter',
+    externalOpenKpvBtn: 'Voir sur kpv.vn ↗',
+    externalOpenDivineOfficeBtn: 'Voir sur divineoffice.org ↗',
   },
   es: {
     branchPrefix: 'Rama:',
@@ -1971,6 +1977,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAboutSourcesBody: 'Los textos en vietnamita siguen la edición oficial KPV y el Propio Vicenciano; los textos en inglés siguen las ediciones ICEL y el Propio Vicenciano.',
     drawerAdminLinkLabel: 'Administración de contenido (Admin)',
     drawerAdminLinkDesc: 'Abrir el panel de administración o iniciar sesión',
+    externalOpenKpvBtn: 'Ver en kpv.vn ↗',
+    externalOpenDivineOfficeBtn: 'Ver en divineoffice.org ↗',
   },
   it: {
     branchPrefix: 'Ramo:',
@@ -2411,6 +2419,8 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAboutSourcesBody: 'I testi vietnamiti seguono l’edizione ufficiale KPV e il Proprio Vincenziano; i testi inglesi seguono le edizioni ICEL e il Proprio Vincenziano.',
     drawerAdminLinkLabel: 'Amministrazione contenuti (Admin)',
     drawerAdminLinkDesc: 'Apri l’area amministrazione o accedi come redattore',
+    externalOpenKpvBtn: 'Apri su kpv.vn ↗',
+    externalOpenDivineOfficeBtn: 'Apri su divineoffice.org ↗',
   },
 };
 

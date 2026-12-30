@@ -3,6 +3,7 @@ import type {
   MassReadingItem,
   StructuredLiturgyBlock,
 } from '../types/liturgy';
+import { buildCanonicalLiturgicalKey } from './liturgical-key';
 
 export type MassReadingPartType = MassReadingItem['partType'];
 
@@ -19,6 +20,9 @@ export interface LectionaryPart {
 
 export interface LectionaryEntry {
   id?: string;
+  liturgicalKey?: string;
+  dateRef?: string;
+  mmdd?: string;
   title: string;
   sundayCycle?: 'A' | 'B' | 'C';
   weekdayCycle?: 'I' | 'II';
@@ -31,6 +35,8 @@ export interface LectionaryDataset {
   schemaVersion: string;
   cycle: LectionaryCycleCode;
   language: string;
+  lastSyncedAt?: string;
+  totalEntries?: number;
   sourceAttribution?: string;
   entries: Record<string, LectionaryEntry>;
 }
@@ -57,6 +63,7 @@ export interface LectionaryLookupQuery {
   weekdayCycle: 'ODD' | 'EVEN';
   includeSecondReading?: boolean;
   isFeastOrMemorial?: boolean;
+  rankCode?: string;
   lang?: string;
 }
 
@@ -87,13 +94,58 @@ const DEFAULT_PART_LABELS: Record<MassReadingPartType, { vi: string; en: string 
   COMMUNION_ANTIPHON: { vi: 'Ca Hiệp Lễ', en: 'Communion Antiphon' },
 };
 
+const SUPPORTED_MASS_READING_LANGS = new Set(['vi', 'en', 'fr', 'es', 'it']);
+const MASS_READINGS_STORAGE_PREFIX = 'famvin_mass_readings_cache_';
+
+function normalizeMassReadingLang(lang?: string): string {
+  const normalized = (lang || 'vi').trim().toLowerCase();
+  return SUPPORTED_MASS_READING_LANGS.has(normalized) ? normalized : 'en';
+}
+
 function normalizeSeasonForLectionary(season: LiturgicalSeasonCode): string {
   if (season === 'ORDINARY_1' || season === 'ORDINARY_2') return 'ORDINARY';
   return season;
 }
 
+function isValidLectionaryDataset(data: unknown): data is LectionaryDataset {
+  return Boolean(
+    data &&
+      typeof data === 'object' &&
+      'entries' in data &&
+      (data as LectionaryDataset).entries &&
+      typeof (data as LectionaryDataset).entries === 'object'
+  );
+}
+
+function readMassReadingsFromLocalCache(lang: string): LectionaryDataset | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${MASS_READINGS_STORAGE_PREFIX}${lang}`);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return isValidLectionaryDataset(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeMassReadingsToLocalCache(lang: string, dataset: LectionaryDataset): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(`${MASS_READINGS_STORAGE_PREFIX}${lang}`, JSON.stringify(dataset));
+  } catch {
+    // Ignore storage quota or private browsing errors cleanly
+  }
+}
+
+function isBrowserOnline(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  return navigator.onLine !== false;
+}
+
 /**
  * Generates ordered canonical lookup keys for a liturgical day in a Lectionary dataset.
+ * Index 0 is always the canonical reusable multi-year slug from `buildCanonicalLiturgicalKey`.
  */
 export function buildLectionaryLookupKeys(query: LectionaryLookupQuery): string[] {
   const keys: string[] = [];
@@ -101,6 +153,12 @@ export function buildLectionaryLookupKeys(query: LectionaryLookupQuery): string[
   const weekdayRoman: 'I' | 'II' = query.weekdayCycle === 'ODD' ? 'I' : 'II';
   const normSeason = normalizeSeasonForLectionary(query.season);
   const week = Math.max(1, Math.floor(query.seasonWeek || 1));
+
+  // 0. Highest-priority reusable multi-year canonical liturgical key
+  const canonicalKey = buildCanonicalLiturgicalKey(query);
+  if (canonicalKey) {
+    keys.push(canonicalKey);
+  }
 
   // 1. Exact calendar date override (e.g. "2026-12-25")
   keys.push(query.dateISO);
@@ -135,7 +193,7 @@ export function buildLectionaryLookupKeys(query: LectionaryLookupQuery): string[
 }
 
 /**
- * Converts a LectionaryEntry into structured MassReadingItem[] covering all 6 canonical parts
+ * Converts a LectionaryEntry into structured MassReadingItem[] covering all canonical parts
  * (Ca Nhập Lễ, Bài Đọc I, Đáp Ca, [Bài Đọc II on Sundays/Solemnities], Tung Hô Tin Mừng, Tin Mừng, Ca Hiệp Lễ).
  */
 export function lectionaryEntryToMassReadings(
@@ -185,7 +243,7 @@ export function lectionaryEntryToMassReadings(
     }
 
     const citationByLang: Record<string, string> = part.citation
-      ? { [lang]: part.citation, vi: part.citation }
+      ? { [lang]: part.citation }
       : {};
 
     items.push({
@@ -218,7 +276,7 @@ export function resolveLectionaryEntryFromDataset(
     if (!entry) continue;
     const readings = lectionaryEntryToMassReadings(entry, {
       idPrefix: `lec-${dataset.packId}-${key}`,
-      language: dataset.language || 'vi',
+      language: dataset.language || query.lang || 'vi',
       includeSecondReading: query.includeSecondReading,
     });
     if (readings.length > 0) {
@@ -239,11 +297,80 @@ export function resolveLectionaryEntryFromDataset(
 let cachedManifest: LectionaryManifest | null | undefined;
 let manifestPromise: Promise<LectionaryManifest | null> | null = null;
 const packCache = new Map<string, LectionaryDataset | null>();
+const staticMassPackCache = new Map<string, LectionaryDataset | null>();
+const staticMassPackPromises = new Map<string, Promise<LectionaryDataset | null>>();
+const staticMassRefreshedLangs = new Set<string>();
 
 export function clearLectionaryCache(): void {
   cachedManifest = undefined;
   manifestPromise = null;
   packCache.clear();
+  staticMassPackCache.clear();
+  staticMassPackPromises.clear();
+  staticMassRefreshedLangs.clear();
+}
+
+async function fetchStaticMassReadingsPack(lang: string): Promise<LectionaryDataset | null> {
+  const url = `/data/mass-readings/${lang}.json`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const parsed: unknown = await res.json();
+    if (!isValidLectionaryDataset(parsed)) return null;
+    staticMassPackCache.set(lang, parsed);
+    staticMassRefreshedLangs.add(lang);
+    writeMassReadingsToLocalCache(lang, parsed);
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Loads `/data/mass-readings/{lang}.json` with in-memory + SSR/Node-safe localStorage offline caching
+ * and silent background refresh when online (ZERO Firestore reads).
+ */
+export async function loadStaticMassReadingsPack(lang: string): Promise<LectionaryDataset | null> {
+  const normalizedLang = normalizeMassReadingLang(lang);
+
+  if (staticMassPackCache.has(normalizedLang)) {
+    const cached = staticMassPackCache.get(normalizedLang) ?? null;
+    if (cached && !staticMassRefreshedLangs.has(normalizedLang) && isBrowserOnline()) {
+      staticMassRefreshedLangs.add(normalizedLang);
+      void fetchStaticMassReadingsPack(normalizedLang);
+    }
+    return cached;
+  }
+
+  const localCached = readMassReadingsFromLocalCache(normalizedLang);
+  if (localCached) {
+    staticMassPackCache.set(normalizedLang, localCached);
+    if (isBrowserOnline() && !staticMassRefreshedLangs.has(normalizedLang)) {
+      staticMassRefreshedLangs.add(normalizedLang);
+      void fetchStaticMassReadingsPack(normalizedLang);
+    }
+    return localCached;
+  }
+
+  const pending = staticMassPackPromises.get(normalizedLang);
+  if (pending) return pending;
+
+  const request = fetchStaticMassReadingsPack(normalizedLang)
+    .then((dataset) => {
+      staticMassPackPromises.delete(normalizedLang);
+      if (!dataset) {
+        staticMassPackCache.set(normalizedLang, null);
+      }
+      return dataset;
+    })
+    .catch(() => {
+      staticMassPackPromises.delete(normalizedLang);
+      staticMassPackCache.set(normalizedLang, null);
+      return null;
+    });
+
+  staticMassPackPromises.set(normalizedLang, request);
+  return request;
 }
 
 export async function loadLectionaryManifest(): Promise<LectionaryManifest | null> {
@@ -272,7 +399,7 @@ async function loadLectionaryPack(url: string): Promise<LectionaryDataset | null
       return null;
     }
     const dataset = (await res.json()) as LectionaryDataset;
-    const valid = dataset && dataset.entries && typeof dataset.entries === 'object' ? dataset : null;
+    const valid = isValidLectionaryDataset(dataset) ? dataset : null;
     packCache.set(url, valid);
     return valid;
   } catch {
@@ -282,13 +409,29 @@ async function loadLectionaryPack(url: string): Promise<LectionaryDataset | null
 }
 
 /**
- * Resolves full Mass Readings from `/public/data/lectionary/` packs when available.
- * Automatically picks the right cycle packs (Sanctorale, Sunday A/B/C, Weekday I/II)
- * and returns null cleanly when no matching Lectionary pack is installed yet.
+ * Resolves full Mass Readings static-first:
+ * 1. `/data/mass-readings/${lang}.json` (offline-cached in memory + localStorage, ZERO Firestore reads)
+ * 2. Fallback to `/data/lectionary/manifest.json` cycle packs when installed
+ * Returns `null` cleanly when no reading exists for the requested day/language.
  */
 export async function resolveLectionaryReadingsForDay(
   query: LectionaryLookupQuery
 ): Promise<LectionaryResolutionResult | null> {
+  const effectiveLang = normalizeMassReadingLang(query.lang);
+
+  // 1. Static-first per-language Mass Readings JSON
+  const staticDataset = await loadStaticMassReadingsPack(effectiveLang);
+  if (staticDataset) {
+    const resolvedStatic = resolveLectionaryEntryFromDataset(staticDataset, {
+      ...query,
+      lang: effectiveLang,
+    });
+    if (resolvedStatic) {
+      return resolvedStatic;
+    }
+  }
+
+  // 2. Fallback to legacy /data/lectionary/manifest.json packs if configured
   const manifest = await loadLectionaryManifest();
   if (!manifest || manifest.availablePacks.length === 0) return null;
 

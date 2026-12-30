@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0.0",
+  "language": "es",
+  "lastSyncedAt": "2026-12-30T14:50:00Z",
+  "bookBasePath": null,
+  "fallbackBookBasePath": "/data/kpv-book-en/",
+  "totalEntries": 0,
+  "psalterWeeks": ["W1", "W2", "W3", "W4"],
+  "oorCycle": "single-year",
+  "optionalYearCycleSupport": ["I", "II"],
+  "gospelAntiphonSundayCycles": ["A", "B", "C"],
+  "psalmPrayerOptional": true,
+  "oorKeyMap": {}
+}

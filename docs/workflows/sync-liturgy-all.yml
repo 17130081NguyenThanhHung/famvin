@@ -1,0 +1,56 @@
+name: Sync & Audit Static Liturgy Data
+
+# Backup GitHub Actions workflow stored in docs/workflows/sync-liturgy-all.yml
+# (Copy to .github/workflows/sync-liturgy-all.yml manually when pushing with GitHub `workflow` scope.)
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: 'Which static liturgical datasets to sync'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - mass
+          - hours
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync static liturgy JSON datasets
+        run: npm run sync:liturgy -- --only=${{ github.event.inputs.only || 'all' }} --delay=500
+
+      - name: Audit 14-day liturgical calendar (Mass + Hours)
+        run: npm run audit:liturgy
+
+      - name: Commit & push updated static JSON/report files if changed
+        run: |
+          if git status --porcelain public/data/ docs/liturgy-audit-report.md | grep -q .; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add public/data/mass-readings/ public/data/liturgy-hours/ docs/liturgy-audit-report.md
+            git commit -m "chore(liturgy): weekly static liturgy sync & audit report"
+            git push
+          else
+            echo "No static liturgy JSON or audit report changes to commit."
+          fi

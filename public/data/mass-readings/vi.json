@@ -1,0 +1,738 @@
+{
+  "schemaVersion": "1.0.0",
+  "packId": "mass-readings-vi",
+  "cycle": "CUSTOM",
+  "language": "vi",
+  "lastSyncedAt": "2026-12-30T14:50:00Z",
+  "totalEntries": 15,
+  "sourceAttribution": "Bài Đọc Thánh Lễ — Nhóm Phiên Dịch Các Giờ Kinh Phụng Vụ (kpv.vn)",
+  "entries": {
+    "advent-dec-23": {
+      "id": "advent-dec-23",
+      "liturgicalKey": "advent-dec-23",
+      "dateRef": "2026-12-23",
+      "mmdd": "12-23",
+      "title": "Mùa Vọng – Ngày 23 tháng 12",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "Ml 3,1-4.23-24",
+          "rubricIntro": "Bài trích sách ngôn sứ Ma-la-khi.",
+          "paragraphs": [
+            "Này Ta sai ngôn sứ Ê-li-a đến với các ngươi, trước khi ngày của Đức Chúa đến.",
+            "1 Đức Chúa là Chúa Thượng phán thế này: Này Ta sai sứ giả của Ta đến dọn đường trước mặt Ta. Và bỗng nhiên Chúa Thượng mà các ngươi tìm kiếm, đi vào Thánh Điện của Người. Kìa, vị sứ giả của giao ước mà các ngươi đợi trông đang đến, - Đức Chúa các đạo binh phán. 2 Ai chịu nổi ngày Người đến? Ai đứng được khi Người xuất hiện? Quả thật, Người như lửa của thợ luyện kim, như thuốc tẩy của thợ giặt. 3 Người sẽ ngồi để luyện kim tẩy bạc; Người sẽ thanh tẩy con cái Lê-vi và tinh luyện chúng như vàng, như bạc. Bấy giờ, đối với Đức Chúa, chúng sẽ là những kẻ đến dâng lễ vật, theo lẽ công chính. 4 Lễ vật của Giu-đa và của Giê-ru-sa-lem sẽ làm đẹp lòng Đức Chúa như những ngày xa xưa, như những năm thuở trước.",
+            "23 Này Ta sai ngôn sứ Ê-li-a đến với các ngươi, trước khi Ngày của Đức Chúa đến, ngày trọng đại và kinh hoàng. 24 Nó sẽ đưa tâm hồn cha ông trở lại với con cháu và đưa tâm hồn con cháu trở lại với cha ông, kẻo khi Ta đến, Ta sẽ đánh phạt xứ sở đã bị án tru diệt."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 24,4-5a.8-9.10 và 14 (Đ. Lc 21,28)",
+          "psalmResponse": "Hãy đứng thẳng và ngẩng đầu lên, vì anh em sắp được cứu chuộc.",
+          "paragraphs": [
+            "4 Lạy Chúa, đường nẻo Ngài, xin dạy cho con biết,\nlối đi của Ngài, xin chỉ bảo con.\n5a Xin dẫn con đi theo đường chân lý của Ngài\nvà bảo ban dạy dỗ,\nvì chính Ngài là Thiên Chúa cứu độ con.",
+            "8 Chúa là Đấng nhân từ chính trực, chỉ lối cho tội nhân,\n9 dẫn kẻ nghèo hèn đi theo đường công chính,\ndạy cho biết đường lối của Người.",
+            "10 Tất cả đường lối Chúa đều là yêu thương và thành tín\nđối với những kẻ nào giữ giao ước và lề luật Chúa.\n14 Chúa xử thân tình với những ai kính sợ Chúa\nvà cho họ biết giao ước của Người."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Đức Ki-tô là Vua muôn nước, là đá tảng góc tường của toà nhà Giáo Hội. Xin ngự đến và cứu độ con người, Chúa đã lấy đất mà dựng nên. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Đức Ki-tô là Vua muôn nước, là đá tảng góc tường của toà nhà Giáo Hội. Xin ngự đến và cứu độ con người, Chúa đã lấy đất mà dựng nên. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Lc 1,57-66",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Lu-ca.",
+          "paragraphs": [
+            "Ông Gio-an Tẩy Giả chào đời.",
+            "57 Tới ngày mãn nguyệt khai hoa, bà Ê-li-sa-bét sinh hạ một con trai. 58 Nghe biết Chúa đã rộng lòng thương xót bà như vậy, láng giềng và thân thích đều chia vui với bà.",
+            "59 Khi con trẻ được tám ngày, họ đến làm phép cắt bì, và tính lấy tên cha là Da-ca-ri-a mà đặt cho em. 60 Nhưng bà mẹ lên tiếng nói: “Không được! Phải đặt tên cháu là Gio-an.” 61 Họ bảo bà: “Trong họ hàng của bà, chẳng ai có tên như vậy cả.” 62 Rồi họ làm hiệu hỏi người cha, xem ông muốn đặt tên cho em là gì. 63 Ông xin một tấm bảng nhỏ và viết: “Tên cháu là Gio-an.” Ai nấy đều bỡ ngỡ. 64 Ngay lúc ấy, miệng lưỡi ông lại mở ra, ông nói được, và chúc tụng Thiên Chúa. 65 Láng giềng ai nấy đều kinh sợ. Và các sự việc ấy được đồn ra khắp miền núi Giu-đê. 66 Ai nghe cũng để tâm suy nghĩ và tự hỏi: “Đứa trẻ này rồi ra sẽ thế nào đây?” Và quả thật, có bàn tay Chúa phù hộ em."
+          ]
+        }
+      }
+    },
+    "advent-dec-24": {
+      "id": "advent-dec-24",
+      "liturgicalKey": "advent-dec-24",
+      "dateRef": "2026-12-24",
+      "mmdd": "12-24",
+      "title": "Mùa Vọng – Ngày 24 tháng 12 (Thánh Lễ Ban Sáng)",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "2 Sm 7,1-5.8b-12.14a.16",
+          "rubricIntro": "Bài trích sách Sa-mu-en quyển thứ hai.",
+          "paragraphs": [
+            "Vương quyền của Đa-vít sẽ tồn tại mãi mãi trước mặt Chúa.",
+            "1 Khi vua Đa-vít được yên cửa yên nhà và Đức Chúa đã cho vua được thảnh thơi mọi bề, không còn thù địch nào nữa, 2 thì vua nói với ngôn sứ Na-than: “Ông xem, tôi được ở nhà bằng gỗ bá hương, còn Hòm Bia Thiên Chúa thì ở trong lều vải.” 3 Ông Na-than thưa với vua: “Tất cả những gì ngài ấp ủ trong lòng, xin ngài cứ đi mà thực hiện, vì Đức Chúa ở với ngài.”",
+            "4 Nhưng ngay đêm ấy, có lời Đức Chúa phán với ông Na-than rằng: 5 “Hãy đi nói với tôi tớ của Ta là Đa-vít: Đức Chúa phán thế này: Ngươi mà xây nhà cho Ta ở sao? 8b Chính Ta đã cất nhắc ngươi, từ một kẻ lùa chiên ngoài đồng cỏ, lên làm người lãnh đạo dân Ta là Ít-ra-en. 9 Ngươi đi đâu, Ta cũng đã ở với ngươi; mọi thù địch ngươi, Ta đã diệt trừ cho khuất mắt ngươi. Ta sẽ làm cho tên tuổi ngươi lẫy lừng, như tên tuổi những bậc vĩ nhân trên mặt đất. 10 Ta sẽ cho dân Ta là Ít-ra-en một chỗ ở, Ta sẽ định cư chúng, và chúng sẽ ở luôn tại đó, chúng sẽ không còn run sợ, và quân gian ác cũng không còn tiếp tục áp bức chúng như thuở ban đầu, 11 kể từ thời Ta đặt các thủ lãnh cai quản dân Ta là Ít-ra-en. Ta sẽ cho ngươi được thảnh thơi, không còn thù địch nào nữa, Đức Chúa báo cho ngươi biết là Đức Chúa lập cho ngươi một nhà. 12 Khi ngày đời của ngươi đã mãn và ngươi đã nằm xuống với cha ông, Ta sẽ cho dòng dõi ngươi đứng lên kế vị ngươi -một người do chính ngươi sinh ra-, và Ta sẽ làm cho vương quyền của nó được vững bền. 14a Đối với nó, Ta sẽ là cha, đối với Ta, nó sẽ là con. 16 Trước mặt Ta, nhà của ngươi và vương quyền của ngươi sẽ muôn đời bền vững, và ngai vàng của ngươi sẽ được củng cố đến muôn đời.”"
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 88,2-3.4-5.27 và 29 (Đ. x. c.2a)",
+          "psalmResponse": "Lạy Chúa, tình thương Chúa, đời đời con ca tụng.",
+          "paragraphs": [
+            "2 Tình thương Chúa, đời đời con ca tụng,\nqua muôn ngàn thế hệ\nmiệng con rao giảng lòng thành tín của Ngài.\n3 Vâng con nói: “Tình thương ấy được xây dựng tới thiên thu,\nlòng thành tín Chúa được thiết lập trên trời.”",
+            "4 Xưa Chúa phán: “Ta đã giao ước với người Ta tuyển chọn,\nđã thề cùng Đa-vít, nghĩa bộc Ta,\n5 rằng: dòng dõi ngươi, Ta thiết lập cho đến ngàn đời,\nngai vàng ngươi, Ta xây dựng qua muôn thế hệ.”",
+            "27 Người sẽ thưa với Ta: “Ngài chính là Thân Phụ,\nlà Thiên Chúa con thờ, là núi đá cho con được cứu độ!”\n29 Ta sẽ yêu thương Người đến muôn thuở\nvà thành tín giữ giao ước với Người."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Đức Ki-tô là vầng đông xuất hiện, là hào quang toả ánh sáng muôn đời, là mặt trời chiếu tỏ đường công chính, xin Ngài thương ngự đến soi sáng những ai ngồi nơi tăm tối và trong bóng tử thần. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Đức Ki-tô là vầng đông xuất hiện, là hào quang toả ánh sáng muôn đời, là mặt trời chiếu tỏ đường công chính, xin Ngài thương ngự đến soi sáng những ai ngồi nơi tăm tối và trong bóng tử thần. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Lc 1,67-79",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Lu-ca.",
+          "paragraphs": [
+            "Vầng đông tự chốn cao vời viếng thăm ta.",
+            "67 Khi ấy, ông Da-ca-ri-a, cha của Gio-an, được đầy Thánh Thần, liền nói tiên tri rằng:",
+            "68 “Chúc tụng Đức Chúa là Thiên Chúa Ít-ra-en đã viếng thăm cứu chuộc dân Người. 69 Từ dòng dõi trung thần Đa-vít, Người đã cho xuất hiện Vị Cứu Tinh quyền thế để giúp ta, 70 như Người đã dùng miệng các vị thánh ngôn sứ mà phán hứa tự ngàn xưa: 71 sẽ cứu ta thoát khỏi địch thù, thoát tay mọi kẻ hằng ghen ghét; 72 sẽ trọn bề nhân nghĩa với tổ tiên và nhớ lại lời xưa giao ước; 73 Chúa đã thề với tổ phụ Áp-ra-ham rằng sẽ giải phóng ta khỏi tay địch thù, 74 và cho ta chẳng còn sợ hãi, 75 để ta sống thánh thiện công chính trước nhan Người, mà phụng thờ Người suốt cả đời ta. 76 Hài Nhi hỡi, con sẽ mang tước hiệu là ngôn sứ của Đấng Tối Cao: con sẽ đi trước Chúa, mở lối cho Người, 77 bảo cho dân Chúa biết: Người sẽ cứu độ là tha cho họ hết mọi tội khiên. 78 Thiên Chúa ta đầy lòng trắc ẩn, cho Vầng Đông tự chốn cao vời viếng thăm ta, 79 soi sáng những ai ngồi nơi tăm tối và trong bóng tử thần, dẫn ta bước vào đường nẻo bình an.”"
+          ]
+        }
+      }
+    },
+    "christmas-nativity": {
+      "id": "christmas-nativity",
+      "liturgicalKey": "christmas-nativity",
+      "dateRef": "2026-12-25",
+      "mmdd": "12-25",
+      "title": "Lễ Chúa Giáng Sinh — Rạng Đông",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "Is 62,11-12",
+          "rubricIntro": "Bài trích sách ngôn sứ I-sai-a.",
+          "paragraphs": [
+            "Kìa ơn cứu độ ngươi đang tới.",
+            "11 Đây là lời Đức Chúa loan truyền cho khắp cùng cõi đất: Hãy nói với thiếu nữ Xi-on: Kìa ơn cứu độ ngươi đang tới. Kìa phần thưởng của Người theo sát một bên, và thành tích đi ngay trước mặt. 12 Chúng sẽ được gọi là “dân thánh”, là “những người được Đức Chúa cứu chuộc”. Còn ngươi sẽ được gọi là “Cô gái đắt chồng”, là “Thành không bị bỏ”."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 96,1 và 6.11-12",
+          "psalmResponse": "Hôm nay chúng ta được ánh sáng bừng lên chiếu rọi vì Chúa đã giáng trần cứu độ chúng ta.",
+          "paragraphs": [
+            "1 Chúa là Vua hiển trị, hỡi địa cầu, hãy nhảy mừng lên,\nvui đi nào, ngàn muôn hải đảo!\n6 Trời xanh tuyên bố Người là Đấng chính trực,\nhết mọi dân được thấy vinh quang Người.",
+            "11 Ánh sáng bừng lên chiếu rọi người công chính,\nniềm vui làm rạng rỡ kẻ lòng ngay.\n12 Trước nhan thánh Chúa, người công chính hãy vui mừng\ntưởng nhớ Thánh Danh mà dâng lời cảm tạ."
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Bài Đọc II",
+          "citation": "Tt 3,4-7",
+          "rubricIntro": "Bài trích thư của thánh Phao-lô tông đồ gửi ông Ti-tô.",
+          "paragraphs": [
+            "Vì thương xót, Thiên Chúa đã cứu chúng ta.",
+            "4 Anh thân mến, khi Thiên Chúa, Đấng cứu độ chúng ta, biểu lộ lòng từ bi và nhân ái của Người, 5 Người đã cứu chúng ta, không phải vì chúng ta đã làm những việc công chính, mà là vì Người thương xót. Người cứu chúng ta nhờ phép Rửa ban ơn tái sinh và đổi mới do Thánh Thần thực hiện. 6 Thiên Chúa đã tuôn đổ đầy tràn Thánh Thần trên chúng ta, nhờ Đức Giê-su Ki-tô, Đấng cứu độ chúng ta. 7 Như vậy, một khi nên công chính nhờ ân sủng của Đức Ki-tô, chúng ta được thừa hưởng sự sống đời đời như chúng ta vẫn hy vọng."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Lc 2,14",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Vinh danh Thiên Chúa trên trời, bình an dưới thế cho loài người Chúa thương. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Vinh danh Thiên Chúa trên trời, bình an dưới thế cho loài người Chúa thương. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Lc 2,15-20",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Lu-ca.",
+          "paragraphs": [
+            "Các người chăn chiên gặp bà Ma-ri-a, ông Giu-se và Hài Nhi.",
+            "15 Khi các thiên sứ rời những người chăn chiên để về trời, những người này bảo nhau: “Nào ta sang Bê-lem, để xem sự việc đã xảy ra, như Chúa đã tỏ cho ta biết.” 16 Họ liền hối hả ra đi và gặp bà Ma-ri-a, ông Giu-se, cùng với Hài Nhi đặt nằm trong máng cỏ. 17 Thấy thế, họ kể lại điều họ đã được nghe nói về Hài Nhi này. 18 Tất cả những ai nghe đều ngạc nhiên về những gì các người chăn chiên nói cho biết. 19 Còn bà Ma-ri-a thì hằng ghi nhớ tất cả những điều ấy, và suy đi nghĩ lại trong lòng. 20 Rồi các người chăn chiên ra về, vừa đi vừa tôn vinh ca tụng Thiên Chúa, vì mọi điều họ đã được tai nghe mắt thấy theo như họ đã được loan báo."
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-2": {
+      "id": "christmas-octave-day-2",
+      "liturgicalKey": "christmas-octave-day-2",
+      "dateRef": "2026-12-26",
+      "mmdd": "12-26",
+      "title": "Thánh Tê-pha-nô, Tử Đạo Tiên Khởi",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "Cv 6,8-10; 7,54-60",
+          "rubricIntro": "Bài trích sách Công vụ Tông Đồ.",
+          "paragraphs": [
+            "Kìa, tôi thấy trời mở ra.",
+            "6 8 Thời đó, ông Tê-pha-nô được đầy ân sủng và quyền năng, đã làm những điềm thiêng dấu lạ lớn lao trong dân. 9 Có những người thuộc hội đường gọi là hội đường của nhóm nô lệ được giải phóng, gốc Ky-rê-nê và A-lê-xan-ri-a, cùng với một số người gốc Ki-li-ki-a và A-xi-a, đứng lên tranh luận với ông Tê-pha-nô. 10 Nhưng họ không địch nổi lời lẽ khôn ngoan mà Thần Khí đã ban cho ông.",
+            "7 54 Khi nghe những lời ông nói, họ giận điên lên, và nghiến răng căm thù ông Tê-pha-nô. 55 Được đầy ơn Thánh Thần, ông đăm đăm nhìn trời, thấy vinh quang Thiên Chúa, và thấy Đức Giê-su đứng bên hữu Thiên Chúa. 56 Ông nói: “Kìa, tôi thấy trời mở ra, và Con Người đứng bên hữu Thiên Chúa.” 57 Họ liền kêu lớn tiếng, bịt tai lại và nhất tề xông vào ông 58 rồi lôi ra ngoài thành mà ném đá. Các nhân chứng để áo mình dưới chân một thanh niên tên là Sao-lô. 59 Họ ném đá ông Tê-pha-nô, đang lúc ông cầu xin rằng: “Lạy Chúa Giê-su, xin nhận lấy hồn con.” 60 Rồi ông quỳ gối xuống, kêu lớn tiếng: “Lạy Chúa, xin đừng chấp họ tội này.” Nói thế rồi, ông an nghỉ."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 30,3bc-4.6 và 8a.16bc-17 (Đ. c.6a)",
+          "psalmResponse": "Trong tay Ngài, lạy Chúa, con xin phó thác hồn con.",
+          "paragraphs": [
+            "3bc Xin Ngài nên như núi đá cho con trú ẩn,\nnhư thành trì để cứu độ con.\n4 Núi đá và thành luỹ bảo vệ con, chính là Chúa.\nVì danh dự Ngài, xin dẫn đường chỉ lối cho con.",
+            "6 Trong tay Ngài, con xin phó thác hồn con,\nNgài đã cứu chuộc con, lạy Chúa Trời thành tín.\n8a Được Ngài thương, con vui mừng hớn hở,\nvì Ngài đã đoái nhìn phận con cùng khốn.",
+            "16bc Xin giải thoát con khỏi tay địch thủ,\nkhỏi người bách hại con.\n17 Xin toả ánh tôn nhan rạng ngời\ntrên tôi tớ Ngài đây, và lấy tình thương mà cứu độ."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Tv 117,26a và 27a",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Nguyện xin Chúa tuôn đổ phúc lành cho người tiến vào đây nhân danh Chúa; Đức Chúa là Thượng Đế, Người giãi sáng trên ta. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Nguyện xin Chúa tuôn đổ phúc lành cho người tiến vào đây nhân danh Chúa; Đức Chúa là Thượng Đế, Người giãi sáng trên ta. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Mt 10,17-22",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Mát-thêu.",
+          "paragraphs": [
+            "Không phải chính anh em nói, mà là Thần Khí của Cha anh em.",
+            "17 Khi ấy, Đức Giê-su nói với các môn đệ rằng: “Hãy coi chừng người đời. Họ sẽ nộp anh em cho các hội đồng, và sẽ đánh đập anh em trong các hội đường của họ. 18 Và anh em sẽ bị điệu ra trước mặt vua chúa quan quyền vì Thầy, để làm chứng cho họ và cho các dân ngoại. 19 Khi người ta nộp anh em, thì anh em đừng lo phải nói làm sao hay phải nói gì, vì trong giờ đó, Thiên Chúa sẽ cho anh em biết phải nói gì: 20 thật vậy, không phải chính anh em nói, mà là Thần Khí của Cha anh em nói trong anh em.",
+            "21 “Anh sẽ nộp em, em sẽ nộp anh cho người ta giết; cha sẽ nộp con, con cái sẽ đứng lên chống lại cha mẹ và làm cho cha mẹ phải chết. 22 Vì danh Thầy, anh em sẽ bị mọi người thù ghét. Nhưng kẻ nào bền chí đến cùng, kẻ ấy sẽ được cứu thoát.”"
+          ]
+        }
+      }
+    },
+    "holy-family": {
+      "id": "holy-family",
+      "liturgicalKey": "holy-family",
+      "dateRef": "2026-12-27",
+      "sundayCycle": "B",
+      "title": "Lễ Thánh Gia Thất",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "St 15,1-6; 21,1-3",
+          "rubricIntro": "Bài trích sách Sáng thế.",
+          "paragraphs": [
+            "Một kẻ do chính ngươi sinh ra, mới thừa kế ngươi.",
+            "15 1 Hồi đó, có lời Đức Chúa phán với ông Áp-ram trong một thị kiến rằng: “Hỡi Áp-ram, đừng sợ, Ta là khiên che thuẫn đỡ cho ngươi; phần thưởng của ngươi sẽ rất lớn.” 2 Ông Áp-ram thưa: “Lạy Đức Chúa là Chúa Thượng, Chúa sẽ ban cho con cái gì? Con ra đi mà không con cái, và người thừa tự gia đình con là Ê-li-e-de, một người Đa-mát.” 3 Ông Áp-ram còn nói: “Chúa coi, Chúa không ban cho con một dòng dõi; và một gia nhân của con sẽ thừa kế con.” 4 Và đây có lời Đức Chúa phán với ông rằng: “Kẻ đó sẽ không thừa kế ngươi, nhưng một kẻ do chính ngươi sinh ra mới thừa kế ngươi.” 5 Rồi Người đưa ông ra ngoài và phán: “Hãy ngước mắt lên trời, và thử đếm các vì sao, xem có đếm nổi không.” Người lại phán: “Dòng dõi ngươi sẽ như thế đó!” 6 Ông tin Đức Chúa, và vì thế, Đức Chúa kể ông là người công chính.",
+            "21 1 Đức Chúa viếng thăm bà Xa-ra như Người đã phán, và Người đã làm cho bà như Người đã hứa. 2 Bà Xa-ra có thai và sinh cho ông Áp-ra-ham một con trai khi ông đã già, vào thời kỳ Thiên Chúa đã hứa. 3 Và ông Áp-ra-ham đã đặt tên cho đứa con mà bà Xa-ra sinh ra cho ông, ông đặt tên là I-xa-ác."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 104,1-2.3-4.5-6.8-9 (Đ. c.7a.8a)",
+          "psalmResponse": "Chính Đức Chúa là Thiên Chúa chúng ta, giao ước đã lập ra, muôn đời Người nhớ mãi.",
+          "paragraphs": [
+            "1 Hãy tạ ơn Chúa, cầu khẩn danh Người,\nvĩ nghiệp của Người, loan báo giữa muôn dân.\n2 Hát lên đi, đàn ca mừng Chúa,\nvà suy gẫm mọi kỳ công của Người.",
+            "3 Hãy tự hào vì danh thánh Chúa,\ntâm hồn những ai tìm kiếm Chúa, nào hoan hỷ.\n4 Hãy tìm Chúa và sức mạnh của Người,\nchẳng khi ngừng tìm kiếm Thánh Nhan.",
+            "5 Hãy nhớ lại những kỳ công Người thực hiện,\nnhững dấu lạ và những quyết định Người phán ra,\n6 hỡi anh em, dòng dõi Áp-ra-ham tôi tớ Chúa,\ncon cháu Gia-cóp được Người tuyển chọn!",
+            "8 Giao ước lập ra, muôn đời Người nhớ mãi,\nnhớ lời đã cam kết đến ngàn thế hệ!\n9 Đó là điều đã giao ước cùng Áp-ra-ham,\nđã đoan thề cùng I-xa-ác."
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Bài Đọc II",
+          "citation": "Hr 11,8.11-12.17-19",
+          "rubricIntro": "Bài trích thư gửi tín hữu Híp-ri.",
+          "paragraphs": [
+            "Đức tin của ông Áp-ra-ham, của bà Xa-ra và của ông I-xa-ác.",
+            "8 Thưa anh em, nhờ đức tin, ông Áp-ra-ham đã vâng nghe tiếng Chúa gọi mà ra đi đến một nơi ông sẽ được lãnh nhận làm gia nghiệp. Ông đã ra đi mà không biết mình đi đâu. 11 Nhờ đức tin, cả bà Xa-ra vốn hiếm muộn, cũng đã có thể thụ thai và sinh con nối dòng vào lúc tuổi đã cao, vì bà tin rằng Đấng đã hứa là Đấng trung tín. 12 Bởi vậy, do một người duy nhất, một người kể như chết rồi mà đã sinh ra một dòng dõi nhiều như sao trời cát biển, không tài nào đếm được.",
+            "17 Nhờ đức tin, khi bị thử thách, ông Áp-ra-ham đã hiến tế I-xa-ác; dù đã nhận được lời hứa, ông vẫn hiến tế người con một. 18 Về người con này, Thiên Chúa đã phán bảo: Chính do I-xa-ác mà sẽ có một dòng dõi mang tên ngươi. 19 Quả thật, ông Áp-ra-ham nghĩ rằng Thiên Chúa có quyền năng cho người chết trỗi dậy. Rốt cuộc, ông đã nhận lại người con ấy như là một biểu tượng."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Hr 1,1-2",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Thuở xưa, nhiều lần nhiều cách, Thiên Chúa đã phán dạy cha ông chúng ta qua các ngôn sứ; nhưng vào thời sau hết, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Thuở xưa, nhiều lần nhiều cách, Thiên Chúa đã phán dạy cha ông chúng ta qua các ngôn sứ; nhưng vào thời sau hết, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Lc 2,22-40 (hoặc Lc 2,22.39-40)",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Lu-ca.",
+          "paragraphs": [
+            "Hài Nhi ngày càng lớn lên, đầy khôn ngoan.",
+            "22 Khi đã đủ thời gian, đến ngày các ngài phải được thanh tẩy theo luật Mô-sê, bà Ma-ri-a và ông Giu-se đem con lên Giê-ru-sa-lem, để tiến dâng cho Chúa, 23 như đã chép trong Luật Chúa rằng: “Mọi con trai đầu lòng phải được thánh hiến, dành riêng cho Chúa”. 24 Ông bà cũng lên để dâng của lễ theo Luật Chúa truyền, là một đôi chim gáy hay một cặp bồ câu non. 25 Hồi ấy ở Giê-ru-sa-lem, có một người tên là Si-mê-ôn. Ông là người công chính và sùng đạo, ông những mong chờ niềm an ủi của Ít-ra-en, và Thánh Thần hằng ngự trên ông. 26 Ông đã được Thánh Thần linh báo là ông sẽ không thấy cái chết trước khi được thấy Đấng Ki-tô của Đức Chúa. 27 Được Thần Khí thúc đẩy, ông lên Đền Thờ. Vào lúc cha mẹ Hài Nhi Giê-su đem con tới để làm điều người ta quen làm theo luật dạy, 28 thì ông ẵm lấy Hài Nhi trên tay, và chúc tụng Thiên Chúa rằng:",
+            "29 “Muôn lạy Chúa, giờ đây theo lời Ngài đã hứa, xin để tôi tớ này được an bình ra đi. 30 Vì chính mắt con được thấy ơn cứu độ 31 Chúa đã dành sẵn cho muôn dân: 32 Đó là ánh sáng soi đường cho dân ngoại, là vinh quang của Ít-ra-en Dân Ngài.”",
+            "33 Cha và mẹ Hài Nhi ngạc nhiên vì những điều người ta nói về Người. 34 Ông Si-mê-ôn chúc phúc cho hai ông bà, và nói với bà Ma-ri-a, mẹ của Hài Nhi: “Cháu bé này được đặt làm duyên cớ cho nhiều người Ít-ra-en ngã xuống hay đứng lên. Cháu còn là dấu hiệu bị người đời chống báng. 35 Còn chính bà, một lưỡi gươm sẽ đâm thâu tâm hồn bà. Như vậy, những ý nghĩ từ thâm tâm nhiều người sẽ lộ ra.”",
+            "36 Lại cũng có một nữ ngôn sứ là bà An-na, con ông Pơ-nu-ên, thuộc chi tộc A-se. Bà đã nhiều tuổi lắm. Từ khi xuất giá, bà đã sống với chồng được bảy năm, 37 rồi ở goá, đến nay đã tám mươi tư tuổi. Bà không rời bỏ Đền Thờ, những ăn chay cầu nguyện, đêm ngày thờ phượng Thiên Chúa. 38 Cũng vào lúc ấy, bà tiến lại gần, cảm tạ Thiên Chúa, và nói về Hài Nhi cho hết thảy những ai đang mong chờ ngày Thiên Chúa cứu chuộc Giê-ru-sa-lem.",
+            "39 Khi hai ông bà đã hoàn tất mọi việc như Luật Chúa truyền, thì trở về thành của mình là Na-da-rét, miền Ga-li-lê. 40 Còn Hài Nhi ngày càng lớn lên, thêm vững mạnh, đầy khôn ngoan, và hằng được ân nghĩa cùng Thiên Chúa."
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-4": {
+      "id": "christmas-octave-day-4",
+      "liturgicalKey": "christmas-octave-day-4",
+      "dateRef": "2026-12-28",
+      "mmdd": "12-28",
+      "title": "Các Thánh Anh Hài, Tử Đạo",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 1,5 - 2,2",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Máu Đức Giê-su thanh tẩy chúng ta sạch hết mọi tội lỗi.",
+            "1 5 Anh em thân mến, đây là lời loan báo của Đức Giê-su Ki-tô mà chúng tôi đã nghe, và nay chúng tôi loan báo cho anh em: Thiên Chúa là ánh sáng; nơi Người, không có một chút bóng tối nào. 6 Nếu chúng ta nói là chúng ta hiệp thông với Người mà lại đi trong bóng tối, thì chúng ta nói dối và không hành động theo sự thật. 7 Nhưng nếu chúng ta đi trong ánh sáng cũng như Thiên Chúa hằng ngự trong ánh sáng, thì chúng ta được hiệp thông với nhau, và máu Đức Giê-su, Con của Người, thanh tẩy chúng ta sạch hết mọi tội lỗi. 8 Nếu chúng ta nói là chúng ta không có tội, chúng ta tự lừa dối mình, và sự thật không ở trong chúng ta. 9 Nếu chúng ta thú nhận tội lỗi, Thiên Chúa là Đấng trung thành và công chính sẽ tha tội cho chúng ta, và sẽ thanh tẩy chúng ta sạch mọi điều bất chính. 10 Nếu chúng ta nói là chúng ta đã không phạm tội, thì chúng ta coi Người là kẻ nói dối, và lời của Người không ở trong chúng ta. 2 1 Hỡi anh em là những người con bé nhỏ của tôi, tôi viết cho anh em những điều này, để anh em đừng phạm tội. Nhưng nếu ai phạm tội, thì chúng ta có một Đấng Bảo Trợ trước mặt Chúa Cha: đó là Đức Giê-su Ki-tô, Đấng Công Chính. 2 Chính Đức Giê-su Ki-tô là của lễ đền bù tội lỗi chúng ta, không những tội lỗi chúng ta mà thôi, nhưng còn tội lỗi cả thế gian nữa."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 123,2-3.4-5.7b-8 (Đ. c.7a)",
+          "psalmResponse": "Hồn ta tựa cánh chim thoát lưới người đánh bẫy.",
+          "paragraphs": [
+            "2 Nếu mà Chúa chẳng đỡ bênh ta,\nkhi thiên hạ nhằm ta xông tới,\n3 hẳn là họ đã nuốt sống ta rồi,\nlúc đùng đùng giận ta như vậy;",
+            "4 hẳn là nước đã cuốn ta đi,\ndòng thác lũ dâng lên ngập đầu ngập cổ;\n5 hẳn là nước cuồn cuộn\nđã dâng lên ngập cổ ngập đầu.",
+            "7b Lưới giăng đã đứt rồi, thế là ta thoát nạn.\n8 Ta được phù hộ là nhờ danh thánh Chúa,\nĐấng đã dựng nên cả đất trời."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Thiên Chúa, chúng con xin ca ngợi hát mừng, tuyên xưng Ngài là Đức Chúa. Lạy Chúa, đoàn tử đạo quang huy hùng dũng, máu đào đổ ra minh chứng về Ngài. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Thiên Chúa, chúng con xin ca ngợi hát mừng, tuyên xưng Ngài là Đức Chúa. Lạy Chúa, đoàn tử đạo quang huy hùng dũng, máu đào đổ ra minh chứng về Ngài. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Mt 2,13-18",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Mát-thêu.",
+          "paragraphs": [
+            "Vua Hê-rô-đê giết tất cả các con trẻ ở Bê-lem.",
+            "13 Khi các nhà chiêm tinh đã ra về, thì sứ thần Chúa hiện ra báo mộng cho ông Giu-se rằng: “Này ông, dậy đem Hài Nhi và mẹ Người trốn sang Ai-cập, và cứ ở đó cho đến khi tôi báo lại, vì vua Hê-rô-đê sắp tìm giết Hài Nhi đấy!” 14 Ông Giu-se liền trỗi dậy, và đang đêm, đưa Hài Nhi và mẹ Người trốn sang Ai-cập. 15 Ông ở đó cho đến khi vua Hê-rô-đê băng hà, để ứng nghiệm lời Chúa phán xưa qua miệng ngôn sứ: Ta đã gọi con Ta ra khỏi Ai-cập.",
+            "16 Bấy giờ vua Hê-rô-đê thấy mình bị các nhà chiêm tinh đánh lừa, thì đùng đùng nổi giận, nên sai người đi giết tất cả các con trẻ ở Bê-lem và toàn vùng lân cận, từ hai tuổi trở xuống, tính theo ngày tháng ông đã hỏi cặn kẽ các nhà chiêm tinh. 17 Thế là ứng nghiệm lời ngôn sứ Giê-rê-mi-a đã nói: 18 Ở Ra-ma, vẳng nghe tiếng khóc than rền rĩ: tiếng bà Ra-khen khóc thương con mình và không chịu để cho người ta an ủi, vì chúng không còn nữa."
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-5": {
+      "id": "christmas-octave-day-5",
+      "liturgicalKey": "christmas-octave-day-5",
+      "dateRef": "2026-12-29",
+      "mmdd": "12-29",
+      "title": "Ngày thứ 5 trong Tuần Bát Nhật Giáng Sinh",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 2,3-11",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Ai yêu thương anh em mình thì ở lại trong ánh sáng.",
+            "3 Anh em thân mến, căn cứ vào điều này, chúng ta nhận ra rằng chúng ta biết Thiên Chúa: đó là chúng ta tuân giữ các điều răn của Người. 4 Ai nói rằng mình biết Người mà không tuân giữ các điều răn của Người, đó là kẻ nói dối, và sự thật không ở nơi người ấy. 5 Còn hễ ai giữ lời Người dạy, nơi kẻ ấy tình yêu Thiên Chúa đã thực sự nên hoàn hảo. Căn cứ vào đó, chúng ta biết được mình đang ở trong Thiên Chúa. 6 Ai nói rằng mình ở lại trong Người, thì phải đi trên con đường Đức Giê-su đã đi. 7 Anh em thân mến, đây không phải là một điều răn mới tôi viết cho anh em, nhưng là một điều răn cũ mà anh em đã có ngay từ lúc khởi đầu. Điều răn cũ ấy là lời mà anh em đã nghe. 8 Nhưng đó cũng là một điều răn mới tôi viết cho anh em, -điều ấy thật là thế nơi Đức Giê-su và nơi anh em-, bởi vì bóng tối đang qua đi và ánh sáng thật đã tỏ rạng. 9 Ai nói rằng mình ở trong ánh sáng mà lại ghét anh em mình, thì vẫn còn ở trong bóng tối. 10 Ai yêu thương anh em mình thì ở lại trong ánh sáng, và nơi người ấy không có gì nên cớ vấp phạm. 11 Nhưng ai ghét anh em mình thì ở trong bóng tối và đi trong bóng tối mà chẳng biết mình đi đâu, vì bóng tối đã làm cho mắt người ấy ra mù quáng."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 95,1-2a.2b-3.5b-6 (Đ. c.11a)",
+          "psalmResponse": "Trời vui lên, đất hãy nhảy mừng.",
+          "paragraphs": [
+            "1 Hát lên mừng Chúa một bài ca mới,\nhát lên mừng Chúa, hỡi toàn thể địa cầu!\n2a Hát lên mừng Chúa, chúc tụng Thánh Danh!",
+            "2b Ngày qua ngày, hãy loan báo ơn Người cứu độ,\n3 kể cho muôn dân biết Người thật là vinh hiển,\ncho mọi nước hay những kỳ công của Người.",
+            "5b Đức Chúa là Đấng sáng tạo trời cao.\n6 Trước thiên nhan, toàn uy phong rực rỡ,\ntrong thánh điện, đầy dũng lực huy hoàng."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Lc 2,32",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Đức Ki-tô là ánh sáng soi đường cho dân ngoại, là vinh quang của Ít-ra-en Dân Chúa. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Đức Ki-tô là ánh sáng soi đường cho dân ngoại, là vinh quang của Ít-ra-en Dân Chúa. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Lc 2,22-35",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Lu-ca.",
+          "paragraphs": [
+            "Ánh sáng soi đường cho dân ngoại.",
+            "22 Khi đã đủ thời gian, đến ngày các ngài phải được thanh tẩy theo luật Mô-sê, bà Ma-ri-a và ông Giu-se đem con lên Giê-ru-sa-lem, để tiến dâng cho Chúa, 23 như đã chép trong Luật Chúa rằng: “Mọi con trai đầu lòng phải được thánh hiến, dành riêng cho Chúa”. 24 Ông bà cũng lên để dâng của lễ theo Luật Chúa truyền, là một đôi chim gáy hay một cặp bồ câu non. 25 Hồi ấy ở Giê-ru-sa-lem, có một người tên là Si-mê-ôn. Ông là người công chính và sùng đạo, ông những mong chờ niềm an ủi của Ít-ra-en, và Thánh Thần hằng ngự trên ông. 26 Ông đã được Thánh Thần linh báo là ông sẽ không thấy cái chết trước khi được thấy Đấng Ki-tô của Đức Chúa. 27 Được Thần Khí thúc đẩy, ông lên Đền Thờ. Vào lúc cha mẹ Hài Nhi Giê-su đem con tới để làm điều người ta quen làm theo luật dạy, 28 thì ông ẵm lấy Hài Nhi trên tay, và chúc tụng Thiên Chúa rằng:",
+            "29 “Muôn lạy Chúa, giờ đây theo lời Ngài đã hứa, xin để tôi tớ này được an bình ra đi. 30 Vì chính mắt con được thấy ơn cứu độ 31 Chúa đã dành sẵn cho muôn dân: 32 Đó là ánh sáng soi đường cho dân ngoại, là vinh quang của Ít-ra-en Dân Ngài.”",
+            "33 Cha và mẹ Hài Nhi ngạc nhiên vì những điều người ta nói về Người. 34 Ông Si-mê-ôn chúc phúc cho hai ông bà, và nói với bà Ma-ri-a, mẹ của Hài Nhi: “Cháu bé này được đặt làm duyên cớ cho nhiều người Ít-ra-en ngã xuống hay đứng lên. Cháu còn là dấu hiệu bị người đời chống báng. 35 Còn chính bà, một lưỡi gươm sẽ đâm thâu tâm hồn bà. Như vậy, những ý nghĩ từ thâm tâm nhiều người sẽ lộ ra.”"
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-6": {
+      "id": "christmas-octave-day-6",
+      "liturgicalKey": "christmas-octave-day-6",
+      "dateRef": "2026-12-30",
+      "mmdd": "12-30",
+      "title": "Ngày thứ 6 trong Tuần Bát Nhật Giáng Sinh",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 2,12-17",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Ai thi hành ý muốn của Thiên Chúa, thì tồn tại mãi mãi.",
+            "12 Hỡi anh em là những người con bé nhỏ, tôi viết cho anh em: anh em đã được tha tội nhờ danh Đức Giê-su Ki-tô. 13 Hỡi các bậc phụ huynh, tôi viết cho anh em: anh em biết Đấng vẫn có từ lúc khởi đầu. Hỡi các bạn trẻ, tôi viết cho anh em: anh em đã thắng ác thần. 14 Hỡi anh em là những người con thơ bé, tôi đã viết cho anh em: anh em biết Chúa Cha. Hỡi các bậc phụ huynh, tôi đã viết cho anh em: anh em biết Đấng vẫn có từ lúc khởi đầu. Hỡi các bạn trẻ, tôi đã viết cho anh em: anh em là những người mạnh mẽ; lời Thiên Chúa ở lại trong anh em và anh em đã thắng ác thần. 15 Anh em đừng yêu thế gian và những gì ở trong thế gian. Kẻ nào yêu thế gian thì nơi kẻ ấy không có lòng mến Chúa Cha, 16 vì mọi sự trong thế gian: như dục vọng của tính xác thịt, dục vọng của đôi mắt và thói cậy mình có của, tất cả những cái đó không phát xuất từ Chúa Cha, nhưng phát xuất từ thế gian; 17 mà thế gian đang qua đi, cùng với dục vọng của nó. Còn ai thi hành ý muốn của Thiên Chúa thì tồn tại mãi mãi."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 95,7-8a.8b-9.10 (Đ. c.11a)",
+          "psalmResponse": "Trời vui lên, đất hãy nhảy mừng.",
+          "paragraphs": [
+            "7 Hãy dâng Chúa, hỡi các dân các nước,\ndâng Chúa quyền lực và vinh quang,\n8a hãy dâng Chúa vinh quang xứng danh Người.",
+            "8b Hãy bưng lễ vật, bước vào tiền đình Chúa,\n9 và thờ lạy Chúa uy nghiêm thánh thiện,\ntoàn thể địa cầu, hãy run sợ trước Thánh Nhan.",
+            "10 Hãy nói với chư dân: Chúa là Vua hiển trị,\nChúa thiết lập địa cầu, địa cầu chẳng chuyển lay,\nNgười xét xử muôn nước theo đường ngay thẳng."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Ngày thánh đã bừng lên chiếu rọi chúng ta, muôn dân hỡi, đến mà thờ lạy Chúa. Vì hôm nay, ánh huy hoàng rực rỡ, toả xuống khắp cõi trần. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Ngày thánh đã bừng lên chiếu rọi chúng ta, muôn dân hỡi, đến mà thờ lạy Chúa. Vì hôm nay, ánh huy hoàng rực rỡ, toả xuống khắp cõi trần. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Lc 2,36-40",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Lu-ca.",
+          "paragraphs": [
+            "Bà nói về Hài Nhi cho hết những ai đang mong chờ ngày cứu chuộc Giê-ru-sa-lem.",
+            "36 Khi ấy, có một nữ ngôn sứ là bà An-na, con ông Pơ-nu-ên, thuộc chi tộc A-se. Bà đã nhiều tuổi lắm. Từ khi xuất giá, bà đã sống với chồng được bảy năm, 37 rồi ở goá, đến nay đã tám mươi tư tuổi. Bà không rời bỏ Đền Thờ, những ăn chay cầu nguyện, đêm ngày thờ phượng Thiên Chúa. 38 Cũng vào lúc ấy, bà tiến lại gần, cảm tạ Thiên Chúa, và nói về Hài Nhi cho hết thảy những ai đang mong chờ ngày Thiên Chúa cứu chuộc Giê-ru-sa-lem.",
+            "39 Khi hai ông bà đã hoàn tất mọi việc như Luật Chúa truyền, thì trở về thành của mình là Na-da-rét, miền Ga-li-lê. 40 Còn Hài Nhi ngày càng lớn lên, thêm vững mạnh, đầy khôn ngoan, và hằng được ân nghĩa cùng Thiên Chúa."
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-7": {
+      "id": "christmas-octave-day-7",
+      "liturgicalKey": "christmas-octave-day-7",
+      "dateRef": "2026-12-31",
+      "mmdd": "12-31",
+      "title": "Ngày thứ 7 trong Tuần Bát Nhật Giáng Sinh",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 2,18-21",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Anh em nhận được dầu do tự Đấng Thánh, và tất cả anh em đều được ơn hiểu biết.",
+            "18 Hỡi anh em là những người con thơ bé, đây là giờ cuối cùng. Anh em đã nghe biết là tên Phản Ki-tô sẽ đến; thế mà giờ đây nhiều tên Phản Ki-tô đã xuất hiện. Do đó, chúng ta biết được rằng đây là giờ cuối cùng. 19 Chúng xuất thân từ hàng ngũ chúng ta, nhưng không phải là người của chúng ta; vì nếu là người của chúng ta, chúng đã ở lại với chúng ta. Nhưng như thế mới rõ: không phải ai ai cũng là người của chúng ta. 20 Phần anh em, anh em nhận được dầu, do tự Đấng Thánh, và tất cả anh em đều được ơn hiểu biết. 21 Tôi đã viết cho anh em, không phải vì anh em không biết sự thật, nhưng vì anh em biết sự thật, và vì không có sự dối trá nào phát xuất từ sự thật."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 95,1-2a.11-12a.12b-13 (Đ. c.11a)",
+          "psalmResponse": "Trời vui lên, đất hãy nhảy mừng.",
+          "paragraphs": [
+            "1 Hát lên mừng Chúa một bài ca mới,\nhát lên mừng Chúa, hỡi toàn thể địa cầu!\n2a Hát lên mừng Chúa, chúc tụng Thánh Danh!",
+            "11 Trời vui lên, đất hãy nhảy mừng,\nbiển gầm vang cùng muôn hải vật,\n12a ruộng đồng cùng hoa trái, nào hoan hỷ.",
+            "12b Hỡi cây cối rừng xanh,\nhãy reo mừng trước tôn nhan Chúa,\nvì Người ngự đến, Người ngự đến xét xử trần gian.\nNgười xét xử địa cầu theo đường công chính,\nxét xử muôn dân theo chân lý của Người."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Ga 1,14a.12a",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Ngôi Lời đã trở nên người phàm và cư ngụ giữa chúng ta; những ai đón nhận Người, thì Người cho họ quyền trở nên con Thiên Chúa. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Ngôi Lời đã trở nên người phàm và cư ngụ giữa chúng ta; những ai đón nhận Người, thì Người cho họ quyền trở nên con Thiên Chúa. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Ga 1,1-18",
+          "rubricIntro": "✠ Khởi đầu Tin Mừng Chúa Giê-su Ki-tô theo thánh Gio-an.",
+          "paragraphs": [
+            "Ngôi Lời đã trở nên người phàm.",
+            "1 Lúc khởi đầu đã có Ngôi Lời. Ngôi Lời vẫn hướng về Thiên Chúa, và Ngôi Lời là Thiên Chúa. 2 Lúc khởi đầu, Người vẫn hướng về Thiên Chúa. 3 Nhờ Ngôi Lời, vạn vật được tạo thành, và không có Người, thì chẳng có gì được tạo thành. Điều đã được tạo thành 4 ở nơi Người là sự sống, và sự sống là ánh sáng cho nhân loại. 5 Ánh sáng chiếu soi trong bóng tối, và bóng tối đã không diệt được ánh sáng. 6 Có một người được Thiên Chúa sai đến, tên là Gio-an. 7 Ông đến để làm chứng, và làm chứng về ánh sáng, để mọi người nhờ ông mà tin. 8 Ông không phải là ánh sáng, nhưng ông đến để làm chứng về ánh sáng. 9 Ngôi Lời là ánh sáng thật, ánh sáng đến thế gian và chiếu soi mọi người. 10 Người ở giữa thế gian, và thế gian đã nhờ Người mà có, nhưng lại không nhận biết Người. 11 Người đã đến nhà mình, nhưng người nhà chẳng chịu đón nhận. 12 Còn những ai đón nhận, tức là những ai tin vào danh Người, thì Người cho họ quyền trở nên con Thiên Chúa. 13 Họ được sinh ra, không phải do khí huyết, cũng chẳng do ước muốn của nhục thể, hoặc do ước muốn của người đàn ông, nhưng do bởi Thiên Chúa. 14 Ngôi Lời đã trở nên người phàm và cư ngụ giữa chúng ta. Chúng tôi đã được nhìn thấy vinh quang của Người, vinh quang mà Chúa Cha ban cho Người, là Con Một đầy tràn ân sủng và sự thật. 15 Ông Gio-an làm chứng về Người, ông tuyên bố: “Đây là Đấng mà tôi đã nói: Người đến sau tôi, nhưng trổi hơn tôi, vì có trước tôi.” 16 Từ nguồn sung mãn của Người, tất cả chúng ta đã lãnh nhận hết ơn này đến ơn khác. 17 Quả thế, Lề Luật đã được Thiên Chúa ban qua ông Mô-sê, còn ân sủng và sự thật, thì nhờ Đức Giê-su Ki-tô mà có. 18 Thiên Chúa, chưa bao giờ có ai thấy cả; nhưng Con Một vốn là Thiên Chúa và là Đấng hằng ở nơi cung lòng Chúa Cha, chính Người đã tỏ cho chúng ta biết."
+          ]
+        }
+      }
+    },
+    "solemnity-mary-mother-of-god": {
+      "id": "solemnity-mary-mother-of-god",
+      "liturgicalKey": "solemnity-mary-mother-of-god",
+      "dateRef": "2027-01-01",
+      "mmdd": "01-01",
+      "title": "Lễ Trọng Đức Ma-ri-a, Mẹ Thiên Chúa",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "Ds 6,22-27",
+          "rubricIntro": "Bài trích sách Dân số.",
+          "paragraphs": [
+            "Khi chúng kêu cầu danh Ta cho con cái Ít-ra-en, Ta sẽ ban phúc lành.",
+            "22 Đức Chúa phán với ông Mô-sê: 23 “Hãy nói với A-ha-ron và các con nó rằng: Khi chúc lành cho con cái Ít-ra-en, anh em hãy nói thế này: 24 ‘Nguyện Đức Chúa chúc lành và gìn giữ anh em! 25 Nguyện Đức Chúa tươi nét mặt nhìn đến anh em, và dủ lòng thương anh em! 26 Nguyện Đức Chúa ghé mắt nhìn, và ban bình an cho anh em!’",
+            "27 Chúc như thế là đặt con cái Ít-ra-en dưới quyền bảo trợ của danh Ta, và Ta, Ta sẽ chúc lành cho chúng.”"
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 66,2-3.5.6 và 8 (Đ. c.2a)",
+          "psalmResponse": "Nguyện Chúa Trời dủ thương và chúc phúc cho chúng con.",
+          "paragraphs": [
+            "2 Nguyện Chúa Trời dủ thương và chúc phúc,\nxin toả ánh tôn nhan rạng ngời trên chúng con,\n3 cho cả hoàn cầu biết đường lối Chúa,\nvà muôn nước biết ơn cứu độ của Ngài.",
+            "5 Ước gì muôn nước reo hò mừng rỡ,\nvì Chúa cai trị cả hoàn cầu theo lẽ công minh,\nNgười cai trị muôn nước theo đường chính trực\nvà lãnh đạo muôn dân trên mặt đất này.",
+            "6 Ước gì chư dân cảm tạ Ngài, lạy Thiên Chúa,\nchư dân phải đồng thanh cảm tạ Ngài.\n8 Nguyện Chúa Trời ban phúc lộc cho ta!\nƯớc chi toàn cõi đất kính sợ Người!"
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Bài Đọc II",
+          "citation": "Gl 4,4-7",
+          "rubricIntro": "Bài trích thư của thánh Phao-lô tông đồ gửi tín hữu Ga-lát.",
+          "paragraphs": [
+            "Thiên Chúa đã sai Con mình tới, sinh làm con một người phụ nữ.",
+            "4 Thưa anh em, khi thời gian tới hồi viên mãn, Thiên Chúa đã sai Con mình tới, sinh làm con một người phụ nữ, và sống dưới Lề Luật, 5 để chuộc những ai sống dưới Lề Luật, hầu chúng ta nhận được ơn làm nghĩa tử. 6 Để chứng thực anh em là con cái, Thiên Chúa đã sai Thần Khí của Con mình đến ngự trong lòng anh em mà kêu lên: “Áp-ba, Cha ơi!” 7 Vậy anh em không còn phải là nô lệ nữa, nhưng là con, mà đã là con thì cũng là người thừa kế, nhờ Thiên Chúa."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Hr 1,1-2",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Thuở xưa, nhiều lần nhiều cách, Thiên Chúa đã phán dạy cha ông chúng ta qua các ngôn sứ; nhưng vào thời sau hết này, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Thuở xưa, nhiều lần nhiều cách, Thiên Chúa đã phán dạy cha ông chúng ta qua các ngôn sứ; nhưng vào thời sau hết này, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Lc 2,16-21",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Lu-ca.",
+          "paragraphs": [
+            "Các người chăn chiên gặp bà Ma-ri-a, ông Giu-se và Hài Nhi. Được đủ tám ngày, người ta đặt tên cho Hài Nhi là Giê-su.",
+            "16 Khi ấy, các người chăn chiên hối hả ra đi đến Bê-lem. Họ gặp bà Ma-ri-a, ông Giu-se, cùng với Hài Nhi đặt nằm trong máng cỏ. 17 Thấy thế, họ kể lại điều họ đã được nghe nói về Hài Nhi này. 18 Tất cả những ai nghe đều ngạc nhiên về những gì các người chăn chiên nói cho biết. 19 Còn bà Ma-ri-a thì hằng ghi nhớ tất cả những điều ấy, và suy đi nghĩ lại trong lòng. 20 Rồi các người chăn chiên ra về, vừa đi vừa tôn vinh ca tụng Thiên Chúa, vì mọi điều họ đã được tai nghe mắt thấy theo như họ đã được loan báo.",
+            "21 Khi Hài Nhi được đủ tám ngày, nghĩa là đến lúc phải làm lễ cắt bì, người ta đặt tên cho Hài Nhi là Giê-su; đó là tên mà sứ thần đã đặt cho Người trước khi Người được thụ thai trong lòng mẹ."
+          ]
+        }
+      }
+    },
+    "christmas-jan-02": {
+      "id": "christmas-jan-02",
+      "liturgicalKey": "christmas-jan-02",
+      "dateRef": "2027-01-02",
+      "mmdd": "01-02",
+      "title": "Ngày 2 tháng 1 (Thánh Ba-xi-li-ô Cả và Thánh Ghê-gô-ri-ô Na-di-en)",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 2,22-28",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Ước chi điều anh em đã nghe từ đầu ở lại trong anh em.",
+            "22 Anh em thân mến, ai là kẻ dối trá, nếu không phải là kẻ chối rằng Đức Giê-su là Đấng Ki-tô? Kẻ ấy là tên Phản Ki-tô, là kẻ chối Chúa Cha và Chúa Con. 23 Ai chối Chúa Con thì cũng không có Chúa Cha; kẻ tuyên xưng Chúa Con thì cũng có Chúa Cha. 24 Phần anh em, ước chi điều anh em đã nghe từ lúc khởi đầu ở lại trong anh em. Nếu điều anh em đã nghe từ lúc khởi đầu ở lại trong anh em, thì chính anh em sẽ ở lại trong Chúa Con và Chúa Cha. 25 Và đây là điều mà chính Đức Ki-tô đã hứa ban cho chúng ta: sự sống đời đời. 26 Tôi viết cho anh em những điều ấy để nói về những kẻ tìm cách làm cho anh em đi lạc đường. 27 Phần anh em, dầu mà anh em đã lãnh nhận từ Đức Ki-tô ở lại trong anh em, và anh em chẳng cần ai dạy dỗ nữa. Nhưng vì dầu của Người dạy dỗ anh em mọi sự -mà dầu ấy dạy sự thật chứ không phải sự dối trá-, thì theo như dầu ấy đã dạy anh em, anh em hãy ở lại trong Người. 28 Giờ đây, hỡi anh em là những người con bé nhỏ, anh em hãy ở lại trong Người, để khi Người xuất hiện, chúng ta được mạnh dạn, chứ không bị xấu hổ, vì phải xa cách Người trong ngày Người quang lâm."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 97,1.2-3ab.3cd-4 (Đ. c.3cd)",
+          "psalmResponse": "Toàn cõi đất này đã xem thấy ơn cứu độ của Thiên Chúa chúng ta.",
+          "paragraphs": [
+            "1 Hát lên mừng Chúa một bài ca mới,\nvì Người đã thực hiện bao kỳ công.\nNgười chiến thắng nhờ bàn tay hùng mạnh,\nnhờ cánh tay chí thánh của Người.",
+            "2 Chúa đã biểu dương ơn Người cứu độ,\nmặc khải đức công chính của Người trước mặt chư dân;\n3ab Người đã nhớ lại ân tình và tín nghĩa\ndành cho nhà Ít-ra-en.",
+            "3cd Toàn cõi đất này đã xem thấy\nơn cứu độ của Thiên Chúa chúng ta.\n4 Tung hô Chúa, hỡi toàn thể địa cầu,\nmừng vui lên, reo hò đàn hát."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Hr 1,1-2",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Thuở xưa, nhiều lần nhiều cách, Thiên Chúa đã phán dạy cha ông chúng ta qua các ngôn sứ; nhưng vào thời sau hết này, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Thuở xưa, nhiều lần nhiều cách, Thiên Chúa đã phán dạy cha ông chúng ta qua các ngôn sứ; nhưng vào thời sau hết này, Thiên Chúa đã phán dạy chúng ta qua Thánh Tử. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Ga 1,19-28",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Gio-an.",
+          "paragraphs": [
+            "Người sẽ đến sau tôi.",
+            "19 Đây là lời chứng của ông Gio-an, khi người Do-thái từ Giê-ru-sa-lem cử một số tư tế và mấy thầy Lê-vi đến hỏi ông: “Ông là ai?” 20 Ông tuyên bố thẳng thắn, ông tuyên bố rằng: “Tôi không phải là Đấng Ki-tô.” 21 Họ lại hỏi ông: “Vậy thì thế nào? Ông có phải là ông Ê-li-a không?” Ông nói: “Không phải.” - “Ông có phải là vị ngôn sứ chăng?” Ông đáp: “Không.” 22 Họ liền nói với ông: “Thế ông là ai, để chúng tôi còn trả lời cho những người đã cử chúng tôi đến? Ông nói gì về chính ông?” 23 Ông nói: Tôi là tiếng người hô trong hoang địa: Hãy sửa đường cho thẳng để Đức Chúa đi, như ngôn sứ I-sai-a đã nói. 24 Trong nhóm được cử đi, có mấy người thuộc phái Pha-ri-sêu. 25 Họ hỏi ông: “Vậy tại sao ông làm phép rửa, nếu ông không phải là Đấng Ki-tô, cũng không phải là ông Ê-li-a hay vị ngôn sứ?” 26 Ông Gio-an trả lời: “Tôi đây làm phép rửa trong nước. Nhưng có một vị đang ở giữa các ông mà các ông không biết. 27 Người sẽ đến sau tôi và tôi không đáng cởi quai dép cho Người.” 28 Các việc đó đã xảy ra tại Bê-ta-ni-a, bên kia sông Gio-đan, nơi ông Gio-an làm phép rửa."
+          ]
+        }
+      }
+    },
+    "epiphany-of-the-lord": {
+      "id": "epiphany-of-the-lord",
+      "liturgicalKey": "epiphany-of-the-lord",
+      "dateRef": "2027-01-03",
+      "title": "Lễ Chúa Hiển Linh",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "Is 60,1-6",
+          "rubricIntro": "Bài trích sách ngôn sứ I-sai-a.",
+          "paragraphs": [
+            "Vinh quang của Đức Chúa chiếu toả trên ngươi.",
+            "1 Đứng lên, bừng sáng lên, Giê-ru-sa-lem hỡi, vì ánh sáng của ngươi đến rồi. Vinh quang của Đức Chúa như bình minh chiếu toả trên ngươi. 2 Kìa bóng tối bao trùm mặt đất, và mây mù phủ lấp chư dân; còn trên ngươi, Đức Chúa như bình minh chiếu toả, vinh quang Người xuất hiện trên ngươi. 3 Chư dân sẽ đi về phía ánh sáng của ngươi, vua chúa hướng về ánh bình minh của ngươi mà tiến bước. 4 Đưa mắt nhìn tứ phía mà xem, tất cả đều tập hợp, kéo đến với ngươi: con trai ngươi từ phương xa tới, con gái ngươi được ẵm bên hông. 5 Trước cảnh đó, mặt mày ngươi rạng rỡ, lòng dạ ngươi hớn hở tưng bừng, vì nguồn giàu sang sẽ đổ về từ biển cả, của cải muôn dân nước sẽ tràn đến với ngươi. 6 Lạc đà từng đàn che rợp đất, lạc đà Ma-đi-an và Ê-pha: tất cả những người từ Sơ-va kéo đến, đều mang theo vàng với trầm hương, và loan truyền lời ca tụng Đức Chúa."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 71,1-2.7-8.10-11.12-13 (Đ. x. c.11)",
+          "psalmResponse": "Lạy Chúa, muôn dân nước sẽ thờ lạy Ngài.",
+          "paragraphs": [
+            "1 Tâu Thượng Đế, xin ban quyền bính Ngài cho vị Tân Vương,\ntrao công lý Ngài vào tay Thái Tử,\n2 để Tân Vương xét xử dân Ngài theo công lý,\nvà bênh vực quyền lợi kẻ nghèo hèn.",
+            "7 Triều đại Người, đua nở hoa công lý\nvà thái bình thịnh trị\ntới ngày nao tuế nguyệt chẳng còn.\n8 Người làm bá chủ từ biển này qua biển nọ,\ntừ Sông Cả đến tận cùng cõi đất.",
+            "10 Từ Tác-sít và hải đảo xa xăm,\nhàng vương giả sẽ về triều cống.\nCả những vua Ả-rập, Xơ-va,\ncũng đều tới tiến dâng lễ vật.\n11 Mọi quân vương phủ phục trước bệ rồng,\nmuôn dân nước thảy đều phụng sự.",
+            "12 Người giải thoát bần dân kêu khổ\nvà kẻ khốn cùng không chỗ tựa nương,\n13 chạnh lòng thương ai bé nhỏ khó nghèo.\nMạng sống dân nghèo, Người ra tay tế độ."
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Bài Đọc II",
+          "citation": "Ep 3,2-3a.5-6",
+          "rubricIntro": "Bài trích thư của thánh Phao-lô tông đồ gửi tín hữu Ê-phê-xô.",
+          "paragraphs": [
+            "Nay mầu nhiệm được mặc khải là các dân ngoại được cùng thừa kế gia nghiệp.",
+            "2 Thưa anh em, hẳn anh em đã được nghe biết về kế hoạch ân sủng mà Thiên Chúa đã uỷ thác cho tôi, liên quan đến anh em. 3a Người đã mặc khải để tôi được biết mầu nhiệm Đức Ki-tô. 5 Mầu nhiệm này, Thiên Chúa đã không cho những người thuộc các thế hệ trước được biết, nhưng nay Người đã dùng Thần Khí mà mặc khải cho các thánh Tông Đồ và ngôn sứ của Người. 6 Mầu nhiệm đó là: trong Đức Ki-tô Giê-su và nhờ Tin Mừng, các dân ngoại được cùng thừa kế gia nghiệp với người Do-thái, cùng làm thành một thân thể và cùng chia sẻ điều Thiên Chúa hứa."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Mt 2,2",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Chúng tôi đã thấy ngôi sao của Người xuất hiện bên phương Đông, nên chúng tôi đến bái lạy Người. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Chúng tôi đã thấy ngôi sao của Người xuất hiện bên phương Đông, nên chúng tôi đến bái lạy Người. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Mt 2,1-12",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Mát-thêu.",
+          "paragraphs": [
+            "Từ phương Đông chúng tôi đến bái lạy Người.",
+            "1 Khi Đức Giê-su ra đời tại Bê-lem, miền Giu-đê, thời vua Hê-rô-đê trị vì, có mấy nhà chiêm tinh từ phương Đông đến Giê-ru-sa-lem, 2 và hỏi: “Đức Vua dân Do-thái mới sinh, hiện ở đâu? Chúng tôi đã thấy ngôi sao của Người xuất hiện bên phương Đông, nên chúng tôi đến bái lạy Người.” 3 Nghe tin ấy, vua Hê-rô-đê bối rối, và cả thành Giê-ru-sa-lem cũng xôn xao. 4 Nhà vua liền triệu tập tất cả các thượng tế và kinh sư trong dân lại, rồi hỏi cho biết Đấng Ki-tô phải sinh ra ở đâu. 5 Họ trả lời: “Tại Bê-lem, miền Giu-đê, vì trong sách ngôn sứ, có chép rằng: 6 Phần ngươi, hỡi Bê-lem, miền đất Giu-đa, ngươi đâu phải là thành nhỏ nhất của Giu-đa, vì ngươi là nơi vị lãnh tụ chăn dắt Ít-ra-en dân Ta sẽ ra đời.”",
+            "7 Bấy giờ vua Hê-rô-đê bí mật vời các nhà chiêm tinh đến, hỏi cặn kẽ về ngày giờ ngôi sao đã xuất hiện. 8 Rồi vua phái các vị ấy đi Bê-lem và dặn rằng: “Xin quý ngài đi dò hỏi tường tận về Hài Nhi, và khi đã tìm thấy, xin báo lại cho tôi, để tôi cũng đến bái lạy Người.” 9 Nghe nhà vua nói thế, họ ra đi. Bấy giờ ngôi sao họ đã thấy ở phương Đông, lại dẫn đường cho họ đến tận nơi Hài Nhi ở, mới dừng lại. 10 Trông thấy ngôi sao, họ mừng rỡ vô cùng. 11 Họ vào nhà, thấy Hài Nhi với thân mẫu là bà Ma-ri-a, liền sấp mình thờ lạy Người. Rồi họ mở bảo tráp, lấy vàng, nhũ hương và một dược mà dâng tiến. 12 Sau đó, họ được báo mộng là đừng trở lại gặp vua Hê-rô-đê nữa, nên đã đi lối khác mà về xứ mình."
+          ]
+        }
+      }
+    },
+    "christmas-after-epiphany-mon": {
+      "id": "christmas-after-epiphany-mon",
+      "liturgicalKey": "christmas-after-epiphany-mon",
+      "dateRef": "2027-01-04",
+      "mmdd": "01-04",
+      "title": "Thứ Hai sau Lễ Hiển Linh",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 3,22 - 4,6",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Hãy cân nhắc các thần khí xem có phải bởi Thiên Chúa hay không?",
+            "3 22 Anh em thân mến, bất cứ điều gì chúng ta xin, chúng ta được Thiên Chúa ban cho, bởi vì chúng ta tuân giữ các điều răn của Người và làm những gì đẹp ý Người. 23 Đây là điều răn của Người: chúng ta phải tin vào danh Đức Giê-su Ki-tô, Con của Người, và phải yêu thương nhau, theo điều răn Người đã ban cho chúng ta. 24 Ai tuân giữ các điều răn của Thiên Chúa thì ở lại trong Thiên Chúa và Thiên Chúa ở lại trong người ấy. Căn cứ vào điều này, chúng ta biết được Thiên Chúa ở lại trong chúng ta, đó là nhờ Thần Khí, Thần Khí Người đã ban cho chúng ta. 4 1 Anh em thân mến, anh em đừng cứ thần khí nào cũng tin, nhưng hãy cân nhắc xem thần khí nào mới phát xuất từ Thiên Chúa, vì đã có nhiều ngôn sứ giả lan tràn khắp thế gian. 2 Căn cứ vào điều này, anh em nhận ra thần khí của Thiên Chúa: thần khí nào tuyên xưng Đức Giê-su Ki-tô là Đấng đã đến và trở nên người phàm, thì thần khí ấy bởi Thiên Chúa; 3 còn thần khí nào không tuyên xưng Đức Giê-su, thì không bởi Thiên Chúa; đó là thần khí của tên Phản Ki-tô. Anh em đã nghe nói là nó đang tới, và hiện nay nó ở trong thế gian rồi. 4 Hỡi anh em là những người con bé nhỏ, anh em thuộc về Thiên Chúa, và anh em đã thắng được các ngôn sứ giả đó, vì Đấng ở trong anh em mạnh hơn kẻ ở trong thế gian. 5 Các ngôn sứ giả đó thuộc về thế gian; vì thế, chúng nói theo thế gian, và thế gian nghe chúng. 6 Còn chúng ta, chúng ta thuộc về Thiên Chúa. Ai biết Thiên Chúa thì nghe chúng ta. Ai không thuộc về Thiên Chúa thì không nghe chúng ta. Chúng ta cứ dựa vào đó mà nhận ra thần khí dẫn đến sự thật và thần khí làm cho sai lầm."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 2,7-8.10-11 (Đ. c.8a)",
+          "psalmResponse": "Con cứ xin, rồi Cha ban tặng muôn dân nước làm sản nghiệp riêng.",
+          "paragraphs": [
+            "7 Tân vương lên tiếng: Tôi xin đọc sắc phong của Chúa,\nNgười phán bảo tôi rằng: “Con là con của Cha,\nngày hôm nay Cha đã sinh ra con.\n8 Con cứ xin, rồi Cha ban tặng\nmuôn dân nước làm sản nghiệp riêng,\ntoàn cõi đất làm phần lãnh địa.",
+            "10 Vậy giờ đây, hỡi các vua chúa, hãy biết điều,\nthủ lãnh trần gian, nào tỉnh ngộ!\n11 Đem lòng kính sợ mà phụng thờ Đức Chúa,\nhãy khiếp run phủ phục dưới chân Người!"
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "x. Mt 4,23",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Đức Giê-su rao giảng Tin Mừng Nước Trời, và chữa hết mọi kẻ bệnh hoạn tật nguyền trong dân. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Đức Giê-su rao giảng Tin Mừng Nước Trời, và chữa hết mọi kẻ bệnh hoạn tật nguyền trong dân. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Mt 4,12-17.23-25",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Mát-thêu.",
+          "paragraphs": [
+            "Nước Trời đã đến gần.",
+            "12 Khi ấy, Đức Giê-su nghe tin ông Gio-an đã bị nộp, Người lánh qua miền Ga-li-lê. 13 Rồi Người bỏ Na-da-rét, đến ở Ca-phác-na-um, một thành ven biển hồ Ga-li-lê, thuộc địa hạt Dơ-vu-lun và Náp-ta-li, 14 để ứng nghiệm lời ngôn sứ I-sai-a đã nói: 15 Này đất Dơ-vu-lun, và đất Náp-ta-li, hỡi con đường ven biển, và vùng tả ngạn sông Gio-đan, hỡi Ga-li-lê, miền đất của dân ngoại! 16 Đoàn dân đang ngồi trong cảnh tối tăm đã thấy một ánh sáng huy hoàng, những kẻ đang ngồi trong vùng bóng tối của tử thần nay được ánh sáng bừng lên chiếu rọi.",
+            "17 Từ lúc đó, Đức Giê-su bắt đầu rao giảng và nói rằng: “Anh em hãy sám hối, vì Nước Trời đã đến gần.”",
+            "23 Thế rồi Đức Giê-su đi khắp miền Ga-li-lê, giảng dạy trong các hội đường, rao giảng Tin Mừng Nước Trời, và chữa hết mọi kẻ bệnh hoạn tật nguyền trong dân. 24 Danh tiếng Người đồn ra khắp xứ Xy-ri. Thiên hạ đem đến cho Người mọi kẻ ốm đau, mắc đủ thứ bệnh hoạn tật nguyền: những kẻ bị quỷ ám, kinh phong, bại liệt; và Người đã chữa họ. 25 Từ miền Ga-li-lê, vùng Thập Tỉnh, thành Giê-ru-sa-lem, miền Giu-đê và vùng bên kia sông Gio-đan, dân chúng lũ lượt kéo đến đi theo Người."
+          ]
+        }
+      }
+    },
+    "christmas-after-epiphany-tue": {
+      "id": "christmas-after-epiphany-tue",
+      "liturgicalKey": "christmas-after-epiphany-tue",
+      "dateRef": "2027-01-05",
+      "mmdd": "01-05",
+      "title": "Thứ Ba sau Lễ Hiển Linh",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 4,7-10",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Thiên Chúa là tình yêu.",
+            "7 Anh em thân mến, chúng ta hãy yêu thương nhau, vì tình yêu bắt nguồn từ Thiên Chúa. Phàm ai yêu thương, thì đã được Thiên Chúa sinh ra, và người ấy biết Thiên Chúa. 8 Ai không yêu thương, thì không biết Thiên Chúa, vì Thiên Chúa là tình yêu. 9 Tình yêu của Thiên Chúa đối với chúng ta được biểu lộ như thế này: Thiên Chúa đã sai Con Một đến thế gian để nhờ Con Một của Người mà chúng ta được sống. 10 Tình yêu cốt ở điều này: không phải chúng ta đã yêu mến Thiên Chúa, nhưng chính Người đã yêu thương chúng ta, và sai Con của Người đến làm của lễ đền tội cho chúng ta."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 71,1-2.3-4ab.7-8 (Đ. x. c.11)",
+          "psalmResponse": "Lạy Chúa, muôn dân nước sẽ thờ lạy Ngài.",
+          "paragraphs": [
+            "1 Tâu Thượng Đế, xin ban quyền bính Ngài cho vị Tân Vương,\ntrao công lý Ngài vào tay Thái Tử,\n2 để Tân Vương xét xử dân Ngài theo công lý,\nvà bênh vực quyền lợi kẻ nghèo hèn.",
+            "3 Núi đem lại cảnh hoà bình trăm họ,\nđồi rước về nền công lý vạn dân.\n4ab Người sẽ bảo toàn quyền lợi dân cùng khổ,\nra tay cứu độ kẻ khó nghèo.",
+            "7 Triều đại Người, đua nở hoa công lý\nvà thái bình thịnh trị\ntới ngày nao tuế nguyệt chẳng còn.\n8 Người làm bá chủ từ biển này qua biển nọ,\ntừ Sông Cả đến tận cùng cõi đất."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "Lc 4,18",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Chúa đã sai tôi đi loan báo Tin Mừng cho kẻ nghèo hèn, công bố cho kẻ bị giam cầm biết họ được tha. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Chúa đã sai tôi đi loan báo Tin Mừng cho kẻ nghèo hèn, công bố cho kẻ bị giam cầm biết họ được tha. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Mc 6,34-44",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Mác-cô.",
+          "paragraphs": [
+            "Khi hoá bánh ra nhiều, Đức Giê-su tỏ mình là ngôn sứ.",
+            "34 Khi ấy, Đức Giê-su thấy một đoàn người đông đảo, thì chạnh lòng thương, vì họ như bầy chiên không người chăn dắt. Và Người bắt đầu dạy dỗ họ nhiều điều. 35 Vì bấy giờ đã khá muộn, các môn đệ đến gần Người và thưa: “Nơi đây hoang vắng và giờ đã khá muộn. 36 Xin Thầy cho dân chúng về, để họ vào thôn xóm và làng mạc chung quanh mà mua gì ăn.” 37 Người đáp: “Chính anh em hãy cho họ ăn đi!” Các ông nói với Người: “Chúng con phải đi mua tới hai trăm quan tiền bánh mà cho họ ăn sao?” 38 Người bảo các ông: “Anh em có mấy cái bánh? Đi coi xem!”. Khi biết rồi, các ông thưa: “Có năm cái bánh và hai con cá.” 39 Người ra lệnh cho các ông bảo mọi người ngồi thành từng nhóm trên cỏ xanh. 40 Họ ngồi xuống thành từng đám, chỗ thì một trăm, chỗ thì năm mươi. 41 Người cầm lấy năm cái bánh và hai con cá, ngước mắt lên trời, dâng lời chúc tụng, rồi bẻ bánh ra, trao cho môn đệ để các ông dọn ra cho dân chúng. Người cũng chia hai con cá cho mọi người. 42 Ai nấy đều ăn và được no nê. 43 Người ta thu lại những mẩu bánh được mười hai thúng đầy, cùng với cá còn dư. 44 Số người ăn bánh là năm ngàn người đàn ông."
+          ]
+        }
+      }
+    },
+    "christmas-after-epiphany-wed": {
+      "id": "christmas-after-epiphany-wed",
+      "liturgicalKey": "christmas-after-epiphany-wed",
+      "dateRef": "2027-01-06",
+      "mmdd": "01-06",
+      "title": "Thứ Tư sau Lễ Hiển Linh",
+      "parts": {
+        "FIRST_READING": {
+          "label": "Bài Đọc I",
+          "citation": "1 Ga 4,11-18",
+          "rubricIntro": "Bài trích thư thứ nhất của thánh Gio-an tông đồ.",
+          "paragraphs": [
+            "Nếu chúng ta yêu thương nhau, thì Thiên Chúa ở lại trong chúng ta.",
+            "11 Anh em thân mến, nếu Thiên Chúa đã yêu thương chúng ta, chúng ta cũng phải yêu thương nhau. 12 Thiên Chúa, chưa ai được chiêm ngưỡng bao giờ. Nếu chúng ta yêu thương nhau, thì Thiên Chúa ở lại trong chúng ta, và tình yêu của Người nơi chúng ta mới nên hoàn hảo. 13 Căn cứ vào điều này, chúng ta biết được rằng chúng ta ở lại trong Người và Người ở lại trong chúng ta: đó là Người đã ban Thần Khí của Người cho chúng ta. 14 Phần chúng tôi, chúng tôi đã chiêm ngưỡng và làm chứng rằng: Chúa Cha đã sai Con của Người đến làm Đấng cứu độ thế gian. 15 Hễ ai tuyên xưng Đức Giê-su là Con Thiên Chúa, thì Thiên Chúa ở lại trong người ấy và người ấy ở lại trong Thiên Chúa. 16 Còn chúng ta, chúng ta đã biết tình yêu của Thiên Chúa nơi chúng ta, và đã tin vào tình yêu đó. Thiên Chúa là tình yêu: ai ở lại trong tình yêu, thì ở lại trong Thiên Chúa, và Thiên Chúa ở lại trong người ấy. 17 Căn cứ vào điều này mà tình yêu đã nên hoàn hảo với chúng ta: đó là chúng ta được mạnh dạn trong ngày phán xét, vì Đức Giê-su thế nào thì chúng ta cũng như vậy ở thế gian này. 18 Tình yêu không biết đến sợ hãi; trái lại, tình yêu hoàn hảo loại trừ sợ hãi, vì sợ hãi gắn liền với hình phạt, và ai sợ hãi thì không đạt tới tình yêu hoàn hảo."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Đáp Ca",
+          "citation": "Tv 71,1-2.10-11.12-13 (Đ. x. c.11)",
+          "psalmResponse": "Lạy Chúa, muôn dân nước sẽ thờ lạy Ngài.",
+          "paragraphs": [
+            "1 Tâu Thượng Đế, xin ban quyền bính Ngài cho vị Tân Vương,\ntrao công lý Ngài vào tay Thái Tử,\n2 để Tân Vương xét xử dân Ngài theo công lý,\nvà bênh vực quyền lợi kẻ nghèo hèn.",
+            "10 Từ Tác-sít và hải đảo xa xăm,\nhàng vương giả sẽ về triều cống.\nCả những vua Ả-rập, Xơ-va,\ncũng đều tới tiến dâng lễ vật.\n11 Mọi quân vương phủ phục trước bệ rồng,\nmuôn dân nước thảy đều phụng sự.",
+            "12 Người giải thoát bần dân kêu khổ\nvà kẻ khốn cùng không chỗ tựa nương,\n13 chạnh lòng thương ai bé nhỏ khó nghèo.\nMạng sống dân nghèo, Người ra tay tế độ."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Tung Hô Tin Mừng",
+          "citation": "x. 1 Tm 3,16",
+          "acclamationVerse": "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Chúa Ki-tô, vinh danh Chúa là Đấng được loan truyền giữa muôn dân. Vinh danh Chúa là Đấng cả hoàn cầu tin kính. Ha-lê-lui-a.",
+          "paragraphs": [
+            "Ha-lê-lui-a. Ha-lê-lui-a. Lạy Chúa Ki-tô, vinh danh Chúa là Đấng được loan truyền giữa muôn dân. Vinh danh Chúa là Đấng cả hoàn cầu tin kính. Ha-lê-lui-a."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Tin Mừng",
+          "citation": "Mc 6,45-52",
+          "rubricIntro": "✠ Tin Mừng Chúa Giê-su Ki-tô theo thánh Mác-cô.",
+          "paragraphs": [
+            "Các ông thấy Đức Giê-su đi trên mặt biển.",
+            "45 Sau khi cho năm ngàn người được ăn no nê, lập tức, Đức Giê-su bắt các môn đệ xuống thuyền qua bờ bên kia trước, về phía thành Bết-xai-đa, trong lúc Người giải tán đám đông. 46 Sau khi cho họ đi, Người lên núi cầu nguyện. 47 Chiều đến, chiếc thuyền đang ở giữa biển hồ, chỉ còn một mình Người ở trên đất. 48 Người thấy các ông phải vất vả chèo chống vì gió ngược, nên vào khoảng canh tư đêm ấy, Người đi trên mặt biển mà đến với các ông, và Người định vượt các ông. 49 Nhưng khi các ông thấy Người đi trên mặt biển, lại tưởng là ma, thì la lên. 50 Quả thế, tất cả các ông đều nhìn thấy Người và đều hoảng hốt. Lập tức, Người bảo các ông: “Cứ yên tâm, chính Thầy đây, đừng sợ!” 51 Người lên thuyền với các ông, và gió lặng. Các ông cảm thấy bàng hoàng sửng sốt, 52 vì các ông đã không hiểu phép lạ bánh hoá nhiều: lòng các ông còn chai đá!"
+          ]
+        }
+      }
+    }
+  }
+}

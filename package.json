@@ -14,7 +14,9 @@
     "parse:liturgy": "tsx scripts/process-kpv-liturgy.ts",
     "parse:kml-presence": "node scripts/parse-kml-presence.mjs",
     "sync:global-presence": "node scripts/sync-global-presence.mjs",
-    "audit:kpv": "tsx scripts/audit-kpv-all.mjs"
+    "audit:kpv": "tsx scripts/audit-kpv-all.mjs",
+    "sync:liturgy": "node scripts/sync-liturgy-all.mjs",
+    "audit:liturgy": "tsx scripts/audit-liturgy-calendar.mjs"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

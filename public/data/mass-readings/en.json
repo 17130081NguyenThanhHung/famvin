@@ -1,0 +1,417 @@
+{
+  "schemaVersion": "1.0.0",
+  "packId": "mass-readings-en",
+  "cycle": "CUSTOM",
+  "language": "en",
+  "lastSyncedAt": "2026-12-30T14:50:00Z",
+  "totalEntries": 9,
+  "sourceAttribution": "Mass Readings (English) — World English Bible (Public Domain), aligned with the Roman Lectionary",
+  "entries": {
+    "christmas-nativity": {
+      "id": "christmas-nativity",
+      "liturgicalKey": "christmas-nativity",
+      "mmdd": "12-25",
+      "title": "The Nativity of the Lord (Christmas)",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "Isaiah 62:11–12",
+          "rubricIntro": "A reading from the book of the prophet Isaiah.",
+          "paragraphs": [
+            "11 Behold, the Lord has proclaimed to the end of the earth: “Say to the daughter of Zion, ‘Behold, your salvation comes! Behold, his reward is with him, and his recompense before him.’” 12 They will call them “The holy people, the Lord’s redeemed.” You will be called “Sought out, a city not forsaken.”"
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 97:1, 6, 11–12",
+          "psalmResponse": "A light will shine on us this day: the Lord is born for us.",
+          "paragraphs": [
+            "1 The Lord reigns! Let the earth rejoice!\nLet the multitude of islands be glad!\n6 The heavens declare his righteousness.\nAll the peoples have seen his glory.",
+            "11 Light is sown for the righteous,\nand gladness for the upright in heart.\n12 Be glad in the Lord, you righteous people!\nGive thanks to his holy name."
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Second Reading",
+          "citation": "Titus 3:4–7",
+          "rubricIntro": "A reading from the letter of Saint Paul to Titus.",
+          "paragraphs": [
+            "4 Beloved: When the kindness of God our Savior and his love toward mankind appeared, 5 not by works of righteousness which we did ourselves, but according to his mercy, he saved us through the washing of regeneration and renewing by the Holy Spirit, 6 whom he poured out on us richly through Jesus Christ our Savior; 7 that being justified by his grace, we might be made heirs according to the hope of eternal life."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "citation": "Luke 2:14",
+          "acclamationVerse": "Alleluia, alleluia. Glory to God in the highest, and on earth peace to those on whom his favor rests. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. Glory to God in the highest, and on earth peace to those on whom his favor rests. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Luke 2:15–20",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Luke.",
+          "paragraphs": [
+            "15 When the angels went away from them into the sky, the shepherds said to one another, “Let’s go to Bethlehem, now, and see this thing that has happened, which the Lord has made known to us.” 16 They came with haste, and found both Mary and Joseph, and the baby was lying in the feeding trough. 17 When they saw it, they publicized widely the saying which was spoken to them about this child. 18 All who heard it wondered at the things which were spoken to them by the shepherds. 19 But Mary kept all these sayings, pondering them in her heart. 20 The shepherds returned, glorifying and praising God for all the things that they had heard and seen, just as it was told them."
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-2": {
+      "id": "christmas-octave-day-2",
+      "liturgicalKey": "christmas-octave-day-2",
+      "mmdd": "12-26",
+      "title": "Saint Stephen, First Martyr",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "Acts 6:8–10; 7:54–59",
+          "rubricIntro": "A reading from the Acts of the Apostles.",
+          "paragraphs": [
+            "6 8 Stephen, full of faith and power, performed great wonders and signs among the people. 10 They weren’t able to withstand the wisdom and the Spirit by which he spoke. 7 55 Being full of the Holy Spirit, he looked up steadfastly into heaven and saw the glory of God, and Jesus standing on the right hand of God, 56 and said, “Behold, I see the heavens opened, and the Son of Man standing at the right hand of God!” 59 They stoned Stephen as he called out, saying, “Lord Jesus, receive my spirit!”"
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 31:3cd–4, 6 and 8ab, 16bc and 17",
+          "psalmResponse": "Into your hands, O Lord, I commend my spirit.",
+          "paragraphs": [
+            "3 Be to me a rock of refuge,\na strong fortress to save me.\n4 For you are my rock and my fortress;\nfor your name’s sake lead me and guide me.",
+            "6 Into your hand I commend my spirit;\nyou have redeemed me, O Lord, faithful God.\n17 Make your face shine on your servant;\nsave me in your steadfast love."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "citation": "Psalm 118:26a, 27a",
+          "acclamationVerse": "Alleluia, alleluia. Blessed is he who comes in the name of the Lord; the Lord is God and has given us light. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. Blessed is he who comes in the name of the Lord; the Lord is God and has given us light. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Matthew 10:17–22",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Matthew.",
+          "paragraphs": [
+            "17 Jesus said to his disciples: “Beware of men: for they will deliver you up to councils, and in their synagogues they will scourge you. 19 But when they deliver you up, don’t be anxious how or what you will say, for it will be given you in that hour what you will say. 20 For it is not you who speak, but the Spirit of your Father who speaks in you. 22 You will be hated by all men for my name’s sake, but he who endures to the end will be saved.”"
+          ]
+        }
+      }
+    },
+    "holy-family": {
+      "id": "holy-family",
+      "liturgicalKey": "holy-family",
+      "sundayCycle": "B",
+      "title": "The Holy Family of Jesus, Mary, and Joseph",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "Genesis 15:1–6; 21:1–3",
+          "rubricIntro": "A reading from the book of Genesis.",
+          "paragraphs": [
+            "15 1 The word of the Lord came to Abram in a vision, saying, “Don’t be afraid, Abram. I am your shield, your exceedingly great reward.” 5 He brought him outside, and said, “Look now toward the sky, and count the stars, if you are able to count them.” He said to him, “So your offspring will be.” 6 He believed in the Lord, who credited it to him for righteousness. 21 1 The Lord visited Sarah as he had said, and the Lord did to Sarah as he had spoken. 2 Sarah conceived, and bore Abraham a son in his old age, at the set time of which God had spoken to him. 3 Abraham called his son who was born to him, whom Sarah bore to him, Isaac."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 105:1–2, 3–4, 5–6, 8–9",
+          "psalmResponse": "The Lord remembers his covenant for ever.",
+          "paragraphs": [
+            "1 Give thanks to the Lord! Call on his name!\nMake his doings known among the peoples.\n2 Sing to him, sing praises to him!\nTell of all his marvelous works.",
+            "8 He has remembered his covenant forever,\nthe word which he commanded to a thousand generations,\n9 the covenant which he made with Abraham,\nhis oath to Isaac."
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Second Reading",
+          "citation": "Hebrews 11:8, 11–12, 17–19",
+          "rubricIntro": "A reading from the letter to the Hebrews.",
+          "paragraphs": [
+            "8 By faith Abraham, when he was called, obeyed to go out to a place which he was to receive for an inheritance. He went out, not knowing where he went. 11 By faith even Sarah herself received power to conceive, and she bore a child when she was past age, since she counted him faithful who had promised. 12 Therefore as many as the stars of the sky in multitude, and as innumerable as the sand which is by the seashore, were fathered by one man, and him as good as dead."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "citation": "Hebrews 1:1–2",
+          "acclamationVerse": "Alleluia, alleluia. In the past God spoke to our ancestors through the prophets; in these last days, he has spoken to us through the Son. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. In the past God spoke to our ancestors through the prophets; in these last days, he has spoken to us through the Son. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Luke 2:22–40",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Luke.",
+          "paragraphs": [
+            "22 When the days of their purification according to the law of Moses were fulfilled, they brought him up to Jerusalem to present him to the Lord. 39 When they had accomplished all things that were according to the law of the Lord, they returned into Galilee, to their own city, Nazareth. 40 The child was growing, and was becoming strong in spirit, being filled with wisdom, and the grace of God was upon him."
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-4": {
+      "id": "christmas-octave-day-4",
+      "liturgicalKey": "christmas-octave-day-4",
+      "mmdd": "12-28",
+      "title": "The Holy Innocents, Martyrs",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "1 John 1:5–2:2",
+          "rubricIntro": "A reading from the first letter of Saint John.",
+          "paragraphs": [
+            "1 5 Beloved: This is the message which we have heard from him and announce to you, that God is light, and in him is no darkness at all. 7 If we walk in the light, as he is in the light, we have fellowship with one another, and the blood of Jesus Christ, his Son, cleanses us from all sin. 2 1 If anyone sins, we have a Counselor with the Father, Jesus Christ, the righteous. 2 And he is the atoning sacrifice for our sins, and not for ours only, but also for the whole world."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 124:2–3, 4–5, 7b–8",
+          "psalmResponse": "Our soul has been rescued like a bird from the fowler’s snare.",
+          "paragraphs": [
+            "2 If it had not been the Lord who was on our side,\nwhen men rose up against us,\n3 then they would have swallowed us up alive,\nwhen their wrath was kindled against us.",
+            "7 Our soul has escaped like a bird out of the fowler’s snare.\nThe snare is broken, and we have escaped.\n8 Our help is in the Lord’s name,\nwho made heaven and earth."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "acclamationVerse": "Alleluia, alleluia. We praise you, O God, we acclaim you as Lord; the white-robed army of martyrs praises you. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. We praise you, O God, we acclaim you as Lord; the white-robed army of martyrs praises you. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Matthew 2:13–18",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Matthew.",
+          "paragraphs": [
+            "13 When the magi had departed, behold, an angel of the Lord appeared to Joseph in a dream, saying, “Arise and take the young child and his mother, and flee into Egypt, and stay there until I tell you, for Herod will seek the young child to destroy him.” 14 He arose and took the young child and his mother by night, and departed into Egypt, 15 and was there until the death of Herod, that it might be fulfilled which was spoken by the Lord through the prophet, saying, “Out of Egypt I called my son.”"
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-5": {
+      "id": "christmas-octave-day-5",
+      "liturgicalKey": "christmas-octave-day-5",
+      "mmdd": "12-29",
+      "title": "Fifth Day within the Octave of the Nativity of the Lord",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "1 John 2:3–11",
+          "rubricIntro": "A reading from the first letter of Saint John.",
+          "paragraphs": [
+            "3 Beloved: This is how we know that we know him: if we keep his commandments. 5 Whoever keeps his word, God’s love has most certainly been perfected in him. 6 He who says he remains in him ought himself also to walk just like he walked. 8 The darkness is passing away and the true light already shines. 10 He who loves his brother remains in the light, and there is no occasion for stumbling in him."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 96:1–2a, 2b–3, 5b–6",
+          "psalmResponse": "Let the heavens be glad and the earth rejoice!",
+          "paragraphs": [
+            "1 Sing to the Lord a new song!\nSing to the Lord, all the earth.\n2 Sing to the Lord! Bless his name!",
+            "2b Proclaim his salvation from day to day!\n3 Declare his glory among the nations,\nhis marvelous works among all the peoples."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "citation": "Luke 2:32",
+          "acclamationVerse": "Alleluia, alleluia. A light of revelation to the Gentiles and glory for your people Israel. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. A light of revelation to the Gentiles and glory for your people Israel. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Luke 2:22–35",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Luke.",
+          "paragraphs": [
+            "25 Behold, there was a man in Jerusalem whose name was Simeon. This man was righteous and devout, looking for the consolation of Israel, and the Holy Spirit was on him. 28 He took the child into his arms and blessed God, and said, 29 “Now you are releasing your servant, Master, according to your word, in peace; 30 for my eyes have seen your salvation, 31 which you have prepared before the face of all peoples; 32 a light for revelation to the nations, and the glory of your people Israel.”"
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-6": {
+      "id": "christmas-octave-day-6",
+      "liturgicalKey": "christmas-octave-day-6",
+      "mmdd": "12-30",
+      "title": "Sixth Day within the Octave of the Nativity of the Lord",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "1 John 2:12–17",
+          "rubricIntro": "A reading from the first letter of Saint John.",
+          "paragraphs": [
+            "12 I am writing to you, little children, because your sins are forgiven you for his name’s sake. 13 I am writing to you, fathers, because you know him who is from the beginning. I am writing to you, young men, because you have overcome the evil one. I write to you, little children, because you know the Father. 14 I have written to you, fathers, because you know him who is from the beginning. I have written to you, young men, because you are strong, and the word of God remains in you, and you have overcome the evil one.",
+            "15 Don’t love the world or the things that are in the world. If anyone loves the world, the Father’s love isn’t in him. 16 For all that is in the world—the lust of the flesh, the lust of the eyes, and the pride of life—isn’t the Father’s, but is the world’s. 17 The world is passing away with its lusts, but he who does God’s will remains forever."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 96:7–8a, 8b–9, 10",
+          "psalmResponse": "Let the heavens be glad and the earth rejoice!",
+          "paragraphs": [
+            "7 Ascribe to the Lord, you families of nations,\nascribe to the Lord glory and strength.\n8a Ascribe to the Lord the glory due to his name.",
+            "8b Bring an offering, and come into his courts.\n9 Worship the Lord in holy array.\nTremble before him, all the earth.",
+            "10 Tell the nations, “The Lord reigns.”\nThe world is also established. It can’t be moved.\nHe will judge the peoples with equity."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "acclamationVerse": "Alleluia, alleluia. A holy day has dawned upon us. Come, you nations, and adore the Lord. Today a great light has come upon the earth. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. A holy day has dawned upon us. Come, you nations, and adore the Lord. Today a great light has come upon the earth. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Luke 2:36–40",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Luke.",
+          "paragraphs": [
+            "36 There was one Anna, a prophetess, the daughter of Phanuel, of the tribe of Asher (she was of a great age, having lived with a husband seven years from her virginity, 37 and she had been a widow for about eighty-four years), who didn’t depart from the temple, worshiping with fastings and petitions night and day. 38 Coming up at that very hour, she gave thanks to the Lord, and spoke of him to all those who were looking for redemption in Jerusalem.",
+            "39 When they had accomplished all things that were according to the law of the Lord, they returned into Galilee, to their own city, Nazareth. 40 The child was growing, and was becoming strong in spirit, being filled with wisdom, and the grace of God was upon him."
+          ]
+        }
+      }
+    },
+    "christmas-octave-day-7": {
+      "id": "christmas-octave-day-7",
+      "liturgicalKey": "christmas-octave-day-7",
+      "mmdd": "12-31",
+      "title": "Seventh Day within the Octave of the Nativity of the Lord",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "1 John 2:18–21",
+          "rubricIntro": "A reading from the first letter of Saint John.",
+          "paragraphs": [
+            "18 Little children, these are the end times, and as you heard that the Antichrist is coming, even now many antichrists have arisen. By this we know that it is the final hour. 20 You have an anointing from the Holy One, and you all have knowledge. 21 I have not written to you because you don’t know the truth, but because you know it, and because no lie is of the truth."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 96:1–2, 11–12, 13",
+          "psalmResponse": "Let the heavens be glad and the earth rejoice!",
+          "paragraphs": [
+            "1 Sing to the Lord a new song!\nSing to the Lord, all the earth.\n2 Sing to the Lord! Bless his name!",
+            "11 Let the heavens be glad, and let the earth rejoice.\nLet the sea roar, and its fullness!\n13 For he comes to judge the earth.\nHe will judge the world with righteousness, and the peoples with his truth."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "citation": "John 1:14a, 12a",
+          "acclamationVerse": "Alleluia, alleluia. The Word of God became flesh and dwelt among us. To those who accepted him he gave power to become children of God. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. The Word of God became flesh and dwelt among us. To those who accepted him he gave power to become children of God. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "John 1:1–18",
+          "rubricIntro": "✠ A reading from the holy Gospel according to John.",
+          "paragraphs": [
+            "1 In the beginning was the Word, and the Word was with God, and the Word was God. 2 The same was in the beginning with God. 3 All things were made through him. Without him, nothing was made that has been made. 4 In him was life, and the life was the light of men. 5 The light shines in the darkness, and the darkness hasn’t overcome it.",
+            "14 The Word became flesh and lived among us. We saw his glory, such glory as of the only born Son of the Father, full of grace and truth. 16 From his fullness we all received grace upon grace. 17 For the law was given through Moses. Grace and truth were realized through Jesus Christ. 18 No one has seen God at any time. The only born Son, who is in the bosom of the Father, has declared him."
+          ]
+        }
+      }
+    },
+    "solemnity-mary-mother-of-god": {
+      "id": "solemnity-mary-mother-of-god",
+      "liturgicalKey": "solemnity-mary-mother-of-god",
+      "mmdd": "01-01",
+      "title": "Solemnity of Mary, the Holy Mother of God",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "Numbers 6:22–27",
+          "rubricIntro": "A reading from the book of Numbers.",
+          "paragraphs": [
+            "22 The Lord spoke to Moses, saying, 23 “Speak to Aaron and to his sons, saying, ‘This is how you shall bless the children of Israel.’ You shall tell them,",
+            "24 ‘The Lord bless you, and keep you. 25 The Lord make his face to shine on you, and be gracious to you. 26 The Lord lift up his face toward you, and give you peace.’",
+            "27 “So they shall put my name on the children of Israel; and I will bless them.”"
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 67:2–3, 5, 6, 8",
+          "psalmResponse": "May God bless us in his mercy.",
+          "paragraphs": [
+            "2 May God be merciful to us, bless us,\nand cause his face to shine on us.\n3 That your way may be known on earth,\nand your salvation among all nations.",
+            "5 Oh let the nations be glad and sing for joy,\nfor you will judge the peoples with equity,\nand govern the nations on earth.",
+            "6 Let the peoples praise you, God.\nLet all the peoples praise you.\n8 God will bless us.\nAll the ends of the earth shall fear him."
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Second Reading",
+          "citation": "Galatians 4:4–7",
+          "rubricIntro": "A reading from the letter of Saint Paul to the Galatians.",
+          "paragraphs": [
+            "4 Brothers and sisters: When the fullness of the time came, God sent out his Son, born to a woman, born under the law, 5 that he might redeem those who were under the law, that we might receive the adoption of children. 6 And because you are children, God sent out the Spirit of his Son into your hearts, crying, “Abba, Father!” 7 So you are no longer a bondservant, but a son; and if a son, then an heir of God through Christ."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "citation": "Hebrews 1:1–2",
+          "acclamationVerse": "Alleluia, alleluia. In the past God spoke to our ancestors through the prophets; in these last days, he has spoken to us through the Son. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. In the past God spoke to our ancestors through the prophets; in these last days, he has spoken to us through the Son. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Luke 2:16–21",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Luke.",
+          "paragraphs": [
+            "16 The shepherds came with haste, and found both Mary and Joseph, and the baby was lying in the feeding trough. 17 When they saw it, they publicized widely the saying which was spoken to them about this child. 18 All who heard it wondered at the things which were spoken to them by the shepherds. 19 But Mary kept all these sayings, pondering them in her heart. 20 The shepherds returned, glorifying and praising God for all the things that they had heard and seen, just as it was told them.",
+            "21 When eight days were fulfilled for the circumcision of the child, his name was called Jesus, which was given by the angel before he was conceived in the womb."
+          ]
+        }
+      }
+    },
+    "epiphany-of-the-lord": {
+      "id": "epiphany-of-the-lord",
+      "liturgicalKey": "epiphany-of-the-lord",
+      "title": "The Epiphany of the Lord",
+      "parts": {
+        "FIRST_READING": {
+          "label": "First Reading",
+          "citation": "Isaiah 60:1–6",
+          "rubricIntro": "A reading from the book of the prophet Isaiah.",
+          "paragraphs": [
+            "1 Arise, shine; for your light has come, and the Lord’s glory has risen on you! 2 For, behold, darkness will cover the earth, and thick darkness the peoples; but the Lord will arise on you, and his glory will be seen on you. 3 Nations will come to your light, and kings to the brightness of your rising. 6 A multitude of camels will cover you, the dromedaries of Midian and Ephah. All from Sheba will come. They will bring gold and frankincense, and will proclaim the praises of the Lord."
+          ]
+        },
+        "RESPONSORIAL_PSALM": {
+          "label": "Responsorial Psalm",
+          "citation": "Psalm 72:1–2, 7–8, 10–11, 12–13",
+          "psalmResponse": "Lord, every nation on earth will adore you.",
+          "paragraphs": [
+            "1 God, give the king your justice;\nyour righteousness to the royal son.\n2 He will judge your people with righteousness,\nand your poor with justice.",
+            "10 The kings of Tarshish and of the islands will bring tribute.\nThe kings of Sheba and Seba shall offer gifts.\n11 Yes, all kings shall fall down before him.\nAll nations shall serve him."
+          ]
+        },
+        "SECOND_READING": {
+          "label": "Second Reading",
+          "citation": "Ephesians 3:2–3a, 5–6",
+          "rubricIntro": "A reading from the letter of Saint Paul to the Ephesians.",
+          "paragraphs": [
+            "2 Brothers and sisters: You have heard of the administration of that grace of God which was given me toward you, 3a how by revelation the mystery was made known to me. 5 In other generations this mystery was not made known to the children of men, as it has now been revealed to his holy apostles and prophets in the Spirit, 6 that the Gentiles are fellow heirs and fellow members of the body, and fellow partakers of his promise in Christ Jesus through the Good News."
+          ]
+        },
+        "GOSPEL_ACCLAMATION": {
+          "label": "Gospel Acclamation",
+          "citation": "Matthew 2:2",
+          "acclamationVerse": "Alleluia, alleluia. We saw his star at its rising and have come to do him homage. Alleluia.",
+          "paragraphs": [
+            "Alleluia, alleluia. We saw his star at its rising and have come to do him homage. Alleluia."
+          ]
+        },
+        "GOSPEL": {
+          "label": "Gospel",
+          "citation": "Matthew 2:1–12",
+          "rubricIntro": "✠ A reading from the holy Gospel according to Matthew.",
+          "paragraphs": [
+            "1 Now when Jesus was born in Bethlehem of Judea in the days of King Herod, behold, wise men from the east came to Jerusalem, saying, 2 “Where is he who is born King of the Jews? For we saw his star in the east, and have come to worship him.” 10 When they saw the star, they rejoiced with exceedingly great joy. 11 They came into the house and saw the young child with Mary, his mother, and they fell down and worshiped him. Opening their treasures, they offered to him gifts: gold, frankincense, and myrrh. 12 Being warned in a dream not to return to Herod, they went back to their own country another way."
+          ]
+        }
+      }
+    }
+  }
+}

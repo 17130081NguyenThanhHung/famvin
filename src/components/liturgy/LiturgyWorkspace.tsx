@@ -80,7 +80,11 @@ import { PassageBookmarkButton } from './PassageBookmarkButton';
 import { LiturgyBookmarksPanel } from './LiturgyBookmarksPanel';
 import { SaintShortBioCard } from './SaintShortBioCard';
 import { formatMassReadingSectionLabel } from '../../services/mass-reading-labels';
-import { getLocalizedReadingLabel } from '../../services/scripture-verse-formatter';
+import {
+  formatPoeticLineVerses,
+  getLocalizedReadingLabel,
+  PoeticVerseLine,
+} from '../../services/scripture-verse-formatter';
 import {
   isSaintCelebrationForBioCard,
   resolveRomanSaintBiography,
@@ -3655,23 +3659,36 @@ export function LiturgyWorkspace({
                       </p>
                     )}
 
-                    {psalmResponse && (
-                      <div
-                        className="px-4 py-3 rounded-lg border font-reader font-medium"
-                        style={{
-                          backgroundColor: 'var(--v-bg-secondary)',
-                          borderColor: 'var(--v-border)',
-                        }}
-                      >
-                        <span
-                          className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
-                          style={{ color: 'var(--v-rubric)' }}
+                    {psalmResponse && (() => {
+                      const psalmResponseTokens = formatPoeticLineVerses(psalmResponse);
+                      const hasPsalmResponseVerse = psalmResponseTokens.some(
+                        (tok) => tok.type === 'verse'
+                      );
+                      return (
+                        <div
+                          className="px-4 py-3 rounded-lg border font-reader font-medium text-left"
+                          style={{
+                            backgroundColor: 'var(--v-bg-secondary)',
+                            borderColor: 'var(--v-border)',
+                          }}
                         >
-                          {uiLabel(lang, 'psalmResponseLabel')}
-                        </span>
-                        {psalmResponse}
-                      </div>
-                    )}
+                          <span
+                            className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            {uiLabel(lang, 'psalmResponseLabel')}
+                          </span>
+                          {hasPsalmResponseVerse ? (
+                            <PoeticVerseLine
+                              text={psalmResponse}
+                              tokens={psalmResponseTokens}
+                            />
+                          ) : (
+                            psalmResponse
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {effectiveAcclamation && (
                       <div
@@ -3695,6 +3712,11 @@ export function LiturgyWorkspace({
                       sectionCitation={citation || undefined}
                       isReadingSection={isMassScriptureReading}
                       enablePsalmodyClosure={false}
+                      enableVerseSuperscript={
+                        reading.partType === 'RESPONSORIAL_PSALM' ||
+                        reading.partType === 'ENTRANCE_ANTIPHON' ||
+                        reading.partType === 'COMMUNION_ANTIPHON'
+                      }
                       secondaryUnavailableNotice={massSecondaryUnavailableNotice}
                     />
                   </section>

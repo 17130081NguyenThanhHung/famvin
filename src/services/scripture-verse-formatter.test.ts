@@ -6,13 +6,16 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
   extractLeadingReadingSummary,
+  formatPoeticLineVerses,
   formatScriptureVerses,
   getLocalizedReadingLabel,
   isClosingReadingAcclamation,
+  PoeticVerseLine,
   ScriptureReadingParagraphs,
   ScriptureVerseText,
   VERSE_SUP_CLASS_NAME,
 } from './scripture-verse-formatter';
+import { StructuredLiturgyRenderer } from '../components/liturgy/StructuredLiturgyRenderer';
 import { buildOorReadingsSections, type OorDayReadingsEntry } from '../lib/kpv-book-loader';
 import { UI_LABELS } from '../lib/i18n';
 
@@ -216,12 +219,12 @@ describe('scripture-verse-formatter', () => {
     );
 
     assert.ok(
-      html.includes(`<sup class="${VERSE_SUP_CLASS_NAME}">1,15</sup>`),
-      'Expected exact superscript markup for 1,15'
+      html.includes(`<span class="whitespace-nowrap"><sup data-scripture-verse="true" class="${VERSE_SUP_CLASS_NAME}">1,15</sup>Thánh</span>`),
+      'Expected exact superscript + whitespace-nowrap word pairing markup for 1,15'
     );
     assert.ok(
-      html.includes(`<sup class="${VERSE_SUP_CLASS_NAME}">16</sup>`),
-      'Expected exact superscript markup for 16'
+      html.includes(`<span class="whitespace-nowrap"><sup data-scripture-verse="true" class="${VERSE_SUP_CLASS_NAME}">16</sup>vì</span>`),
+      'Expected exact superscript + whitespace-nowrap word pairing markup for 16'
     );
     assert.ok(
       html.includes('data-liturgy-block="reading-acclamation"'),
@@ -233,7 +236,10 @@ describe('scripture-verse-formatter', () => {
         text: '2:1 For I want you to know.',
       })
     );
-    assert.ok(inlineHtml.includes(`<sup class="${VERSE_SUP_CLASS_NAME}">2:1</sup>`));
+    assert.ok(
+      inlineHtml.includes(`<span class="whitespace-nowrap"><sup data-scripture-verse="true" class="${VERSE_SUP_CLASS_NAME}">2:1</sup>For</span>`),
+      'Expected ScriptureVerseText to pair 2:1 with following word inside whitespace-nowrap'
+    );
   });
 
   it('maintains 100% UI_LABELS key parity and localized reading labels across all 5 languages (vi | en | fr | es | it)', () => {
@@ -270,5 +276,138 @@ describe('scripture-verse-formatter', () => {
     assert.equal(getLocalizedReadingLabel('Lời Chúa', 'fr'), 'PAROLE DE DIEU');
     assert.equal(getLocalizedReadingLabel('Lời Chúa', 'es'), 'LECTURA BREVE');
     assert.equal(getLocalizedReadingLabel('Lời Chúa', 'it'), 'LETTURA BREVE');
+  });
+
+  it('formatPoeticLineVerses converts 1- and 2-letter subdivisions cleanly without breaking dates, units, ordinals, or sticking to letters', () => {
+    const cases: { line: string; expectedVerses: string[] }[] = [
+      { line: '1 Hát lên mừng Chúa một bài ca mới,', expectedVerses: ['1'] },
+      { line: '2 Chúc tụng danh Người đi, * 3 Loan truyền ơn cứu độ.', expectedVerses: ['2', '3'] },
+      { line: '8a hãy dâng lên Chúa vinh quang xứng danh Người,', expectedVerses: ['8a'] },
+      { line: '8b Hãy bưng lễ vật mà vào khuôn viên đền thánh.', expectedVerses: ['8b'] },
+      { line: '12a Trời hãy vui lên, 12b Hỡi cây cối trong rừng hãy reo mừng.', expectedVerses: ['12a', '12b'] },
+      { line: '3bc Xin Ngài thương đoái nhìn dân riêng của Ngài,', expectedVerses: ['3bc'] },
+      { line: '4ab For the Lord is great and highly to be praised.', expectedVerses: ['4ab'] },
+      { line: '3cd Laudate Dominum omnes gentes.', expectedVerses: ['3cd'] },
+      { line: '16bc Vì Chúa ngự đến xét xử địa cầu.', expectedVerses: ['16bc'] },
+      { line: '7 Ascribe to the LORD, you families of nations, 8a ascribe to the LORD glory and strength.', expectedVerses: ['7', '8a'] },
+      { line: '10 Tell among the nations: the LORD is king. 13 For he comes to rule the earth.', expectedVerses: ['10', '13'] },
+      { line: '8aHãy dâng lên Chúa, 12bHỡi cây cối trong rừng.', expectedVerses: ['8a', '12b'] },
+      { line: '3bcXin Ngài thương xót, 16bcVì Chúa rất nhân từ.', expectedVerses: ['3bc', '16bc'] },
+    ];
+
+    for (const { line, expectedVerses } of cases) {
+      const tokens = formatPoeticLineVerses(line);
+      const verses = tokens.filter((t) => t.type === 'verse').map((t) => t.value);
+      assert.deepEqual(verses, expectedVerses, `Expected verses ${JSON.stringify(expectedVerses)} for "${line}"`);
+    }
+
+    // Anti-false-positive guards: dates, units, ordinals, ranges, decimals, >176
+    const guardedLines = [
+      'Trong năm 2026, ngày 15 tháng 8, cộng đoàn tạ ơn.',
+      'Chúa gọi 12 tông đồ và ăn chay 40 ngày 40 đêm với 50% lòng tin.',
+      'On the 1st Sunday, 2nd Reading, 3rd Hour, and 4th Week of Advent.',
+      'He walked 10-12 miles and measured 3.5 cubits after 200 years.',
+    ];
+    for (const guarded of guardedLines) {
+      const verses = formatPoeticLineVerses(guarded).filter((t) => t.type === 'verse');
+      assert.equal(verses.length, 0, `Expected 0 false-positive verses for "${guarded}", got ${JSON.stringify(verses)}`);
+    }
+
+    // PoeticVerseLine pairs <sup> + immediately following word in whitespace-nowrap with mr-[0.22em]
+    const poeticHtml = renderToStaticMarkup(
+      React.createElement(PoeticVerseLine, {
+        text: '8a hãy dâng lên Chúa, 16bc Vì Chúa nhân từ.',
+      })
+    );
+    assert.ok(VERSE_SUP_CLASS_NAME.includes('mr-[0.22em]'));
+    assert.ok(VERSE_SUP_CLASS_NAME.includes('text-[var(--v-rubric-soft)]'));
+    assert.ok(
+      poeticHtml.includes(`<span class="whitespace-nowrap"><sup data-scripture-verse="true" class="${VERSE_SUP_CLASS_NAME}">8a</sup>hãy</span>`),
+      'Expected 8a paired with "hãy" inside whitespace-nowrap'
+    );
+    assert.ok(
+      poeticHtml.includes(`<span class="whitespace-nowrap"><sup data-scripture-verse="true" class="${VERSE_SUP_CLASS_NAME}">16bc</sup>Vì</span>`),
+      'Expected 16bc paired with "Vì" inside whitespace-nowrap'
+    );
+  });
+
+  it('StructuredLiturgyRenderer renders RESPONSORIAL_PSALM with <sup> + var(--v-rubric-soft) + text-left + separate <p> per line, and prose readings with universal text-justify and 0 hardcoded red colors', () => {
+    // 1. RESPONSORIAL_PSALM stored as multi-line stanza in block.text + Mass Antiphon
+    const psalmHtml = renderToStaticMarkup(
+      React.createElement(StructuredLiturgyRenderer, {
+        primaryBlocks: [
+          {
+            type: 'verse',
+            text: '1 Hát lên mừng Chúa một bài ca mới, *\n2 chúc tụng danh Người đi.\n8a hãy dâng lên Chúa vinh quang, †\n12b Hỡi cây cối trong rừng hãy reo mừng.\n16bc Vì Chúa ngự đến xét xử địa cầu.',
+          },
+          {
+            type: 'antiphon',
+            label: 'ĐC:',
+            text: '7 Ascribe to the LORD glory and strength.',
+          },
+        ],
+        sectionTitle: 'Đáp Ca',
+        isReadingSection: false,
+        enablePsalmodyClosure: false,
+        enableVerseSuperscript: true,
+        overrideLang: 'vi',
+        overrideShowRubrics: true,
+        overrideReadingLayout: 'CHOIR',
+      })
+    );
+
+    // Separate <p> per poetic line inside the stanza, all text-left (never text-justify)
+    const stanzaPMatches = psalmHtml.match(/<p class="m-0 leading-\[var\(--v-reader-lh\)\] text-left">/g) ?? [];
+    assert.equal(stanzaPMatches.length, 5, 'Expected 5 separate text-left <p> lines for multi-line Responsorial Psalm block.text');
+    assert.equal(psalmHtml.includes('text-justify'), false, 'Responsorial Psalm & Antiphon must never use text-justify');
+
+    // Synchronized <sup data-scripture-verse="true"> with var(--v-rubric-soft) on verses AND antiphon
+    for (const v of ['1', '2', '8a', '12b', '16bc', '7']) {
+      assert.ok(
+        psalmHtml.includes(`<sup data-scripture-verse="true" class="${VERSE_SUP_CLASS_NAME}">${v}</sup>`),
+        `Expected synchronized <sup> for verse "${v}" in Responsorial Psalm / Antiphon`
+      );
+    }
+    assert.ok(psalmHtml.includes('var(--v-rubric-soft)'), 'Verse superscripts must use var(--v-rubric-soft)');
+    assert.ok(psalmHtml.includes('data-liturgy-pause-marker="true"'), 'Liturgical pause markers (* / †) must remain intact');
+
+    // 2. Prose readings (FIRST_READING, SECOND_READING, GOSPEL, Short Reading) across all 5 languages use universal text-justify (no md:text-justify)
+    const readingCases = [
+      { title: 'Bài đọc I', lang: 'vi', text: '1,15 Thánh Tử là hình ảnh Thiên Chúa vô hình.' },
+      { title: 'Second Reading', lang: 'en', text: '1:15 He is the image of the invisible God.' },
+      { title: 'Évangile', lang: 'fr', text: '1 Au commencement était le Verbe.' },
+      { title: 'Lectura breve', lang: 'es', text: '1 Hermanos, manténganse firmes en la fe.' },
+      { title: 'Lettura breve', lang: 'it', text: '1 Fratelli, siate saldi nella fede.' },
+    ];
+
+    const forbiddenColorRe = /#8b1e1e|#8b1e24|#d32f2f|#a31c24|\b(?:text|border|bg)-red-\d{2,3}\b/i;
+    assert.equal(forbiddenColorRe.test(psalmHtml), false, 'Responsorial Psalm HTML must have 0 hardcoded red colors');
+
+    for (const rc of readingCases) {
+      const readingHtml = renderToStaticMarkup(
+        React.createElement(StructuredLiturgyRenderer, {
+          primaryBlocks: [{ type: 'paragraph', text: rc.text }],
+          sectionTitle: rc.title,
+          isReadingSection: true,
+          overrideLang: rc.lang,
+          overrideShowRubrics: true,
+          overrideReadingLayout: 'CHOIR',
+        })
+      );
+      assert.ok(
+        /(?<!md:)text-justify\b/.test(readingHtml),
+        `Expected bare text-justify on prose reading "${rc.title}" (${rc.lang})`
+      );
+      assert.equal(
+        readingHtml.includes('md:text-justify'),
+        false,
+        `Prose reading "${rc.title}" (${rc.lang}) must NOT restrict text-justify with md: prefix`
+      );
+      assert.equal(
+        forbiddenColorRe.test(readingHtml),
+        false,
+        `Prose reading "${rc.title}" (${rc.lang}) must have 0 hardcoded red colors`
+      );
+    }
   });
 });

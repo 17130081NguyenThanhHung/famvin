@@ -7,7 +7,7 @@ export interface ScriptureVerseToken {
 }
 
 export const VERSE_SUP_CLASS_NAME =
-  'text-[0.65em] font-semibold text-[var(--v-rubric-soft)] mr-0.5 select-none align-super';
+  'text-[0.65em] font-semibold text-[var(--v-rubric-soft)] mr-[0.22em] select-none align-super';
 
 const MAX_SCRIPTURE_CHAPTER = 150;
 const MAX_SCRIPTURE_VERSE = 176;
@@ -30,6 +30,8 @@ const FOLLOWED_BY_GUARD_RE =
 const ORDINAL_SUFFIX_RE = /^(?:st|nd|rd|th|er|re|ère|e|o|a)(?=$|[^\p{L}\p{N}])/iu;
 
 const PUNCTUATION_BEFORE_VERSE_RE = /[.!?;:,”"’'»)\]]\s+$/u;
+
+const POETIC_PUNCTUATION_BEFORE_VERSE_RE = /[.!?;:,”"’'»)\]*†–—]\s+$/u;
 
 const CLOSING_ACCLAMATION_RE =
   /^(?:Đó\s+là\s+[Ll]ời\s+Chúa\.?|Lời\s+Chúa\.?|The\s+(?:[Ww]ord|[Gg]ospel)\s+of\s+the\s+Lord\.?|Word\s+of\s+the\s+Lord\.?|Parole\s+du\s+Seigneur\.?|Acclamons\s+la\s+Parole\s+de\s+Dieu\.?|Palabra\s+de\s+Dios\.?|Palabra\s+del\s+Señor\.?|Parola\s+di\s+Dio\.?|Parola\s+del\s+Signore\.?)$/i;
@@ -78,10 +80,11 @@ function scanParagraphCandidates(para: string): RawCandidate[] {
 
   // Special case at start of paragraph: chapter + space + verse glued to uppercase word
   // e.g. "63 7Tôi xin nhắc lại..." or "64 1Như lửa đốt..." (present in kpv-book Is 63-64)
-  const leadingChVGlued = para.match(/^(\s*)(\d{1,3})\s+(\d{1,3})(?=\p{Lu})/u);
+  const leadingChVGlued = para.match(/^(\s*)(\d{1,3})\s+(\d{1,3})([a-d]{1,2})?(?=\p{Lu})/u);
   if (leadingChVGlued) {
     const ch = Number(leadingChVGlued[2]);
     const v = Number(leadingChVGlued[3]);
+    const suffix = leadingChVGlued[4] ?? '';
     const start = leadingChVGlued[1].length;
     const end = leadingChVGlued[0].length;
     if (
@@ -95,10 +98,10 @@ function scanParagraphCandidates(para: string): RawCandidate[] {
         start,
         end,
         consumeEnd: end,
-        value: `${ch},${v}`,
+        value: `${ch},${v}${suffix}`,
         chapter: ch,
         verse: v,
-        hasSuffix: false,
+        hasSuffix: Boolean(suffix),
         isGlued: true,
         atParagraphStart: true,
       });
@@ -108,11 +111,11 @@ function scanParagraphCandidates(para: string): RawCandidate[] {
 
   // General candidate matcher:
   // - Must begin at paragraph start or right after whitespace/opening quote/bracket
-  // - Matches `ch,v` / `ch:v` (with optional single-letter part suffix [a-d] followed by whitespace)
-  //   OR standalone `v` (with optional single-letter part suffix [a-d] followed by whitespace)
-  // - Must be followed by whitespace + letter/opening quote/bracket, OR directly by a letter (glued)
+  // - Matches `ch,v` / `ch:v` (with optional 1-2 letter part suffix [a-d]{1,2})
+  //   OR standalone `v` (with optional 1-2 letter part suffix [a-d]{1,2})
+  // - Must be followed by whitespace + letter/opening quote/bracket, OR directly by a letter/opening quote/bracket (glued)
   const re =
-    /(?:^|(?<=[\s"“‘'«(\[]))(\d{1,3})(?:([,:])(\d{1,3}))?(?:([a-d])(?=\s))?(?=(?:\s+[\p{L}"“‘'«(\[])|(?:\p{L}))/gu;
+    /(?:^|(?<=[\s"“‘'«(\[]))(\d{1,3})(?:([,:])(\d{1,3}))?(?:([a-d]{1,2})(?=\s|\p{Lu}|["“‘'«(\[]))?(?=(?:\s+[\p{L}"“‘'«(\[])|(?:\p{L})|(?:["“‘'«(\[]\p{L}))/gu;
   re.lastIndex = scanOffset;
 
   let m: RegExpExecArray | null;
@@ -132,8 +135,8 @@ function scanParagraphCandidates(para: string): RawCandidate[] {
     const nextChar = para[end] ?? '';
     const isGlued = !/\s/.test(nextChar);
     if (isGlued) {
-      // Glued without space: must be followed by a letter (not punctuation/digit), and not an ordinal like 1st/2nd/3rd/4th
-      if (!/\p{L}/u.test(nextChar)) continue;
+      // Glued without space: must be followed by a letter or opening quote/bracket, and not an ordinal like 1st/2nd/3rd/4th
+      if (!/[\p{L}"“‘'«(\[]/u.test(nextChar)) continue;
       if (ORDINAL_SUFFIX_RE.test(para.slice(end))) continue;
     }
 
@@ -350,6 +353,88 @@ export function formatScriptureVerses(paragraphs: string[]): ScriptureVerseToken
 }
 
 /**
+ * Pure single-line poetic verse tokenizer for Responsorial Psalms (`Đáp ca`),
+ * Mass Antiphons (`Điệp ca`), and Psalm Responses.
+ * Detects leading and inline verse numbers (including 1- and 2-letter subdivisions such as
+ * `1`, `2`, `8a`, `8b`, `12a`, `12b`, `3bc`, `4ab`, `3cd`, `16bc`) without requiring
+ * multi-line sequence context, while strictly honoring PRECEDED_BY_GUARD_RE,
+ * FOLLOWED_BY_GUARD_RE, ORDINAL_SUFFIX_RE, MAX_SCRIPTURE_VERSE, and range/decimal guards.
+ */
+export function formatPoeticLineVerses(line: string): ScriptureVerseToken[] {
+  if (!line) return [];
+  if (isClosingReadingAcclamation(line)) {
+    return [{ type: 'text', value: line }];
+  }
+
+  const candidates = scanParagraphCandidates(line);
+  if (candidates.length === 0) {
+    return [{ type: 'text', value: line }];
+  }
+
+  const accepted: RawCandidate[] = [];
+  let lastVerse: number | null = null;
+
+  for (const c of candidates) {
+    const before = line.slice(0, c.start);
+    const afterChar = line[c.end] ?? '';
+    const isUpperOrQuoteAfter = /[\p{Lu}"“‘'«(\[]/u.test(afterChar);
+
+    let accept = false;
+
+    if (c.atParagraphStart) {
+      if (!c.isGlued || c.chapter !== null || isUpperOrQuoteAfter) {
+        accept = true;
+      }
+    } else if (c.chapter !== null) {
+      if (!c.isGlued || isUpperOrQuoteAfter) {
+        accept = true;
+      }
+    } else if (c.hasSuffix) {
+      if (!c.isGlued || isUpperOrQuoteAfter) {
+        accept = true;
+      }
+    } else if (POETIC_PUNCTUATION_BEFORE_VERSE_RE.test(before)) {
+      if (!c.isGlued || isUpperOrQuoteAfter) {
+        accept = true;
+      }
+    } else if (
+      !c.isGlued &&
+      lastVerse !== null &&
+      c.verse === lastVerse + 1 &&
+      isUpperOrQuoteAfter
+    ) {
+      accept = true;
+    }
+
+    if (accept) {
+      accepted.push(c);
+      lastVerse = c.verse;
+    }
+  }
+
+  if (accepted.length === 0) {
+    return [{ type: 'text', value: line }];
+  }
+
+  const tokens: ScriptureVerseToken[] = [];
+  let cursor = 0;
+
+  for (const c of accepted) {
+    if (c.start > cursor) {
+      tokens.push({ type: 'text', value: line.slice(cursor, c.start) });
+    }
+    tokens.push({ type: 'verse', value: c.value });
+    cursor = c.consumeEnd;
+  }
+
+  if (cursor < line.length) {
+    tokens.push({ type: 'text', value: line.slice(cursor) });
+  }
+
+  return tokens;
+}
+
+/**
  * Separates a leading non-numbered thematic summary paragraph (`paragraphs[0]`) from
  * verse-numbered Scripture paragraphs (`paragraphs[1+]`), such as in `oor-readings-vi.json`
  * (`2026-12-29` `Cl 1,1-14`, `2026-12-30` `Cl 1,15 - 2,3`, etc.), so the summary can be
@@ -447,9 +532,66 @@ export interface ScriptureVerseTextProps {
   enableVerseNumbers?: boolean;
 }
 
+function renderVerseTokensWithWordPairing(
+  tokens: ScriptureVerseToken[],
+  renderText?: (chunk: string) => React.ReactNode
+): React.ReactElement {
+  const emitText = (chunk: string): React.ReactNode =>
+    renderText ? renderText(chunk) : chunk;
+
+  const children: React.ReactNode[] = [];
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const tok = tokens[i];
+    if (tok.type === 'verse') {
+      const supEl = React.createElement(
+        'sup',
+        {
+          'data-scripture-verse': 'true',
+          className: VERSE_SUP_CLASS_NAME,
+        },
+        tok.value
+      );
+      const nextTok = tokens[i + 1];
+      if (nextTok && nextTok.type === 'text') {
+        const wordMatch = nextTok.value.match(/^\s*(\S+)([\s\S]*)$/);
+        if (wordMatch) {
+          const [, firstWord, rest] = wordMatch;
+          children.push(
+            React.createElement(
+              'span',
+              {
+                key: `v-${i}`,
+                className: 'whitespace-nowrap',
+              },
+              supEl,
+              emitText(firstWord)
+            )
+          );
+          if (rest) {
+            children.push(
+              React.createElement(React.Fragment, { key: `r-${i}` }, emitText(rest))
+            );
+          }
+          i += 1;
+          continue;
+        }
+      }
+      children.push(React.cloneElement(supEl, { key: `v-${i}` }));
+    } else {
+      children.push(
+        React.createElement(React.Fragment, { key: `t-${i}` }, emitText(tok.value))
+      );
+    }
+  }
+
+  return React.createElement(React.Fragment, null, ...children);
+}
+
 /**
  * Safe React renderer for tokenized Scripture text (ZERO `dangerouslySetInnerHTML`).
- * Renders each `verse` token as a subtle crimson superscript `<sup>`.
+ * Renders each `verse` token as a subtle rubric superscript `<sup>` paired cleanly with the
+ * immediately following non-whitespace word via `whitespace-nowrap`.
  */
 export function ScriptureVerseText({
   tokens,
@@ -464,22 +606,26 @@ export function ScriptureVerseText({
         : [{ type: 'text', value: text }]
       : []);
 
-  return React.createElement(
-    React.Fragment,
-    null,
-    ...resolvedTokens.map((tok, idx) =>
-      tok.type === 'verse'
-        ? React.createElement(
-            'sup',
-            {
-              key: idx,
-              className: VERSE_SUP_CLASS_NAME,
-            },
-            tok.value
-          )
-        : React.createElement(React.Fragment, { key: idx }, tok.value)
-    )
-  );
+  return renderVerseTokensWithWordPairing(resolvedTokens);
+}
+
+export interface PoeticVerseLineProps {
+  text: string;
+  tokens?: ScriptureVerseToken[];
+  renderText?: (chunk: string) => React.ReactNode;
+}
+
+/**
+ * Safe React renderer for poetic liturgical lines (Responsorial Psalm stanzas, Mass Antiphons,
+ * Psalm Responses) with synchronized `<sup>` verse numbers paired cleanly with the following word.
+ */
+export function PoeticVerseLine({
+  text,
+  tokens,
+  renderText,
+}: PoeticVerseLineProps): React.ReactElement {
+  const resolvedTokens = tokens ?? formatPoeticLineVerses(text);
+  return renderVerseTokensWithWordPairing(resolvedTokens, renderText);
 }
 
 export interface ScriptureReadingParagraphsProps {

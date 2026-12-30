@@ -323,7 +323,7 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
     assert.equal(enBorderLefts.length, 1);
   });
 
-  it('uses responsive text-left md:text-justify on reading prose paragraphs and strict text-left on poetry blocks with zero hardcoded red colors', () => {
+  it('uses universal text-justify on reading prose paragraphs across all viewports and strict text-left on poetry/psalm blocks with zero hardcoded red colors', () => {
     // 1. ScriptureReadingParagraphs inside StructuredLiturgyRenderer (isReadingSection)
     const readingHtml = renderToStaticMarkup(
       React.createElement(StructuredLiturgyRenderer, {
@@ -346,8 +346,8 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
         overrideReadingLayout: 'CHOIR',
       })
     );
-    assert.ok(readingHtml.includes('text-left md:text-justify'), 'ScriptureReadingParagraphs must use text-left md:text-justify');
-    assert.equal(/(?<!md:)text-justify\b/.test(readingHtml), false, 'Reading prose must NOT use bare text-justify without md: prefix');
+    assert.ok(/(?<!md:)text-justify\b/.test(readingHtml), 'ScriptureReadingParagraphs must use bare text-justify across all viewports');
+    assert.equal(readingHtml.includes('md:text-justify'), false, 'Reading prose must NOT restrict text-justify with md: prefix');
 
     // 2. Plain reading body paragraph rendered directly via SingleBlockView (isReadingSection)
     const singleReadingParaHtml = renderToStaticMarkup(
@@ -362,10 +362,10 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
         isReadingSection: true,
       })
     );
-    assert.ok(singleReadingParaHtml.includes('text-left md:text-justify'), 'SingleBlockView reading paragraph must use text-left md:text-justify');
-    assert.equal(/(?<!md:)text-justify\b/.test(singleReadingParaHtml), false, 'SingleBlockView reading paragraph must NOT use bare text-justify');
+    assert.ok(/(?<!md:)text-justify\b/.test(singleReadingParaHtml), 'SingleBlockView reading paragraph must use bare text-justify across all viewports');
+    assert.equal(singleReadingParaHtml.includes('md:text-justify'), false, 'SingleBlockView reading paragraph must NOT use md:text-justify');
 
-    // 3. Poetic blocks (Hymn poetic-group, Psalm stanzas, Te Deum) remain strictly text-left (never text-justify) and 0 hardcoded red colors
+    // 3. Poetic blocks (Hymn poetic-group, Psalm stanzas, Antiphons, Te Deum) remain strictly text-left (never text-justify) and 0 hardcoded red colors
     const hymnHtml = renderToStaticMarkup(
       React.createElement(StructuredLiturgyRenderer, {
         primaryBlocks: [

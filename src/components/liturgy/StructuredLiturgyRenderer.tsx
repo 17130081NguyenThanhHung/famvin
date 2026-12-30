@@ -22,6 +22,7 @@ import {
   extractLeadingReadingSummary,
   formatScriptureVerses,
   isClosingReadingAcclamation,
+  PoeticVerseLine,
   ScriptureReadingParagraphs,
   ScriptureVerseText,
   type ScriptureVerseToken,
@@ -46,6 +47,7 @@ interface StructuredLiturgyRendererProps {
   secondarySectionPsalmPrayer?: string;
   sundayCycle?: 'A' | 'B' | 'C';
   enablePsalmodyClosure?: boolean;
+  enableVerseSuperscript?: boolean;
   overrideLang?: string;
   overrideShowRubrics?: boolean;
   overrideReadingLayout?: 'FOCUS' | 'CHOIR' | 'STUDY';
@@ -365,12 +367,14 @@ export function AntiphonBox({
   html,
   showRubrics,
   withUnitDividerTop = false,
+  enableVerseSuperscript = false,
 }: {
   label?: string;
   text?: string;
   html?: string;
   showRubrics: boolean;
   withUnitDividerTop?: boolean;
+  enableVerseSuperscript?: boolean;
 }) {
   const { romanNumeral, antiphonLabel, antiphonText } = parseRomanDivisionFromAntiphon(label, text);
   return (
@@ -383,7 +387,7 @@ export function AntiphonBox({
       )}
       <div
         data-liturgy-block="antiphon"
-        className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px]"
+        className="my-3.5 px-4 py-3 rounded-lg border border-l-[3px] text-left"
         style={{
           backgroundColor: 'var(--v-bg-secondary)',
           borderTopColor: 'var(--v-border)',
@@ -396,12 +400,12 @@ export function AntiphonBox({
         {html ? (
           <SafeRichTextRenderer
             html={html}
-            className="font-reader font-normal space-y-1.5 leading-[var(--v-reader-lh)]"
+            className="font-reader font-normal space-y-1.5 leading-[var(--v-reader-lh)] text-left"
             hideRubrics={!showRubrics}
           />
         ) : (
           <p
-            className="font-reader m-0 leading-[var(--v-reader-lh)]"
+            className="font-reader m-0 leading-[var(--v-reader-lh)] text-left"
             style={{ color: 'var(--v-text-primary)' }}
           >
             <span
@@ -411,11 +415,24 @@ export function AntiphonBox({
               {antiphonLabel}
             </span>
             <span className="italic font-normal" style={{ color: 'var(--v-text-primary)' }}>
-              <SafeInlineText
-                text={antiphonText}
-                showRubrics={showRubrics}
-                preserveLiturgicalPause
-              />
+              {enableVerseSuperscript && antiphonText ? (
+                <PoeticVerseLine
+                  text={antiphonText}
+                  renderText={(chunk) => (
+                    <SafeInlineText
+                      text={chunk}
+                      showRubrics={showRubrics}
+                      preserveLiturgicalPause
+                    />
+                  )}
+                />
+              ) : (
+                <SafeInlineText
+                  text={antiphonText}
+                  showRubrics={showRubrics}
+                  preserveLiturgicalPause
+                />
+              )}
             </span>
           </p>
         )}
@@ -434,6 +451,7 @@ export function SingleBlockView({
   isReadingSection = false,
   isPoeticHymnSection = false,
   suppressPoeticBorderLeft = false,
+  enableVerseSuperscript = false,
   precomputedVerseTokens,
 }: {
   block: StructuredLiturgyBlock;
@@ -445,6 +463,7 @@ export function SingleBlockView({
   isReadingSection?: boolean;
   isPoeticHymnSection?: boolean;
   suppressPoeticBorderLeft?: boolean;
+  enableVerseSuperscript?: boolean;
   precomputedVerseTokens?: ScriptureVerseToken[];
 }) {
   if (block.html) {
@@ -695,6 +714,7 @@ export function SingleBlockView({
         text={block.text}
         showRubrics={showRubrics}
         withUnitDividerTop={withUnitDividerTop}
+        enableVerseSuperscript={enableVerseSuperscript}
       />
     );
   }
@@ -943,25 +963,28 @@ export function SingleBlockView({
         style={stanzaStyle}
       >
         <div className="font-reader space-y-1">
-          {block.lines && block.lines.length > 0 ? (
-            block.lines.map((line, idx) => (
-              <p key={idx} className="m-0 leading-[var(--v-reader-lh)]">
+          {effectiveVerseLines.map((line, idx) => (
+            <p key={idx} className="m-0 leading-[var(--v-reader-lh)] text-left">
+              {enableVerseSuperscript ? (
+                <PoeticVerseLine
+                  text={line}
+                  renderText={(chunk) => (
+                    <SafeInlineText
+                      text={chunk}
+                      showRubrics={showRubrics}
+                      preserveLiturgicalPause
+                    />
+                  )}
+                />
+              ) : (
                 <SafeInlineText
                   text={line}
                   showRubrics={showRubrics}
                   preserveLiturgicalPause
                 />
-              </p>
-            ))
-          ) : (
-            <p className="m-0 leading-[var(--v-reader-lh)]">
-              <SafeInlineText
-                text={block.text}
-                showRubrics={showRubrics}
-                preserveLiturgicalPause
-              />
+              )}
             </p>
-          )}
+          ))}
         </div>
       </div>
     );
@@ -1065,7 +1088,7 @@ export function SingleBlockView({
     <p
       className={`font-reader ${
         suppressPoeticBorderLeft ? 'm-0 py-0.5' : 'my-3'
-      } leading-[var(--v-reader-lh)]${isReadingSection && !block.label ? ' text-left md:text-justify' : ''}`}
+      } leading-[var(--v-reader-lh)]${isReadingSection && !block.label ? ' text-justify' : ''}`}
     >
       {block.label && (
         <span
@@ -1077,6 +1100,17 @@ export function SingleBlockView({
       )}
       {precomputedVerseTokens ? (
         <ScriptureVerseText tokens={precomputedVerseTokens} />
+      ) : enableVerseSuperscript && block.text ? (
+        <PoeticVerseLine
+          text={block.text}
+          renderText={(chunk) => (
+            <SafeInlineText
+              text={chunk}
+              showRubrics={showRubrics}
+              preserveLiturgicalPause={isPoeticHymnSection}
+            />
+          )}
+        />
       ) : (
         <SafeInlineText
           text={block.text}
@@ -1129,6 +1163,7 @@ export function StructuredLiturgyRenderer({
   secondarySectionPsalmPrayer,
   sundayCycle,
   enablePsalmodyClosure = true,
+  enableVerseSuperscript = false,
   overrideLang,
   overrideShowRubrics,
   overrideReadingLayout,
@@ -1325,6 +1360,7 @@ export function StructuredLiturgyRenderer({
                   withUnitDividerTop={false}
                   isPoeticHymnSection={true}
                   suppressPoeticBorderLeft={true}
+                  enableVerseSuperscript={enableVerseSuperscript}
                 />
               ))}
             </div>
@@ -1342,6 +1378,7 @@ export function StructuredLiturgyRenderer({
               fallbackIntercessionResponse={resolveScopedIntercessionResponse(blocks, idx)}
               withUnitDividerTop={shouldRenderUnitDividerBefore(blocks, idx)}
               isPoeticHymnSection={true}
+              enableVerseSuperscript={enableVerseSuperscript}
             />
           );
           i += 1;
@@ -1363,6 +1400,7 @@ export function StructuredLiturgyRenderer({
               fallbackIntercessionResponse={resolveScopedIntercessionResponse(blocks, idx)}
               withUnitDividerTop={shouldRenderUnitDividerBefore(blocks, idx)}
               isPoeticHymnSection={isPoeticHymnSection}
+              enableVerseSuperscript={enableVerseSuperscript}
             />
           ))}
         </div>
@@ -1384,7 +1422,7 @@ export function StructuredLiturgyRenderer({
             key={`scripture-run-${startIdx}`}
             paragraphs={run}
             className="space-y-3 my-3"
-            paragraphClassName="font-reader m-0 leading-[var(--v-reader-lh)] text-left md:text-justify"
+            paragraphClassName="font-reader m-0 leading-[var(--v-reader-lh)] text-justify"
           />
         );
       } else {
@@ -1401,6 +1439,7 @@ export function StructuredLiturgyRenderer({
             withUnitDividerTop={shouldRenderUnitDividerBefore(blocks, idx)}
             isReadingSection
             isPoeticHymnSection={isPoeticHymnSection}
+            enableVerseSuperscript={enableVerseSuperscript}
           />
         );
         i += 1;
@@ -1504,6 +1543,7 @@ export function StructuredLiturgyRenderer({
                 fallbackIntercessionResponse={resolveScopedIntercessionResponse(normalizedPrimary, idx)}
                 isReadingSection={effectiveIsReadingSection}
                 isPoeticHymnSection={isPoeticHymnSection}
+                enableVerseSuperscript={enableVerseSuperscript}
                 precomputedVerseTokens={primaryVerseTokensMap.get(idx)}
               />
             )}
@@ -1520,6 +1560,7 @@ export function StructuredLiturgyRenderer({
                   )}
                   isReadingSection={effectiveIsReadingSection}
                   isPoeticHymnSection={isPoeticHymnSection}
+                  enableVerseSuperscript={enableVerseSuperscript}
                   precomputedVerseTokens={secondaryVerseTokensMap.get(idx)}
                 />
               </div>

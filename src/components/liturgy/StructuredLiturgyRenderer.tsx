@@ -59,6 +59,21 @@ function isPoeticStanzaBlock(block?: StructuredLiturgyBlock): boolean {
   return false;
 }
 
+function getResponsoryTurnLabels(lang: string): {
+  leader: string;
+  reply: string;
+  both: string;
+} {
+  const code = (lang || 'vi').trim().toLowerCase().slice(0, 2);
+  if (code === 'vi') {
+    return { leader: 'X', reply: 'Đ', both: 'XĐ' };
+  }
+  if (code === 'fr') {
+    return { leader: 'V/', reply: 'R/', both: 'V/R/' };
+  }
+  return { leader: 'V.', reply: 'R.', both: 'V./R.' };
+}
+
 const READING_SOURCE_NOTE_RE =
   /^(?:✠\s*)?(?:Trích\s+|Bài\s+trích\s+|Tin\s+Mừng\s+|A\s+reading\s+from\s+|From\s+|Reading\s+from\s+|Lecture\s+|De\s+la\s+|Du\s+|Lectura\s+|Del\s+|Lettura\s+|Dal(?:la|lo|l['’])?\s+)/i;
 
@@ -565,36 +580,37 @@ export function SingleBlockView({
     ) {
       if (!block.text) return null;
       const isReply = block.label === 'RESPONSORY_D';
+      const labels = getResponsoryTurnLabels(lang);
       const tag =
         block.label === 'RESPONSORY_XD'
-          ? lang === 'vi'
-            ? 'XĐ:'
-            : 'V./R./'
+          ? labels.both
           : isReply
-            ? lang === 'vi'
-              ? 'Đ:'
-              : 'R./'
-            : lang === 'vi'
-              ? 'X:'
-              : 'V./';
+            ? labels.reply
+            : labels.leader;
       return (
-        <p
-          className={`font-reader m-0 my-1.5 ${isReply ? 'pl-4 font-medium' : ''}`}
+        <div
+          data-liturgy-block="responsory-turn"
+          data-responsory-role={isReply ? 'reply' : 'leader'}
+          className="font-reader leading-[var(--v-reader-lh)] my-1.5 flex items-baseline gap-2.5 text-left"
         >
           <span
-            className="font-reader-tag font-semibold uppercase tracking-wider mr-2"
+            data-liturgy-tag="responsory-label"
+            className="w-6 shrink-0 font-semibold select-none"
             style={{ color: isReply ? 'var(--v-accent)' : 'var(--v-rubric)' }}
           >
             {tag}
           </span>
-          <span>
+          <span
+            className="flex-1 min-w-0"
+            style={{ color: 'var(--v-text-primary)' }}
+          >
             <SafeInlineText
               text={block.text}
               showRubrics={showRubrics}
               preserveLiturgicalPause
             />
           </span>
-        </p>
+        </div>
       );
     }
 
@@ -685,20 +701,79 @@ export function SingleBlockView({
 
   if (block.type === 'response') {
     const isResponsory = block.label === 'RESPONSORY';
-    const presiderTag = isResponsory
-      ? lang === 'vi'
-        ? 'X:'
-        : 'V./'
-      : lang === 'vi'
-        ? 'Chủ sự:'
-        : 'V./';
-    const peopleTag = isResponsory
-      ? lang === 'vi'
-        ? 'Đ:'
-        : 'R./'
-      : lang === 'vi'
-        ? 'Cộng đoàn:'
-        : 'R./';
+    if (isResponsory) {
+      const labels = getResponsoryTurnLabels(lang);
+      const peopleLines = block.people
+        ? block.people
+            .split(/\r?\n/)
+            .map((ln) => ln.trim())
+            .filter(Boolean)
+        : [];
+      return (
+        <div
+          data-liturgy-block="responsory-pair"
+          className="my-2 space-y-2 font-reader leading-[var(--v-reader-lh)] text-left"
+        >
+          {block.leader && (
+            <div
+              data-liturgy-block="responsory-turn"
+              data-responsory-role="leader"
+              className="flex items-baseline gap-2.5 text-left"
+            >
+              <span
+                data-liturgy-tag="responsory-label"
+                className="w-6 shrink-0 font-semibold select-none"
+                style={{ color: 'var(--v-rubric)' }}
+              >
+                {labels.leader}
+              </span>
+              <span
+                className="flex-1 min-w-0"
+                style={{ color: 'var(--v-text-primary)' }}
+              >
+                <SafeInlineText
+                  text={block.leader}
+                  showRubrics={showRubrics}
+                  preserveLiturgicalPause
+                />
+              </span>
+            </div>
+          )}
+          {peopleLines.length > 0 && (
+            <div
+              data-liturgy-block="responsory-turn"
+              data-responsory-role="reply"
+              className="flex items-baseline gap-2.5 text-left"
+            >
+              <span
+                data-liturgy-tag="responsory-label"
+                className="w-6 shrink-0 font-semibold select-none"
+                style={{ color: 'var(--v-accent)' }}
+              >
+                {labels.reply}
+              </span>
+              <div
+                className="flex-1 min-w-0 space-y-1"
+                style={{ color: 'var(--v-text-primary)' }}
+              >
+                {peopleLines.map((line, idx) => (
+                  <p key={idx} className="m-0 leading-[var(--v-reader-lh)]">
+                    <SafeInlineText
+                      text={line}
+                      showRubrics={showRubrics}
+                      preserveLiturgicalPause
+                    />
+                  </p>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const presiderTag = lang === 'vi' ? 'Chủ sự:' : 'V./';
+    const peopleTag = lang === 'vi' ? 'Cộng đoàn:' : 'R./';
     return (
       <div className="my-3 space-y-2 font-reader">
         {block.leader && (
@@ -1076,6 +1151,7 @@ export function StructuredLiturgyRenderer({
     const normalized = normalizeDisplayBlocks(primaryBlocks, sectionTitle, {
       sundayCycle,
       psalmMeta,
+      lang: effectiveLang,
     });
     const preparedBase = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
     const trimmedSectionPrayer = sectionPsalmPrayer?.trim();
@@ -1128,6 +1204,7 @@ export function StructuredLiturgyRenderer({
     const normalized = normalizeDisplayBlocks(secondaryBlocks, sectionTitle, {
       sundayCycle,
       psalmMeta: secondaryPsalmMeta,
+      lang: prefs.secondaryLanguage,
     });
     const preparedBase = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
     const trimmedSecPrayer = secondarySectionPsalmPrayer?.trim();

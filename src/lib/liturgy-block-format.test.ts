@@ -576,7 +576,7 @@ test('Compline Marian Antiphon selector strips dumped 5 antiphons from Kết th�
   }
 });
 
-test('Xướng đáp normalizer splits inline XĐ / X / Đ paragraphs onto distinct lines without breaking normal Vietnamese words', () => {
+test('Xướng đáp normalizer expands inline XĐ Shape A into 6 alternating turns while preserving 2-line X / Đ versicles', () => {
   const rawCommons: StructuredLiturgyBlock[] = [
     {
       type: 'paragraph',
@@ -588,16 +588,33 @@ test('Xướng đáp normalizer splits inline XĐ / X / Đ paragraphs onto disti
     },
   ];
 
-  const out = normalizeDisplayBlocks(rawCommons, 'Xướng đáp');
-  assert.equal(out.length, 4);
-  assert.equal(out[0].label, 'RESPONSORY_XD');
-  assert.equal(out[0].text, 'Giữa muôn ngàn phụ nữ, * Chúa đã tuyển chọn Người,');
-  assert.equal(out[1].label, 'RESPONSORY_X');
-  assert.equal(out[1].text, 'và cho Người ở trong nhà Chúa. *');
-  assert.equal(out[2].label, 'RESPONSORY_X');
-  assert.equal(out[2].text, 'Tất cả những điều ấy, Đức Maria hằng ghi nhớ, (H)');
-  assert.equal(out[3].label, 'RESPONSORY_D');
-  assert.equal(out[3].text, 'và suy niệm trong lòng. (H)');
+  const out = normalizeDisplayBlocks(rawCommons, 'Xướng đáp', { lang: 'vi' });
+  assert.equal(out.length, 8);
+  assert.deepEqual(
+    out.slice(0, 6).map((b) => b.label),
+    [
+      'RESPONSORY_X',
+      'RESPONSORY_D',
+      'RESPONSORY_X',
+      'RESPONSORY_D',
+      'RESPONSORY_X',
+      'RESPONSORY_D',
+    ]
+  );
+  assert.equal(out[0].text, 'Giữa muôn ngàn phụ nữ, Chúa đã tuyển chọn Người,');
+  assert.equal(out[1].text, 'Giữa muôn ngàn phụ nữ, Chúa đã tuyển chọn Người,');
+  assert.equal(out[2].text, 'và cho Người ở trong nhà Chúa.');
+  assert.equal(out[3].text, 'Chúa đã tuyển chọn Người,');
+  assert.equal(
+    out[4].text,
+    'Vinh danh Chúa Cha và Chúa Con, cùng vinh danh Thánh Thần Thiên Chúa,'
+  );
+  assert.equal(out[5].text, 'Giữa muôn ngàn phụ nữ, Chúa đã tuyển chọn Người,');
+  // Second block (2-line X / Đ versicle) remains untouched as 2 turns
+  assert.equal(out[6].label, 'RESPONSORY_X');
+  assert.equal(out[6].text, 'Tất cả những điều ấy, Đức Maria hằng ghi nhớ, (H)');
+  assert.equal(out[7].label, 'RESPONSORY_D');
+  assert.equal(out[7].text, 'và suy niệm trong lòng. (H)');
 });
 
 test('All 7 real days of compline.json cleanly strip Marian dump from Kết thúc and format Xướng đáp', async () => {

@@ -268,7 +268,6 @@ export function LiturgyWorkspace({
     setBranchModalOpen,
     setNotificationModalOpen,
     setTimezoneModalOpen,
-    setKpvBookModalOpen,
     setKpvBookContext,
     notificationSchedule,
     effectiveTimezone: studioEffectiveTimezone,
@@ -2616,26 +2615,6 @@ export function LiturgyWorkspace({
                   )}
                 </div>
               </div>
-              {(verbatimPdfHour || englishPdfHour) && (
-                <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
-                  {uiLabel(lang, 'kpvSourcePrefix')}{' '}
-                  <button
-                    type="button"
-                    onClick={() => setKpvBookModalOpen(true)}
-                    className="underline underline-offset-2 hover:opacity-80 font-medium cursor-pointer"
-                    style={{ color: 'var(--v-accent)' }}
-                  >
-                    {lohSelection.sourceLang === 'en' && !prefs.bilingualEnabled && englishPdfHour
-                      ? englishPdfHour.sourceLabel
-                      : prefs.bilingualEnabled &&
-                          englishPdfHour &&
-                          verbatimPdfHour &&
-                          (lang !== 'vi' || prefs.secondaryLanguage !== 'vi')
-                        ? `${verbatimPdfHour.sourceLabel} · ${englishPdfHour.sourceLabel}`
-                        : (verbatimPdfHour?.sourceLabel ?? englishPdfHour?.sourceLabel ?? '')}
-                  </button>
-                </p>
-              )}
               {(currentHour === 'OFFICE_OF_READINGS' || currentHour === 'MORNING_PRAYER') && (
                 <div
                   data-testid="first-hour-of-day-toggle"
@@ -3354,23 +3333,6 @@ export function LiturgyWorkspace({
                   )}
                 </div>
               </div>
-              {useVerbatimMissalMass && activeMissalFeast ? (
-                <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
-                  {uiLabel(lang, 'missalSourcePrefix')}{' '}
-                  <button
-                    type="button"
-                    onClick={() => handleSelectSubModule('MISSAL')}
-                    className="underline underline-offset-2 hover:opacity-80 font-medium"
-                    style={{ color: 'var(--v-accent)' }}
-                  >
-                    {uiLabel(lang, 'missalSourceBookName')}
-                  </button>
-                </p>
-              ) : lectionaryResult && massReadings.length > 0 ? (
-                <p className="font-reader-note" style={{ color: 'var(--v-text-muted)' }}>
-                  {uiLabel(lang, 'missalSourcePrefix')} {lectionaryResult.sourceLabel}
-                </p>
-              ) : null}
             </header>
 
             <div className="space-y-10">

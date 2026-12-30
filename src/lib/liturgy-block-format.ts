@@ -247,16 +247,148 @@ export function splitInlineResponsoryTurns(
   return turns.length > 0 ? turns : null;
 }
 
-/**
- * Formats all blocks inside a "Xướng đáp" (Short Responsory) section so that
- * inline XĐ/X/Đ turns, multi-sentence responses, and rubric prefixes always break onto
- * clean, distinct lines rather than running continuously.
- */
-export function formatResponsoryBlocks(
-  blocks: StructuredLiturgyBlock[]
-): StructuredLiturgyBlock[] {
-  const out: StructuredLiturgyBlock[] = [];
+const SHORT_RESPONSORY_DOXOLOGY_BY_LANG: Record<string, string> = {
+  vi: 'Vinh danh Chúa Cha và Chúa Con, cùng vinh danh Thánh Thần Thiên Chúa,',
+  en: 'Glory to the Father, and to the Son, and to the Holy Spirit,',
+  fr: 'Gloire au Père, et au Fils, et au Saint-Esprit,',
+  es: 'Gloria al Padre, y al Hijo, y al Espíritu Santo,',
+  it: 'Gloria al Padre e al Figlio e allo Spirito Santo,',
+};
 
+function shortDoxology(lang?: string): string {
+  const code = (lang ?? 'vi').trim().toLowerCase().slice(0, 2);
+  return SHORT_RESPONSORY_DOXOLOGY_BY_LANG[code] ?? SHORT_RESPONSORY_DOXOLOGY_BY_LANG.vi;
+}
+
+function stripResponsoryAsterisks(text: string): string {
+  return text
+    .replace(/\s*\*\s*/g, ' ')
+    .replace(/\s+([.,;:!?])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function cleanJoinResponsoryOpening(partA: string, partB: string): string {
+  const a = stripResponsoryAsterisks(partA);
+  const b = stripResponsoryAsterisks(partB);
+  if (!a) return b;
+  if (!b) return a;
+  return `${a} ${b}`.replace(/\s{2,}/g, ' ').trim();
+}
+
+function cleanResponsoryVerseC(raw: string): string {
+  const withoutDoxology = raw
+    .replace(/\s*(?:Vinh\s+danh\s+Chúa\s+Cha|Sáng\s+danh)[\s\S]*$/i, '')
+    .trim();
+  return stripResponsoryAsterisks(withoutDoxology);
+}
+
+function capitalizeFirstChar(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return '';
+  return trimmed.replace(/^(\p{Ll})/u, (ch) => ch.toLocaleUpperCase());
+}
+
+function formatPartBForTurn4(partB: string, verseC: string): string {
+  const cleanedB = stripResponsoryAsterisks(partB);
+  if (!cleanedB) return '';
+  const trimmedVerseC = verseC.trim();
+  if (/[.!?]["”’)]*$/.test(trimmedVerseC)) {
+    return capitalizeFirstChar(cleanedB);
+  }
+  return cleanedB;
+}
+
+function extractShortResponsoryParts(xdText: string): {
+  partA: string;
+  partB: string;
+  fullOpening: string;
+} {
+  const trimmed = xdText.trim();
+  const starIdx = trimmed.indexOf('*');
+  if (starIdx >= 0) {
+    const rawA = trimmed.slice(0, starIdx).trim();
+    const rawB = trimmed.slice(starIdx + 1).trim();
+    const partA = stripResponsoryAsterisks(rawA);
+    const partB = stripResponsoryAsterisks(rawB) || partA;
+    const fullOpening = cleanJoinResponsoryOpening(partA, partB);
+    return { partA, partB, fullOpening };
+  }
+
+  const cleanedFull = stripResponsoryAsterisks(trimmed);
+  const lastCommaIdx = cleanedFull.lastIndexOf(',');
+  if (lastCommaIdx >= 0 && lastCommaIdx < cleanedFull.length - 1) {
+    const partA = cleanedFull.slice(0, lastCommaIdx + 1).trim();
+    const partB = cleanedFull.slice(lastCommaIdx + 1).trim();
+    if (partB) {
+      return { partA, partB, fullOpening: cleanedFull };
+    }
+  }
+  return { partA: cleanedFull, partB: cleanedFull, fullOpening: cleanedFull };
+}
+
+function buildSixTurnShortResponsory(
+  fullOpening: string,
+  partB: string,
+  verseC: string,
+  lang?: string
+): StructuredLiturgyBlock[] {
+  const formattedPartB = formatPartBForTurn4(partB, verseC);
+  return [
+    { type: 'rubric', label: 'RESPONSORY_X', text: fullOpening },
+    { type: 'rubric', label: 'RESPONSORY_D', text: fullOpening },
+    { type: 'rubric', label: 'RESPONSORY_X', text: verseC },
+    { type: 'rubric', label: 'RESPONSORY_D', text: formattedPartB },
+    { type: 'rubric', label: 'RESPONSORY_X', text: shortDoxology(lang) },
+    { type: 'rubric', label: 'RESPONSORY_D', text: fullOpening },
+  ];
+}
+
+function stripLeadingResponsoryDash(text?: string): string | undefined {
+  if (!text) return text;
+  const cleaned = text.trim().replace(/^[-–—]\s+/, '').trim();
+  return cleaned;
+}
+
+/**
+ * Pure helper that detects and expands compact Morning/Evening Short Responsory shapes into
+ * 6 explicit alternating turns (`RESPONSORY_X`, `RESPONSORY_D`, `RESPONSORY_X`, `RESPONSORY_D`,
+ * `RESPONSORY_X`, `RESPONSORY_D`):
+ * - Shape A: VI `XĐ A * B` + `X C *` (or typo `Đ C *`, Easter `Ha-lê-lui-a`, or `XĐ` without `*`).
+ * - Shape B: Exactly 2 `response` blocks where `blocks[0]` has both `leader` + `people` and
+ *   `blocks[1]` has `leader` with NO `people` (psalter-w1..4.json Morning/Evening format).
+ *   Leaves Office of Readings 2-pair Responsories (both have `people`), Daytime 1-pair V./R.
+ *   versicles, and 2-line `X ... Đ ...` versicles completely untouched.
+ * - Shape C: Already-expanded `response` blocks (e.g. EN 3-pair Morning/Evening Prayer):
+ *   strips stray leading `'- '` / `'– '` prefix on `people` and preserves all turns cleanly.
+ */
+export function expandCompactShortResponsoryTurns(
+  blocks: StructuredLiturgyBlock[],
+  lang?: string
+): StructuredLiturgyBlock[] {
+  if (!Array.isArray(blocks) || blocks.length === 0) return blocks;
+
+  // Shape B: Strictly 2 'response' blocks where blocks[0] has leader + people
+  // and blocks[1] has leader with NO people.
+  if (
+    blocks.length === 2 &&
+    blocks[0].type === 'response' &&
+    Boolean(blocks[0].leader?.trim()) &&
+    Boolean(blocks[0].people?.trim()) &&
+    blocks[1].type === 'response' &&
+    Boolean(blocks[1].leader?.trim()) &&
+    !blocks[1].people?.trim()
+  ) {
+    const partA = blocks[0].leader!.trim();
+    const partB = stripResponsoryAsterisks(blocks[0].people!.trim());
+    const fullOpening = cleanJoinResponsoryOpening(partA, partB);
+    const verseC = cleanResponsoryVerseC(blocks[1].leader!.trim());
+    return buildSixTurnShortResponsory(fullOpening, partB, verseC, lang);
+  }
+
+  // First normalize inline XĐ / X / Đ paragraph blocks into intermediate turn blocks
+  // so both inline single-paragraph Shape A and pre-split RESPONSORY_XD + RESPONSORY_X/D expand uniformly.
+  const preExpanded: StructuredLiturgyBlock[] = [];
   for (const block of blocks) {
     if (block.type === 'paragraph' && block.text) {
       const txt = block.text.trim();
@@ -264,20 +396,19 @@ export function formatResponsoryBlocks(
       if (turns) {
         for (const turn of turns) {
           if (turn.tag === 'XĐ:') {
-            // If XĐ contains an asterisk (*), break onto XĐ line cleanly and preserve asterisk
-            out.push({
+            preExpanded.push({
               type: 'rubric',
               label: 'RESPONSORY_XD',
               text: turn.text,
             });
           } else if (turn.tag === 'X:') {
-            out.push({
+            preExpanded.push({
               type: 'rubric',
               label: 'RESPONSORY_X',
               text: turn.text,
             });
           } else {
-            out.push({
+            preExpanded.push({
               type: 'rubric',
               label: 'RESPONSORY_D',
               text: turn.text,
@@ -290,28 +421,73 @@ export function formatResponsoryBlocks(
       // Handle "Tam nhật Thánh Thứ 5 : ..." prefix cleanly
       const triduumMatch = txt.match(/^(Tam\s+nhật\s+Thánh[^:]*?)\s*:\s*(.+)$/i);
       if (triduumMatch) {
-        out.push({ type: 'rubric', label: 'NOTE', text: `${triduumMatch[1].trim()}:` });
-        out.push({ type: 'paragraph', text: triduumMatch[2].trim() });
+        preExpanded.push({ type: 'rubric', label: 'NOTE', text: `${triduumMatch[1].trim()}:` });
+        preExpanded.push({ type: 'paragraph', text: triduumMatch[2].trim() });
         continue;
       }
 
-      out.push(block);
+      preExpanded.push(block);
       continue;
     }
 
     if (block.type === 'response') {
-      // Tag response blocks inside Xướng đáp so renderer displays crisp X: / Đ: lines
-      out.push({
+      // Shape C & general responsory response blocks: strip stray leading '- ' / '– ' on people
+      const cleanedPeople = block.people ? stripLeadingResponsoryDash(block.people) : block.people;
+      preExpanded.push({
         ...block,
+        ...(cleanedPeople !== undefined ? { people: cleanedPeople } : {}),
         label: block.label || 'RESPONSORY',
       });
       continue;
     }
 
-    out.push(block);
+    preExpanded.push(block);
+  }
+
+  // Shape A: Expand RESPONSORY_XD + immediately following RESPONSORY_X (or typo RESPONSORY_D)
+  // into 6 explicit alternating turns, dropping any redundant trailing doxology block.
+  const out: StructuredLiturgyBlock[] = [];
+  for (let i = 0; i < preExpanded.length; i += 1) {
+    const cur = preExpanded[i];
+    const next = preExpanded[i + 1];
+    if (
+      cur.type === 'rubric' &&
+      cur.label === 'RESPONSORY_XD' &&
+      Boolean(cur.text?.trim()) &&
+      next &&
+      next.type === 'rubric' &&
+      (next.label === 'RESPONSORY_X' || next.label === 'RESPONSORY_D') &&
+      Boolean(next.text?.trim())
+    ) {
+      const { partB, fullOpening } = extractShortResponsoryParts(cur.text!);
+      const verseC = cleanResponsoryVerseC(next.text!);
+      out.push(...buildSixTurnShortResponsory(fullOpening, partB, verseC, lang));
+      i += 1; // consume next (verseC)
+
+      // Skip any redundant trailing standalone doxology block ("Vinh danh..." / "Sáng danh...")
+      const after = preExpanded[i + 1];
+      if (after && after.type === 'doxology') {
+        i += 1;
+      }
+      continue;
+    }
+
+    out.push(cur);
   }
 
   return out;
+}
+
+/**
+ * Formats all blocks inside a "Xướng đáp" (Short Responsory) section so that
+ * compact Morning/Evening Short Responsories expand into 6 full X / Đ (V. / R.) turns,
+ * inline X/Đ versicles split cleanly onto distinct lines, and EN responsories strip stray dashes.
+ */
+export function formatResponsoryBlocks(
+  blocks: StructuredLiturgyBlock[],
+  lang?: string
+): StructuredLiturgyBlock[] {
+  return expandCompactShortResponsoryTurns(blocks, lang);
 }
 
 /**
@@ -2381,6 +2557,7 @@ export function normalizePsalmAndCanticleStanzaBlocks(
 export interface NormalizeDisplayBlocksOptions {
   sundayCycle?: 'A' | 'B' | 'C';
   psalmMeta?: PsalmMetadataHeader;
+  lang?: string;
 }
 
 const INLINE_PSALM_PRAYER_RUBRIC_RE = /^Psalm[- ]prayer\s*:\s*([\s\S]+)$/i;
@@ -2743,9 +2920,9 @@ export function normalizeDisplayBlocks(
     return formatIntercessionsBlocks(withEpigraphs);
   }
 
-  // Post-pass 3: Split Short Responsory ("Xướng đáp") turns cleanly onto distinct lines
+  // Post-pass 3: Split & expand Short Responsory ("Xướng đáp") turns cleanly onto distinct lines
   if (isResponsoryTitle(sectionTitle)) {
-    return formatResponsoryBlocks(withEpigraphs);
+    return formatResponsoryBlocks(withEpigraphs, options?.lang);
   }
 
   // Post-pass 4: Normalize Gospel Canticle (Benedictus / Magnificat / Nunc Dimittis)

@@ -424,4 +424,43 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
       );
     }
   });
+
+  it('hides kpvSourcePrefix and missalSourcePrefix from LiturgyWorkspace prayer reading screens while keeping sourceLabel metadata and modal/drawer credits intact', () => {
+    const workspaceSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/liturgy/LiturgyWorkspace.tsx'),
+      'utf8'
+    );
+    assert.equal(
+      workspaceSrc.includes('kpvSourcePrefix'),
+      false,
+      'LiturgyWorkspace.tsx must not render kpvSourcePrefix on the Hours reading screen'
+    );
+    assert.equal(
+      workspaceSrc.includes('missalSourcePrefix'),
+      false,
+      'LiturgyWorkspace.tsx must not render missalSourcePrefix on the Mass Readings screen'
+    );
+    assert.equal(
+      workspaceSrc.includes('lectionaryResult.sourceLabel'),
+      false,
+      'LiturgyWorkspace.tsx must not render lectionaryResult.sourceLabel on the Mass Readings screen'
+    );
+
+    // Data layer & credits modal/drawer remain intact
+    const kpvLoaderSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/lib/kpv-book-loader.ts'),
+      'utf8'
+    );
+    assert.ok(kpvLoaderSrc.includes('sourceLabel'), 'kpv-book-loader.ts must retain sourceLabel metadata');
+
+    const lectionaryLoaderSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/lib/lectionary-loader.ts'),
+      'utf8'
+    );
+    assert.ok(
+      lectionaryLoaderSrc.includes('sourceLabel'),
+      'lectionary-loader.ts must retain sourceLabel metadata'
+    );
+  });
 });
+

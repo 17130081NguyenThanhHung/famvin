@@ -1856,6 +1856,10 @@ export function LiturgicalVisualEditor({
                               sectionTitle={secTitle}
                               sectionCitation={sec.citation}
                               closingAntiphon={closingAntiphon}
+                              sectionPsalmPrayer={
+                                sec.psalmPrayerByLang?.[editLang as 'vi' | 'en' | 'fr' | 'es' | 'it'] ??
+                                (editLang !== 'vi' ? sec.psalmPrayer : undefined)
+                              }
                               overrideLang={editLang}
                               overrideShowRubrics={previewShowRubrics}
                             />

@@ -307,6 +307,14 @@ export interface KpvEnOorReadingsData {
   bySlug?: Record<string, string>;
 }
 
+export interface KpvEnPsalmPrayersData {
+  version?: string;
+  language?: string;
+  source?: string;
+  note?: string;
+  byPsalm: Record<string, string>;
+}
+
 export interface KpvEnOrdinarySundayEntry {
   week: number;
   note?: string;
@@ -947,6 +955,14 @@ export function loadEnOorReadings(): Promise<KpvEnOorReadingsData> {
     (d): d is KpvEnOorReadingsData =>
       isPlainObject(d) && isPlainObject(d.byKey) && isPlainObject(d.teDeum)
   );
+}
+
+export async function loadEnPsalmPrayers(): Promise<Record<string, string>> {
+  const data = await fetchCachedEnJson<KpvEnPsalmPrayersData>(
+    'psalm-prayers-en.json',
+    (d): d is KpvEnPsalmPrayersData => isPlainObject(d) && isPlainObject(d.byPsalm)
+  );
+  return data.byPsalm;
 }
 
 const CLOSING_PRAYER_TITLE_RE = /^(?:lời\s*nguyện|kinh\s*lạy\s*cha)\b/i;
@@ -5381,6 +5397,419 @@ export function pdfSectionsToEnHourItems(
     });
 }
 
+const EN_PSALM_NUMBER_RE =
+  /\bPsalm\s+(\d{1,3})(?:\s*[A-Za-z])?(?:\s*[:.,]\s*(\d+)\s*[-–—]\s*(\d+))?/i;
+const EN_PSALM_PART_RE = /\bPart\s+(I|II|III|IV|1|2|3|4)\b/i;
+const EN_PSALM_PRAYER_RUBRIC_RE = /^Psalm[- ]prayer\s*:?/i;
+const EN_PSALM_PRAYER_EXCLUDED_RE =
+  /\b(?:Canticle|Invitatory|Hymn|Introduction|Short\s+Reading|Responsory|Intercessions|Concluding\s+Prayer|Prayer|Collect|Lord['’]s\s+Prayer|Our\s+Father|Dismissal|Conclusion|Benedictus|Magnificat|Nunc\s+Dimittis|Te\s+Deum|Isaiah|Daniel|Revelation|Philippians|Colossians|Ephesians|1\s+Peter|1\s+Timothy|Tobit|Exodus|Deuteronomy|Habakkuk|1\s+Samuel|1\s+Chronicles|Jeremiah|Ezekiel|Wisdom|Sirach|Judith|Romans|1\s+Corinthians)\b/i;
+
+const PSALM_119_ROMAN_TO_INDEX: Record<string, number> = {
+  I: 1,
+  II: 2,
+  III: 3,
+  IV: 4,
+  V: 5,
+  VI: 6,
+  VII: 7,
+  VIII: 8,
+  IX: 9,
+  X: 10,
+  XI: 11,
+  XII: 12,
+  XIII: 13,
+  XIV: 14,
+  XV: 15,
+  XVI: 16,
+  XVII: 17,
+  XVIII: 18,
+  XIX: 19,
+  XX: 20,
+  XXI: 21,
+  XXII: 22,
+};
+
+const PSALM_119_HEBREW_TO_INDEX: Record<string, number> = {
+  aleph: 1,
+  alef: 1,
+  beth: 2,
+  bet: 2,
+  gimel: 3,
+  ghimel: 3,
+  daleth: 4,
+  dalet: 4,
+  he: 5,
+  waw: 6,
+  vav: 6,
+  vau: 6,
+  zayin: 7,
+  zain: 7,
+  heth: 8,
+  cheth: 8,
+  het: 8,
+  teth: 9,
+  tet: 9,
+  yod: 10,
+  jod: 10,
+  yodh: 10,
+  kaph: 11,
+  caph: 11,
+  kaf: 11,
+  lamed: 12,
+  lamedh: 12,
+  mem: 13,
+  nun: 14,
+  samekh: 15,
+  samech: 15,
+  ayin: 16,
+  ain: 16,
+  pe: 17,
+  peh: 17,
+  tsade: 18,
+  sade: 18,
+  tzade: 18,
+  sadhe: 18,
+  qoph: 19,
+  koph: 19,
+  qof: 19,
+  kof: 19,
+  resh: 20,
+  shin: 21,
+  sin: 21,
+  taw: 22,
+  tav: 22,
+  tau: 22,
+};
+
+function psalm119IndexToKey(stropheIdx: number): string | undefined {
+  if (stropheIdx < 1 || stropheIdx > 22) return undefined;
+  const start = (stropheIdx - 1) * 8 + 1;
+  const end = stropheIdx * 8;
+  return `119:${start}-${end}`;
+}
+
+function resolvePsalm119StropheKey(
+  title: string,
+  citation: string | undefined,
+  blocks: StructuredLiturgyBlock[],
+  explicitRange?: { start: number; end: number }
+): string | undefined {
+  if (explicitRange) {
+    return `119:${explicitRange.start}-${explicitRange.end}`;
+  }
+
+  const candidateTexts: string[] = [title];
+  if (citation) candidateTexts.push(citation);
+  for (const blk of blocks.slice(0, 4)) {
+    if (blk.psalmTitle) candidateTexts.push(blk.psalmTitle);
+    if (blk.text) candidateTexts.push(blk.text);
+    if (Array.isArray(blk.lines) && blk.lines.length > 0) {
+      candidateTexts.push(blk.lines[0]);
+      if (blk.lines[1]) candidateTexts.push(blk.lines[1]);
+    }
+  }
+
+  // 1. Explicit verse range anywhere in title/citation/header
+  for (const raw of candidateTexts) {
+    const rangeMatch = raw.match(/\b119\s*[:.,]\s*(\d+)\s*[-–—]\s*(\d+)\b/);
+    if (rangeMatch) {
+      return `119:${Number(rangeMatch[1])}-${Number(rangeMatch[2])}`;
+    }
+  }
+
+  // 2. Roman numeral paired with Hebrew strophe name, e.g. "XIV (Nun)", "II (Beth)", "XIX (Koph)"
+  for (const raw of candidateTexts) {
+    const pairMatch = raw.match(
+      /\b(XXII|XXI|XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\s*\(\s*([A-Za-z]+)\s*\)/i
+    );
+    if (pairMatch) {
+      const romanIdx = PSALM_119_ROMAN_TO_INDEX[pairMatch[1].toUpperCase()];
+      const hebrewIdx = PSALM_119_HEBREW_TO_INDEX[pairMatch[2].toLowerCase()];
+      const resolved = romanIdx ?? hebrewIdx;
+      if (resolved) return psalm119IndexToKey(resolved);
+    }
+  }
+
+  // 3. Explicit Hebrew letter name (skip ambiguous 2-letter "he"/"pe" unless parenthesized or exact header)
+  for (const raw of candidateTexts) {
+    const parenMatch = raw.match(/\(\s*([A-Za-z]{2,8})\s*\)/);
+    if (parenMatch) {
+      const idx = PSALM_119_HEBREW_TO_INDEX[parenMatch[1].toLowerCase()];
+      if (idx) return psalm119IndexToKey(idx);
+    }
+    const tokens = raw.match(/\b[A-Za-z]{3,8}\b/g) ?? [];
+    for (const tok of tokens) {
+      const lower = tok.toLowerCase();
+      if (lower === 'sin') continue;
+      const idx = PSALM_119_HEBREW_TO_INDEX[lower];
+      if (idx) return psalm119IndexToKey(idx);
+    }
+  }
+
+  // 4. Standalone Roman numeral in PSALM_HEADER
+  for (const blk of blocks.slice(0, 3)) {
+    if (blk.label === 'PSALM_HEADER' && blk.psalmTitle) {
+      const m = blk.psalmTitle
+        .trim()
+        .match(/^(XXII|XXI|XX|XIX|XVIII|XVII|XVI|XV|XIV|XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/);
+      if (m) {
+        const idx = PSALM_119_ROMAN_TO_INDEX[m[1].toUpperCase()];
+        if (idx) return psalm119IndexToKey(idx);
+      }
+    }
+  }
+
+  return undefined;
+}
+
+function normalizePsalmPartRoman(rawPart: string): 'I' | 'II' | 'III' | 'IV' | null {
+  const up = rawPart.trim().toUpperCase();
+  if (up === 'I' || up === '1') return 'I';
+  if (up === 'II' || up === '2') return 'II';
+  if (up === 'III' || up === '3') return 'III';
+  if (up === 'IV' || up === '4') return 'IV';
+  return null;
+}
+
+function extractPsalmPartLabel(
+  title: string,
+  citation: string | undefined,
+  blocks: StructuredLiturgyBlock[]
+): 'I' | 'II' | 'III' | 'IV' | null {
+  const titleMatch = title.match(EN_PSALM_PART_RE) ?? citation?.match(EN_PSALM_PART_RE);
+  if (titleMatch) {
+    return normalizePsalmPartRoman(titleMatch[1]);
+  }
+  for (const blk of blocks.slice(0, 5)) {
+    if (blk.type !== 'rubric') continue;
+    const textMatch = (blk.text ?? '').match(EN_PSALM_PART_RE);
+    if (textMatch) {
+      return normalizePsalmPartRoman(textMatch[1]);
+    }
+    const psTitleMatch = (blk.psalmTitle ?? '').match(EN_PSALM_PART_RE);
+    if (psTitleMatch) {
+      return normalizePsalmPartRoman(psTitleMatch[1]);
+    }
+  }
+  return null;
+}
+
+function hasExistingEnglishPsalmPrayer(
+  sec: HourSectionItem,
+  enBlocks: StructuredLiturgyBlock[]
+): boolean {
+  if (sec.psalmPrayer?.trim() || sec.psalmPrayerByLang?.en?.trim()) {
+    return true;
+  }
+  for (const blk of enBlocks) {
+    if (blk.label === 'PSALM_PRAYER' && blk.text?.trim()) {
+      return true;
+    }
+    if (blk.type === 'rubric' && EN_PSALM_PRAYER_RUBRIC_RE.test((blk.text ?? '').trim())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function insertPsalmPrayerIntoEnBlocks(
+  enBlocks: StructuredLiturgyBlock[],
+  prayerText: string
+): StructuredLiturgyBlock[] {
+  const prayerBlock: StructuredLiturgyBlock = {
+    type: 'paragraph',
+    label: 'PSALM_PRAYER',
+    text: prayerText,
+  };
+  const next = [...enBlocks];
+  // Place before any trailing closing antiphon (and trailing NOTE rubrics) so raw blocks
+  // already respect: Verses -> Doxology -> PSALM_PRAYER -> Closing Antiphon.
+  let insertAt = next.length;
+  while (
+    insertAt > 0 &&
+    next[insertAt - 1].type === 'rubric' &&
+    next[insertAt - 1].label === 'NOTE'
+  ) {
+    insertAt--;
+  }
+  if (insertAt > 0 && next[insertAt - 1].type === 'antiphon') {
+    // Only treat as closing antiphon if at least one verse precedes it
+    const hasPrecedingVerse = next.slice(0, insertAt - 1).some((b) => b.type === 'verse');
+    if (hasPrecedingVerse) {
+      insertAt--;
+    }
+  }
+  next.splice(insertAt, 0, prayerBlock);
+  return next;
+}
+
+/**
+ * Enriches English (and fallback non-VI) psalmody HourSectionItems with ICEL Psalm-prayers
+ * from `/data/kpv-book-en/psalm-prayers-en.json`.
+ *
+ * Liturgical rules enforced:
+ * - Skips Invitatory, Canticles, and non-psalmody sections (or unhydrated stub sections).
+ * - Tracks `lastPsalmNum` so divided psalm continuations titled bare `"Psalmody"` (Part II / III)
+ *   inherit their parent psalm number.
+ * - Attaches Psalm-prayer ONLY to undivided psalms OR the FINAL part of a divided psalm
+ *   (never to Part I when Part II of the same psalm immediately follows).
+ * - Preserves any existing embedded `PSALM_PRAYER` / `Psalm Prayer:` without duplicating.
+ * - For Psalm 119, matches exact verse range or Roman/Hebrew strophe key; never guesses.
+ * - NEVER called for Vietnamese (`vi`).
+ */
+export function enrichEnglishHourItemsWithPsalmPrayers(
+  items: HourSectionItem[],
+  byPsalm: Record<string, string>
+): HourSectionItem[] {
+  if (!items.length || !byPsalm || Object.keys(byPsalm).length === 0) {
+    return items;
+  }
+
+  interface AnalyzedPsalmMeta {
+    isPsalmody: boolean;
+    psalmNum: number | null;
+    explicitRange?: { start: number; end: number };
+    partLabel: 'I' | 'II' | 'III' | 'IV' | null;
+  }
+
+  let lastPsalmNum: number | null = null;
+  let lastWasDividedPart = false;
+
+  const analyzed: AnalyzedPsalmMeta[] = items.map((sec) => {
+    const title = (sec.titleByLang?.en ?? '').trim();
+    const citation = sec.citation?.trim();
+    const enBlocks = sec.blocksByLang?.en ?? [];
+    const hasVerses = enBlocks.some((b) => b.type === 'verse' && b.label !== 'PETITION');
+
+    const hasCanticleHeader = enBlocks.slice(0, 3).some(
+      (b) =>
+        b.label === 'PSALM_HEADER' &&
+        /\bCanticle\b/i.test(`${b.psalmTitle ?? ''} ${b.text ?? ''}`)
+    );
+
+    const isPsalmody =
+      hasVerses &&
+      /^(?:Psalmody|Psalm\s+\d+)/i.test(title) &&
+      !EN_PSALM_PRAYER_EXCLUDED_RE.test(title) &&
+      !(citation && EN_PSALM_PRAYER_EXCLUDED_RE.test(citation)) &&
+      !hasCanticleHeader;
+
+    if (!isPsalmody) {
+      lastPsalmNum = null;
+      lastWasDividedPart = false;
+      return { isPsalmody: false, psalmNum: null, partLabel: null };
+    }
+
+    let explicitPsalmNum: number | null = null;
+    let explicitRange: { start: number; end: number } | undefined;
+
+    const headerTitle = enBlocks
+      .slice(0, 3)
+      .find((b) => b.label === 'PSALM_HEADER')?.psalmTitle;
+    const matchSource =
+      title.match(EN_PSALM_NUMBER_RE) ??
+      citation?.match(EN_PSALM_NUMBER_RE) ??
+      headerTitle?.match(EN_PSALM_NUMBER_RE);
+
+    if (matchSource) {
+      const parsedNum = Number(matchSource[1]);
+      if (parsedNum >= 1 && parsedNum <= 150) {
+        explicitPsalmNum = parsedNum;
+        if (matchSource[2] && matchSource[3]) {
+          explicitRange = {
+            start: Number(matchSource[2]),
+            end: Number(matchSource[3]),
+          };
+        }
+      }
+    }
+
+    const partLabel = extractPsalmPartLabel(title, citation, enBlocks);
+    let resolvedPsalmNum = explicitPsalmNum;
+
+    if (resolvedPsalmNum === null) {
+      const isExplicitContinuation =
+        partLabel === 'II' || partLabel === 'III' || partLabel === 'IV';
+      if (lastPsalmNum !== null && (isExplicitContinuation || lastWasDividedPart)) {
+        resolvedPsalmNum = lastPsalmNum;
+      }
+    }
+
+    if (resolvedPsalmNum !== null) {
+      lastPsalmNum = resolvedPsalmNum;
+      lastWasDividedPart = partLabel !== null || lastWasDividedPart;
+    } else {
+      lastPsalmNum = null;
+      lastWasDividedPart = false;
+    }
+
+    return {
+      isPsalmody: true,
+      psalmNum: resolvedPsalmNum,
+      explicitRange,
+      partLabel,
+    };
+  });
+
+  return items.map((sec, idx) => {
+    const meta = analyzed[idx];
+    if (!meta.isPsalmody || meta.psalmNum === null) {
+      return sec;
+    }
+
+    // Divided psalm rule: NEVER attach Psalm-prayer if the immediately following section
+    // is a continuation of the same psalm (e.g. Part I followed by Part II, or Part II before Part III).
+    const nextMeta = analyzed[idx + 1];
+    if (
+      nextMeta &&
+      nextMeta.isPsalmody &&
+      nextMeta.psalmNum === meta.psalmNum &&
+      (nextMeta.partLabel === 'II' ||
+        nextMeta.partLabel === 'III' ||
+        nextMeta.partLabel === 'IV' ||
+        meta.partLabel === 'I' ||
+        meta.partLabel === 'II' ||
+        meta.partLabel === 'III')
+    ) {
+      return sec;
+    }
+
+    const enBlocks = sec.blocksByLang?.en ?? [];
+    if (hasExistingEnglishPsalmPrayer(sec, enBlocks)) {
+      return sec;
+    }
+
+    const title = (sec.titleByLang?.en ?? '').trim();
+    const lookupKey =
+      meta.psalmNum === 119
+        ? resolvePsalm119StropheKey(title, sec.citation, enBlocks, meta.explicitRange)
+        : String(meta.psalmNum);
+
+    if (!lookupKey) {
+      return sec;
+    }
+
+    const matchedPrayer = byPsalm[lookupKey]?.trim();
+    if (!matchedPrayer) {
+      return sec;
+    }
+
+    const updatedEnBlocks = insertPsalmPrayerIntoEnBlocks(enBlocks, matchedPrayer);
+    return {
+      ...sec,
+      psalmPrayer: matchedPrayer,
+      psalmPrayerByLang: {
+        ...sec.psalmPrayerByLang,
+        en: matchedPrayer,
+      },
+      blocksByLang: {
+        ...sec.blocksByLang,
+        en: updatedEnBlocks,
+      },
+    };
+  });
+}
+
 /**
  * Replaces the Ordinary Time Sunday placeholders ("Proper Sunday Canticle Antiphon (Ordinary Time)"
  * and "Proper Sunday Concluding Prayer (Ordinary Time)") in English Psalter Sunday hours with the
@@ -7049,6 +7478,12 @@ export async function resolveEnglishKpvHourSections(params: {
     return null;
   }
 
+  // Load ICEL English Psalm-prayers once per resolution (strictly non-VI; never used for Vietnamese).
+  const enPsalmPrayers =
+    params.languageCode === 'vi'
+      ? {}
+      : await loadEnPsalmPrayers().catch(() => ({} as Record<string, string>));
+
   const displayedSlug = params.displayedSlug ?? resolvedDay.primaryCelebration.slug ?? '';
   const displayedTitle = params.displayedTitle ?? resolvedDay.primaryCelebration.title;
   const displayedRankCode = params.displayedRankCode ?? resolvedDay.primaryCelebration.rankCode ?? '';
@@ -7076,8 +7511,12 @@ export async function resolveEnglishKpvHourSections(params: {
     const prepared = isMidday
       ? normalizeEnglishDaytimePrayerSections(sections)
       : sections;
-    const items = pdfSectionsToEnHourItems(prepared, idPrefix);
-    if (items.length === 0) return null;
+    const rawItems = pdfSectionsToEnHourItems(prepared, idPrefix);
+    if (rawItems.length === 0) return null;
+    const items =
+      params.languageCode === 'vi'
+        ? rawItems
+        : enrichEnglishHourItemsWithPsalmPrayers(rawItems, enPsalmPrayers);
     const invitatoryAntiphon =
       explicitInvitatoryAntiphon ??
       (activeHour === 'MORNING_PRAYER' || activeHour === 'OFFICE_OF_READINGS'
@@ -7256,12 +7695,6 @@ export async function resolveEnglishKpvHourSections(params: {
                 'as it was in the beginning, is now, and will be for ever. Amen.',
               ],
             },
-            {
-              type: 'antiphon',
-              role: 'ALL',
-              label: antLabel,
-              text: psalmItem.antiphon,
-            },
           ];
           if (psalmItem.psalmPrayer?.trim()) {
             psalmBlocks.push({
@@ -7270,6 +7703,12 @@ export async function resolveEnglishKpvHourSections(params: {
               text: psalmItem.psalmPrayer.trim(),
             });
           }
+          psalmBlocks.push({
+            type: 'antiphon',
+            role: 'ALL',
+            label: antLabel,
+            text: psalmItem.antiphon,
+          });
           sections.push({
             id: `en-oor-${key}-psalm-${pIdx + 1}`,
             title: `Psalmody · ${psalmItem.ref}`,
@@ -8596,6 +9035,8 @@ export function mergeBilingualViAndEnHourSections(
 
     const pairedEn = (slot ? enBySlot.get(slot) : undefined) ?? enSections[idx];
     if (!pairedEn?.blocksByLang?.en?.length) return baseSec;
+    const pairedEnPsalmPrayer =
+      pairedEn.psalmPrayerByLang?.en?.trim() || pairedEn.psalmPrayer?.trim();
     return {
       ...baseSec,
       titleByLang: {
@@ -8606,6 +9047,14 @@ export function mergeBilingualViAndEnHourSections(
         ...baseSec.blocksByLang,
         en: pairedEn.blocksByLang.en,
       },
+      ...(pairedEnPsalmPrayer
+        ? {
+            psalmPrayerByLang: {
+              ...baseSec.psalmPrayerByLang,
+              en: pairedEnPsalmPrayer,
+            },
+          }
+        : {}),
     };
   });
 }

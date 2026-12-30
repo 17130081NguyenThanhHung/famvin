@@ -2383,6 +2383,9 @@ export interface NormalizeDisplayBlocksOptions {
   psalmMeta?: PsalmMetadataHeader;
 }
 
+const INLINE_PSALM_PRAYER_RUBRIC_RE = /^Psalm[- ]prayer\s*:\s*([\s\S]+)$/i;
+const STANDALONE_PSALM_PRAYER_HEADING_RE = /^Psalm[- ]prayer\s*:?$/i;
+
 export function normalizeDisplayBlocks(
   blocks: StructuredLiturgyBlock[],
   sectionTitle?: string,
@@ -2398,9 +2401,24 @@ export function normalizeDisplayBlocks(
     result.push({ type: 'rubric', label: 'ROMAN_DIVISION', text: roman });
   };
 
-  for (const block of blocks) {
+  for (let blockIdx = 0; blockIdx < blocks.length; blockIdx++) {
+    const block = blocks[blockIdx];
     if (block.html) {
       result.push(block);
+      continue;
+    }
+
+    // Explicitly sanitize PSALM_PRAYER blocks: drop empty/whitespace-only, trim non-empty
+    if (block.label === 'PSALM_PRAYER') {
+      const cleanedPrayer = (block.text ?? '').replace(/\s*\r?\n\s*/g, ' ').trim();
+      if (cleanedPrayer) {
+        result.push({
+          ...block,
+          type: 'paragraph',
+          label: 'PSALM_PRAYER',
+          text: cleanedPrayer,
+        });
+      }
       continue;
     }
 
@@ -2418,6 +2436,45 @@ export function normalizeDisplayBlocks(
     }
 
     if (block.type === 'rubric') {
+      const trimmedRubric = (block.text ?? '').trim();
+
+      // 1) Inline rubric: "Psalm Prayer: ..." / "Psalm-prayer: ..."
+      const inlinePsalmPrayerMatch = trimmedRubric.match(INLINE_PSALM_PRAYER_RUBRIC_RE);
+      if (inlinePsalmPrayerMatch) {
+        const prayerText = inlinePsalmPrayerMatch[1].replace(/\s*\r?\n\s*/g, ' ').trim();
+        if (prayerText) {
+          result.push({
+            type: 'paragraph',
+            label: 'PSALM_PRAYER',
+            text: prayerText,
+          });
+        }
+        continue;
+      }
+
+      // 2) Two-block rubric: standalone "Psalm-prayer" / "Psalm Prayer:" + following paragraph OR verse
+      if (STANDALONE_PSALM_PRAYER_HEADING_RE.test(trimmedRubric)) {
+        const nextBlock = blocks[blockIdx + 1];
+        if (nextBlock && (nextBlock.type === 'paragraph' || nextBlock.type === 'verse')) {
+          const rawNextText =
+            nextBlock.type === 'verse'
+              ? nextBlock.lines && nextBlock.lines.length > 0
+                ? nextBlock.lines.join(' ')
+                : nextBlock.text ?? ''
+              : nextBlock.text ?? '';
+          const prayerText = rawNextText.replace(/\s*\r?\n\s*/g, ' ').trim();
+          blockIdx += 1;
+          if (prayerText) {
+            result.push({
+              type: 'paragraph',
+              label: 'PSALM_PRAYER',
+              text: prayerText,
+            });
+          }
+        }
+        continue;
+      }
+
       const standaloneRoman =
         block.label === 'ROMAN_DIVISION' || block.label === 'HEADING' || !block.label
           ? extractStandaloneRomanDivision(block.text)
@@ -2614,7 +2671,7 @@ export function normalizeDisplayBlocks(
             continue;
           }
 
-          const hasLaterVerse = blocks.slice(blocks.indexOf(block) + 1).some((b) => b.type === 'verse');
+          const hasLaterVerse = blocks.slice(blockIdx + 1).some((b) => b.type === 'verse');
           const priorVerseCount = result.filter((b) => b.type === 'verse').length;
           const numberedAntMatch =
             hasLaterVerse && priorVerseCount <= 1
@@ -2707,7 +2764,8 @@ export function normalizeDisplayBlocks(
   );
 
   // Post-pass 6: Ensure uniform Psalm & Canticle stanza blocks (alternating choir roles + no flattened Canticle paragraphs)
-  return normalizePsalmAndCanticleStanzaBlocks(withPsalmHeaders, sectionTitle);
+  const finalBlocks = normalizePsalmAndCanticleStanzaBlocks(withPsalmHeaders, sectionTitle);
+  return finalBlocks.filter((b) => !(b.label === 'PSALM_PRAYER' && !b.text?.trim()));
 }
 
 export interface AntiphonRef {
@@ -2791,7 +2849,7 @@ const NON_PSALM_CONTAINS_RE =
   /\b(?:Te\s+Deum|Ca\s+vãn|Salve\s+Regina|Alma\s+Redemptoris|Ave\s+Regina|Regina\s+Caeli)\b|&\s*(?:Lời\s+Nguyện|Prayer|Oraison)\b/i;
 
 const PSALM_OR_CANTICLE_CLOSURE_TITLE_RE =
-  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ]*)|Thánh\s+ca|Ps(?:alm|aume)?\s*(?:\d+|invitatoire)|Salmo\s*(?:\d+|invitatorio)|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
+  /(?:^|\b)(?:Ca\s+[Vv][iị]nh|Psalmody|Psalmodie|Salmodia|T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*(?:\d+|Giáo\s+đầu)|Tc\s+(?:Tin\s+Mừng|[A-ZĐÀ-Ỹ0-9][\wÀ-ỹĐđ]*)|Thánh\s+ca|Ps(?:alm|aume)?\s*(?:\d+|invitatoire)|Salmo\s*(?:\d+|invitatorio)|Canticle|Cantique|C[áa]ntico|Benedictus|Magnificat|Nunc\s+[Dd]imittis|Chúc\s+tụng\s+Đức\s+Chúa|Linh\s+hồn\s+tôi\s+ngợi\s+khen|Muôn\s+lạy\s+Chúa)(?:\b|$)/i;
 
 const PSALM_OR_CANTICLE_CITATION_RE =
   /^(?:T[Vv]\s*\d+|Thánh\s+[Vv]ịnh\s*\d+|Ps(?:alm)?\s*\d+|Đn\s*3\s*[,.:]\s*57|Dn\s*3\s*[,.:]\s*57|Lc\s*1\s*[,.:]\s*(?:46|68)|Lc\s*2\s*[,.:]\s*29|(?:Ep|Kh|Pl|Cl|Is|Tb|Xh|Gr|Ed|Kb|Gđt|Kn|Hc|Đnl|1\s*Sm|1\s*Sb|1\s*Pr|1\s*Tm)\s+\d+)/i;
@@ -3397,12 +3455,20 @@ function closeSinglePsalmUnit(
   const { cleaned: sanitizedUnitBlocks, foundNote: hadNoDoxologyNote } =
     stripNoDoxologyNoteFromBlocks(unitBlocks);
 
-  // Separate PSALM_PRAYER blocks so they always render AFTER Doxology + repeated Antiphon
+  // Separate PSALM_PRAYER blocks so they always render AFTER Doxology and BEFORE Closing Antiphon
   const psalmPrayerBlocks: StructuredLiturgyBlock[] = [];
   const coreCandidates: StructuredLiturgyBlock[] = [];
   for (const blk of sanitizedUnitBlocks) {
     if (blk.label === 'PSALM_PRAYER') {
-      psalmPrayerBlocks.push(blk);
+      const cleanedPrayer = blk.text?.trim();
+      if (cleanedPrayer) {
+        psalmPrayerBlocks.push({
+          ...blk,
+          type: 'paragraph',
+          label: 'PSALM_PRAYER',
+          text: cleanedPrayer,
+        });
+      }
     } else {
       coreCandidates.push(blk);
     }
@@ -3495,6 +3561,12 @@ function closeSinglePsalmUnit(
     }
   }
 
+  // 4. Optional Psalm-prayer: MUST appear AFTER Doxology (or NO_DOXOLOGY_RUBRIC) and BEFORE Closing Antiphon
+  if (psalmPrayerBlocks.length > 0) {
+    output.push(...psalmPrayerBlocks);
+  }
+
+  // 5. Closing Antiphon
   const explicitClosing =
     unitFlags?.explicitClosingAntiphon && unitFlags.explicitClosingAntiphon.text.trim()
       ? {
@@ -3523,7 +3595,7 @@ function closeSinglePsalmUnit(
     }
   }
 
-  return [...output, ...psalmPrayerBlocks, ...trailingNotes];
+  return [...output, ...trailingNotes];
 }
 
 export interface PsalmCanticleClosureOptions {

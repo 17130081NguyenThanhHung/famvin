@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import {
   resolveLiturgicalHeroTheme,
   shouldShowHeroTodayButton,
   shouldShowVietnameseLunar,
 } from './liturgical-hero-theme';
 import { UI_LABELS, type SupportedLang } from '../lib/i18n';
+import { LiturgicalDayHeroCard } from '../components/liturgy/LiturgicalDayHeroCard';
 
 test('resolveLiturgicalHeroTheme maps all 5 liturgical colors (plus GOLD, PURPLE & BLACK) to exact high-contrast gradients', () => {
   const white = resolveLiturgicalHeroTheme('WHITE');
@@ -90,3 +95,106 @@ test('new Hero & QuickDatePicker UI_LABELS exist across all 5 languages with 100
     assert.equal(weekdays.length, 7, `Expected 7 weekdays for ${lang}`);
   }
 });
+
+test('Streamlined LiturgicalDayHeroCard renders full-width single block with motto & 3 frosted-glass chips (no right hero image column, no utility toolbar)', () => {
+  const noop = () => {};
+  const viHtml = renderToStaticMarkup(
+    React.createElement(LiturgicalDayHeroCard, {
+      localDateISO: '2026-09-27',
+      todayISO: '2026-09-26',
+      lang: 'vi',
+      color: 'WHITE',
+      rankLabel: 'Lễ Trọng',
+      title: 'Thánh Vinh Sơn Phaolô, linh mục',
+      seasonalContextTitle: 'Chúa Nhật XXVI Thường Niên',
+      calendarSourceLabel: 'Lịch Riêng Tu Hội Truyền Giáo',
+      psalterWeekLabel: 'Tuần Thánh Vịnh II',
+      liturgicalCycleShortLabel: 'Năm A · Năm II',
+      formattedHeroQuote: '“Evangelizare pauperibus misit me”',
+      canChangeDate: true,
+      onPrevDay: noop,
+      onNextDay: noop,
+      onJumpToToday: noop,
+      onOpenDatePicker: noop,
+      branchCode: 'CM',
+      branchName: 'Tu Hội Truyền Giáo (CM)',
+      onOpenBranchModal: noop,
+      notificationEnabled: true,
+      notificationTimeLabel: '06:00',
+      onOpenNotificationModal: noop,
+      localTimeDisplay: '08:30',
+      ianaTimezone: 'Asia/Saigon',
+      isAutoTimezone: true,
+      isSimulationEnabled: false,
+      onOpenTimezoneModal: noop,
+    })
+  );
+
+  // Removed horizontal photo column
+  assert.equal(viHtml.includes('homepage-hero-banner'), false);
+  assert.equal(viHtml.includes('<img'), false);
+
+  // Refined motto quote inside hero card
+  assert.ok(viHtml.includes('data-testid="homepage-hero-quote"'));
+  assert.ok(viHtml.includes('Evangelizare pauperibus misit me'));
+
+  // 3 frosted-glass chips inside bottom row
+  assert.ok(viHtml.includes('data-testid="hero-branch-chip"'));
+  assert.ok(viHtml.includes('Nhánh:'));
+  assert.ok(viHtml.includes('CM'));
+  assert.ok(viHtml.includes('data-testid="hero-notif-chip"'));
+  assert.ok(viHtml.includes('06:00'));
+  assert.ok(viHtml.includes('data-testid="timezone-selector-btn"'));
+  assert.ok(viHtml.includes('08:30'));
+  assert.ok(viHtml.includes('Asia/Saigon'));
+
+  // Today button & Vietnamese Lunar calendar visible on vi when different day
+  assert.ok(viHtml.includes('data-testid="liturgy-today-btn"'));
+  assert.ok(viHtml.includes('data-testid="hero-lunar-calendar"'));
+
+  // Non-Vietnamese locale hides Vietnamese Lunar calendar & same day hides Today pill
+  const enHtml = renderToStaticMarkup(
+    React.createElement(LiturgicalDayHeroCard, {
+      localDateISO: '2026-09-27',
+      todayISO: '2026-09-27',
+      lang: 'en',
+      color: 'GREEN',
+      rankLabel: 'Solemnity',
+      title: 'Saint Vincent de Paul, Priest',
+      psalterWeekLabel: 'Psalter Week II',
+      liturgicalCycleShortLabel: 'Year A · Year II',
+      formattedHeroQuote: '“Evangelizare pauperibus misit me”',
+      canChangeDate: true,
+      onPrevDay: noop,
+      onNextDay: noop,
+      onJumpToToday: noop,
+      onOpenDatePicker: noop,
+      branchCode: 'DC',
+      branchName: 'Daughters of Charity (DC)',
+      onOpenBranchModal: noop,
+      notificationEnabled: false,
+      onOpenNotificationModal: noop,
+      localTimeDisplay: '08:30',
+      ianaTimezone: 'Europe/Paris',
+      isAutoTimezone: false,
+      isSimulationEnabled: false,
+      onOpenTimezoneModal: noop,
+    })
+  );
+  assert.equal(enHtml.includes('hero-lunar-calendar'), false);
+  assert.equal(enHtml.includes('liturgy-today-btn'), false);
+  assert.ok(enHtml.includes('Branch:'));
+  assert.ok(enHtml.includes('DC'));
+
+  // LiturgyWorkspace must no longer render the old white liturgy-utility-toolbar box
+  const workspaceSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/liturgy/LiturgyWorkspace.tsx'),
+    'utf8'
+  );
+  assert.equal(
+    workspaceSrc.includes('data-testid="liturgy-utility-toolbar"'),
+    false,
+    'Old white liturgy-utility-toolbar box must be completely removed from LiturgyWorkspace.tsx'
+  );
+});
+

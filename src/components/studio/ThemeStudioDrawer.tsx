@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   BellRing,
+  BookMarked,
   BookOpen,
   Check,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sun,
   Type,
@@ -48,6 +50,7 @@ import type { LiturgicalColor, StudioPreferences } from '../../types/liturgy';
 export interface ThemeStudioDrawerProps {
   onOpenAdmin?: () => void;
   onOpenCredits?: () => void;
+  onOpenSimulator?: () => void;
 }
 
 const THEME_MODES: {
@@ -74,6 +77,7 @@ const FIVE_LANG_CODES = ['vi', 'en', 'fr', 'es', 'it'] as const;
 export function ThemeStudioDrawer({
   onOpenAdmin,
   onOpenCredits,
+  onOpenSimulator,
 }: ThemeStudioDrawerProps = {}) {
   const {
     prefs,
@@ -83,6 +87,7 @@ export function ThemeStudioDrawer({
     setStudioDrawerOpen,
     setNotificationModalOpen,
     setTimezoneModalOpen,
+    setKpvBookModalOpen,
     notificationSchedule,
     dayLiturgicalColor,
     effectiveTimezone,
@@ -450,6 +455,48 @@ export function ThemeStudioDrawer({
                   {uiLabel(lang, 'notifStudioConfigure')}
                 </button>
               </div>
+            </div>
+
+            {/* 1D. Sách Kinh Phụng Vụ (Full Breviary Book Browser) */}
+            <div className="pt-3 border-t" style={{ borderColor: 'var(--v-border)' }}>
+              <button
+                type="button"
+                data-testid="drawer-open-kpv-book-btn"
+                onClick={() => {
+                  setStudioDrawerOpen(false);
+                  setKpvBookModalOpen(true);
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors hover:opacity-90 min-h-[48px] cursor-pointer"
+                style={{
+                  borderColor: 'var(--v-border)',
+                  backgroundColor: 'var(--v-bg-secondary)',
+                  color: 'var(--v-text-primary)',
+                }}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BookMarked
+                    className="w-4 h-4 shrink-0"
+                    style={{ color: 'var(--v-accent)' }}
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold truncate">
+                      {uiLabel(lang, 'openKpvBook')}
+                    </div>
+                    <div
+                      className="text-[11px] truncate"
+                      style={{ color: 'var(--v-text-muted)' }}
+                    >
+                      {uiLabel(lang, 'kpvBookSubtitle')}
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: 'var(--v-text-muted)' }}
+                  aria-hidden="true"
+                />
+              </button>
             </div>
           </section>
 
@@ -1095,55 +1142,98 @@ export function ThemeStudioDrawer({
 
             <PWAInstallDrawerSection />
 
-            {/* 3C. Discreet Admin Link (closes drawer on navigation) */}
-            {onOpenAdmin && (
-              <div className="pt-2 border-t" style={{ borderColor: 'var(--v-border)' }}>
-                <button
-                  type="button"
-                  data-testid="drawer-admin-link"
-                  onClick={() => {
-                    setStudioDrawerOpen(false);
-                    onOpenAdmin();
-                  }}
-                  className="w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors hover:opacity-90 min-h-[46px] cursor-pointer"
-                  style={{
-                    borderColor: adminAccess.canEditCms
-                      ? 'color-mix(in srgb, var(--v-accent) 40%, var(--v-border))'
-                      : 'var(--v-border)',
-                    backgroundColor: 'var(--v-bg-secondary)',
-                    color: 'var(--v-text-primary)',
-                  }}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <ShieldCheck
-                      className="w-4 h-4 shrink-0"
-                      style={{
-                        color: adminAccess.canEditCms
-                          ? 'var(--v-accent)'
-                          : 'var(--v-text-muted)',
-                      }}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold truncate">
-                        {adminAccess.canEditCms
-                          ? t('navAdmin', lang)
-                          : uiLabel(lang, 'drawerAdminLinkLabel')}
-                      </div>
-                      <div
-                        className="text-[11px] truncate"
-                        style={{ color: 'var(--v-text-muted)' }}
-                      >
-                        {uiLabel(lang, 'drawerAdminLinkDesc')}
+            {/* 3C. Liturgical Simulator (Admin) & Discreet Admin Link */}
+            {(onOpenAdmin || (adminAccess.canEditCms && onOpenSimulator)) && (
+              <div className="pt-2 border-t space-y-2.5" style={{ borderColor: 'var(--v-border)' }}>
+                {adminAccess.canEditCms && onOpenSimulator && (
+                  <button
+                    type="button"
+                    data-testid="drawer-open-simulator-btn"
+                    onClick={() => {
+                      setStudioDrawerOpen(false);
+                      onOpenSimulator();
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors hover:opacity-90 min-h-[46px] cursor-pointer"
+                    style={{
+                      borderColor: 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <SlidersHorizontal
+                        className="w-4 h-4 shrink-0"
+                        style={{ color: 'var(--v-accent)' }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate">
+                          {uiLabel(lang, 'simulateDateTime')}
+                        </div>
+                        <div
+                          className="text-[11px] truncate"
+                          style={{ color: 'var(--v-text-muted)' }}
+                        >
+                          {uiLabel(lang, 'adminSimTitle')}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <ChevronRight
-                    className="w-4 h-4 shrink-0"
-                    style={{ color: 'var(--v-text-muted)' }}
-                    aria-hidden="true"
-                  />
-                </button>
+                    <ChevronRight
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: 'var(--v-text-muted)' }}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+
+                {onOpenAdmin && (
+                  <button
+                    type="button"
+                    data-testid="drawer-admin-link"
+                    onClick={() => {
+                      setStudioDrawerOpen(false);
+                      onOpenAdmin();
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border flex items-center justify-between gap-3 text-left transition-colors hover:opacity-90 min-h-[46px] cursor-pointer"
+                    style={{
+                      borderColor: adminAccess.canEditCms
+                        ? 'color-mix(in srgb, var(--v-accent) 40%, var(--v-border))'
+                        : 'var(--v-border)',
+                      backgroundColor: 'var(--v-bg-secondary)',
+                      color: 'var(--v-text-primary)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <ShieldCheck
+                        className="w-4 h-4 shrink-0"
+                        style={{
+                          color: adminAccess.canEditCms
+                            ? 'var(--v-accent)'
+                            : 'var(--v-text-muted)',
+                        }}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold truncate">
+                          {adminAccess.canEditCms
+                            ? t('navAdmin', lang)
+                            : uiLabel(lang, 'drawerAdminLinkLabel')}
+                        </div>
+                        <div
+                          className="text-[11px] truncate"
+                          style={{ color: 'var(--v-text-muted)' }}
+                        >
+                          {uiLabel(lang, 'drawerAdminLinkDesc')}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRight
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: 'var(--v-text-muted)' }}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
               </div>
             )}
           </section>

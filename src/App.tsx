@@ -26,6 +26,7 @@ import { ThemeStudioDrawer } from './components/studio/ThemeStudioDrawer';
 import { BranchSelectorModal } from './components/studio/BranchSelectorModal';
 import { DailyNotificationModal } from './components/studio/DailyNotificationModal';
 import { TimezoneSelectorModal } from './components/studio/TimezoneSelectorModal';
+import { KpvBookBrowserModal } from './components/liturgy/KpvBookBrowserModal';
 import { LiturgyWorkspace, type SimulatedContext } from './components/liturgy/LiturgyWorkspace';
 import { HeritageWorkspace } from './components/heritage/HeritageWorkspace';
 import { HeritagePrayersView } from './components/heritage/HeritagePrayersView';
@@ -94,7 +95,16 @@ function VincentianShell() {
     cloudSyncStatus,
     cloudSyncMessage,
   } = useAppData();
-  const { prefs, updatePrefs, isStudioDrawerOpen, setStudioDrawerOpen, effectiveTimezone } = useStudio();
+  const {
+    prefs,
+    updatePrefs,
+    isStudioDrawerOpen,
+    setStudioDrawerOpen,
+    isKpvBookModalOpen,
+    setKpvBookModalOpen,
+    kpvBookContext,
+    effectiveTimezone,
+  } = useStudio();
 
   const activeLangCodes = React.useMemo(
     () => cms.languages.map((l) => l.code),
@@ -1365,10 +1375,25 @@ function VincentianShell() {
       <ThemeStudioDrawer
         onOpenAdmin={triggerDiscreetAdminEntry}
         onOpenCredits={() => setCreditsModalOpen(true)}
+        onOpenSimulator={
+          adminAccess.canEditCms
+            ? () => navigateRoute('ADMIN', { adminTab: 'SIMULATOR' })
+            : undefined
+        }
       />
       <BranchSelectorModal />
       <DailyNotificationModal />
       <TimezoneSelectorModal />
+      <KpvBookBrowserModal
+        open={isKpvBookModalOpen}
+        onClose={() => setKpvBookModalOpen(false)}
+        lang={prefs.primaryLanguage}
+        initialPsalterWeek={kpvBookContext.psalterWeek}
+        initialDayOfWeek={kpvBookContext.dayOfWeek}
+        initialHour={kpvBookContext.hour}
+        initialMonth={kpvBookContext.month}
+        initialSeason={kpvBookContext.season}
+      />
       <SaintProfileModal
         saint={selectedSaint}
         onClose={handleCloseSaintModal}

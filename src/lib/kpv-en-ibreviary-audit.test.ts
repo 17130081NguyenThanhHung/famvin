@@ -117,16 +117,21 @@ test('1. English OFFICE_OF_READINGS is enabled and resolves St. Stephen (2026-12
     assert.match(stephenText, /Let us praise the Lord\./);
     assert.match(stephenText, /And give him thanks\./);
 
-    // Verify Psalm Prayer renders AFTER Doxology & Repeated Antiphon on Psalm 2
+    // Verify canonical 5-step order: Opening Ant. -> Verses -> Doxology -> Psalm-prayer -> Closing Ant.
     const ps2Sec = stephenOor.sections.find((s) => /Psalm 2\b/i.test(s.titleByLang?.en ?? ''));
     assert.ok(ps2Sec);
     const closedPs2 = enrichPsalmCanticleClosingBlocks(ps2Sec.blocksByLang?.en ?? [], {
       sectionTitle: ps2Sec.titleByLang?.en,
       lang: 'en',
     });
+    const doxIdx = closedPs2.findIndex((b) => b.type === 'doxology');
+    const prayerIdx = closedPs2.findIndex((b) => b.label === 'PSALM_PRAYER');
     const lastBlock = closedPs2[closedPs2.length - 1];
-    assert.equal(lastBlock.label, 'PSALM_PRAYER');
-    assert.match(lastBlock.text ?? '', /Lord God, you gave the peoples of the world/);
+    assert.ok(doxIdx >= 0, 'Psalm 2 must include Doxology');
+    assert.ok(prayerIdx > doxIdx, 'Psalm-prayer must appear AFTER Doxology');
+    assert.equal(lastBlock.type, 'antiphon', 'Closing Antiphon must appear AFTER Psalm-prayer');
+    assert.ok(closedPs2.length - 1 > prayerIdx, 'Closing Antiphon must follow Psalm-prayer');
+    assert.match(closedPs2[prayerIdx].text ?? '', /Lord God, you gave the peoples of the world/);
 
     // 2026-12-27: Feast of the Holy Family
     const hfDay = resolveDay('2026-12-27', '08:00');

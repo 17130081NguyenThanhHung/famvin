@@ -231,6 +231,8 @@ export interface PsalmodyClosingMeta {
   singleAntiphonAcrossSubUnits?: boolean;
 }
 
+export type LanguageCode = 'vi' | 'en' | 'fr' | 'es' | 'it';
+
 export interface HourSectionItem {
   id: string;
   titleByLang: Record<string, string>;
@@ -242,6 +244,9 @@ export interface HourSectionItem {
   psalmTitle?: string;
   psalmSubtitle?: string;
   psalmEpigraph?: string;
+  /** Optional Psalm-prayer text (flat fallback or per-language override; never auto-populated for VI) */
+  psalmPrayer?: string;
+  psalmPrayerByLang?: Partial<Record<LanguageCode, string>>;
   /** Optional alternative prayer variants (e.g. Mẫu 1 / Mẫu 2 Collects from commons.json) */
   alternativeVariants?: Array<{
     label: string;

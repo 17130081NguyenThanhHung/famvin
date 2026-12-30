@@ -1,5 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import type { LiturgicalColor, StudioPreferences } from '../types/liturgy';
+import type {
+  LiturgicalColor,
+  LiturgicalHourType,
+  LiturgicalSeasonCode,
+  StudioPreferences,
+} from '../types/liturgy';
 import { useAppData } from './AppDataContext';
 import type { DailyNotificationSchedule } from '../services/daily-notification-scheduler';
 import { dailyPushNotificationService } from '../services/push-notification-service';
@@ -144,6 +149,14 @@ const LITURGICAL_ACCENTS_DARK: Record<LiturgicalColor, { primary: string; softBg
   BLACK: { primary: '#9CA3AF', softBg: 'rgba(156, 163, 175, 0.16)', labelVi: 'Đen', labelEn: 'Black' },
 };
 
+export interface KpvBookInitialContext {
+  psalterWeek: 1 | 2 | 3 | 4;
+  dayOfWeek: number;
+  hour: LiturgicalHourType;
+  month: number;
+  season?: LiturgicalSeasonCode;
+}
+
 interface StudioContextValue {
   prefs: StudioPreferences;
   updatePrefs: (patch: Partial<StudioPreferences>) => void;
@@ -160,6 +173,10 @@ interface StudioContextValue {
   setNotificationModalOpen: (open: boolean) => void;
   isTimezoneModalOpen: boolean;
   setTimezoneModalOpen: (open: boolean) => void;
+  isKpvBookModalOpen: boolean;
+  setKpvBookModalOpen: (open: boolean) => void;
+  kpvBookContext: KpvBookInitialContext;
+  setKpvBookContext: (ctx: KpvBookInitialContext) => void;
   notificationSchedule: DailyNotificationSchedule;
   timezonePref: TimezonePreference;
   deviceTimezone: string;
@@ -229,6 +246,16 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const [isBranchModalOpen, setBranchModalOpen] = useState(false);
   const [isNotificationModalOpen, setNotificationModalOpen] = useState(false);
   const [isTimezoneModalOpen, setTimezoneModalOpen] = useState(false);
+  const [isKpvBookModalOpen, setKpvBookModalOpen] = useState(false);
+  const [kpvBookContext, setKpvBookContext] = useState<KpvBookInitialContext>(() => {
+    const now = new Date();
+    return {
+      psalterWeek: 1,
+      dayOfWeek: now.getDay(),
+      hour: 'MORNING_PRAYER',
+      month: now.getMonth() + 1,
+    };
+  });
   const [timezonePref, setTimezonePrefState] = useState<TimezonePreference>(() =>
     loadTimezonePreference()
   );
@@ -395,6 +422,10 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       setNotificationModalOpen,
       isTimezoneModalOpen,
       setTimezoneModalOpen,
+      isKpvBookModalOpen,
+      setKpvBookModalOpen,
+      kpvBookContext,
+      setKpvBookContext,
       notificationSchedule,
       timezonePref,
       deviceTimezone: resolvedTimezone.deviceTimeZone,
@@ -413,6 +444,8 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
       isBranchModalOpen,
       isNotificationModalOpen,
       isTimezoneModalOpen,
+      isKpvBookModalOpen,
+      kpvBookContext,
       notificationSchedule,
       timezonePref,
       resolvedTimezone.deviceTimeZone,

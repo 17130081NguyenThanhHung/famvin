@@ -176,6 +176,7 @@ const LITURGY_EXACT_KEYS = new Set([
   'inDayHint',
   'lentAlleluiaNote',
   'psalmResponseLabel',
+  'psalmPrayerLabel',
   'openKpvBook',
   'openVincentianMissal',
 ]);

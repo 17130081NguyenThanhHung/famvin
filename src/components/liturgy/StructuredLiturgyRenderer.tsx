@@ -24,6 +24,7 @@ import {
   type ScriptureVerseToken,
 } from '../../services/scripture-verse-formatter';
 import { SafeRichTextRenderer } from '../common/SafeRichTextRenderer';
+import { uiLabel } from '../../lib/i18n';
 
 interface StructuredLiturgyRendererProps {
   primaryBlocks: StructuredLiturgyBlock[];
@@ -38,6 +39,8 @@ interface StructuredLiturgyRendererProps {
   psalmodyClosing?: PsalmodyClosingMeta;
   psalmMeta?: PsalmMetadataHeader;
   secondaryPsalmMeta?: PsalmMetadataHeader;
+  sectionPsalmPrayer?: string;
+  secondarySectionPsalmPrayer?: string;
   sundayCycle?: 'A' | 'B' | 'C';
   enablePsalmodyClosure?: boolean;
   overrideLang?: string;
@@ -920,21 +923,27 @@ export function SingleBlockView({
     );
   }
 
-  if (block.type === 'paragraph' && block.label === 'PSALM_PRAYER' && block.text) {
+  if (block.label === 'PSALM_PRAYER') {
+    const prayerText = block.text?.trim();
+    if (!prayerText) return null;
     return (
       <div
         data-liturgy-block="psalm-prayer"
-        className="mt-4 pt-3 border-t space-y-1 font-reader"
-        style={{ borderColor: 'var(--v-border)' }}
+        className="mt-3.5 mb-2 space-y-1 font-reader"
       >
         <p
+          data-liturgy-field="psalm-prayer-label"
           className="font-reader-tag font-semibold uppercase tracking-wider m-0"
           style={{ color: 'var(--v-rubric)' }}
         >
-          {lang === 'vi' ? 'Lời nguyện Thánh vịnh' : 'Psalm Prayer'}
+          {uiLabel(lang, 'psalmPrayerLabel')}
         </p>
-        <p className="m-0 leading-[var(--v-reader-lh)]">
-          <SafeInlineText text={block.text} showRubrics={showRubrics} />
+        <p
+          data-liturgy-field="psalm-prayer-text"
+          className="m-0 leading-[var(--v-reader-lh)]"
+          style={{ color: 'var(--v-text-primary)' }}
+        >
+          <SafeInlineText text={prayerText} showRubrics={showRubrics} />
         </p>
       </div>
     );
@@ -1009,6 +1018,8 @@ export function StructuredLiturgyRenderer({
   psalmodyClosing,
   psalmMeta,
   secondaryPsalmMeta,
+  sectionPsalmPrayer,
+  secondarySectionPsalmPrayer,
   sundayCycle,
   enablePsalmodyClosure = true,
   overrideLang,
@@ -1031,7 +1042,22 @@ export function StructuredLiturgyRenderer({
       sundayCycle,
       psalmMeta,
     });
-    const prepared = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
+    const preparedBase = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
+    const trimmedSectionPrayer = sectionPsalmPrayer?.trim();
+    const hasPsalmPrayerBlock = preparedBase.some(
+      (b) => b.label === 'PSALM_PRAYER' && Boolean(b.text?.trim())
+    );
+    const prepared =
+      trimmedSectionPrayer && !hasPsalmPrayerBlock
+        ? [
+            ...preparedBase,
+            {
+              type: 'paragraph' as const,
+              label: 'PSALM_PRAYER',
+              text: trimmedSectionPrayer,
+            },
+          ]
+        : preparedBase;
     if (!enablePsalmodyClosure) return prepared;
     const explicitClosing =
       psalmodyClosing?.explicitClosingAntiphonByLang?.[effectiveLang] ??
@@ -1057,6 +1083,7 @@ export function StructuredLiturgyRenderer({
     closingAntiphon,
     psalmodyClosing,
     psalmMeta,
+    sectionPsalmPrayer,
     sundayCycle,
     enablePsalmodyClosure,
   ]);
@@ -1067,7 +1094,22 @@ export function StructuredLiturgyRenderer({
       sundayCycle,
       psalmMeta: secondaryPsalmMeta,
     });
-    const prepared = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
+    const preparedBase = prepareReadingDisplayBlocks(normalized, effectiveIsReadingSection);
+    const trimmedSecPrayer = secondarySectionPsalmPrayer?.trim();
+    const hasPsalmPrayerBlock = preparedBase.some(
+      (b) => b.label === 'PSALM_PRAYER' && Boolean(b.text?.trim())
+    );
+    const prepared =
+      trimmedSecPrayer && !hasPsalmPrayerBlock
+        ? [
+            ...preparedBase,
+            {
+              type: 'paragraph' as const,
+              label: 'PSALM_PRAYER',
+              text: trimmedSecPrayer,
+            },
+          ]
+        : preparedBase;
     if (!enablePsalmodyClosure) return prepared;
     const explicitClosing =
       psalmodyClosing?.explicitClosingAntiphonByLang?.[prefs.secondaryLanguage] ??
@@ -1094,6 +1136,7 @@ export function StructuredLiturgyRenderer({
     closingAntiphon,
     psalmodyClosing,
     secondaryPsalmMeta,
+    secondarySectionPsalmPrayer,
     sundayCycle,
     enablePsalmodyClosure,
   ]);

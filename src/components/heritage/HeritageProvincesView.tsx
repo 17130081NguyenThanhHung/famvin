@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ExternalLink, Globe2, Mail, MapPin, Search, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ExternalLink, Globe2, Mail, MapPin, RefreshCw, Search, X } from 'lucide-react';
 import { useStudio } from '../../context/StudioContext';
 import { uiLabel } from '../../lib/i18n';
 import globalPresenceRaw from '../../data/globalPresence.json';
@@ -27,20 +27,22 @@ interface GlobalPresenceItem {
 
 interface GlobalPresenceDataset {
   source: string;
+  mapId?: string;
   mapUrl: string;
   kmlUrl: string;
+  lastSyncedAt?: string;
   totalCount: number;
   regions: GlobalPresenceRegion[];
   items: GlobalPresenceItem[];
 }
 
-const globalPresence = globalPresenceRaw as GlobalPresenceDataset;
+const INITIAL_GLOBAL_PRESENCE = globalPresenceRaw as GlobalPresenceDataset;
 
 const GOOGLE_MY_MAPS_EMBED_URL =
   'https://www.google.com/maps/d/embed?mid=1uYHAVB_9F9bsSNYlVDP8FpdtLrKQ9VhL&ehbc=2E312F';
-const GOOGLE_MY_MAPS_VIEWER_URL =
-  globalPresence.mapUrl ||
+const FALLBACK_GOOGLE_MY_MAPS_VIEWER_URL =
   'https://www.google.com/maps/d/u/0/viewer?mid=1uYHAVB_9F9bsSNYlVDP8FpdtLrKQ9VhL&femb=1&ll=-3.81666561775622e-14%2C55.452846649999984&z=1';
+const RUNTIME_GLOBAL_PRESENCE_URL = '/data/global-presence.json';
 
 const REGION_DISPLAY_LABELS: Record<string, Record<string, string>> = {
   CURIA: {
@@ -168,16 +170,104 @@ function formatWebsiteDisplay(href: string): string {
   }
 }
 
+const SYNC_DATE_LOCALES: Record<string, string> = {
+  vi: 'vi-VN',
+  en: 'en-US',
+  fr: 'fr-FR',
+  es: 'es-ES',
+  it: 'it-IT',
+};
+
+function formatLastSyncedAt(isoTimestamp: string | undefined, lang: string): string | null {
+  if (!isoTimestamp || typeof isoTimestamp !== 'string') return null;
+  const parsed = new Date(isoTimestamp);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const locale = SYNC_DATE_LOCALES[lang] ?? 'en-US';
+  try {
+    return new Intl.DateTimeFormat(locale, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(parsed);
+  } catch {
+    return isoTimestamp.slice(0, 10);
+  }
+}
+
+function isValidGlobalPresenceDataset(payload: unknown): payload is GlobalPresenceDataset {
+  if (!payload || typeof payload !== 'object') return false;
+  const candidate = payload as Partial<GlobalPresenceDataset>;
+  if (!Array.isArray(candidate.regions) || candidate.regions.length === 0) return false;
+  if (!Array.isArray(candidate.items) || candidate.items.length === 0) return false;
+  const validRegions = candidate.regions.every(
+    (r) =>
+      r &&
+      typeof r === 'object' &&
+      typeof r.code === 'string' &&
+      typeof r.label === 'string' &&
+      typeof r.count === 'number'
+  );
+  const validItems = candidate.items.every(
+    (item) =>
+      item &&
+      typeof item === 'object' &&
+      typeof item.id === 'string' &&
+      typeof item.name === 'string' &&
+      typeof item.regionCode === 'string' &&
+      typeof item.lat === 'number' &&
+      typeof item.lng === 'number'
+  );
+  return validRegions && validItems;
+}
+
 export function HeritageProvincesView() {
   const { prefs } = useStudio();
   const lang = prefs.primaryLanguage;
 
+  const [dataset, setDataset] = useState<GlobalPresenceDataset>(INITIAL_GLOBAL_PRESENCE);
   const [regionFilter, setRegionFilter] = useState<string>('ALL');
   const [query, setQuery] = useState('');
 
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    fetch(RUNTIME_GLOBAL_PRESENCE_URL, {
+      cache: 'no-cache',
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: unknown) => {
+        if (!active || !isValidGlobalPresenceDataset(payload)) return;
+        setDataset({
+          ...payload,
+          totalCount:
+            typeof payload.totalCount === 'number' ? payload.totalCount : payload.items.length,
+        });
+      })
+      .catch(() => {
+        // Silently retain bundled static JSON when offline or running in Capacitor/local mode
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+
+  const viewerUrl = dataset.mapUrl || FALLBACK_GOOGLE_MY_MAPS_VIEWER_URL;
+  const totalCount =
+    typeof dataset.totalCount === 'number' ? dataset.totalCount : dataset.items.length;
+  const formattedSyncedAt = useMemo(
+    () => formatLastSyncedAt(dataset.lastSyncedAt, lang),
+    [dataset.lastSyncedAt, lang]
+  );
+
   const filteredItems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return globalPresence.items.filter((item) => {
+    return dataset.items.filter((item) => {
       if (regionFilter !== 'ALL' && item.regionCode !== regionFilter) return false;
       if (!q) return true;
       const friendlyRegion = getRegionFriendlyLabel(item.regionCode, item.region, lang).toLowerCase();
@@ -191,7 +281,7 @@ export function HeritageProvincesView() {
         friendlyRegion.includes(q)
       );
     });
-  }, [regionFilter, query, lang]);
+  }, [dataset.items, regionFilter, query, lang]);
 
   const hasActiveFilters = regionFilter !== 'ALL' || query.trim().length > 0;
 
@@ -259,12 +349,12 @@ export function HeritageProvincesView() {
               {uiLabel(lang, 'provMapIframeTitle')}
             </span>
             <span className="text-xs tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-              · {formatTotalLocationsLabel(globalPresence.totalCount, lang)}
+              · {formatTotalLocationsLabel(totalCount, lang)}
             </span>
           </div>
 
           <a
-            href={GOOGLE_MY_MAPS_VIEWER_URL}
+            href={viewerUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
@@ -295,6 +385,28 @@ export function HeritageProvincesView() {
             className="w-full h-[400px] md:h-[520px] border-0"
           />
         </div>
+
+        <div
+          className="mt-3 px-3 py-2 rounded-lg border flex flex-wrap items-center justify-between gap-2 text-xs"
+          style={{
+            backgroundColor: 'var(--v-bg-secondary)',
+            borderColor: 'var(--v-border)',
+            color: 'var(--v-text-muted)',
+          }}
+        >
+          <span className="inline-flex items-center gap-1.5 min-w-0">
+            <RefreshCw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>{uiLabel(lang, 'provAutoSyncNote')}</span>
+          </span>
+          {formattedSyncedAt && (
+            <time
+              dateTime={dataset.lastSyncedAt}
+              className="tabular-nums whitespace-nowrap shrink-0"
+            >
+              {formattedSyncedAt}
+            </time>
+          )}
+        </div>
       </div>
 
       {/* Region / Folder Filter Bar */}
@@ -315,10 +427,10 @@ export function HeritageProvincesView() {
                 regionFilter === 'ALL' ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
             }}
           >
-            {formatAllFilterLabel(globalPresence.totalCount, lang)}
+            {formatAllFilterLabel(totalCount, lang)}
           </button>
 
-          {globalPresence.regions.map((region) => {
+          {dataset.regions.map((region) => {
             const active = regionFilter === region.code;
             const friendlyLabel = getRegionFriendlyLabel(region.code, region.label, lang);
             return (
@@ -342,7 +454,7 @@ export function HeritageProvincesView() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--v-text-muted)' }}>
           <span className="tabular-nums">
-            {formatShowingSummary(filteredItems.length, globalPresence.totalCount, lang)}
+            {formatShowingSummary(filteredItems.length, totalCount, lang)}
           </span>
           {hasActiveFilters && (
             <button
@@ -385,7 +497,7 @@ export function HeritageProvincesView() {
               color: 'var(--v-accent)',
             }}
           >
-            {uiLabel(lang, 'provViewAllLocations', { count: globalPresence.totalCount })}
+            {uiLabel(lang, 'provViewAllLocations', { count: totalCount })}
           </button>
         </div>
       ) : (

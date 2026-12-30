@@ -213,8 +213,11 @@ const SECTION_HEADING_PATTERNS: { re: RegExp; id: string; canonicalVi: string; c
   },
 ];
 
+const PSALM_PRAYER_PREFIX_RE =
+  /^(?:Psalm[- ]prayer|Lời\s+nguyện\s+(?:sau\s+)?Thánh\s+[Vv]ịnh|Oraison\s+psalmique|Oración\s+sálmica|Orazione\s+salmica)\s*:\s*([\s\S]+)$/i;
+
 const SPECIAL_LINE_START_RE =
-  /^(?:Chủ\s+sự|Cộng\s+đoàn|Tất\s+cả|Xướng\s+đáp|Xướng|Đáp|XĐ|X|Đ|ĐC(?:\s*\d+)?|Điệp\s+ca(?:\s*\d+)?|℣\.?|℟\.?|V\.\/|R\.\/|✠|\(|\[red\]|Thinh\s+lặng|Sau\s+đó|Nếu\s+có|Trong\s+mùa|Mùa\s+Chay|Mùa\s+Phục\s+Sinh|Vinh\s+danh\s+Chúa\s+Cha)/i;
+  /^(?:Chủ\s+sự|Cộng\s+đoàn|Tất\s+cả|Xướng\s+đáp|Xướng|Đáp|XĐ|X|Đ|ĐC(?:\s*\d+)?|Điệp\s+ca(?:\s*\d+)?|℣\.?|℟\.?|V\.\/|R\.\/|✠|\(|\[red\]|Thinh\s+lặng|Sau\s+đó|Nếu\s+có|Trong\s+mùa|Mùa\s+Chay|Mùa\s+Phục\s+Sinh|Vinh\s+danh\s+Chúa\s+Cha|Psalm[- ]prayer\s*:|Lời\s+nguyện\s+(?:sau\s+)?Thánh\s+[Vv]ịnh\s*:|Oraison\s+psalmique\s*:|Oración\s+sálmica\s*:|Orazione\s+salmica\s*:)/i;
 
 const SENTENCE_TERMINATOR_RE = /[.!?;:…»”")]$/;
 
@@ -390,6 +393,19 @@ function parseRichHtmlToBlocks(rawHtml: string): StructuredLiturgyBlock[] {
       continue;
     }
 
+    const psalmPrayerHtmlMatch = plain.match(PSALM_PRAYER_PREFIX_RE);
+    if (psalmPrayerHtmlMatch && node.type === 'element' && (node.tag === 'p' || node.tag === 'div')) {
+      const prayerText = psalmPrayerHtmlMatch[1].trim();
+      if (prayerText) {
+        blocks.push({
+          type: 'paragraph',
+          label: 'PSALM_PRAYER',
+          text: prayerText,
+        });
+      }
+      continue;
+    }
+
     blocks.push({
       type: 'paragraph',
       role: 'ALL',
@@ -431,6 +447,7 @@ export function parseEditorTextToBlocks(rawText: string): StructuredLiturgyBlock
         /^(?:Chủ\s+sự|Cộng\s+đoàn|Xướng\s+đáp|Xướng|Đáp|XĐ|X|Đ|℣\.?|℟\.?|V\.\/|R\.\/|ĐC(?:\s*\d+)?|Điệp\s+ca(?:\s*\d+)?)\s*[:.]?/i.test(
           l
         ) ||
+        PSALM_PRAYER_PREFIX_RE.test(l) ||
         /^\(.*\)$/.test(l) ||
         /^\[red\].*\[\/red\]$/i.test(l) ||
         RUBRIC_CUE_LINE_RE.test(l)
@@ -553,6 +570,21 @@ export function parseEditorTextToBlocks(rawText: string): StructuredLiturgyBlock
           ...(isResponsory ? { label: 'RESPONSORY' } : {}),
           people: peopleOnlyMatch[2].trim(),
         });
+        i += 1;
+        continue;
+      }
+
+      // Optional Psalm-prayer line across all 5 languages
+      const psalmPrayerMatch = line.match(PSALM_PRAYER_PREFIX_RE);
+      if (psalmPrayerMatch) {
+        const prayerText = psalmPrayerMatch[1].trim();
+        if (prayerText) {
+          blocks.push({
+            type: 'paragraph',
+            label: 'PSALM_PRAYER',
+            text: prayerText,
+          });
+        }
         i += 1;
         continue;
       }
@@ -776,6 +808,11 @@ function singleBlockToPlainEditorText(block: StructuredLiturgyBlock): string {
 
   if (block.type === 'doxology' && block.text) {
     return block.text;
+  }
+
+  if (block.label === 'PSALM_PRAYER') {
+    const trimmed = (block.text ?? '').trim();
+    return trimmed ? `Psalm-prayer: ${trimmed}` : '';
   }
 
   return block.text ?? '';

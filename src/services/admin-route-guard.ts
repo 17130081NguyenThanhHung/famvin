@@ -36,7 +36,10 @@ export function resolveAdminPathIntent(pathname: string): AdminPathIntent {
 
 /**
  * Evaluates whether navigation to a given pathname is permitted under the current AdminAccessState.
- * - /admin: blocked and redirected back to Liturgy with Access Denied notice for guests & non-admins.
+ * - /admin, /quan-tri, /:lang/admin:
+ *   - verified Admin -> ALLOW_ADMIN
+ *   - signed-in non-admin (unauthorized) -> REDIRECT_DENIED (UNAUTHORIZED)
+ *   - guest (unauthenticated) -> OPEN_LOGIN_MODAL (AdminCmsWorkspace never renders before Admin auth)
  * - /login: opens discreet Admin Google Sign-In modal; if already Admin, routes straight into Admin.
  */
 export function evaluateAdminRouteGuard(
@@ -65,10 +68,14 @@ export function evaluateAdminRouteGuard(
     return { action: 'ALLOW_ADMIN' };
   }
 
-  return {
-    action: 'REDIRECT_DENIED',
-    reason: access.status === 'unauthorized' ? 'UNAUTHORIZED' : 'UNAUTHENTICATED',
-  };
+  if (access.status === 'unauthorized') {
+    return {
+      action: 'REDIRECT_DENIED',
+      reason: 'UNAUTHORIZED',
+    };
+  }
+
+  return { action: 'OPEN_LOGIN_MODAL' };
 }
 
 /**

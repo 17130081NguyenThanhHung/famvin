@@ -13,7 +13,11 @@ import {
   ScriptureVerseText,
   VERSE_SUP_CLASS_NAME,
 } from './scripture-verse-formatter';
-import { SingleBlockView } from '../components/liturgy/StructuredLiturgyRenderer';
+import {
+  SingleBlockView,
+  StructuredLiturgyRenderer,
+} from '../components/liturgy/StructuredLiturgyRenderer';
+import { CANONICAL_TE_DEUM_SECTION } from './liturgical-slot-inheritance';
 
 const ROOT_DIR = process.cwd();
 
@@ -205,5 +209,117 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
     assert.ok(teDeumStanzaHtml.includes('var(--v-rubric-border)'));
     assert.ok(teDeumStanzaHtml.includes('data-liturgy-pause-marker="true"'));
     assert.ok(teDeumStanzaHtml.includes('var(--v-rubric)'));
+  });
+
+  it('renders full CANONICAL_TE_DEUM_SECTION with ONE continuous border-l-2 poetic-group, multi-line stanza <p> tags, clean punctuation, and --v-rubric pause markers', () => {
+    for (const layout of ['CHOIR', 'FOCUS'] as const) {
+      const html = renderToStaticMarkup(
+        React.createElement(StructuredLiturgyRenderer, {
+          primaryBlocks: CANONICAL_TE_DEUM_SECTION.blocksByLang.vi,
+          sectionTitle: CANONICAL_TE_DEUM_SECTION.titleByLang.vi,
+          overrideLang: 'vi',
+          overrideShowRubrics: true,
+          overrideReadingLayout: layout,
+        })
+      );
+
+      // 1. Exactly ONE poetic-group wrapper with border-l-2 and --v-rubric-border wrapping all 14 stanzas
+      const poeticGroups = html.match(/data-liturgy-block="poetic-group"/g) ?? [];
+      assert.equal(
+        poeticGroups.length,
+        1,
+        `[${layout}] Expected exactly 1 poetic-group wrapper for Te Deum`
+      );
+
+      const borderLeftMatches = html.match(/\bborder-l-2\b/g) ?? [];
+      assert.equal(
+        borderLeftMatches.length,
+        1,
+        `[${layout}] Expected border-l-2 ONLY on outer poetic-group (0 inside individual stanzas)`
+      );
+
+      const poeticGroupTagMatch = html.match(/<div[^>]*data-liturgy-block="poetic-group"[^>]*>/);
+      assert.ok(poeticGroupTagMatch, `[${layout}] Expected poetic-group opening tag`);
+      assert.ok(poeticGroupTagMatch[0].includes('border-l-2'));
+      assert.ok(poeticGroupTagMatch[0].includes('var(--v-rubric-border)'));
+
+      const stanzaMatches = html.match(/<div[^>]*data-liturgy-block="stanza"[^>]*>/g) ?? [];
+      assert.equal(stanzaMatches.length, 14, `[${layout}] Expected all 14 Te Deum stanzas`);
+      for (const stanzaTag of stanzaMatches) {
+        assert.equal(
+          stanzaTag.includes('border-l-2'),
+          false,
+          `[${layout}] Individual stanza inside poetic-group must NOT have border-l-2: ${stanzaTag}`
+        );
+        assert.equal(
+          stanzaTag.includes('my-3'),
+          false,
+          `[${layout}] Individual stanza inside poetic-group must NOT have my-3: ${stanzaTag}`
+        );
+        assert.equal(
+          /\bpl-(?:3\.5|5)\b/.test(stanzaTag),
+          false,
+          `[${layout}] Individual stanza inside poetic-group must NOT have pl-3.5/pl-5: ${stanzaTag}`
+        );
+      }
+
+      // 2. Each stanza splits into distinct <p> lines with clean Vietnamese punctuation
+      const stanzaContents = [
+        ...html.matchAll(/data-liturgy-block="stanza"[\s\S]*?<div class="font-reader space-y-1">([\s\S]*?)<\/div><\/div>/g),
+      ].map((m) => m[1]);
+      assert.equal(stanzaContents.length, 14);
+
+      const stanza1Lines = stanzaContents[0].match(/<p\b[^>]*>[\s\S]*?<\/p>/g) ?? [];
+      assert.equal(stanza1Lines.length, 3, 'Stanza 1 must render 3 poetic <p> lines');
+      assert.ok(stanza1Lines[0].includes('Lạy Thiên Chúa,'));
+      assert.ok(stanza1Lines[1].includes('Chúng con xin ca ngợi hát mừng,'));
+      assert.ok(stanza1Lines[2].includes('Tuyên xưng Ngài là Đức Chúa.'));
+
+      const stanza3Lines = stanzaContents[2].match(/<p\b[^>]*>[\s\S]*?<\/p>/g) ?? [];
+      assert.equal(stanza3Lines.length, 4, 'Stanza 3 must render 4 poetic <p> lines');
+      assert.ok(
+        stanza3Lines[3].includes('Chẳng khi ngừng vang dậy tiếng tung hô:'),
+        'Stanza 3 line 4 must end with "tung hô:" without extra space before colon'
+      );
+
+      const stanza4Lines = stanzaContents[3].match(/<p\b[^>]*>[\s\S]*?<\/p>/g) ?? [];
+      assert.equal(stanza4Lines.length, 3, 'Stanza 4 must render 3 poetic <p> lines');
+      assert.ok(stanza4Lines[0].includes('Thánh! Thánh! Chí Thánh!'));
+
+      assert.equal(html.includes(' :'), false, 'Te Deum must not contain stray space before ":"');
+      assert.equal(html.includes(' !'), false, 'Te Deum must not contain stray space before "!"');
+
+      // 3. Pause markers (*) render with data-liturgy-pause-marker="true" and var(--v-rubric), zero hardcoded hex
+      const pauseMarkers = html.match(/<span[^>]*data-liturgy-pause-marker="true"[^>]*>\*<\/span>/g) ?? [];
+      assert.equal(pauseMarkers.length, 2, 'Expected 2 liturgical "*" pause markers in Vietnamese Te Deum');
+      for (const marker of pauseMarkers) {
+        assert.ok(marker.includes('var(--v-rubric)'));
+      }
+      for (const { label, regex } of FORBIDDEN_COLOR_PATTERNS) {
+        assert.equal(
+          regex.test(html),
+          false,
+          `[${layout}] Rendered Te Deum HTML must not contain forbidden hardcoded color "${label}"`
+        );
+      }
+    }
+
+    // Also verify non-stanza blocks (rubric note + responsories in EN Te Deum) render OUTSIDE poetic-group
+    const enHtml = renderToStaticMarkup(
+      React.createElement(StructuredLiturgyRenderer, {
+        primaryBlocks: CANONICAL_TE_DEUM_SECTION.blocksByLang.en,
+        sectionTitle: CANONICAL_TE_DEUM_SECTION.titleByLang.en,
+        overrideLang: 'en',
+        overrideShowRubrics: true,
+        overrideReadingLayout: 'CHOIR',
+      })
+    );
+    const enPoeticGroups = enHtml.match(/data-liturgy-block="poetic-group"/g) ?? [];
+    assert.equal(enPoeticGroups.length, 1);
+    const enGroupEndIdx = enHtml.indexOf('The concluding part of the hymn may be omitted.');
+    assert.ok(enGroupEndIdx > 0);
+    // The 9 stanzas are inside the poetic-group and the note/responses follow outside it
+    const enBorderLefts = enHtml.match(/\bborder-l-2\b/g) ?? [];
+    assert.equal(enBorderLefts.length, 1);
   });
 });

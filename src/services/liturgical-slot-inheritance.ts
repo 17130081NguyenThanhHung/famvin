@@ -1095,20 +1095,20 @@ export function shouldEnableTeDeumByRubric(params: {
  * Official 14 paragraphs of the Vietnamese Te Deum (HĐGMVN - Các Giờ Kinh Phụng Vụ / kpv.vn).
  */
 export const CANONICAL_TE_DEUM_PARAGRAPHS_VI: readonly string[] = [
-  'Lạy Thiên Chúa, Chúng con xin ca ngợi hát mừng, Tuyên xưng Ngài là Đức Chúa.',
-  'Chúa là Cha, Đấng trường tồn vạn đại, Hoàn vũ này kính cẩn suy tôn.',
-  'Trước nhan Chúa, các tổng thần phủ phục, * Mọi thiên thần và đạo binh thiên quốc Đều cảm tạ và cung chúc tôn thờ, Chẳng khi ngừng vang dậy tiếng tung hô :',
-  'Thánh ! Thánh ! Chí Thánh ! Chúa Tể càn khôn là Đấng Thánh ! * Trời đất rạng ngời vinh quang Chúa uy linh.',
-  'Bậc Tông Đồ đồng thanh ca ngợi Chúa, Bao vị ngôn sứ tán tụng Ngài.',
-  'Đoàn tử đạo quang huy hùng dũng, Máu đào đổ ra minh chứng về Ngài,',
-  'Và trải rộng khắp nơi trần thế, Hội Thánh Ngài hoan hỷ tuyên xưng :',
-  'Chúa là Cha lẫm liệt uy hùng, Và Con Một Ngài chí tôn chí ái, Cùng Thánh Thần, Đấng an ủi yêu thương.',
-  'Lạy Đức Ki-tô, Con Chúa Trời hằng sống, Ngài là Chúa hiển vinh',
-  'Đã chẳng nề mặc lấy xác phàm Nơi cung lòng Trinh Nữ Hầu giải phóng nhân loại lầm than.',
-  'Ngài đã ra tay chiến thắng tử thần, Mở cửa trời cho những ai tin tưởng.',
-  'Ngài hiển trị bên hữu Chúa Cha, Ngày cuối cùng sẽ giáng lâm thẩm phán.',
-  'Cúi lạy Chúa, xin phù hộ bề tôi, Ngài cứu chuộc bằng bửu huyết tuôn tràn.',
-  'Xin được hợp đoàn cùng muôn thần thánh, Phúc miên trường vui hưởng ánh vinh quang.',
+  'Lạy Thiên Chúa,\nChúng con xin ca ngợi hát mừng,\nTuyên xưng Ngài là Đức Chúa.',
+  'Chúa là Cha, Đấng trường tồn vạn đại,\nHoàn vũ này kính cẩn suy tôn.',
+  'Trước nhan Chúa, các tổng thần phủ phục, *\nMọi thiên thần và đạo binh thiên quốc\nĐều cảm tạ và cung chúc tôn thờ,\nChẳng khi ngừng vang dậy tiếng tung hô:',
+  'Thánh! Thánh! Chí Thánh!\nChúa Tể càn khôn là Đấng Thánh! *\nTrời đất rạng ngời vinh quang Chúa uy linh.',
+  'Bậc Tông Đồ đồng thanh ca ngợi Chúa,\nBao vị ngôn sứ tán tụng Ngài.',
+  'Đoàn tử đạo quang huy hùng dũng,\nMáu đào đổ ra minh chứng về Ngài,',
+  'Và trải rộng khắp nơi trần thế,\nHội Thánh Ngài hoan hỷ tuyên xưng:',
+  'Chúa là Cha lẫm liệt uy hùng,\nVà Con Một Ngài chí tôn chí ái,\nCùng Thánh Thần, Đấng an ủi yêu thương.',
+  'Lạy Đức Ki-tô, Con Chúa Trời hằng sống,\nNgài là Chúa hiển vinh',
+  'Đã chẳng nề mặc lấy xác phàm\nNơi cung lòng Trinh Nữ\nHầu giải phóng nhân loại lầm than.',
+  'Ngài đã ra tay chiến thắng tử thần,\nMở cửa trời cho những ai tin tưởng.',
+  'Ngài hiển trị bên hữu Chúa Cha,\nNgày cuối cùng sẽ giáng lâm thẩm phán.',
+  'Cúi lạy Chúa, xin phù hộ bề tôi,\nNgài cứu chuộc bằng bửu huyết tuôn tràn.',
+  'Xin được hợp đoàn cùng muôn thần thánh,\nPhúc miên trường vui hưởng ánh vinh quang.',
 ];
 
 /**
@@ -1126,7 +1126,7 @@ export const CANONICAL_TE_DEUM_SECTION: HourSectionItem = {
       type: 'verse' as const,
       role: idx % 2 === 0 ? ('CHOIR_1' as const) : ('CHOIR_2' as const),
       stanza: idx + 1,
-      lines: [text],
+      lines: text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
     })),
     en: [
       {

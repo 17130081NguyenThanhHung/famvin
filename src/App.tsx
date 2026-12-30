@@ -5,7 +5,6 @@ import {
   Landmark,
   ShieldAlert,
   SlidersHorizontal,
-  ShieldCheck,
   X,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -517,11 +516,11 @@ function VincentianShell() {
     if (typeof window === 'undefined') return;
     if (adminAccess.canEditCms) return;
     const intent = resolveAdminPathIntent(window.location.pathname);
-    if (authRedirectPending && intent !== 'ADMIN') {
+    if (authRedirectPending) {
       setAdminLoginModalOpen(true);
       return;
     }
-    if (authErrorMessage && (hadAuthRedirectOnBootRef.current || intent === 'LOGIN')) {
+    if (authErrorMessage && (hadAuthRedirectOnBootRef.current || intent !== 'PUBLIC')) {
       setAdminLoginModalOpen(true);
     }
   }, [authRedirectPending, authErrorMessage, adminAccess.canEditCms]);
@@ -612,7 +611,7 @@ function VincentianShell() {
   const handleCloseAdminLoginModal = useCallback(() => {
     setAdminLoginModalOpen(false);
     clearAuthError();
-    if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) === 'LOGIN') {
+    if (typeof window !== 'undefined' && resolveAdminPathIntent(window.location.pathname) !== 'PUBLIC') {
       syncBrowserUrl(buildHomePath(prefs.primaryLanguage), 'replace');
     }
   }, [clearAuthError, prefs.primaryLanguage]);
@@ -749,7 +748,7 @@ function VincentianShell() {
     };
   });
 
-  // Hide "Quản Trị" completely from public navigation; only show for verified Administrators
+  // Hide "Quản Trị" completely from public navigation across Header, Footer, and Bottom Nav
   const navItems: { id: MainRoute; label: string; icon: React.ReactNode }[] = [
     {
       id: 'LITURGY',
@@ -767,15 +766,6 @@ function VincentianShell() {
             id: 'PRAYERS' as const,
             label: t('navPrayers', prefs.primaryLanguage),
             icon: <HeartHandshake className="w-4 h-4" />,
-          },
-        ]
-      : []),
-    ...(adminAccess.canEditCms
-      ? [
-          {
-            id: 'ADMIN' as const,
-            label: t('navAdmin', prefs.primaryLanguage),
-            icon: <ShieldCheck className="w-4 h-4" />,
           },
         ]
       : []),
@@ -1373,7 +1363,6 @@ function VincentianShell() {
 
       {/* Global Drawers & Modals */}
       <ThemeStudioDrawer
-        onOpenAdmin={triggerDiscreetAdminEntry}
         onOpenCredits={() => setCreditsModalOpen(true)}
         onOpenSimulator={
           adminAccess.canEditCms

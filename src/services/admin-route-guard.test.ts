@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   evaluateAdminRouteGuard,
   registerSecretLogoTap,
@@ -27,14 +29,21 @@ test('resolveAdminPathIntent classifies /admin, /login, localized /:lang/admin, 
   assert.equal(resolveAdminPathIntent('/en/di-san'), 'PUBLIC');
 });
 
-test('evaluateAdminRouteGuard blocks guests and non-admins on /admin and opens modal on /login', () => {
+test('evaluateAdminRouteGuard opens login modal for guests on /admin, /quan-tri, /:lang/admin and blocks non-admins', () => {
   const loading = resolveAdminAccessState(null, null, false);
   assert.deepEqual(evaluateAdminRouteGuard('/admin', loading), { action: 'WAIT_AUTH' });
+  assert.deepEqual(evaluateAdminRouteGuard('/quan-tri', loading), { action: 'WAIT_AUTH' });
+  assert.deepEqual(evaluateAdminRouteGuard('/en/admin', loading), { action: 'WAIT_AUTH' });
 
   const guest = resolveAdminAccessState(null, null, true);
   assert.deepEqual(evaluateAdminRouteGuard('/admin', guest), {
-    action: 'REDIRECT_DENIED',
-    reason: 'UNAUTHENTICATED',
+    action: 'OPEN_LOGIN_MODAL',
+  });
+  assert.deepEqual(evaluateAdminRouteGuard('/quan-tri', guest), {
+    action: 'OPEN_LOGIN_MODAL',
+  });
+  assert.deepEqual(evaluateAdminRouteGuard('/en/admin', guest), {
+    action: 'OPEN_LOGIN_MODAL',
   });
   assert.deepEqual(evaluateAdminRouteGuard('/login', guest), {
     action: 'OPEN_LOGIN_MODAL',
@@ -49,6 +58,14 @@ test('evaluateAdminRouteGuard blocks guests and non-admins on /admin and opens m
     action: 'REDIRECT_DENIED',
     reason: 'UNAUTHORIZED',
   });
+  assert.deepEqual(evaluateAdminRouteGuard('/quan-tri', regularUser), {
+    action: 'REDIRECT_DENIED',
+    reason: 'UNAUTHORIZED',
+  });
+  assert.deepEqual(evaluateAdminRouteGuard('/en/admin', regularUser), {
+    action: 'REDIRECT_DENIED',
+    reason: 'UNAUTHORIZED',
+  });
 
   const superAdmin = resolveAdminAccessState(
     { uid: 'u-admin', email: BOOTSTRAPPED_SUPER_ADMIN_EMAIL, emailVerified: true },
@@ -56,6 +73,12 @@ test('evaluateAdminRouteGuard blocks guests and non-admins on /admin and opens m
     true
   );
   assert.deepEqual(evaluateAdminRouteGuard('/admin', superAdmin), {
+    action: 'ALLOW_ADMIN',
+  });
+  assert.deepEqual(evaluateAdminRouteGuard('/quan-tri', superAdmin), {
+    action: 'ALLOW_ADMIN',
+  });
+  assert.deepEqual(evaluateAdminRouteGuard('/en/admin', superAdmin), {
     action: 'ALLOW_ADMIN',
   });
   assert.deepEqual(evaluateAdminRouteGuard('/login', superAdmin), {
@@ -81,4 +104,36 @@ test('registerSecretLogoTap triggers on 5 clicks within 2.5s window and resets a
     assert.equal(res.triggered, false);
     slow = res.nextTimestamps;
   }
+});
+
+test('no public Admin entry points remain in ThemeStudioDrawer or App navigation', () => {
+  const drawerSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/studio/ThemeStudioDrawer.tsx'),
+    'utf8'
+  );
+  assert.equal(
+    drawerSource.includes('drawer-admin-link'),
+    false,
+    'ThemeStudioDrawer must not render drawer-admin-link'
+  );
+  assert.equal(
+    drawerSource.includes('onOpenAdmin'),
+    false,
+    'ThemeStudioDrawer must not accept or invoke onOpenAdmin'
+  );
+
+  const appSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/App.tsx'),
+    'utf8'
+  );
+  assert.equal(
+    appSource.includes('onOpenAdmin'),
+    false,
+    'App.tsx must not pass onOpenAdmin to ThemeStudioDrawer'
+  );
+  assert.equal(
+    /id:\s*['"]ADMIN['"]/.test(appSource),
+    false,
+    'App.tsx must not include an ADMIN item in navItems / Header / Bottom Nav / Footer'
+  );
 });

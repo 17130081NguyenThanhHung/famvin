@@ -460,6 +460,12 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   return <StudioContext.Provider value={value}>{children}</StudioContext.Provider>;
 }
 
+export const DEFAULT_STUDIO_PREFERENCES: StudioPreferences = DEFAULT_PREFERENCES;
+
+export function useOptionalStudio() {
+  return useContext(StudioContext);
+}
+
 export function useStudio() {
   const ctx = useContext(StudioContext);
   if (!ctx) throw new Error('useStudio must be used inside StudioProvider');

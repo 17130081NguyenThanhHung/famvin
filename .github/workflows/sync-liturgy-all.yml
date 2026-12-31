@@ -32,10 +32,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Run Liturgy Sync (Mass Readings & Liturgy of the Hours)
         id: sync
@@ -81,6 +80,7 @@ jobs:
         if: always()
         uses: actions/github-script@v7
         env:
+          JOB_STATUS: ${{ job.status }}
           SYNC_OUTCOME: ${{ steps.sync.outcome }}
           AUDIT_OUTCOME: ${{ steps.audit.outcome }}
           COMMIT_OUTCOME: ${{ steps.commit_push.outcome }}
@@ -119,6 +119,7 @@ jobs:
               timeZone: 'Asia/Saigon',
             }).format(new Date());
 
+            const jobStatus = process.env.JOB_STATUS || 'unknown';
             const syncOutcome = process.env.SYNC_OUTCOME || 'unknown';
             const auditOutcome = process.env.AUDIT_OUTCOME || 'unknown';
             const commitOutcome = process.env.COMMIT_OUTCOME || 'unknown';
@@ -127,8 +128,9 @@ jobs:
             const hasJsonChanges = process.env.HAS_JSON_CHANGES === 'true';
 
             const failed =
-              syncOutcome === 'failure' ||
-              auditOutcome === 'failure' ||
+              jobStatus === 'failure' ||
+              syncOutcome !== 'success' ||
+              auditOutcome !== 'success' ||
               commitOutcome === 'failure';
 
             let syncMeta = null;
@@ -143,18 +145,29 @@ jobs:
 
             const summaryPath = path.join(process.cwd(), 'docs', 'liturgy-sync-summary.md');
             let summaryContent = '';
-            if (fs.existsSync(summaryPath)) {
+            if (!failed && fs.existsSync(summaryPath)) {
               summaryContent = fs.readFileSync(summaryPath, 'utf8').trim();
+            } else if (failed) {
+              const partialSummary =
+                syncMeta && fs.existsSync(summaryPath)
+                  ? `\n\n---\n\n${fs.readFileSync(summaryPath, 'utf8').trim()}`
+                  : '';
+              summaryContent = [
+                '# Báo cáo Đồng bộ & Kiểm tra Phụng Vụ Vinh Sơn',
+                '',
+                `> ⚠️ Quy trình tự động gặp lỗi khi chạy ngày **${dateISO}** (Asia/Saigon).`,
+                '',
+                '- **Trạng thái Job:** `' + jobStatus + '`',
+                '- **Bước sync:** `' + syncOutcome + '`',
+                '- **Bước audit:** `' + auditOutcome + '`',
+                '- **Bước commit & push:** `' + commitOutcome + '`',
+              ].join('\n') + partialSummary;
             } else {
               summaryContent = [
                 '# Báo cáo Đồng bộ & Kiểm tra Phụng Vụ Vinh Sơn',
                 '',
                 `- **Ngày chạy:** ${dateISO} (Asia/Saigon)`,
-                `- **Bước sync:** \`${syncOutcome}\``,
-                `- **Bước audit:** \`${auditOutcome}\``,
-                `- **Bước commit & push:** \`${commitOutcome}\``,
-                '',
-                '_Không tìm thấy file `docs/liturgy-sync-summary.md` (có thể quy trình đã dừng sớm do lỗi)._',
+                '_Không tìm thấy file `docs/liturgy-sync-summary.md`._',
               ].join('\n');
             }
 
@@ -190,6 +203,7 @@ jobs:
               '### Liên kết nhanh',
               `- **Lần chạy GitHub Actions:** [Xem log chi tiết #${context.runNumber}](${runUrl})`,
               commitLine,
+              `- **Thông báo tự động tới:** @${owner}`,
             ].join('\n');
 
             const MAX_BODY_LEN = 62000;

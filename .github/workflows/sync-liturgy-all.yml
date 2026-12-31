@@ -2,14 +2,14 @@ name: Auto Sync Liturgy Data & Calendar Audit
 
 on:
   schedule:
-    # Runs daily at 01:00 UTC (08:00 Asia/Saigon)
-    - cron: '0 1 * * *'
+    - cron: '0 19 * * 2' # 02:00 AM Wednesday Vietnam time (UTC+7)
+    - cron: '0 19 * * 5' # 02:00 AM Saturday Vietnam time (UTC+7)
   workflow_dispatch:
     inputs:
       days:
-        description: 'Số ngày đồng bộ quanh hôm nay (mặc định theo script)'
+        description: 'Số ngày tải trước cho Tiếng Việt (vi) & Tiếng Anh (en), mặc định 7 ngày'
         required: false
-        default: ''
+        default: '7'
 
 permissions:
   contents: write
@@ -36,16 +36,16 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Run Liturgy Sync (Mass Readings & Liturgy of the Hours)
+      - name: Run Liturgy Sync (Mass Readings & Liturgy of the Hours - 7-day lookahead VI/EN)
         id: sync
         env:
-          SYNC_DAYS: ${{ github.event.inputs.days }}
+          SYNC_DAYS: ${{ github.event.inputs.days || '7' }}
         run: |
-          if [ -n "$SYNC_DAYS" ]; then
-            node scripts/sync-liturgy-all.mjs --days="$SYNC_DAYS"
-          else
-            node scripts/sync-liturgy-all.mjs
-          fi
+          DAYS="${SYNC_DAYS:-7}"
+          FROM_DATE=$(TZ='Asia/Saigon' date +'%Y-%m-%d')
+          TO_DATE=$(node -e "const [y,m,d] = process.argv[1].split('-').map(Number); const dt = new Date(Date.UTC(y, m - 1, d + Number(process.argv[2]))); console.log(dt.toISOString().slice(0,10));" "$FROM_DATE" "$DAYS")
+          echo "Syncing VI & EN from ${FROM_DATE} to ${TO_DATE} (lookahead: ${DAYS} days)"
+          node scripts/sync-liturgy-all.mjs --from="$FROM_DATE" --to="$TO_DATE"
 
       - name: Run Liturgical Calendar Cross-Check Audit
         id: audit

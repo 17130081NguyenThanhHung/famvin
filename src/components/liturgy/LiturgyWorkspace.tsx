@@ -9,6 +9,7 @@ import {
   AlertCircle,
   ArrowRight,
   ArrowUp,
+  BookMarked,
   Bookmark,
   BookOpen,
   Loader2,
@@ -2068,6 +2069,155 @@ export function LiturgyWorkspace({
         </div>
       )}
 
+      {/* Top Sub-Module Navigation: 3-Tab Unified Segmented Control (Left) + Standalone Bookmarks Action (Right) */}
+      {!distractionFree && (
+        <div
+          data-testid="liturgy-submodule-nav-bar"
+          className="flex items-center justify-between gap-2"
+        >
+          {/* Left: 3 Content Tabs in Unified Segmented Control */}
+          <div
+            data-testid="liturgy-submodule-segmented-control"
+            className="flex-1 sm:flex-none inline-flex items-center gap-1 rounded-2xl border p-1 min-w-0"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              borderColor: 'var(--v-border)',
+            }}
+            role="tablist"
+            aria-label={uiLabel(lang, 'liturgySectionsAria')}
+          >
+            {cms.moduleVisibility.liturgyHours && (
+              <button
+                type="button"
+                role="tab"
+                data-testid="liturgy-tab-hours"
+                aria-selected={activeSubModule === 'HOURS'}
+                onClick={() => handleSelectSubModule('HOURS')}
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-xl border-0 text-xs sm:text-sm font-semibold whitespace-nowrap transition-all min-h-[40px] cursor-pointer ${
+                  activeSubModule === 'HOURS' ? 'shadow-sm' : 'hover:opacity-80'
+                }`}
+                style={{
+                  backgroundColor:
+                    activeSubModule === 'HOURS' ? 'var(--v-accent)' : 'transparent',
+                  color:
+                    activeSubModule === 'HOURS'
+                      ? 'var(--v-accent-contrast)'
+                      : 'var(--v-text-primary)',
+                }}
+              >
+                <ScrollText className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">{uiLabel(lang, 'tabHoursShort')}</span>
+                <span className="hidden sm:inline">{t('tabHours', prefs.primaryLanguage)}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              role="tab"
+              data-testid="liturgy-tab-missal"
+              aria-selected={activeSubModule === 'MISSAL'}
+              onClick={() => handleSelectSubModule('MISSAL')}
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-xl border-0 text-xs sm:text-sm font-semibold whitespace-nowrap transition-all min-h-[40px] cursor-pointer ${
+                activeSubModule === 'MISSAL' ? 'shadow-sm' : 'hover:opacity-80'
+              }`}
+              style={{
+                backgroundColor:
+                  activeSubModule === 'MISSAL' ? 'var(--v-accent)' : 'transparent',
+                color:
+                  activeSubModule === 'MISSAL'
+                    ? 'var(--v-accent-contrast)'
+                    : 'var(--v-text-primary)',
+              }}
+            >
+              <BookMarked className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+              <span className="sm:hidden">{uiLabel(lang, 'tabMissalShort')}</span>
+              <span className="hidden sm:inline">{uiLabel(lang, 'openVincentianMissal')}</span>
+            </button>
+            {cms.moduleVisibility.massReadings && (
+              <button
+                type="button"
+                role="tab"
+                data-testid="liturgy-tab-mass"
+                aria-selected={activeSubModule === 'MASS'}
+                onClick={() => handleSelectSubModule('MASS')}
+                className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-2 sm:px-3.5 py-2 rounded-xl border-0 text-xs sm:text-sm font-semibold whitespace-nowrap transition-all min-h-[40px] cursor-pointer ${
+                  activeSubModule === 'MASS' ? 'shadow-sm' : 'hover:opacity-80'
+                }`}
+                style={{
+                  backgroundColor:
+                    activeSubModule === 'MASS' ? 'var(--v-accent)' : 'transparent',
+                  color:
+                    activeSubModule === 'MASS'
+                      ? 'var(--v-accent-contrast)'
+                      : 'var(--v-text-primary)',
+                }}
+              >
+                <BookOpen className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" aria-hidden="true" />
+                <span className="sm:hidden">{uiLabel(lang, 'tabMassShort')}</span>
+                <span className="hidden sm:inline">{t('tabMass', prefs.primaryLanguage)}</span>
+              </button>
+            )}
+          </div>
+
+          {/* Right: Standalone Separated Bookmarks Button (icon-only on mobile, icon + label on sm+) */}
+          <button
+            type="button"
+            data-testid="liturgy-tab-bookmarks"
+            aria-pressed={activeSubModule === 'BOOKMARKS'}
+            aria-label={
+              bookmarks.length > 0
+                ? `${uiLabel(lang, 'tabBookmarks')} (${bookmarks.length})`
+                : uiLabel(lang, 'tabBookmarks')
+            }
+            title={
+              bookmarks.length > 0
+                ? `${uiLabel(lang, 'tabBookmarks')} (${bookmarks.length})`
+                : uiLabel(lang, 'tabBookmarks')
+            }
+            onClick={() => handleSelectSubModule('BOOKMARKS')}
+            className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-2xl border transition-all min-h-[50px] min-w-[46px] px-3 sm:px-3.5 py-2 text-xs sm:text-sm font-semibold whitespace-nowrap cursor-pointer ${
+              activeSubModule === 'BOOKMARKS' ? 'shadow-sm' : 'hover:opacity-85'
+            }`}
+            style={{
+              backgroundColor:
+                activeSubModule === 'BOOKMARKS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+              borderColor:
+                activeSubModule === 'BOOKMARKS' ? 'var(--v-accent)' : 'var(--v-border)',
+              color:
+                activeSubModule === 'BOOKMARKS'
+                  ? 'var(--v-accent-contrast)'
+                  : 'var(--v-text-primary)',
+            }}
+          >
+            <Bookmark
+              className="w-4 h-4 shrink-0"
+              fill={
+                activeSubModule === 'BOOKMARKS' && bookmarks.length > 0 ? 'currentColor' : 'none'
+              }
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">{uiLabel(lang, 'tabBookmarks')}</span>
+            {bookmarks.length > 0 && (
+              <span
+                data-testid="liturgy-bookmarks-count"
+                className="text-[11px] font-bold tabular-nums leading-none px-1.5 py-0.5 rounded-full"
+                style={{
+                  backgroundColor:
+                    activeSubModule === 'BOOKMARKS'
+                      ? 'color-mix(in srgb, var(--v-accent-contrast) 20%, transparent)'
+                      : 'var(--v-bg-elevated)',
+                  color:
+                    activeSubModule === 'BOOKMARKS'
+                      ? 'var(--v-accent-contrast)'
+                      : 'var(--v-accent)',
+                }}
+              >
+                {bookmarks.length}
+              </span>
+            )}
+          </button>
+        </div>
+      )}
+
       {/* Streamlined Full-Width Dynamic Liturgical Day Hero Card + Contextual Notices (hidden in Distraction-Free Mode) */}
       {!distractionFree && (
         <div className="space-y-3">
@@ -2298,174 +2448,75 @@ export function LiturgyWorkspace({
         </div>
       )}
 
-      {/* Core Liturgical Switch: Liturgy of the Hours | Vincentian Missal | Daily Mass Readings | Bookmarks */}
-      {!distractionFree && (
-      <div
-        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b pb-3"
-        style={{ borderColor: 'var(--v-border)' }}
-      >
-        <div
-          className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5"
-          role="tablist"
-          aria-label={uiLabel(lang, 'liturgySectionsAria')}
-        >
-          {cms.moduleVisibility.liturgyHours && (
-            <button
-              type="button"
-              role="tab"
-              data-testid="liturgy-tab-hours"
-              aria-selected={activeSubModule === 'HOURS'}
-              onClick={() => handleSelectSubModule('HOURS')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
-              style={{
-                backgroundColor:
-                  activeSubModule === 'HOURS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-                color:
-                  activeSubModule === 'HOURS'
-                    ? 'var(--v-accent-contrast)'
-                    : 'var(--v-text-primary)',
-              }}
-            >
-              <ScrollText className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t('tabHours', prefs.primaryLanguage)}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            role="tab"
-            data-testid="liturgy-tab-missal"
-            aria-selected={activeSubModule === 'MISSAL'}
-            onClick={() => handleSelectSubModule('MISSAL')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
+      {/* Mass Reading Mode Switch */}
+      {!distractionFree && activeSubModule === 'MASS' && hasProperMassReadings && (
+        <div className="flex items-center justify-end gap-2">
+          <div
+            className="inline-flex items-center gap-1 rounded-2xl border p-1"
             style={{
-              backgroundColor:
-                activeSubModule === 'MISSAL' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-              color:
-                activeSubModule === 'MISSAL'
-                  ? 'var(--v-accent-contrast)'
-                  : 'var(--v-text-primary)',
+              borderColor: 'var(--v-border)',
+              backgroundColor: 'var(--v-bg-secondary)',
             }}
           >
-            <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{uiLabel(lang, 'openVincentianMissal')}</span>
-          </button>
-
-          {cms.moduleVisibility.massReadings && (
             <button
               type="button"
-              role="tab"
-              data-testid="liturgy-tab-mass"
-              aria-selected={activeSubModule === 'MASS'}
-              onClick={() => handleSelectSubModule('MASS')}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
+              onClick={() => {
+                setMassReadingMode('PROPER');
+                window.requestAnimationFrame(() => scrollToReadingCanvasStart('smooth', false));
+              }}
+              className={`px-3 py-1.5 rounded-xl border-0 text-xs font-semibold transition-all min-h-[40px] cursor-pointer ${
+                massReadingMode === 'PROPER' ? 'shadow-sm' : 'hover:opacity-80'
+              }`}
               style={{
                 backgroundColor:
-                  activeSubModule === 'MASS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
+                  massReadingMode === 'PROPER' ? 'var(--v-bg-elevated)' : 'transparent',
                 color:
-                  activeSubModule === 'MASS'
-                    ? 'var(--v-accent-contrast)'
-                    : 'var(--v-text-primary)',
+                  massReadingMode === 'PROPER' ? 'var(--v-accent)' : 'var(--v-text-muted)',
               }}
             >
-              <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{t('tabMass', prefs.primaryLanguage)}</span>
+              {t('readingModeProper', prefs.primaryLanguage)}
             </button>
-          )}
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSubModule === 'BOOKMARKS'}
-            onClick={() => handleSelectSubModule('BOOKMARKS')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px]"
-            style={{
-              backgroundColor:
-                activeSubModule === 'BOOKMARKS' ? 'var(--v-accent)' : 'var(--v-bg-secondary)',
-              color:
-                activeSubModule === 'BOOKMARKS'
-                  ? 'var(--v-accent-contrast)'
-                  : 'var(--v-text-primary)',
-            }}
-          >
-            <Bookmark
-              className="w-4 h-4 shrink-0"
-              fill={activeSubModule === 'BOOKMARKS' && bookmarks.length > 0 ? 'currentColor' : 'none'}
-              aria-hidden="true"
-            />
-            <span>
-              {uiLabel(lang, 'tabBookmarks')}
-              {bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
-            </span>
-          </button>
-        </div>
-
-        {/* Mass Reading Mode Switch */}
-        {activeSubModule === 'MASS' && hasProperMassReadings && (
-          <div className="flex items-center gap-2">
-            <div
-              className="inline-flex rounded-lg border p-1"
+            <button
+              type="button"
+              onClick={() => {
+                setMassReadingMode('SEASONAL');
+                window.requestAnimationFrame(() => scrollToReadingCanvasStart('smooth', false));
+              }}
+              className={`px-3 py-1.5 rounded-xl border-0 text-xs font-semibold transition-all min-h-[40px] cursor-pointer ${
+                massReadingMode === 'SEASONAL' ? 'shadow-sm' : 'hover:opacity-80'
+              }`}
               style={{
-                borderColor: 'var(--v-border)',
-                backgroundColor: 'var(--v-bg-secondary)',
+                backgroundColor:
+                  massReadingMode === 'SEASONAL' ? 'var(--v-bg-elevated)' : 'transparent',
+                color:
+                  massReadingMode === 'SEASONAL' ? 'var(--v-accent)' : 'var(--v-text-muted)',
               }}
             >
-              <button
-                type="button"
-                onClick={() => {
-                  setMassReadingMode('PROPER');
-                  window.requestAnimationFrame(() => scrollToReadingCanvasStart('smooth', false));
-                }}
-                className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
-                style={{
-                  backgroundColor:
-                    massReadingMode === 'PROPER' ? 'var(--v-bg-elevated)' : 'transparent',
-                  color:
-                    massReadingMode === 'PROPER'
-                      ? 'var(--v-accent)'
-                      : 'var(--v-text-muted)',
-                }}
-              >
-                {t('readingModeProper', prefs.primaryLanguage)}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMassReadingMode('SEASONAL');
-                  window.requestAnimationFrame(() => scrollToReadingCanvasStart('smooth', false));
-                }}
-                className="px-3 py-1.5 rounded-md text-xs font-semibold transition-colors min-h-[40px]"
-                style={{
-                  backgroundColor:
-                    massReadingMode === 'SEASONAL' ? 'var(--v-bg-elevated)' : 'transparent',
-                  color:
-                    massReadingMode === 'SEASONAL'
-                      ? 'var(--v-accent)'
-                      : 'var(--v-text-muted)',
-                }}
-              >
-                {t('readingModeSeasonal', prefs.primaryLanguage)}
-              </button>
-            </div>
+              {t('readingModeSeasonal', prefs.primaryLanguage)}
+            </button>
           </div>
-        )}
-      </div>
+        </div>
       )}
 
-      {/* Sticky Liturgical Hour Selector Bar — sits directly above the Reading Canvas and sticks cleanly below the top Header on scroll */}
+      {/* Sticky Liturgical Hour Selector Bar — unified iOS/macOS Segmented Control above the Reading Canvas */}
       {!distractionFree && activeSubModule === 'HOURS' && (
         <div
           ref={stickyHourBarRef}
           data-testid="liturgy-hour-sticky-bar"
-          className={`sticky top-[56px] lg:top-[64px] z-20 -mx-3.5 sm:-mx-6 px-3.5 sm:px-6 lg:mx-auto ${readerContainerWidth} lg:px-3 py-2 border-y lg:border lg:rounded-xl backdrop-blur-md transition-colors`}
+          className={`sticky top-[56px] lg:top-[64px] z-20 mx-auto ${readerContainerWidth} py-1.5 backdrop-blur-md transition-colors`}
           style={{
-            backgroundColor: 'color-mix(in srgb, var(--v-bg-primary) 92%, transparent)',
-            borderColor: 'var(--v-border)',
+            backgroundColor: 'color-mix(in srgb, var(--v-bg-primary) 88%, transparent)',
           }}
         >
-          <div className="relative min-w-0 max-w-full">
+          <div
+            className="relative min-w-0 max-w-full rounded-2xl p-1 border"
+            style={{
+              backgroundColor: 'var(--v-bg-secondary)',
+              borderColor: 'var(--v-border)',
+            }}
+          >
             <div
-              className="flex items-center gap-1.5 overflow-x-auto scrollbar-none snap-x pr-6 lg:pr-0 lg:justify-between"
+              className="flex items-center gap-1 overflow-x-auto scrollbar-none snap-x pr-6 lg:pr-0 lg:justify-between"
               role="tablist"
               aria-label={t('tabHours', prefs.primaryLanguage)}
             >
@@ -2484,22 +2535,21 @@ export function LiturgyWorkspace({
                     data-testid={`hour-tab-${tab.id}`}
                     data-auto-current={isAutoCurrent ? 'true' : 'false'}
                     onClick={() => handleSelectHour(tab.id)}
-                    className="snap-start px-3 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors min-h-[44px] flex flex-col items-center justify-center leading-tight gap-0.5"
+                    className={`snap-start px-2.5 sm:px-3 py-1.5 rounded-xl border-0 min-h-[44px] flex-1 min-w-fit flex flex-col items-center justify-center gap-0.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'shadow-sm'
+                        : 'bg-transparent hover:bg-[color-mix(in_srgb,var(--v-text-primary)_5%,transparent)]'
+                    }`}
                     style={{
-                      borderColor: isSelected
-                        ? 'var(--v-accent)'
-                        : isAutoCurrent
-                          ? 'color-mix(in srgb, var(--v-accent) 45%, var(--v-border))'
-                          : 'var(--v-border)',
-                      backgroundColor: isSelected ? 'var(--v-accent)' : 'var(--v-bg-elevated)',
+                      backgroundColor: isSelected ? 'var(--v-accent)' : undefined,
                       color: isSelected ? 'var(--v-accent-contrast)' : 'var(--v-text-primary)',
                     }}
                   >
-                    <span>{getHourLabel(tab.id, lang)}</span>
+                    <span className="leading-tight">{getHourLabel(tab.id, lang)}</span>
                     <span
-                      className="text-[10px] font-medium tabular-nums"
+                      className="inline-flex items-center gap-1 text-[10px] font-normal tabular-nums leading-none"
                       style={{
-                        opacity: isSelected ? 0.9 : 0.72,
+                        opacity: isSelected ? 0.9 : 0.8,
                         color: isSelected
                           ? 'var(--v-accent-contrast)'
                           : isAutoCurrent
@@ -2507,7 +2557,15 @@ export function LiturgyWorkspace({
                             : 'var(--v-text-muted)',
                       }}
                     >
-                      ({tab.timeHint})
+                      {isAutoCurrent && !isSelected && (
+                        <span
+                          data-testid="hour-tab-suggested-dot"
+                          aria-hidden="true"
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: 'var(--v-accent)' }}
+                        />
+                      )}
+                      <span>{tab.timeHint}</span>
                     </span>
                   </button>
                 );
@@ -2515,9 +2573,9 @@ export function LiturgyWorkspace({
             </div>
             {/* Subtle right-edge scroll cue on Mobile/iPad */}
             <div
-              className="lg:hidden pointer-events-none absolute inset-y-0 right-0 w-8"
+              className="lg:hidden pointer-events-none absolute inset-y-0 right-0 w-8 rounded-r-2xl"
               style={{
-                background: 'linear-gradient(to left, var(--v-bg-primary), transparent)',
+                background: 'linear-gradient(to left, var(--v-bg-secondary), transparent)',
               }}
               aria-hidden="true"
             />

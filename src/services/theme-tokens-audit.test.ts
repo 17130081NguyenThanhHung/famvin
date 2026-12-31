@@ -18,6 +18,7 @@ import {
   StructuredLiturgyRenderer,
 } from '../components/liturgy/StructuredLiturgyRenderer';
 import { CANONICAL_TE_DEUM_SECTION } from './liturgical-slot-inheritance';
+import { UI_LABELS, type SupportedLang } from '../lib/i18n';
 
 const ROOT_DIR = process.cwd();
 
@@ -460,6 +461,224 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
     assert.ok(
       lectionaryLoaderSrc.includes('sourceLabel'),
       'lectionary-loader.ts must retain sourceLabel metadata'
+    );
+  });
+
+  it('renders the 7-hour selector bar in LiturgyWorkspace.tsx as a unified Segmented Control with borderless inactive tabs, clean time hints, suggested-hour dot, and zero hardcoded colors', () => {
+    const workspaceSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/liturgy/LiturgyWorkspace.tsx'),
+      'utf8'
+    );
+
+    const barStart = workspaceSrc.indexOf('data-testid="liturgy-hour-sticky-bar"');
+    const barEnd = workspaceSrc.indexOf('{/* Main Sacred Reading Canvas');
+    assert.ok(barStart > 0 && barEnd > barStart, 'Expected liturgy-hour-sticky-bar section in LiturgyWorkspace.tsx');
+    const stickyBarBlock = workspaceSrc.slice(barStart, barEnd);
+
+    // 1. Outer sticky wrapper has no double-border box classes
+    assert.equal(stickyBarBlock.includes('border-y'), false, 'Outer sticky wrapper must not use border-y');
+    assert.equal(stickyBarBlock.includes('lg:border'), false, 'Outer sticky wrapper must not use lg:border');
+    assert.equal(stickyBarBlock.includes('lg:rounded-xl'), false, 'Outer sticky wrapper must not use lg:rounded-xl');
+    assert.ok(
+      stickyBarBlock.includes("color-mix(in srgb, var(--v-bg-primary) 88%, transparent)"),
+      'Outer sticky wrapper must use 88% --v-bg-primary backdrop tint'
+    );
+
+    // 2. Single unified Segmented Control track + tablist with gap-1
+    assert.ok(
+      stickyBarBlock.includes('rounded-2xl p-1 border'),
+      'Segmented Control track must use rounded-2xl p-1 border'
+    );
+    assert.ok(
+      stickyBarBlock.includes("backgroundColor: 'var(--v-bg-secondary)'"),
+      'Segmented Control track must use --v-bg-secondary'
+    );
+    assert.ok(
+      stickyBarBlock.includes('role="tablist"'),
+      'Segmented Control must preserve role="tablist"'
+    );
+    assert.ok(
+      /\bgap-1\b/.test(stickyBarBlock) && !stickyBarBlock.includes('gap-1.5'),
+      'Segmented Control tablist must use gap-1'
+    );
+
+    // 3. Individual hour tab buttons: borderless inactive, elevated active, accessible & 44px touch target
+    const btnStart = stickyBarBlock.indexOf('<button');
+    const btnEnd = stickyBarBlock.indexOf('</button>');
+    assert.ok(btnStart > 0 && btnEnd > btnStart, 'Expected hour tab <button> inside sticky bar');
+    const buttonBlock = stickyBarBlock.slice(btnStart, btnEnd);
+
+    assert.ok(buttonBlock.includes('role="tab"'), 'Hour tab button must preserve role="tab"');
+    assert.ok(buttonBlock.includes('aria-selected={isSelected}'), 'Hour tab button must preserve aria-selected');
+    assert.ok(buttonBlock.includes('data-testid={`hour-tab-${tab.id}`}'), 'Hour tab button must preserve hour-tab testid');
+    assert.ok(buttonBlock.includes('data-auto-current={isAutoCurrent'), 'Hour tab button must preserve data-auto-current');
+    assert.ok(buttonBlock.includes('min-h-[44px]'), 'Hour tab button must preserve min-h-[44px] touch target');
+    assert.ok(buttonBlock.includes('border-0'), 'Hour tab button must be borderless (border-0)');
+    assert.equal(
+      buttonBlock.includes('borderColor:'),
+      false,
+      'Individual hour tab buttons must NOT declare borderColor'
+    );
+    assert.ok(buttonBlock.includes('shadow-sm'), 'Active hour tab must use shadow-sm');
+    assert.ok(
+      buttonBlock.includes('hover:bg-[color-mix(in_srgb,var(--v-text-primary)_5%,transparent)]'),
+      'Inactive hour tab must use subtle theme-variable hover tint'
+    );
+
+    // 4. Clean time hint without parentheses + suggested-hour dot
+    assert.equal(
+      buttonBlock.includes('({tab.timeHint})'),
+      false,
+      'Hour tab timeHint must NOT be wrapped in parentheses'
+    );
+    assert.ok(buttonBlock.includes('{tab.timeHint}'), 'Hour tab must render {tab.timeHint}');
+    assert.ok(
+      buttonBlock.includes('data-testid="hour-tab-suggested-dot"'),
+      'Suggested hour must render hour-tab-suggested-dot indicator'
+    );
+
+    // 5. Seamless mobile scroll-edge fade
+    assert.ok(
+      stickyBarBlock.includes('rounded-r-2xl') &&
+        stickyBarBlock.includes('linear-gradient(to left, var(--v-bg-secondary), transparent)'),
+      'Mobile scroll fade must use rounded-r-2xl and --v-bg-secondary gradient'
+    );
+
+    // 6. Zero hardcoded hex or Tailwind red/gray color classes
+    assert.equal(
+      /#[0-9a-fA-F]{3,8}\b/.test(stickyBarBlock),
+      false,
+      '7-hour Segmented Control must contain ZERO hardcoded hex colors'
+    );
+    assert.equal(
+      /\b(?:bg|text|border|ring)-(?:red|gray|slate|zinc|neutral|stone|white|black)(?:-\d{2,3})?\b/.test(
+        stickyBarBlock
+      ),
+      false,
+      '7-hour Segmented Control must contain ZERO hardcoded Tailwind color classes'
+    );
+  });
+
+  it('renders Top Sub-Module Navigation Bar above LiturgicalDayHeroCard with 3 distinct tab icons, standalone Bookmarks action, 5-locale short labels, and zero hardcoded colors', () => {
+    const workspaceSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/liturgy/LiturgyWorkspace.tsx'),
+      'utf8'
+    );
+
+    // 1. liturgy-submodule-nav-bar appears BEFORE <LiturgicalDayHeroCard in source order
+    const navBarStart = workspaceSrc.indexOf('data-testid="liturgy-submodule-nav-bar"');
+    const heroCardStart = workspaceSrc.indexOf('<LiturgicalDayHeroCard');
+    assert.ok(navBarStart > 0, 'Expected data-testid="liturgy-submodule-nav-bar" in LiturgyWorkspace.tsx');
+    assert.ok(heroCardStart > 0, 'Expected <LiturgicalDayHeroCard in LiturgyWorkspace.tsx');
+    assert.ok(
+      navBarStart < heroCardStart,
+      'liturgy-submodule-nav-bar must be rendered BEFORE <LiturgicalDayHeroCard'
+    );
+
+    const navBarBlock = workspaceSrc.slice(navBarStart, heroCardStart);
+
+    // Ensure old 4-button tablist below Hero Card was removed (only 1 liturgy-tab-hours/missal/mass occurrence)
+    assert.equal(
+      (workspaceSrc.match(/data-testid="liturgy-tab-hours"/g) ?? []).length,
+      1,
+      'Expected exactly 1 liturgy-tab-hours button in LiturgyWorkspace.tsx'
+    );
+    assert.equal(
+      (workspaceSrc.match(/data-testid="liturgy-tab-missal"/g) ?? []).length,
+      1,
+      'Expected exactly 1 liturgy-tab-missal button in LiturgyWorkspace.tsx'
+    );
+    assert.equal(
+      (workspaceSrc.match(/data-testid="liturgy-tab-mass"/g) ?? []).length,
+      1,
+      'Expected exactly 1 liturgy-tab-mass button in LiturgyWorkspace.tsx'
+    );
+
+    // 2. Segmented control renders the 3 content tabs using 3 DISTINCT icons (ScrollText, BookMarked, BookOpen)
+    const segStart = navBarBlock.indexOf('data-testid="liturgy-submodule-segmented-control"');
+    const bookmarksCommentIdx = navBarBlock.indexOf('data-testid="liturgy-tab-bookmarks"');
+    assert.ok(segStart > 0 && bookmarksCommentIdx > segStart, 'Expected segmented control followed by standalone bookmarks button');
+
+    const segmentedBlock = navBarBlock.slice(segStart, bookmarksCommentIdx);
+    assert.ok(segmentedBlock.includes('role="tablist"'), 'Segmented control must have role="tablist"');
+
+    const hoursIdx = segmentedBlock.indexOf('data-testid="liturgy-tab-hours"');
+    const missalIdx = segmentedBlock.indexOf('data-testid="liturgy-tab-missal"');
+    const massIdx = segmentedBlock.indexOf('data-testid="liturgy-tab-mass"');
+    assert.ok(hoursIdx > 0 && missalIdx > hoursIdx && massIdx > missalIdx, 'Expected 3 content tabs in order: hours, missal, mass');
+
+    const hoursTabBlock = segmentedBlock.slice(hoursIdx, missalIdx);
+    const missalTabBlock = segmentedBlock.slice(missalIdx, massIdx);
+    const massTabBlock = segmentedBlock.slice(massIdx);
+
+    assert.ok(hoursTabBlock.includes('<ScrollText'), 'HOURS tab must use <ScrollText /> icon');
+    assert.ok(missalTabBlock.includes('<BookMarked'), 'MISSAL tab must use <BookMarked /> icon');
+    assert.ok(massTabBlock.includes('<BookOpen'), 'MASS tab must use <BookOpen /> icon');
+
+    const iconMatches = segmentedBlock.match(/<(ScrollText|BookMarked|BookOpen)\b/g) ?? [];
+    assert.equal(iconMatches.length, 3, 'Expected exactly 3 tab icon usages inside segmented control');
+    assert.equal(new Set(iconMatches).size, 3, 'All 3 content tabs must use DISTINCT icons with no duplicates');
+
+    // 3. Standalone Bookmarks button separated from role="tablist" with aria-label, title, and hidden sm:inline label
+    const bookmarksBtnStart = navBarBlock.lastIndexOf('<button', bookmarksCommentIdx);
+    const bookmarksBtnEnd = navBarBlock.indexOf('</button>', bookmarksCommentIdx);
+    assert.ok(bookmarksBtnStart > 0 && bookmarksBtnEnd > bookmarksBtnStart, 'Expected standalone Bookmarks <button>');
+    const bookmarksBtnBlock = navBarBlock.slice(bookmarksBtnStart, bookmarksBtnEnd);
+
+    // Ensure the tablist container closed before the standalone Bookmarks button
+    const segBlockBetween = navBarBlock.slice(segStart, bookmarksBtnStart);
+    assert.ok(
+      segBlockBetween.includes('</div>'),
+      '3-tab role="tablist" container must close before standalone Bookmarks button'
+    );
+    assert.equal(
+      bookmarksBtnBlock.includes('role="tab"'),
+      false,
+      'Standalone Bookmarks button must NOT have role="tab"'
+    );
+    assert.ok(bookmarksBtnBlock.includes('aria-pressed={activeSubModule === \'BOOKMARKS\'}'));
+    assert.ok(bookmarksBtnBlock.includes('aria-label={'), 'Bookmarks button must define aria-label');
+    assert.ok(bookmarksBtnBlock.includes('title={'), 'Bookmarks button must define title');
+    assert.ok(
+      bookmarksBtnBlock.includes('<Bookmark'),
+      'Bookmarks button must render <Bookmark /> icon'
+    );
+    assert.ok(
+      bookmarksBtnBlock.includes('<span className="hidden sm:inline">{uiLabel(lang, \'tabBookmarks\')}</span>'),
+      'Bookmarks button must hide text label on mobile with hidden sm:inline'
+    );
+
+    // 4. UI_LABELS defines tabHoursShort, tabMissalShort, tabMassShort across all 5 locales with key parity
+    const fiveLocales: SupportedLang[] = ['vi', 'en', 'fr', 'es', 'it'];
+    const expectedShortLabels: Record<SupportedLang, { tabHoursShort: string; tabMissalShort: string; tabMassShort: string }> = {
+      vi: { tabHoursShort: 'Giờ Kinh', tabMissalShort: 'Sách Lễ', tabMassShort: 'Bài Đọc' },
+      en: { tabHoursShort: 'Hours', tabMissalShort: 'Missal', tabMassShort: 'Readings' },
+      fr: { tabHoursShort: 'Heures', tabMissalShort: 'Missel', tabMassShort: 'Lectures' },
+      es: { tabHoursShort: 'Horas', tabMissalShort: 'Misal', tabMassShort: 'Lecturas' },
+      it: { tabHoursShort: 'Ore', tabMissalShort: 'Messale', tabMassShort: 'Letture' },
+    };
+    const viKeys = Object.keys(UI_LABELS.vi).sort();
+    for (const locale of fiveLocales) {
+      assert.equal(UI_LABELS[locale].tabHoursShort, expectedShortLabels[locale].tabHoursShort);
+      assert.equal(UI_LABELS[locale].tabMissalShort, expectedShortLabels[locale].tabMissalShort);
+      assert.equal(UI_LABELS[locale].tabMassShort, expectedShortLabels[locale].tabMassShort);
+      assert.deepEqual(
+        Object.keys(UI_LABELS[locale]).sort(),
+        viKeys,
+        `UI_LABELS[${locale}] must maintain 100% key parity with UI_LABELS.vi`
+      );
+    }
+
+    // 5. Zero hardcoded hex colors or Tailwind text-red-*/border-red-*/bg-red-* classes in the new bar
+    assert.equal(
+      /#[0-9a-fA-F]{3,8}\b/.test(navBarBlock),
+      false,
+      'Top Sub-Module Navigation Bar must contain ZERO hardcoded hex colors'
+    );
+    assert.equal(
+      /\b(?:text|border|bg)-red-\d{2,3}\b/.test(navBarBlock),
+      false,
+      'Top Sub-Module Navigation Bar must contain ZERO Tailwind red-* classes'
     );
   });
 });

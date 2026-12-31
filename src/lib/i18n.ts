@@ -654,6 +654,9 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     externalOpenKpvBtn: 'Xem tại kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Xem tại divineoffice.org ↗',
     headerAdminShortcut: 'Quản trị',
+    adminHeroMottoTitle: 'Câu châm ngôn trên Thẻ Hero',
+    adminHeroMottoDesc: 'Tùy chỉnh câu châm ngôn / trích dẫn hiển thị gọn bên dưới tên mùa trên Thẻ Hero của trang chủ Phụng Vụ (hỗ trợ 5 ngôn ngữ).',
+    adminHeroMottoInputLabel: 'Câu trích dẫn / châm ngôn',
   },
   en: {
     branchPrefix: 'Branch:',
@@ -1097,6 +1100,9 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     externalOpenKpvBtn: 'Open on kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Open on divineoffice.org ↗',
     headerAdminShortcut: 'Admin',
+    adminHeroMottoTitle: 'Hero Card Motto',
+    adminHeroMottoDesc: 'Customize the motto or quote displayed subtly beneath the liturgical season on the homepage Hero Card (supports 5 languages).',
+    adminHeroMottoInputLabel: 'Motto / Quote',
   },
   fr: {
     branchPrefix: 'Branche :',
@@ -1540,6 +1546,9 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     externalOpenKpvBtn: 'Voir sur kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Voir sur divineoffice.org ↗',
     headerAdminShortcut: 'Admin',
+    adminHeroMottoTitle: 'Devise de la carte Hero',
+    adminHeroMottoDesc: 'Personnalisez la devise ou citation affichée sous le temps liturgique sur la carte Hero de l’accueil (5 langues).',
+    adminHeroMottoInputLabel: 'Devise / Citation',
   },
   es: {
     branchPrefix: 'Rama:',
@@ -1983,6 +1992,9 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     externalOpenKpvBtn: 'Ver en kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Ver en divineoffice.org ↗',
     headerAdminShortcut: 'Admin',
+    adminHeroMottoTitle: 'Lema de la tarjeta Hero',
+    adminHeroMottoDesc: 'Personaliza el lema o cita que se muestra debajo del tiempo litúrgico en la tarjeta Hero de inicio (5 idiomas).',
+    adminHeroMottoInputLabel: 'Lema / Cita',
   },
   it: {
     branchPrefix: 'Ramo:',
@@ -2426,6 +2438,9 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     externalOpenKpvBtn: 'Apri su kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Apri su divineoffice.org ↗',
     headerAdminShortcut: 'Admin',
+    adminHeroMottoTitle: 'Motto della scheda Hero',
+    adminHeroMottoDesc: 'Personalizza il motto o la citazione mostrata sotto il tempo liturgico nella scheda Hero iniziale (5 lingue).',
+    adminHeroMottoInputLabel: 'Motto / Citazione',
   },
 };
 

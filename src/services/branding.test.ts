@@ -413,3 +413,28 @@ test('index.html, vite.config.ts, sw-notifications.js, and App.tsx wire /logo-sv
   assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
   assert.equal(DATA_SCHEMA_VERSION, '2026.12.28.1');
 });
+
+test('AdminCmsWorkspace Hero Settings card is simplified into Hero Card Motto without image/overlay/preview controls', () => {
+  const adminWorkspacePath = path.join(
+    ROOT_DIR,
+    'src',
+    'components',
+    'admin',
+    'AdminCmsWorkspace.tsx'
+  );
+  const source = fs.readFileSync(adminWorkspacePath, 'utf8');
+
+  // Removed legacy hero banner image, overlay, and preview controls
+  assert.doesNotMatch(source, /branding-hero-url-input/);
+  assert.doesNotMatch(source, /branding-hero-upload-btn/);
+  assert.doesNotMatch(source, /branding-hero-overlay-toggle/);
+  assert.doesNotMatch(source, /branding-hero-live-preview/);
+
+  // Retained 5-language Hero Card Motto controls and i18n title key
+  assert.match(source, /branding-hero-quote-input/);
+  assert.match(source, /branding-hero-quote-locale-tabs/);
+  assert.match(source, /save-branding-hero-btn/);
+  assert.match(source, /reset-branding-hero-btn/);
+  assert.match(source, /adminHeroMottoTitle/);
+});
+

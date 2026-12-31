@@ -1246,7 +1246,10 @@ export function LiturgyWorkspace({
         ? 'EVENING_PRAYER_2'
         : currentHour;
     const candidate = properBundle[lookupHour];
-    return Array.isArray(candidate) ? candidate : undefined;
+    if (!Array.isArray(candidate)) return undefined;
+    // Ignore legacy abbreviated 1-section St. Vincent seed stub (`svp-mp-1`) that may still exist in IndexedDB
+    const filtered = candidate.filter((s) => s?.id !== 'svp-mp-1');
+    return filtered.length > 0 ? filtered : undefined;
   }, [cms.hoursContent, displayedCelebration.slug, currentHour, prefs.branchCode]);
 
   // Only treat CMS proper overrides as a full standalone hour replacement when >= 4 localized

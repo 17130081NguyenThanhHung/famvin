@@ -2355,7 +2355,9 @@ export function mergeCmsProperOverridesIntoBaseSections(
     ? baseSections.filter((s): s is HourSectionItem => Boolean(s && typeof s === 'object'))
     : [];
   const safeProper = Array.isArray(cmsProperSections)
-    ? cmsProperSections.filter((s): s is HourSectionItem => Boolean(s && typeof s === 'object'))
+    ? cmsProperSections.filter(
+        (s): s is HourSectionItem => Boolean(s && typeof s === 'object' && s.id !== 'svp-mp-1')
+      )
     : [];
 
   if (safeProper.length === 0) {
@@ -4394,6 +4396,104 @@ export async function resolveVerbatimPdfHourSections(params: {
       }
     }
 
+    const resolveSolemnityMiddaySections = async (params: {
+      effectiveSaintMode: 'SOLEMNITY' | 'FEAST_LORD' | 'FEAST_SAINT' | 'MEMORIAL_FULL';
+      commons: KpvCollectionData | null;
+      commonSlug: string | null;
+      slicedCommon: PdfHourSection[];
+      terceSections?: PdfHourSection[];
+    }): Promise<{
+      commonSections: PdfHourSection[];
+      solemnityMiddayFallbackSections: PdfHourSection[];
+    }> => {
+      const { effectiveSaintMode, commons, commonSlug, slicedCommon, terceSections } = params;
+      const isSolemnitySextOrNone =
+        (effectiveSaintMode === 'SOLEMNITY' || effectiveSaintMode === 'FEAST_LORD') &&
+        (activeHour === 'MIDDAY_SEXT' || activeHour === 'MIDDAY_NONE');
+
+      if (!isMidday) {
+        return { commonSections: slicedCommon, solemnityMiddayFallbackSections: [] };
+      }
+
+      const normalizedCommon = normalizeSeasonalMiddaySections(slicedCommon, activeHour);
+      const hasPsalmody = normalizedCommon.some((s) =>
+        PSALM_TITLE_RE.test((s?.title ?? '').trim())
+      );
+
+      if (isSolemnitySextOrNone && (normalizedCommon.length < 2 || !hasPsalmody)) {
+        const resolvedCommons = commons ?? (await loadCommons());
+        const ducMariaMidday = extractSeasonalHourCycle(
+          resolvedCommons.items.DUC_MARIA?.hours?.[activeHour] ?? [],
+          0
+        );
+        const gradualPsalms = ducMariaMidday.filter((s) =>
+          PSALM_TITLE_RE.test((s?.title ?? '').trim())
+        );
+
+        let solemnityMiddayFallbackSections: PdfHourSection[] = [];
+        let fallbackPsalms: PdfHourSection[] = gradualPsalms;
+
+        if (gradualPsalms.length > 0) {
+          if (commonSlug === 'DUC_MARIA' || normalizedCommon.length >= 2) {
+            solemnityMiddayFallbackSections = ducMariaMidday;
+          } else {
+            const sundayW1 = await loadPsalterBaseHour(1, 0, activeHour, effectiveSeason);
+            const sunSecs = sundayW1.sections;
+            if (sunSecs.length > 0) {
+              const firstPsalmIdx = sunSecs.findIndex((s) =>
+                PSALM_TITLE_RE.test((s?.title ?? '').trim())
+              );
+              const lastPsalmIdx = sunSecs.reduce(
+                (acc, s, idx) => (PSALM_TITLE_RE.test((s?.title ?? '').trim()) ? idx : acc),
+                -1
+              );
+              if (firstPsalmIdx >= 0 && lastPsalmIdx >= firstPsalmIdx) {
+                solemnityMiddayFallbackSections = [
+                  ...sunSecs.slice(0, firstPsalmIdx),
+                  ...gradualPsalms,
+                  ...sunSecs.slice(lastPsalmIdx + 1),
+                ];
+              } else {
+                solemnityMiddayFallbackSections = ducMariaMidday;
+              }
+            } else {
+              solemnityMiddayFallbackSections = ducMariaMidday;
+            }
+          }
+        } else {
+          const sundayW1 = await loadPsalterBaseHour(1, 0, activeHour, effectiveSeason);
+          solemnityMiddayFallbackSections = sundayW1.sections;
+          fallbackPsalms = sundayW1.sections.filter((s) =>
+            PSALM_TITLE_RE.test((s?.title ?? '').trim())
+          );
+        }
+
+        if (normalizedCommon.length >= 2) {
+          const enrichedCommon = inheritMiddayPsalmsAndCollect({
+            sections: normalizedCommon,
+            activeHour,
+            terceSections: fallbackPsalms,
+          });
+          return {
+            commonSections: enrichedCommon,
+            solemnityMiddayFallbackSections,
+          };
+        }
+
+        return {
+          commonSections: normalizedCommon,
+          solemnityMiddayFallbackSections,
+        };
+      }
+
+      const enriched = inheritMiddayPsalmsAndCollect({
+        sections: normalizedCommon,
+        activeHour,
+        terceSections,
+      });
+      return { commonSections: enriched, solemnityMiddayFallbackSections: [] };
+    };
+
     // 4. Sanctorale (12 months of fixed feasts/memorials in PDF, e.g. 12-03 St. Francis Xavier, 12-08 Immaculate Conception, 09-27 St. Vincent de Paul)
     if (!isSeasonalOption) {
       const index = await loadKpvIndex();
@@ -4515,8 +4615,8 @@ export async function resolveVerbatimPdfHourSections(params: {
           // Assemble Solemnity, Feast, or Memorial using the canonical GILH matrix:
           // - Non-psalmody parts (Giáo đầu, Thánh thi, Bài đọc ngắn, Xướng đáp, Điệp ca Tin Mừng, Lời cầu, Lời nguyện):
           //   Proper -> 100% synchronized from matched Common of Saints (NEVER mixed with Advent/Seasonal Weekday!)
-          // - Ca vịnh (Psalmody): Weekday 4-Week Psalter for MEMORIAL_FULL & FEAST_SAINT;
-          //   Proper / Common Sunday W1 psalmody for SOLEMNITY & FEAST_LORD.
+          // - Ca vịnh (Psalmody): Weekday 4-Week Psalter for MEMORIAL_FULL (and FEAST_SAINT Midday);
+          //   Proper / Common / Sunday W1 / Gradual psalmody for SOLEMNITY, FEAST_LORD, and FEAST_SAINT (non-Midday).
           const effectiveSaintMode =
             computedAssemblyMode === 'SOLEMNITY' ||
             computedAssemblyMode === 'FEAST_LORD' ||
@@ -4554,27 +4654,36 @@ export async function resolveVerbatimPdfHourSections(params: {
           let commonSections: PdfHourSection[] = [];
           let commonMorningSections: PdfHourSection[] = [];
           let commonLabel = '';
+          let solemnityMiddayFallbackSections: PdfHourSection[] = [];
+          let loadedCommons: KpvCollectionData | null = null;
+          let commonTerceSections: PdfHourSection[] | undefined;
 
           if (commonSlug) {
-            const commons = await loadCommons();
-            const commonItem = commons.items[commonSlug];
+            loadedCommons = await loadCommons();
+            const commonItem = loadedCommons.items[commonSlug];
             if (commonItem) {
               commonLabel = commonItem.title;
               const rawCommonSecs =
                 commonItem.hours[activeHour] ?? commonItem.hours[lookupHour] ?? [];
-              const slicedCommon = extractSeasonalHourCycle(rawCommonSecs, 0);
-              commonSections = isMidday
-                ? inheritMiddayPsalmsAndCollect({
-                    sections: normalizeSeasonalMiddaySections(slicedCommon, activeHour),
-                    activeHour,
-                    terceSections: commonItem.hours.MIDDAY_TERCE,
-                  })
-                : slicedCommon;
+              commonSections = extractSeasonalHourCycle(rawCommonSecs, 0);
+              commonTerceSections = commonItem.hours.MIDDAY_TERCE;
               commonMorningSections = extractSeasonalHourCycle(
                 commonItem.hours.MORNING_PRAYER ?? [],
                 0
               );
             }
+          }
+
+          if (isMidday) {
+            const middayResolved = await resolveSolemnityMiddaySections({
+              effectiveSaintMode,
+              commons: loadedCommons,
+              commonSlug: commonSlug ?? null,
+              slicedCommon: commonSections,
+              terceSections: commonTerceSections,
+            });
+            commonSections = middayResolved.commonSections;
+            solemnityMiddayFallbackSections = middayResolved.solemnityMiddayFallbackSections;
           }
 
           const psalterBase = await loadPsalterBaseHour(
@@ -4590,6 +4699,7 @@ export async function resolveVerbatimPdfHourSections(params: {
             commonSections,
             commonMorningSections,
             psalterSections: psalterBase.sections,
+            solemnityMiddayFallbackSections,
             sanctoraleEntry: entry,
             saintTitle: displayEntryName,
             saintIdPrefix: `sanc-${entry.id}-${lookupHour}`,
@@ -4606,7 +4716,8 @@ export async function resolveVerbatimPdfHourSections(params: {
             ) {
               labelParts.push('Ca vịnh Chúa Nhật Tuần I');
             } else if (
-              (effectiveSaintMode === 'MEMORIAL_FULL' || effectiveSaintMode === 'FEAST_SAINT') &&
+              (effectiveSaintMode === 'MEMORIAL_FULL' ||
+                (effectiveSaintMode === 'FEAST_SAINT' && isMidday)) &&
               psalterBase.label
             ) {
               labelParts.push(`Ca vịnh ${psalterBase.label}`);
@@ -4659,10 +4770,13 @@ export async function resolveVerbatimPdfHourSections(params: {
         let commonSections: PdfHourSection[] = [];
         let commonMorningSections: PdfHourSection[] = [];
         let commonLabel = '';
+        let solemnityMiddayFallbackSections: PdfHourSection[] = [];
+        let loadedCommons: KpvCollectionData | null = null;
+        let commonTerceSections: PdfHourSection[] | undefined;
 
         if (inferredCommon) {
-          const commons = await loadCommons();
-          const commonItem = commons.items[inferredCommon];
+          loadedCommons = await loadCommons();
+          const commonItem = loadedCommons.items[inferredCommon];
           const lookupHour: LiturgicalHourType =
             activeHour === 'EVENING_PRAYER_1' && !commonItem?.hours[activeHour]
               ? 'EVENING_PRAYER_2'
@@ -4671,19 +4785,25 @@ export async function resolveVerbatimPdfHourSections(params: {
             commonLabel = commonItem.title;
             const rawCommonSecs =
               commonItem.hours[activeHour] ?? commonItem.hours[lookupHour] ?? [];
-            const slicedCommon = extractSeasonalHourCycle(rawCommonSecs, 0);
-            commonSections = isMidday
-              ? inheritMiddayPsalmsAndCollect({
-                  sections: normalizeSeasonalMiddaySections(slicedCommon, activeHour),
-                  activeHour,
-                  terceSections: commonItem.hours.MIDDAY_TERCE,
-                })
-              : slicedCommon;
+            commonSections = extractSeasonalHourCycle(rawCommonSecs, 0);
+            commonTerceSections = commonItem.hours.MIDDAY_TERCE;
             commonMorningSections = extractSeasonalHourCycle(
               commonItem.hours.MORNING_PRAYER ?? [],
               0
             );
           }
+        }
+
+        if (isMidday) {
+          const middayResolved = await resolveSolemnityMiddaySections({
+            effectiveSaintMode,
+            commons: loadedCommons,
+            commonSlug: inferredCommon ?? null,
+            slicedCommon: commonSections,
+            terceSections: commonTerceSections,
+          });
+          commonSections = middayResolved.commonSections;
+          solemnityMiddayFallbackSections = middayResolved.solemnityMiddayFallbackSections;
         }
 
         const psalterBase = await loadPsalterBaseHour(
@@ -4704,6 +4824,7 @@ export async function resolveVerbatimPdfHourSections(params: {
           commonSections,
           commonMorningSections,
           psalterSections: psalterBase.sections,
+          solemnityMiddayFallbackSections,
           properOverride: mom
             ? {
                 collect: mom.collect,
@@ -4726,7 +4847,8 @@ export async function resolveVerbatimPdfHourSections(params: {
           ) {
             labelParts.push('Ca vịnh Chúa Nhật Tuần I');
           } else if (
-            (effectiveSaintMode === 'MEMORIAL_FULL' || effectiveSaintMode === 'FEAST_SAINT') &&
+            (effectiveSaintMode === 'MEMORIAL_FULL' ||
+              (effectiveSaintMode === 'FEAST_SAINT' && isMidday)) &&
             psalterBase.label
           ) {
             labelParts.push(`Ca vịnh ${psalterBase.label}`);

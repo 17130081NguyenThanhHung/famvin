@@ -1735,33 +1735,6 @@ export const INITIAL_HOURS_CONTENT: HoursContentBundle = {
       },
     ],
   },
-  'st-vincent-de-paul': {
-    MORNING_PRAYER: [
-      {
-        id: 'svp-mp-1',
-        titleByLang: { vi: 'Kinh Sáng Đại Lễ Thánh Vinh Sơn Phaolô (27/9)', en: 'Morning Prayer · Solemnity of St. Vincent de Paul', fr: 'Laudes · Solennité de saint Vincent de Paul' },
-        citation: 'Kinh Riêng Tu Hội CM & DC',
-        blocksByLang: {
-          vi: [
-            { type: 'rubric', text: 'Điệp ca riêng lễ Thánh Vinh Sơn Phaolô, Đấng Sáng Lập.' },
-            { type: 'antiphon', label: 'ĐC 1', text: 'Thánh Vinh Sơn đã mặc lấy tinh thần Đức Kitô, Đấng Rao Giảng Tin Mừng cho Người Nghèo, nên nguồn ủi an cho mọi kẻ lầm than.' },
-            { type: 'verse', role: 'CHOIR_1', stanza: 1, lines: ['Lạy Thiên Chúa, Ngài là Chúa con thờ,', 'từ rạng đông con khao khát tìm Ngài.', 'Trong người nghèo, con chiêm ngắm dung nhan Chúa,', 'giữa phố phường, con dâng lễ tế tình yêu.'] },
-            { type: 'verse', role: 'CHOIR_2', stanza: 2, lines: ['Bởi ân tình Ngài quý hơn mạng sống,', 'môi miệng con xin mãi ngợi ca.', 'Cùng Thánh Vinh Sơn, con bước đi loan báo,', 'Tin Mừng giải thoát đến tận cùng cõi đất.'] },
-            { type: 'rubric', text: 'Lời nguyện Đại Lễ:' },
-            { type: 'paragraph', text: 'Lạy Thiên Chúa toàn năng, Chúa đã ban cho Thánh linh mục Vinh Sơn Phaolô tràn đầy nhân đức tông đồ để lo phần rỗi cho người nghèo và đào tạo hàng giáo sĩ; xin cho chúng con cũng bừng cháy cùng một tinh thần ấy, biết yêu mến điều Ngài yêu và thực hành điều Ngài dạy. Amen.' },
-          ],
-          en: [
-            { type: 'rubric', text: 'Proper Office of Saint Vincent de Paul, Founder.' },
-            { type: 'antiphon', label: 'Ant. 1', text: 'Saint Vincent put on the spirit of Christ, Evangelizer of the Poor, becoming consolation to the afflicted.' },
-            { type: 'verse', role: 'CHOIR_1', stanza: 1, lines: ['O God, you are my God, for you I long;', 'in the faces of the poor we behold your glory.'] },
-            { type: 'verse', role: 'CHOIR_2', stanza: 2, lines: ['Your steadfast love is better than life;', 'with Vincent we proclaim the Gospel to the abandoned.'] },
-            { type: 'rubric', text: 'Concluding Prayer:' },
-            { type: 'paragraph', text: 'O God, who for the relief of the poor and the formation of the clergy endowed the Priest Saint Vincent de Paul with apostolic virtues, grant, we pray, that, afire with that same spirit, we may love what he loved and put into practice what he taught. Amen.' },
-          ],
-        },
-      },
-    ],
-  },
   'our-lady-miraculous-medal': {
     EVENING_PRAYER_1: [
       {

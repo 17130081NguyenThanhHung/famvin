@@ -122,6 +122,11 @@ export interface SaintProfile {
 /** Semantic Single Source of Truth alias for unified Heritage + Hours + Missal records */
 export type VincentianSaintRecord = SaintProfile;
 
+export interface LibraryFootnote {
+  id: string; // marker id as typed in content, e.g. "1", "2", "a"
+  text: string;
+}
+
 export interface LibraryChapter {
   id: string;
   chapterNumber: number;
@@ -131,6 +136,7 @@ export interface LibraryChapter {
     {
       title: string;
       contentMarkdown: string;
+      footnotes?: LibraryFootnote[];
     }
   >;
 }
@@ -148,9 +154,12 @@ export interface LibraryBook {
       subtitle: string;
       authorDisplay: string;
       description: string;
+      translator?: string;
+      publisher?: string;
     }
   >;
   chapters: LibraryChapter[];
+  updatedAt?: string;
 }
 
 export interface SuperiorGeneralAssemblyItem {

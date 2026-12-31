@@ -77,6 +77,7 @@ import {
 import { AdminSaintsEditor } from './AdminSaintsEditor';
 import { AdminChurchSaintBiosEditor } from './AdminChurchSaintBiosEditor';
 import { AdminSuperiorsEditor } from './AdminSuperiorsEditor';
+import { AdminLibraryBooksEditor } from './AdminLibraryBooksEditor';
 import {
   ADMIN_ROLE_LABELS,
   canAccessAdminTab,
@@ -101,10 +102,7 @@ import {
   type AppAdminLocale,
   type LocaleFilledMap,
 } from './AdminLocaleTabBar';
-import {
-  filterAdminBooks,
-  filterAdminProvinces,
-} from '../../services/admin-advanced-filter';
+import { filterAdminProvinces } from '../../services/admin-advanced-filter';
 import {
   restoreGlobalContentKeyToDefault,
   setGlobalContentValue,
@@ -377,56 +375,11 @@ export function AdminCmsWorkspace({
   const [editLang, setEditLang] = useState('vi');
   const [parsedLiturgyJson, setParsedLiturgyJson] = useState('');
 
-  // 4. Heritage CRUD state (Library Books & Global Provinces — 5-language drafts)
-  type BookLocaleDraft = {
-    title: string;
-    author: string;
-    chapterTitle: string;
-    chapterBody: string;
-  };
+  // 4. Heritage CRUD state (Global Provinces — 5-language drafts)
   type ProvinceLocaleDraft = {
     name: string;
     ministryFields: string;
   };
-
-  const [bookEditLang, setBookEditLang] = useState<AppAdminLocale>('vi');
-  const [bookDrafts, setBookDrafts] = useState<Partial<Record<AppAdminLocale, BookLocaleDraft>>>({
-    vi: {
-      title: '',
-      author: 'Thánh Vinh Sơn Phaolô',
-      chapterTitle: '',
-      chapterBody: '',
-    },
-  });
-
-  const activeBookDraft: BookLocaleDraft = bookDrafts[bookEditLang] ?? {
-    title: '',
-    author: '',
-    chapterTitle: '',
-    chapterBody: '',
-  };
-  const updateActiveBookDraft = (patch: Partial<BookLocaleDraft>) => {
-    setBookDrafts((prev) => ({
-      ...prev,
-      [bookEditLang]: {
-        title: prev[bookEditLang]?.title ?? '',
-        author: prev[bookEditLang]?.author ?? '',
-        chapterTitle: prev[bookEditLang]?.chapterTitle ?? '',
-        chapterBody: prev[bookEditLang]?.chapterBody ?? '',
-        ...patch,
-      },
-    }));
-  };
-  const bookDraftFilledMap = useMemo<LocaleFilledMap>(() => {
-    const map: LocaleFilledMap = {};
-    for (const lc of APP_ADMIN_LOCALES) {
-      const d = bookDrafts[lc];
-      map[lc] = Boolean(
-        d && (d.title.trim() || d.chapterTitle.trim() || d.chapterBody.trim())
-      );
-    }
-    return map;
-  }, [bookDrafts]);
 
   const [provEditLang, setProvEditLang] = useState<AppAdminLocale>('vi');
   const [provDrafts, setProvDrafts] = useState<
@@ -458,14 +411,8 @@ export function AdminCmsWorkspace({
     return map;
   }, [provDrafts]);
 
-  const [bookListQuery, setBookListQuery] = useState('');
   const [provinceListQuery, setProvinceListQuery] = useState('');
   const [provinceConfFilter, setProvinceConfFilter] = useState<'ALL' | ConferenceCode>('ALL');
-
-  const filteredBooksList = useMemo(
-    () => filterAdminBooks(cms.books, bookListQuery),
-    [cms.books, bookListQuery]
-  );
 
   const filteredProvincesList = useMemo(
     () =>
@@ -714,90 +661,6 @@ export function AdminCmsWorkspace({
       ],
     }));
     showToast('Đã lưu quy tắc nâng bậc lễ riêng cho nhánh.');
-  };
-
-  const handleAddBook = (e: React.FormEvent) => {
-    e.preventDefault();
-    const viDraft = bookDrafts.vi;
-    const primaryTitle =
-      viDraft?.title.trim() || activeBookDraft.title.trim();
-    const primaryChapterTitle =
-      viDraft?.chapterTitle.trim() || activeBookDraft.chapterTitle.trim();
-    if (!primaryTitle || !primaryChapterTitle) return;
-
-    const bookId = `book-cms-${Date.now()}`;
-    const bookTranslations: Record<
-      string,
-      { title: string; subtitle: string; authorDisplay: string; description: string }
-    > = {
-      vi: {
-        title: primaryTitle,
-        subtitle: 'Ấn phẩm biên tập CMS',
-        authorDisplay: viDraft?.author.trim() || activeBookDraft.author.trim() || 'Gia Đình Vinh Sơn',
-        description: 'Tài liệu được nhập trực tiếp từ trình quản trị Thư viện.',
-      },
-    };
-    const chapterTranslations: Record<string, { title: string; contentMarkdown: string }> = {
-      vi: {
-        title: primaryChapterTitle,
-        contentMarkdown:
-          viDraft?.chapterBody.trim() ||
-          activeBookDraft.chapterBody.trim() ||
-          'Nội dung đang được biên tập.',
-      },
-    };
-
-    for (const lc of APP_ADMIN_LOCALES) {
-      if (lc === 'vi') continue;
-      const d = bookDrafts[lc];
-      if (!d) continue;
-      if (d.title.trim() || d.author.trim()) {
-        bookTranslations[lc] = {
-          title: d.title.trim() || primaryTitle,
-          subtitle: 'CMS Edition',
-          authorDisplay: d.author.trim() || bookTranslations.vi.authorDisplay,
-          description: 'Document added via Library CMS.',
-        };
-      }
-      if (d.chapterTitle.trim() || d.chapterBody.trim()) {
-        chapterTranslations[lc] = {
-          title: d.chapterTitle.trim() || primaryChapterTitle,
-          contentMarkdown: d.chapterBody.trim() || 'Content in preparation.',
-        };
-      }
-    }
-
-    updateCms((prev) => ({
-      ...prev,
-      books: [
-        {
-          id: bookId,
-          slug: bookId,
-          category: 'SPIRITUALITY',
-          publicationYear: new Date().getFullYear(),
-          translations: bookTranslations,
-          chapters: [
-            {
-              id: `${bookId}-ch-1`,
-              chapterNumber: 1,
-              chapterCode: 'Chương I',
-              translations: chapterTranslations,
-            },
-          ],
-        },
-        ...prev.books,
-      ],
-    }));
-    setBookDrafts({
-      vi: {
-        title: '',
-        author: 'Thánh Vinh Sơn Phaolô',
-        chapterTitle: '',
-        chapterBody: '',
-      },
-    });
-    setBookEditLang('vi');
-    showToast('Đã xuất bản đầu sách mới vào Thư viện.');
   };
 
   const handleAddProvince = (e: React.FormEvent) => {
@@ -2104,133 +1967,13 @@ export function AdminCmsWorkspace({
           <AdminSaintsEditor lang={lang} onNotify={showToast} />
           <AdminSuperiorsEditor lang={lang} onNotify={showToast} />
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Add Library Book */}
-          <form
-            onSubmit={handleAddBook}
-            className="rounded-2xl border p-5 space-y-3"
-            style={{ backgroundColor: 'var(--v-bg-elevated)', borderColor: 'var(--v-border)' }}
-          >
-            <h3 className="text-lg font-semibold">
-              {bi(`Xuất bản Sách Thư viện (${cms.books.length})`, `Publish Library Book (${cms.books.length})`)}
-            </h3>
-            <AdminLocaleTabBar
-              compact
-              activeLang={bookEditLang}
-              onChange={setBookEditLang}
-              filledMap={bookDraftFilledMap}
-              requiredLocales={['vi']}
-              testId="admin-books-locale-tabs"
-            />
-            <input
-              type="text"
-              value={activeBookDraft.title}
-              onChange={(e) => updateActiveBookDraft({ title: e.target.value })}
-              placeholder={`${bi('Tên đầu sách / Bút tích', 'Book / Manuscript title')} (${APP_ADMIN_LOCALE_META[bookEditLang].label})...`}
-              className="w-full rounded-lg border px-3 py-2 text-sm"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <input
-              type="text"
-              value={activeBookDraft.author}
-              onChange={(e) => updateActiveBookDraft({ author: e.target.value })}
-              placeholder={`${bi('Tác giả', 'Author')} (${bookEditLang.toUpperCase()})...`}
-              className="w-full rounded-lg border px-3 py-2 text-sm"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <input
-              type="text"
-              value={activeBookDraft.chapterTitle}
-              onChange={(e) => updateActiveBookDraft({ chapterTitle: e.target.value })}
-              placeholder={`${bi('Tiêu đề Chương I', 'Chapter I title')} (${bookEditLang.toUpperCase()})...`}
-              className="w-full rounded-lg border px-3 py-2 text-sm"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <textarea
-              rows={3}
-              value={activeBookDraft.chapterBody}
-              onChange={(e) => updateActiveBookDraft({ chapterBody: e.target.value })}
-              placeholder={`${bi('Nội dung chương', 'Chapter text')} (${bookEditLang.toUpperCase()})...`}
-              className="w-full rounded-lg border px-3 py-2 text-sm"
-              style={{ backgroundColor: 'var(--v-bg-secondary)', borderColor: 'var(--v-border)' }}
-            />
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-lg text-sm font-semibold min-h-[42px]"
-              style={{ backgroundColor: 'var(--v-accent)', color: 'var(--v-accent-contrast)' }}
-            >
-              {bi('Thêm sách vào Thư viện', 'Add to Library')}
-            </button>
-            {cms.books.length > 0 && (
-              <div className="pt-3 border-t space-y-2" style={{ borderColor: 'var(--v-border)' }}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--v-text-muted)' }}>
-                    {bi('Sách hiện có', 'Existing books')}
-                  </p>
-                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--v-text-muted)' }}>
-                    {filteredBooksList.length}/{cms.books.length}
-                  </span>
-                </div>
-                <AdminKeywordSearchInput
-                  compact
-                  value={bookListQuery}
-                  onChange={setBookListQuery}
-                  placeholder={bi('Lọc nhanh tên sách, tác giả, chương...', 'Filter books by title, author, chapter...')}
-                  ariaLabel={bi('Lọc danh sách sách Thư viện', 'Filter library books')}
-                />
-                <div className="max-h-48 overflow-y-auto divide-y rounded-lg border" style={{ borderColor: 'var(--v-border)', backgroundColor: 'var(--v-bg-secondary)' }}>
-                  {filteredBooksList.length === 0 ? (
-                    <div className="p-3 text-center text-xs" style={{ color: 'var(--v-text-muted)' }}>
-                      {bi('Không có sách phù hợp từ khóa.', 'No matching books.')}
-                    </div>
-                  ) : (
-                    filteredBooksList.map((bk) => {
-                      const loc = pickLocalized(bk.translations, lang);
-                      const title = loc?.title ?? bk.id;
-                      const bookCoverage: LocaleFilledMap = {};
-                      for (const lc of APP_ADMIN_LOCALES) {
-                        bookCoverage[lc] = Boolean(bk.translations[lc]?.title?.trim());
-                      }
-                      return (
-                        <div key={bk.id} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0 space-y-0.5">
-                            <div className="font-medium truncate">{title}</div>
-                            {loc?.authorDisplay && (
-                              <div className="text-[11px] truncate" style={{ color: 'var(--v-text-muted)' }}>
-                                {loc.authorDisplay}
-                                {bk.publicationYear ? ` · ${bk.publicationYear}` : ''}
-                              </div>
-                            )}
-                            <LocaleCoverageBadges filledMap={bookCoverage} />
-                          </div>
-                          <button
-                            type="button"
-                            aria-label={`${bi('Xóa', 'Delete')} ${title}`}
-                            onClick={() =>
-                              setPendingDeleteTarget({
-                                collection: 'books',
-                                id: bk.id,
-                                label: title,
-                                description: bi(
-                                  'Xóa vĩnh viễn đầu sách này khỏi Thư Viện Di Sản (IndexedDB & Firestore Cloud).',
-                                  'Permanently delete this book from the Heritage Library (IndexedDB & Firestore Cloud).'
-                                ),
-                              })
-                            }
-                            className="p-1.5 rounded-md hover:opacity-75 shrink-0"
-                            style={{ color: 'var(--v-rubric)' }}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            )}
-          </form>
+          <AdminLibraryBooksEditor
+            lang={lang}
+            onNotify={showToast}
+            onRequestDelete={(target) => setPendingDeleteTarget(target)}
+          />
 
+          <div className="grid grid-cols-1 gap-6">
           {/* Add Global Province */}
           <form
             onSubmit={handleAddProvince}

@@ -536,7 +536,15 @@ function applyHourDeletions(
       if (!Array.isArray(sections)) {
         continue;
       }
-      nextHourMap[hourType as LiturgicalHourType] = sanitizeHourSectionsList(sections);
+      const sanitized = sanitizeHourSectionsList(sections) ?? [];
+      const filtered =
+        slug === 'st-vincent-de-paul'
+          ? sanitized.filter((sec) => sec?.id !== 'svp-mp-1')
+          : sanitized;
+      if (slug === 'st-vincent-de-paul' && sanitized.length > 0 && filtered.length === 0) {
+        continue;
+      }
+      nextHourMap[hourType as LiturgicalHourType] = filtered;
     }
     if (Object.keys(nextHourMap).length > 0 || slug === 'DEFAULT_PSALTER') {
       cleaned[slug] = nextHourMap as HoursContentBundle[string];

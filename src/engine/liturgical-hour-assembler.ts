@@ -640,6 +640,7 @@ export interface ComposeSaintHourParams {
   commonSections: PdfHourSection[];
   commonMorningSections?: PdfHourSection[];
   psalterSections: PdfHourSection[];
+  solemnityMiddayFallbackSections?: PdfHourSection[];
   sanctoraleEntry?: KpvSanctoraleEntry | null;
   properOverride?: {
     collect?: string;
@@ -698,11 +699,13 @@ function substituteSaintPlaceholdersInSections(
  * by synchronizing:
  * 1. Non-psalmody parts (Giáo đầu, Thánh thi, Bài đọc ngắn, Xướng đáp, Điệp ca Tin Mừng, Lời cầu, Lời nguyện):
  *    100% from Proper (if available) -> matched Common of Saints (NEVER mixing Advent/Seasonal Weekday parts!).
- * 2. Ca vịnh (3 Psalms/Canticles + Antiphons):
- *    - For MORNING_PRAYER of SOLEMNITY, FEAST_LORD, and FEAST_SAINT: ALWAYS keeps Sunday Week I
- *      psalmody (Tv 62 (63),2-9, Tc Đn 3,57-88.56, Tv 149) from Proper / Common of Saints (GILH §§227-228).
- *    - For MEMORIAL_FULL (all hours) and FEAST_SAINT Midday (without proper/common psalmody stub):
- *      uses the Weekday 4-Week Psalter.
+ * 2. Ca vịnh (3 Psalms/Canticles + Antiphons, GILH §§227–230):
+ *    - SOLEMNITY & FEAST_LORD: NEVER swap to weekday 4-week psalter (uses Proper / Common /
+ *      Sunday Week I / Gradual Complementary psalmody).
+ *    - FEAST_SAINT: MORNING_PRAYER, EVENING_PRAYER_1, EVENING_PRAYER_2, and OFFICE_OF_READINGS
+ *      ALWAYS keep Sunday Week I / Common of Saints psalmody; only Midday (Terce/Sext/None)
+ *      may fall back to weekday psalter when Proper/Common lacks complementary midday psalms.
+ *    - MEMORIAL_FULL: ALWAYS uses the Weekday 4-Week Psalter for all hours.
  */
 export function composeSaintHourWithPsalterPsalmody(
   params: ComposeSaintHourParams
@@ -713,6 +716,7 @@ export function composeSaintHourWithPsalterPsalmody(
     commonSections,
     commonMorningSections = [],
     psalterSections,
+    solemnityMiddayFallbackSections = [],
     sanctoraleEntry,
     properOverride,
     saintTitle,
@@ -855,11 +859,48 @@ function extractNumberedStubAntiphons(
     composed = composed.slice(0, leakedNextCommonIdx);
   }
 
-  // Special handling when a Common has sparse/empty sections for Midday Sext/None (e.g. THANH_TU_DAO)
-  if (isMidday && composed.length < 2 && psalterSections.length > 0) {
+  const isSolemnityOrFeastLord =
+    assemblyMode === 'SOLEMNITY' || assemblyMode === 'FEAST_LORD';
+
+  // Special handling when a Common has sparse/empty sections for Midday Sext/None (e.g. THANH_TU_DAO):
+  // NEVER fall back to weekday 4-week psalter for SOLEMNITY or FEAST_LORD.
+  if (isMidday && composed.length < 2) {
+    if (isSolemnityOrFeastLord) {
+      if (solemnityMiddayFallbackSections.length > 0) {
+        composed = cloneSections(solemnityMiddayFallbackSections);
+      }
+    } else if (psalterSections.length > 0) {
+      composed = cloneSections(psalterSections);
+    }
+  } else if (
+    composed.length === 0 &&
+    psalterSections.length > 0 &&
+    !(isMidday && isSolemnityOrFeastLord)
+  ) {
     composed = cloneSections(psalterSections);
-  } else if (composed.length === 0 && psalterSections.length > 0) {
-    composed = cloneSections(psalterSections);
+  }
+
+  // For SOLEMNITY / FEAST_LORD Midday Sext & None: if the matched Common supplied Hymn / Reading /
+  // Responsory without psalmody sections (e.g. THANH_MUC_TU, THANH_NAM), inject canonical Gradual /
+  // Complementary or Sunday Week I psalmody from solemnityMiddayFallbackSections while preserving
+  // the matched Common's non-psalmody parts.
+  if (
+    isMidday &&
+    isSolemnityOrFeastLord &&
+    solemnityMiddayFallbackSections.length > 0 &&
+    findPsalmodySectionIndices(composed).length === 0
+  ) {
+    const fallbackPsalms = extractHourPsalmodySections(solemnityMiddayFallbackSections, activeHour);
+    if (fallbackPsalms.length > 0) {
+      const readingIdx = composed.findIndex((s) => READING_TITLE_RE.test((s?.title ?? '').trim()));
+      const hymnIdx = composed.findIndex((s) => HYMN_TITLE_RE.test((s?.title ?? '').trim()));
+      const insertAt = readingIdx >= 0 ? readingIdx : hymnIdx >= 0 ? hymnIdx + 1 : 0;
+      composed = [
+        ...composed.slice(0, insertAt),
+        ...cloneSections(fallbackPsalms),
+        ...composed.slice(insertAt),
+      ];
+    }
   }
 
   // Preserve Common single Midday antiphon for Feasts/Solemnities before swapping weekday psalms
@@ -978,20 +1019,20 @@ function extractNumberedStubAntiphons(
   }
 
   // 2. CORE RUBRIC (GILH §§227–230):
-  //    - Morning Prayer (Kinh Sáng) of FEAST_SAINT, FEAST_LORD, and SOLEMNITY ALWAYS uses
-  //      Sunday Week I psalmody (Tv 62 (63),2-9, Tc Đn 3,57-88.56, Tv 149) already present
-  //      in the Common of Saints — never falling back to the weekday 4-week psalter when
-  //      a sanctorale entry omits a "Ca vịnh tuần I" stub.
-  //    - Only MEMORIAL_FULL (and FEAST_SAINT outside Morning Prayer without a proper/common
-  //      psalmody stub, e.g. Midday) uses the Weekday 4-Week Psalter.
+  //    - SOLEMNITY & FEAST_LORD: NEVER swap to weekday 4-week psalter.
+  //    - FEAST_SAINT: MORNING_PRAYER, EVENING_PRAYER_1, EVENING_PRAYER_2, and OFFICE_OF_READINGS
+  //      ALWAYS keep Sunday Week I / Common of Saints psalmody (never swapped to weekday psalter).
+  //      Only MIDDAY_TERCE / MIDDAY_SEXT / MIDDAY_NONE of FEAST_SAINT may fall back to weekday
+  //      psalter if the Common/Proper has no complementary/proper midday psalms.
+  //    - MEMORIAL_FULL: ALWAYS uses the Weekday 4-Week Psalter for all hours.
   const properUsesSundayOrCommonPsalmody =
     assemblyMode === 'FEAST_SAINT' &&
-    (activeHour === 'MORNING_PRAYER' ||
+    (!isMidday ||
       (Array.isArray(properHour) && properHour.some((sec) => isStubPsalmodySection(sec))));
 
   const shouldUseWeekdayPsalterPsalmody =
     assemblyMode === 'MEMORIAL_FULL' ||
-    (assemblyMode === 'FEAST_SAINT' && !properUsesSundayOrCommonPsalmody);
+    (assemblyMode === 'FEAST_SAINT' && isMidday && !properUsesSundayOrCommonPsalmody);
 
   if (shouldUseWeekdayPsalterPsalmody && psalterSections.length > 0) {
     const weekdayPsalms = extractHourPsalmodySections(psalterSections, activeHour);

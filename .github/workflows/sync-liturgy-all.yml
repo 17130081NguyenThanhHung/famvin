@@ -1,0 +1,223 @@
+name: Auto Sync Liturgy Data & Calendar Audit
+
+on:
+  schedule:
+    # Runs daily at 01:00 UTC (08:00 Asia/Saigon)
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Số ngày đồng bộ quanh hôm nay (mặc định theo script)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: sync-liturgy-all
+  cancel-in-progress: false
+
+jobs:
+  sync-and-audit:
+    name: Sync Liturgy JSON & Audit Calendar
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Liturgy Sync (Mass Readings & Liturgy of the Hours)
+        id: sync
+        env:
+          SYNC_DAYS: ${{ github.event.inputs.days }}
+        run: |
+          if [ -n "$SYNC_DAYS" ]; then
+            node scripts/sync-liturgy-all.mjs --days="$SYNC_DAYS"
+          else
+            node scripts/sync-liturgy-all.mjs
+          fi
+
+      - name: Run Liturgical Calendar Cross-Check Audit
+        id: audit
+        run: npx tsx scripts/audit-liturgy-calendar.mjs
+
+      - name: Auto-commit & push updated data and reports
+        id: commit_push
+        run: |
+          git add public/data docs/liturgy-sync-summary.md docs/liturgy-audit-report.md 2>/dev/null || true
+          CHANGED_ALL=$(git status --porcelain public/data docs/liturgy-sync-summary.md docs/liturgy-audit-report.md)
+          CHANGED_JSON=$(git status --porcelain public/data)
+          if [ -n "$CHANGED_ALL" ]; then
+            DATE_VN=$(TZ='Asia/Saigon' date +'%Y-%m-%d')
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(liturgy): auto-sync liturgy data and audit report (${DATE_VN})"
+            git push
+            COMMIT_SHA=$(git rev-parse HEAD)
+            echo "has_commit=true" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=${COMMIT_SHA}" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_commit=false" >> "$GITHUB_OUTPUT"
+            echo "commit_sha=" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$CHANGED_JSON" ]; then
+            echo "has_json_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_json_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create detailed report via GitHub Issue (Gmail notification)
+        if: always()
+        uses: actions/github-script@v7
+        env:
+          SYNC_OUTCOME: ${{ steps.sync.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+          COMMIT_OUTCOME: ${{ steps.commit_push.outcome }}
+          HAS_COMMIT: ${{ steps.commit_push.outputs.has_commit }}
+          COMMIT_SHA: ${{ steps.commit_push.outputs.commit_sha }}
+          HAS_JSON_CHANGES: ${{ steps.commit_push.outputs.has_json_changes }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const labelName = 'liturgy-sync';
+
+            // Ensure label 'liturgy-sync' exists
+            try {
+              await github.rest.issues.getLabel({ owner, repo, name: labelName });
+            } catch (err) {
+              if (err && err.status === 404) {
+                try {
+                  await github.rest.issues.createLabel({
+                    owner,
+                    repo,
+                    name: labelName,
+                    color: '8B5E3C',
+                    description: 'Báo cáo tự động đồng bộ & kiểm tra Phụng Vụ Vinh Sơn',
+                  });
+                } catch (createErr) {
+                  core.warning(`Could not create label ${labelName}: ${createErr.message}`);
+                }
+              }
+            }
+
+            const dateISO = new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Saigon',
+            }).format(new Date());
+
+            const syncOutcome = process.env.SYNC_OUTCOME || 'unknown';
+            const auditOutcome = process.env.AUDIT_OUTCOME || 'unknown';
+            const commitOutcome = process.env.COMMIT_OUTCOME || 'unknown';
+            const hasCommit = process.env.HAS_COMMIT === 'true';
+            const commitSha = process.env.COMMIT_SHA || '';
+            const hasJsonChanges = process.env.HAS_JSON_CHANGES === 'true';
+
+            const failed =
+              syncOutcome === 'failure' ||
+              auditOutcome === 'failure' ||
+              commitOutcome === 'failure';
+
+            let syncMeta = null;
+            const metaPath = path.join(process.cwd(), '.tmp', 'liturgy-sync-meta.json');
+            if (fs.existsSync(metaPath)) {
+              try {
+                syncMeta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+              } catch (e) {
+                core.warning(`Failed to parse ${metaPath}: ${e.message}`);
+              }
+            }
+
+            const summaryPath = path.join(process.cwd(), 'docs', 'liturgy-sync-summary.md');
+            let summaryContent = '';
+            if (fs.existsSync(summaryPath)) {
+              summaryContent = fs.readFileSync(summaryPath, 'utf8').trim();
+            } else {
+              summaryContent = [
+                '# Báo cáo Đồng bộ & Kiểm tra Phụng Vụ Vinh Sơn',
+                '',
+                `- **Ngày chạy:** ${dateISO} (Asia/Saigon)`,
+                `- **Bước sync:** \`${syncOutcome}\``,
+                `- **Bước audit:** \`${auditOutcome}\``,
+                `- **Bước commit & push:** \`${commitOutcome}\``,
+                '',
+                '_Không tìm thấy file `docs/liturgy-sync-summary.md` (có thể quy trình đã dừng sớm do lỗi)._',
+              ].join('\n');
+            }
+
+            const addedCount = Number(syncMeta?.addedCount || 0);
+            const updatedCount = Number(syncMeta?.updatedCount || 0);
+            const changedItemsCount = addedCount + updatedCount;
+            const changedFilesCount = Array.isArray(syncMeta?.changedFiles)
+              ? syncMeta.changedFiles.length
+              : 0;
+            const effectiveChangeCount =
+              changedItemsCount > 0 ? changedItemsCount : changedFilesCount;
+
+            let title;
+            if (failed || syncMeta?.status === 'error') {
+              title = `[Phụng Vụ Vinh Sơn] Lỗi đồng bộ - ${dateISO}`;
+            } else if (effectiveChangeCount > 0 || hasJsonChanges) {
+              const displayCount = effectiveChangeCount > 0 ? effectiveChangeCount : 1;
+              title = `[Phụng Vụ Vinh Sơn] Đã cập nhật ${displayCount} mục (Thánh Lễ & Giờ Kinh) - ${dateISO}`;
+            } else {
+              title = `[Phụng Vụ Vinh Sơn] Kiểm tra xong (không đổi) - ${dateISO}`;
+            }
+
+            const serverUrl = process.env.GITHUB_SERVER_URL || 'https://github.com';
+            const runUrl = `${serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const commitLine =
+              hasCommit && commitSha
+                ? `- **Commit mới đã push:** [\`${commitSha.slice(0, 7)}\`](${serverUrl}/${owner}/${repo}/commit/${commitSha})`
+                : `- **Commit:** Không có thay đổi cần commit mới`;
+
+            const linksFooter = [
+              '',
+              '---',
+              '### Liên kết nhanh',
+              `- **Lần chạy GitHub Actions:** [Xem log chi tiết #${context.runNumber}](${runUrl})`,
+              commitLine,
+            ].join('\n');
+
+            const MAX_BODY_LEN = 62000;
+            if (summaryContent.length > MAX_BODY_LEN) {
+              summaryContent =
+                summaryContent.slice(0, MAX_BODY_LEN) +
+                '\n\n_... (Nội dung quá dài, xem đầy đủ tại file `docs/liturgy-sync-summary.md` trong repo)_';
+            }
+
+            const body = `${summaryContent}\n${linksFooter}\n`;
+
+            const { data: issue } = await github.rest.issues.create({
+              owner,
+              repo,
+              title,
+              body,
+              labels: [labelName],
+            });
+
+            core.info(`Created report issue #${issue.number}: ${title}`);
+
+            if (!failed && syncMeta?.status !== 'error') {
+              await github.rest.issues.update({
+                owner,
+                repo,
+                issue_number: issue.number,
+                state: 'closed',
+                state_reason: 'completed',
+              });
+              core.info(`Auto-closed report issue #${issue.number} (run succeeded).`);
+            }

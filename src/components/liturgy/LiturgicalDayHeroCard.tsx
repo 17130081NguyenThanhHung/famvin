@@ -17,7 +17,9 @@ import {
 } from '../../services/liturgical-hero-theme';
 import { convertIsoToVietnameseLunar } from '../../services/vietnamese-lunar-calendar';
 import { getIntlLocale, getLiturgicalColorLabel, uiLabel } from '../../lib/i18n';
-import { InDayOptionTabs } from './InDayOptionTabs';
+import { InDayOptionTabs, formatCompactHeroOptionLabel } from './InDayOptionTabs';
+
+export { formatCompactHeroOptionLabel };
 
 export interface LiturgicalDayHeroCardProps {
   localDateISO: string;

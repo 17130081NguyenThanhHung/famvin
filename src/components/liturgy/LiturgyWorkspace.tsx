@@ -360,7 +360,7 @@ export function LiturgyWorkspace({
   const skipNextDayHourResetRef = useRef(false);
   const readingCanvasRef = useRef<HTMLElement | null>(null);
   const stickyHourBarRef = useRef<HTMLDivElement | null>(null);
-  const hourButtonRefs = useRef<Partial<Record<LiturgicalHourType, HTMLButtonElement | null>>>({});
+  const hourTrackRef = useRef<HTMLDivElement | null>(null);
   const floatingBarVisibleRef = useRef(false);
   const prevFloatingScrollYRef = useRef(0);
 
@@ -866,14 +866,20 @@ export function LiturgyWorkspace({
   const branchName =
     pickLocalized(currentBranch?.translations, lang)?.shortName ?? prefs.branchCode;
 
-  // Keep the active Hour tab centered horizontally in the sticky scroll strip
+  // Keep the active Hour tab centered horizontally inside the sticky scroll track without vertical page scroll
   useEffect(() => {
-    if (activeSubModule !== 'HOURS') return;
-    const activeBtn = hourButtonRefs.current[currentHour];
-    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
-      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    }
-  }, [currentHour, activeSubModule]);
+    if (activeSubModule !== 'HOURS' || distractionFree) return;
+    const track = hourTrackRef.current;
+    if (!track) return;
+    const activeBtn = track.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!activeBtn) return;
+    const targetLeft =
+      activeBtn.offsetLeft - (track.clientWidth - activeBtn.clientWidth) / 2;
+    track.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: 'smooth',
+    });
+  }, [currentHour, activeSubModule, distractionFree]);
 
   const scrollToReadingCanvasStart = (behavior: ScrollBehavior = 'smooth', forceScroll = false) => {
     if (typeof window === 'undefined' || !readingCanvasRef.current) return;
@@ -2516,7 +2522,8 @@ export function LiturgyWorkspace({
             }}
           >
             <div
-              className="flex items-center gap-1 overflow-x-auto scrollbar-none snap-x pr-6 lg:pr-0 lg:justify-between"
+              ref={hourTrackRef}
+              className="flex items-center gap-1 overflow-x-auto scrollbar-none snap-x snap-mandatory scroll-smooth pr-6 lg:pr-0 lg:justify-between"
               role="tablist"
               aria-label={t('tabHours', prefs.primaryLanguage)}
             >
@@ -2526,16 +2533,14 @@ export function LiturgyWorkspace({
                 return (
                   <button
                     key={tab.id}
-                    ref={(el) => {
-                      hourButtonRefs.current[tab.id] = el;
-                    }}
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
                     data-testid={`hour-tab-${tab.id}`}
+                    data-hour={tab.id}
                     data-auto-current={isAutoCurrent ? 'true' : 'false'}
                     onClick={() => handleSelectHour(tab.id)}
-                    className={`snap-start px-2.5 sm:px-3 py-1.5 rounded-xl border-0 min-h-[44px] flex-1 min-w-fit flex flex-col items-center justify-center gap-0.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                    className={`snap-center px-2.5 sm:px-3 py-1.5 rounded-xl border-0 min-h-[44px] flex-1 min-w-fit flex flex-col items-center justify-center gap-0.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                       isSelected
                         ? 'shadow-sm'
                         : 'bg-transparent hover:bg-[color-mix(in_srgb,var(--v-text-primary)_5%,transparent)]'

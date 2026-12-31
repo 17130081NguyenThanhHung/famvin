@@ -560,11 +560,14 @@ export function VincentianMissalWorkspace({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+              <div
+                data-testid="missal-month-filter-bar"
+                className="flex flex-nowrap items-center gap-1.5 overflow-x-auto scrollbar-none whitespace-nowrap snap-x pb-0.5"
+              >
                 <button
                   type="button"
                   onClick={() => setMonthFilter('ALL')}
-                  className="px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors"
+                  className="snap-start shrink-0 px-2 py-1 text-[11px] font-semibold whitespace-nowrap border-b-2 transition-colors"
                   style={{
                     borderColor: monthFilter === 'ALL' ? 'var(--v-rubric)' : 'transparent',
                     color: monthFilter === 'ALL' ? 'var(--v-rubric)' : 'var(--v-text-muted)',
@@ -579,7 +582,7 @@ export function VincentianMissalWorkspace({
                       key={m}
                       type="button"
                       onClick={() => setMonthFilter(m)}
-                      className="px-1.5 py-0.5 text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap shrink-0 border-b-2 transition-colors"
+                      className="snap-start shrink-0 px-2 py-1 text-[11px] font-mono tabular-nums font-semibold whitespace-nowrap border-b-2 transition-colors"
                       style={{
                         borderColor: active ? 'var(--v-rubric)' : 'transparent',
                         color: active ? 'var(--v-rubric)' : 'var(--v-text-muted)',

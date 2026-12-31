@@ -13,6 +13,25 @@ export interface InDayOptionTabsProps {
   textSecondary?: string;
 }
 
+export function formatCompactHeroOptionLabel(label: string): string {
+  const trimmed = (label ?? '').trim();
+  if (!trimmed) return '';
+
+  const seasonalViMatch = /^Ngày thường trong mùa\s*\((.+)\)$/i.exec(trimmed);
+  if (seasonalViMatch && seasonalViMatch[1].trim()) {
+    return seasonalViMatch[1].trim();
+  }
+
+  const strippedGeneral = trimmed
+    .replace(
+      /^(?:Lịch chung:\s*|General Calendar:\s*|Calendrier général\s*:\s*|Calendario general:\s*|Calendario generale:\s*)/i,
+      ''
+    )
+    .trim();
+
+  return strippedGeneral || trimmed;
+}
+
 export function InDayOptionTabs({
   options,
   selectedOptionId,
@@ -31,7 +50,7 @@ export function InDayOptionTabs({
       role="group"
       aria-label={ariaLabel}
       data-testid="in-day-option-tabs"
-      className="mt-3 flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap"
+      className="mt-3 flex flex-nowrap sm:flex-wrap items-center justify-start gap-1.5 overflow-x-auto scrollbar-none w-full max-w-full"
     >
       {options.map((opt) => {
         const active = opt.optionId === selectedOptionId;
@@ -39,6 +58,7 @@ export function InDayOptionTabs({
         const swatchTheme = resolveLiturgicalHeroTheme(opt.liturgicalColor);
         const colorName = getLiturgicalColorLabel(opt.liturgicalColor, lang);
         const chipTitle = `${opt.label} · ${opt.rankLabel}`;
+        const compactLabel = formatCompactHeroOptionLabel(opt.label);
 
         return (
           <button
@@ -68,7 +88,7 @@ export function InDayOptionTabs({
                 borderColor: swatchTheme.swatchBorder,
               }}
             />
-            <span className="max-w-[220px] sm:max-w-[280px] truncate">{opt.label}</span>
+            <span className="max-w-[230px] sm:max-w-[320px] truncate">{compactLabel}</span>
           </button>
         );
       })}

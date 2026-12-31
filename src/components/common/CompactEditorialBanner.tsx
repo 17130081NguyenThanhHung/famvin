@@ -22,7 +22,7 @@ export interface CompactEditorialBannerProps {
 /**
  * Compact, modern editorial hero banner (~65% copy / ~35% softly blended artwork)
  * designed for Heritage (Di Sản) and Prayers (Kinh Nguyện) pages.
- * Keeps vertical height restrained (min-h-[150px] md:min-h-[180px]) so the primary
+ * Keeps vertical height restrained (min-h-0 md:min-h-[180px]) so the primary
  * list/directory stays immediately visible above the fold.
  */
 export function CompactEditorialBanner({
@@ -52,29 +52,60 @@ export function CompactEditorialBanner({
       data-testid={testId}
       className={`${
         hiddenOnMobile ? 'hidden md:grid' : 'grid'
-      } rounded-2xl border overflow-hidden relative min-h-[150px] md:min-h-[180px] grid-cols-1 md:grid-cols-12 md:items-stretch ${className}`}
+      } rounded-2xl border overflow-hidden relative min-h-0 md:min-h-[180px] grid-cols-1 md:grid-cols-12 md:items-stretch ${className}`}
       style={{
         backgroundColor: 'var(--v-bg-elevated)',
         borderColor: 'var(--v-border)',
       }}
     >
-      {/* Left Column (~65% on desktop, top on mobile): Editorial Typography */}
-      <div className="md:col-span-8 px-4 pt-4 pb-3 sm:px-6 sm:pt-5 sm:pb-4 md:px-7 md:py-5 flex flex-col justify-center gap-1.5 relative z-10 min-w-0">
-        {eyebrow && (
-          <p
-            className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider truncate"
-            style={{ color: 'var(--v-accent)' }}
-          >
-            {eyebrow}
-          </p>
-        )}
+      {/* Left Column (~65% on desktop, compact inline header on mobile): Editorial Typography */}
+      <div className="md:col-span-8 px-3.5 py-3 sm:px-5 sm:py-4 md:px-7 md:py-5 flex flex-col justify-center gap-1.5 relative z-10 min-w-0">
+        <div className="flex items-center gap-3 md:block">
+          {/* Compact Inline Thumbnail / Emblem on Mobile (< md) */}
+          {imageUrl && !imgFailed ? (
+            <img
+              src={imageUrl}
+              alt={imageAlt}
+              referrerPolicy="no-referrer"
+              onError={() => setImgFailed(true)}
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shrink-0 md:hidden"
+              style={{
+                objectPosition,
+                backgroundColor: 'var(--v-bg-secondary)',
+              }}
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl shrink-0 md:hidden flex items-center justify-center"
+              style={{
+                background:
+                  'linear-gradient(135deg, var(--v-accent-soft) 0%, var(--v-bg-secondary) 100%)',
+                color: 'var(--v-accent)',
+              }}
+            >
+              <BookOpen className="w-5 h-5 opacity-75" aria-hidden="true" />
+            </div>
+          )}
 
-        <HeadingTag
-          className="font-editorial text-2xl md:text-[28px] lg:text-3xl font-semibold leading-tight tracking-tight [text-wrap:balance]"
-          style={{ color: 'var(--v-text-primary)' }}
-        >
-          {title}
-        </HeadingTag>
+          <div className="min-w-0 flex-1 flex flex-col gap-1 md:gap-1.5">
+            {eyebrow && (
+              <p
+                className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider truncate"
+                style={{ color: 'var(--v-accent)' }}
+              >
+                {eyebrow}
+              </p>
+            )}
+
+            <HeadingTag
+              className="font-editorial text-lg sm:text-xl md:text-[28px] lg:text-3xl font-semibold leading-tight tracking-tight [text-wrap:balance]"
+              style={{ color: 'var(--v-text-primary)' }}
+            >
+              {title}
+            </HeadingTag>
+          </div>
+        </div>
 
         {description && (
           <p
@@ -88,10 +119,10 @@ export function CompactEditorialBanner({
         {actionSlot && <div className="pt-1.5 flex flex-wrap items-center gap-2">{actionSlot}</div>}
       </div>
 
-      {/* Right Column (~35% on desktop, compact rounded strip on mobile): Bounded Seamless Artwork */}
-      <div className="md:col-span-4 px-4 pb-3.5 md:p-0 relative md:min-h-[180px]">
+      {/* Right Column (~35% on desktop, hidden on mobile): Bounded Seamless Artwork */}
+      <div className="hidden md:block md:col-span-4 relative md:min-h-[180px]">
         <div
-          className="relative w-full h-24 sm:h-28 md:absolute md:inset-0 md:h-full rounded-xl md:rounded-none overflow-hidden"
+          className="relative w-full md:absolute md:inset-0 md:h-full overflow-hidden"
           style={{
             backgroundColor: 'var(--v-bg-secondary)',
           }}
@@ -113,15 +144,6 @@ export function CompactEditorialBanner({
                 style={{
                   background:
                     'linear-gradient(to right, var(--v-bg-elevated) 0%, color-mix(in srgb, var(--v-bg-elevated) 72%, transparent) 24%, color-mix(in srgb, var(--v-bg-elevated) 22%, transparent) 55%, transparent 100%)',
-                }}
-              />
-              {/* Subtle soft edge on mobile */}
-              <div
-                aria-hidden="true"
-                className="md:hidden pointer-events-none absolute inset-0"
-                style={{
-                  background:
-                    'linear-gradient(to top, color-mix(in srgb, var(--v-bg-elevated) 22%, transparent) 0%, transparent 45%)',
                 }}
               />
             </>

@@ -19,6 +19,12 @@ import {
 } from '../components/liturgy/StructuredLiturgyRenderer';
 import { CANONICAL_TE_DEUM_SECTION } from './liturgical-slot-inheritance';
 import { UI_LABELS, type SupportedLang } from '../lib/i18n';
+import {
+  formatCompactHeroOptionLabel,
+  InDayOptionTabs,
+} from '../components/liturgy/InDayOptionTabs';
+import { formatCompactHeroOptionLabel as reExportedFormatCompactHeroOptionLabel } from '../components/liturgy/LiturgicalDayHeroCard';
+import { CompactEditorialBanner } from '../components/common/CompactEditorialBanner';
 
 const ROOT_DIR = process.cwd();
 
@@ -681,5 +687,244 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
       'Top Sub-Module Navigation Bar must contain ZERO Tailwind red-* classes'
     );
   });
+
+  it('implements all 5 Mobile UI/UX Polish Upgrades cleanly with 5-locale parity and zero hardcoded red colors', () => {
+    // 1. App.tsx hides header open-studio-btn on mobile (< md) while keeping md+ desktop/tablet intact
+    const appSrc = fs.readFileSync(path.resolve(ROOT_DIR, 'src/App.tsx'), 'utf8');
+    const studioBtnIdx = appSrc.indexOf('data-testid="open-studio-btn"');
+    assert.ok(studioBtnIdx > 0, 'Expected open-studio-btn in src/App.tsx');
+    const studioBtnEnd = appSrc.indexOf('</button>', studioBtnIdx);
+    const studioBtnBlock = appSrc.slice(studioBtnIdx, studioBtnEnd);
+    assert.ok(
+      studioBtnBlock.includes('hidden md:inline-flex'),
+      'open-studio-btn must use hidden md:inline-flex to hide on mobile (< md)'
+    );
+
+    // 2A. InDayOptionTabs uses justify-start + overflow-x-auto (never justify-center) and formatCompactHeroOptionLabel strips verbose prefixes
+    const inDayTabsSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/liturgy/InDayOptionTabs.tsx'),
+      'utf8'
+    );
+    const tabsGroupIdx = inDayTabsSrc.indexOf('data-testid="in-day-option-tabs"');
+    assert.ok(tabsGroupIdx > 0, 'Expected data-testid="in-day-option-tabs" in InDayOptionTabs.tsx');
+    const tabsGroupTagEnd = inDayTabsSrc.indexOf('>', tabsGroupIdx);
+    const tabsGroupTag = inDayTabsSrc.slice(tabsGroupIdx, tabsGroupTagEnd);
+    assert.ok(tabsGroupTag.includes('flex-nowrap sm:flex-wrap'));
+    assert.ok(tabsGroupTag.includes('justify-start'));
+    assert.ok(tabsGroupTag.includes('overflow-x-auto'));
+    assert.ok(tabsGroupTag.includes('scrollbar-none'));
+    assert.ok(tabsGroupTag.includes('w-full max-w-full'));
+    assert.equal(
+      tabsGroupTag.includes('justify-center'),
+      false,
+      'in-day-option-tabs must NEVER use justify-center on an overflow-x-auto container'
+    );
+
+    assert.equal(
+      reExportedFormatCompactHeroOptionLabel,
+      formatCompactHeroOptionLabel,
+      'LiturgicalDayHeroCard.tsx must re-export formatCompactHeroOptionLabel'
+    );
+    assert.equal(
+      formatCompactHeroOptionLabel(
+        'Ngày thường trong mùa (Ngày thứ 7 trong Tuần Bát Nhật Giáng Sinh)'
+      ),
+      'Ngày thứ 7 trong Tuần Bát Nhật Giáng Sinh'
+    );
+    assert.equal(
+      formatCompactHeroOptionLabel('Lịch chung: Thánh Silvestrô I, giáo hoàng'),
+      'Thánh Silvestrô I, giáo hoàng'
+    );
+    assert.equal(
+      formatCompactHeroOptionLabel('General Calendar: Saint Sylvester I, Pope'),
+      'Saint Sylvester I, Pope'
+    );
+    assert.equal(
+      formatCompactHeroOptionLabel('Calendrier général : Saint Sylvestre Ier'),
+      'Saint Sylvestre Ier'
+    );
+    assert.equal(
+      formatCompactHeroOptionLabel('Calendario general: San Silvestre I, papa'),
+      'San Silvestre I, papa'
+    );
+    assert.equal(
+      formatCompactHeroOptionLabel('Calendario generale: San Silvestro I, papa'),
+      'San Silvestro I, papa'
+    );
+    assert.equal(
+      formatCompactHeroOptionLabel('Thánh Vinh Sơn Phaolô'),
+      'Thánh Vinh Sơn Phaolô'
+    );
+
+    const renderedTabsHtml = renderToStaticMarkup(
+      React.createElement(InDayOptionTabs, {
+        lang: 'vi',
+        selectedOptionId: 'opt-1',
+        onSelect: () => {},
+        options: [
+          {
+            optionId: 'opt-1',
+            label: 'Ngày thường trong mùa (Ngày thứ 7 trong Tuần Bát Nhật Giáng Sinh)',
+            optionType: 'SEASONAL_WEEKDAY',
+            celebrationId: 'c1',
+            celebrationSlug: 'christmas-octave-d7',
+            title: 'Ngày thứ 7 trong Tuần Bát Nhật Giáng Sinh',
+            rankCode: 'SEASONAL_WEEKDAY',
+            rankLabel: 'Trong Tuần Bát Nhật',
+            liturgicalColor: 'WHITE',
+            linkedSaintIds: [],
+          },
+          {
+            optionId: 'opt-2',
+            label: 'Lịch chung: Thánh Silvestrô I, giáo hoàng',
+            optionType: 'GENERAL_MEMORIAL',
+            celebrationId: 'c2',
+            celebrationSlug: 'st-sylvester-i',
+            title: 'Thánh Silvestrô I, giáo hoàng',
+            rankCode: 'OPTIONAL_MEMORIAL',
+            rankLabel: 'Lễ nhớ tùy chọn',
+            liturgicalColor: 'WHITE',
+            linkedSaintIds: [],
+          },
+        ],
+      })
+    );
+    assert.ok(
+      renderedTabsHtml.includes(
+        'max-w-[230px] sm:max-w-[320px] truncate">Ngày thứ 7 trong Tuần Bát Nhật Giáng Sinh</span>'
+      ),
+      'Chip must display compact label'
+    );
+    assert.ok(
+      renderedTabsHtml.includes(
+        'title="Ngày thường trong mùa (Ngày thứ 7 trong Tuần Bát Nhật Giáng Sinh) · Trong Tuần Bát Nhật"'
+      ),
+      'Chip title must retain original full opt.label'
+    );
+    assert.ok(
+      renderedTabsHtml.includes(
+        'aria-label="Lịch chung: Thánh Silvestrô I, giáo hoàng · Lễ nhớ tùy chọn'
+      ),
+      'Chip aria-label must retain original full opt.label'
+    );
+
+    // 2B. LiturgyWorkspace.tsx has snap-x + snap-mandatory + scroll-smooth + snap-center + horizontal centering scrollTo
+    const workspaceSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/liturgy/LiturgyWorkspace.tsx'),
+      'utf8'
+    );
+    const barStart = workspaceSrc.indexOf('data-testid="liturgy-hour-sticky-bar"');
+    const barEnd = workspaceSrc.indexOf('{/* Main Sacred Reading Canvas');
+    const stickyBarBlock = workspaceSrc.slice(barStart, barEnd);
+    assert.ok(stickyBarBlock.includes('ref={hourTrackRef}'), 'role="tablist" must attach ref={hourTrackRef}');
+    assert.ok(
+      stickyBarBlock.includes('snap-x snap-mandatory scroll-smooth'),
+      '7-hour tablist must include snap-x snap-mandatory scroll-smooth'
+    );
+    assert.ok(stickyBarBlock.includes('snap-center'), 'Each hour tab button must use snap-center');
+    assert.ok(stickyBarBlock.includes('data-hour={tab.id}'), 'Each hour tab button must include data-hour={tab.id}');
+    assert.ok(
+      workspaceSrc.includes('const hourTrackRef = useRef<HTMLDivElement | null>(null);'),
+      'LiturgyWorkspace.tsx must declare hourTrackRef'
+    );
+    assert.ok(
+      workspaceSrc.includes('track.scrollTo({') &&
+        workspaceSrc.includes('activeBtn.offsetLeft - (track.clientWidth - activeBtn.clientWidth) / 2'),
+      'LiturgyWorkspace.tsx must horizontally center active hour tab via track.scrollTo without scrolling vertical page'
+    );
+
+    // 3. VincentianMissalWorkspace.tsx uses single-row horizontal scroll on missal-month-filter-bar
+    const missalSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/liturgy/VincentianMissalWorkspace.tsx'),
+      'utf8'
+    );
+    const monthBarIdx = missalSrc.indexOf('data-testid="missal-month-filter-bar"');
+    assert.ok(monthBarIdx > 0, 'Expected data-testid="missal-month-filter-bar" in VincentianMissalWorkspace.tsx');
+    const monthBarBlock = missalSrc.slice(monthBarIdx, monthBarIdx + 1200);
+    assert.ok(monthBarBlock.includes('flex-nowrap'));
+    assert.ok(monthBarBlock.includes('overflow-x-auto'));
+    assert.ok(monthBarBlock.includes('scrollbar-none'));
+    assert.ok(monthBarBlock.includes('whitespace-nowrap'));
+    assert.ok(monthBarBlock.includes('snap-x'));
+    assert.ok(monthBarBlock.includes('snap-start shrink-0 px-2 py-1'));
+
+    // 4A. HeritageWorkspace.tsx renders short mobile labels on heritage-subtab-bar
+    const heritageSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/heritage/HeritageWorkspace.tsx'),
+      'utf8'
+    );
+    assert.ok(heritageSrc.includes('data-testid="heritage-subtab-bar"'));
+    assert.ok(heritageSrc.includes("uiLabel(lang, 'heritageTabLibraryShort')"));
+    assert.ok(heritageSrc.includes("uiLabel(lang, 'heritageTabSaintsShort')"));
+    assert.ok(heritageSrc.includes("uiLabel(lang, 'heritageTabSuperiorsShort')"));
+    assert.ok(heritageSrc.includes("uiLabel(lang, 'heritageTabProvincesShort')"));
+    assert.ok(heritageSrc.includes('<span className="sm:hidden">{tab.mobileLabel}</span>'));
+    assert.ok(heritageSrc.includes('<span className="hidden sm:inline">{tab.label}</span>'));
+    assert.ok(heritageSrc.includes('space-y-4 sm:space-y-6 pb-10'));
+
+    // 4B. CompactEditorialBanner.tsx keeps min-h-0 md:min-h-[180px] and hidden md:block on right-column artwork
+    const bannerSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/common/CompactEditorialBanner.tsx'),
+      'utf8'
+    );
+    assert.ok(bannerSrc.includes('min-h-0 md:min-h-[180px]'));
+    assert.ok(bannerSrc.includes('hidden md:block md:col-span-4 relative md:min-h-[180px]'));
+    assert.ok(bannerSrc.includes('w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shrink-0 md:hidden'));
+    assert.equal(bannerSrc.includes('h-24 sm:h-28'), false, 'Stacked mobile image strip must be removed');
+    assert.equal(/#[0-9a-fA-F]{3,8}\b/.test(bannerSrc), false, 'CompactEditorialBanner must have 0 hardcoded hex colors');
+    assert.equal(/\b(?:text|border|bg)-red-\d{2,3}\b/.test(bannerSrc), false, 'CompactEditorialBanner must have 0 Tailwind red-* classes');
+
+    const bannerWithImageHtml = renderToStaticMarkup(
+      React.createElement(CompactEditorialBanner, {
+        eyebrow: 'Di Sản Vinh Sơn',
+        title: 'Các Thánh & Chân Phước',
+        description: 'Kho tư liệu lịch sử và tiểu sử.',
+        imageUrl: '/logo-sv.png',
+        imageAlt: 'Biểu tượng Vinh Sơn',
+      })
+    );
+    assert.ok(bannerWithImageHtml.includes('min-h-0 md:min-h-[180px]'));
+    assert.ok(bannerWithImageHtml.includes('hidden md:block md:col-span-4 relative md:min-h-[180px]'));
+    assert.ok(bannerWithImageHtml.includes('w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover shrink-0 md:hidden'));
+
+    const bannerFallbackHtml = renderToStaticMarkup(
+      React.createElement(CompactEditorialBanner, {
+        eyebrow: 'Di Sản Vinh Sơn',
+        title: 'Các Thánh & Chân Phước',
+        description: 'Kho tư liệu lịch sử và tiểu sử.',
+        imageUrl: '',
+        imageAlt: 'Biểu tượng Vinh Sơn',
+      })
+    );
+    assert.ok(bannerFallbackHtml.includes('w-12 h-12 sm:w-14 sm:h-14 rounded-xl shrink-0 md:hidden'));
+
+    // 5. i18n.ts 100% 5-language key parity and exact placeholders & short Heritage sub-tab labels
+    const fiveLocales: SupportedLang[] = ['vi', 'en', 'fr', 'es', 'it'];
+    const viKeys = Object.keys(UI_LABELS.vi).sort();
+    for (const locale of fiveLocales) {
+      assert.deepEqual(
+        Object.keys(UI_LABELS[locale]).sort(),
+        viKeys,
+        `UI_LABELS[${locale}] must have 100% key parity with UI_LABELS.vi`
+      );
+      assert.ok(UI_LABELS[locale].heritageTabLibraryShort);
+      assert.ok(UI_LABELS[locale].heritageTabSaintsShort);
+      assert.ok(UI_LABELS[locale].heritageTabSuperiorsShort);
+      assert.ok(UI_LABELS[locale].heritageTabProvincesShort);
+    }
+
+    assert.equal(UI_LABELS.vi.missalSearchPlaceholder, 'Tìm tên Thánh hoặc ngày lễ...');
+    assert.equal(UI_LABELS.en.missalSearchPlaceholder, 'Search saint or feast date...');
+    assert.equal(UI_LABELS.fr.missalSearchPlaceholder, 'Rechercher un saint ou une fête...');
+    assert.equal(UI_LABELS.es.missalSearchPlaceholder, 'Buscar santo o fiesta...');
+    assert.equal(UI_LABELS.it.missalSearchPlaceholder, 'Cerca santo o festa...');
+
+    assert.equal(UI_LABELS.vi.prayersSearchPlaceholder, 'Tìm bài kinh, lời cầu...');
+    assert.equal(UI_LABELS.en.prayersSearchPlaceholder, 'Search prayers, devotions...');
+    assert.equal(UI_LABELS.fr.prayersSearchPlaceholder, 'Rechercher une prière...');
+    assert.equal(UI_LABELS.es.prayersSearchPlaceholder, 'Buscar oración, plegaria...');
+    assert.equal(UI_LABELS.it.prayersSearchPlaceholder, 'Cerca preghiera, invocazione...');
+  });
 });
+
 

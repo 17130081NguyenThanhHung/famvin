@@ -289,7 +289,11 @@ test('LiturgicalDayHeroCard renders compact frosted-glass in-day-option-tabs ins
   const quickChipsIdx = multiHtml.indexOf('data-testid="hero-quick-chips"');
   assert.ok(tabsIdx > 0, 'in-day-option-tabs must render inside LiturgicalDayHeroCard');
   assert.ok(quickChipsIdx > tabsIdx, 'in-day-option-tabs must render immediately above hero-quick-chips');
-  assert.ok(multiHtml.includes('overflow-x-auto no-scrollbar sm:flex-wrap'));
+  assert.ok(
+    multiHtml.includes(
+      'flex flex-nowrap sm:flex-wrap items-center justify-start gap-1.5 overflow-x-auto scrollbar-none w-full max-w-full'
+    )
+  );
   assert.ok(multiHtml.includes('data-testid="option-btn-christmas-octave-d7"'));
   assert.ok(multiHtml.includes('data-testid="option-btn-st-sylvester-i"'));
   assert.ok(multiHtml.includes('aria-pressed="true"'));

@@ -300,6 +300,18 @@ const packCache = new Map<string, LectionaryDataset | null>();
 const staticMassPackCache = new Map<string, LectionaryDataset | null>();
 const staticMassPackPromises = new Map<string, Promise<LectionaryDataset | null>>();
 const staticMassRefreshedLangs = new Set<string>();
+let lectionaryCacheBustNonce = 0;
+
+function buildLectionaryFetchArgs(url: string): { requestUrl: string; init?: RequestInit } {
+  if (lectionaryCacheBustNonce > 0) {
+    const sep = url.includes('?') ? '&' : '?';
+    return {
+      requestUrl: `${url}${sep}t=${lectionaryCacheBustNonce}`,
+      init: { cache: 'no-store' },
+    };
+  }
+  return { requestUrl: url };
+}
 
 export function clearLectionaryCache(): void {
   cachedManifest = undefined;
@@ -308,12 +320,14 @@ export function clearLectionaryCache(): void {
   staticMassPackCache.clear();
   staticMassPackPromises.clear();
   staticMassRefreshedLangs.clear();
+  lectionaryCacheBustNonce += 1;
 }
 
 async function fetchStaticMassReadingsPack(lang: string): Promise<LectionaryDataset | null> {
   const url = `/data/mass-readings/${lang}.json`;
   try {
-    const res = await fetch(url);
+    const { requestUrl, init } = buildLectionaryFetchArgs(url);
+    const res = init ? await fetch(requestUrl, init) : await fetch(requestUrl);
     if (!res.ok) return null;
     const parsed: unknown = await res.json();
     if (!isValidLectionaryDataset(parsed)) return null;
@@ -376,7 +390,8 @@ export async function loadStaticMassReadingsPack(lang: string): Promise<Lectiona
 export async function loadLectionaryManifest(): Promise<LectionaryManifest | null> {
   if (cachedManifest !== undefined) return cachedManifest;
   if (manifestPromise) return manifestPromise;
-  manifestPromise = fetch('/data/lectionary/manifest.json')
+  const { requestUrl, init } = buildLectionaryFetchArgs('/data/lectionary/manifest.json');
+  manifestPromise = (init ? fetch(requestUrl, init) : fetch(requestUrl))
     .then(async (res) => {
       if (!res.ok) return null;
       const parsed = (await res.json()) as LectionaryManifest;
@@ -393,7 +408,8 @@ export async function loadLectionaryManifest(): Promise<LectionaryManifest | nul
 async function loadLectionaryPack(url: string): Promise<LectionaryDataset | null> {
   if (packCache.has(url)) return packCache.get(url) ?? null;
   try {
-    const res = await fetch(url);
+    const { requestUrl, init } = buildLectionaryFetchArgs(url);
+    const res = init ? await fetch(requestUrl, init) : await fetch(requestUrl);
     if (!res.ok) {
       packCache.set(url, null);
       return null;

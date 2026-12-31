@@ -76,6 +76,7 @@ export interface VincentianMissalArchive {
 }
 
 let cachedMissalPromise: Promise<VincentianMissalArchive | null> | null = null;
+let missalCacheBustNonce = 0;
 
 function normalizeMissalArchive(raw: unknown): VincentianMissalArchive | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -102,7 +103,13 @@ export function loadVincentianMissal(): Promise<VincentianMissalArchive | null> 
   if (!cachedMissalPromise) {
     cachedMissalPromise = (async () => {
       try {
-        const res = await fetch('/data/vincentian-missal/missal.json');
+        const baseUrl = '/data/vincentian-missal/missal.json';
+        const requestUrl =
+          missalCacheBustNonce > 0 ? `${baseUrl}?t=${missalCacheBustNonce}` : baseUrl;
+        const res =
+          missalCacheBustNonce > 0
+            ? await fetch(requestUrl, { cache: 'no-store' })
+            : await fetch(requestUrl);
         if (!res.ok) {
           cachedMissalPromise = null;
           return null;
@@ -130,6 +137,7 @@ export function loadVincentianMissal(): Promise<VincentianMissalArchive | null> 
 
 export function clearVincentianMissalMemoryCache(): void {
   cachedMissalPromise = null;
+  missalCacheBustNonce += 1;
 }
 
 export function extractMmddFromDateISO(localDateISO: string): string {

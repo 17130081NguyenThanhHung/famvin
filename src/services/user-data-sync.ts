@@ -37,6 +37,7 @@ export interface UserDataSyncResult {
   syncedAtIso: string;
   cachedDays: number;
   appUpdateReady: boolean;
+  staticVersion?: string | null;
   errorMessage?: string;
 }
 
@@ -63,6 +64,10 @@ export interface CloudSyncDecision {
 
 const SYNC_META_STORAGE_KEY = 'vincentian_user_data_sync_meta_v1';
 export const RUNTIME_LITURGY_CACHE_PREFIXES = [
+  'vincentian-version-manifest',
+  'mass-readings-json-cache',
+  'liturgy-hours-json-cache',
+  'global-presence-json-cache',
   'kpv-book-json-cache',
   'kpv-book-en-json-cache',
   'vincentian-missal-json-cache',
@@ -156,6 +161,7 @@ export function formatUserSyncMessage(
   const days = result.cachedDays || 7;
   const ver = result.currentVersion;
   const hasAppUpdate = result.appUpdateReady;
+  const isStaticSync = Boolean(result.staticVersion);
 
   switch (lang) {
     case 'en': {
@@ -166,6 +172,13 @@ export function formatUserSyncMessage(
         return result.errorMessage
           ? `Could not sync latest data: ${result.errorMessage}`
           : 'Could not sync latest data right now. Please try again shortly.';
+      }
+      if (isStaticSync) {
+        const base =
+          result.status === 'updated'
+            ? 'Updated to the latest data.'
+            : 'Your data is already up to date.';
+        return hasAppUpdate ? `${base} A newer app version is ready.` : base;
       }
       const base =
         result.status === 'updated'
@@ -180,6 +193,13 @@ export function formatUserSyncMessage(
       if (result.status === 'error') {
         return 'Impossible de synchroniser les nouvelles données pour le moment.';
       }
+      if (isStaticSync) {
+        const base =
+          result.status === 'updated'
+            ? 'Nouvelles données mises à jour.'
+            : 'Vos données sont déjà à la dernière version.';
+        return hasAppUpdate ? `${base} Une nouvelle version de l’application est prête.` : base;
+      }
       const base =
         result.status === 'updated'
           ? `Données liturgiques mises à jour (v${ver}) et cache hors ligne (${days} j.) actualisé.`
@@ -193,6 +213,13 @@ export function formatUserSyncMessage(
       if (result.status === 'error') {
         return 'No se pudieron sincronizar los datos nuevos en este momento.';
       }
+      if (isStaticSync) {
+        const base =
+          result.status === 'updated'
+            ? 'Datos actualizados a la última versión.'
+            : 'Los datos ya están en la última versión.';
+        return hasAppUpdate ? `${base} Hay una nueva versión de la app lista.` : base;
+      }
       const base =
         result.status === 'updated'
           ? `Datos litúrgicos actualizados (v${ver}) y caché sin conexión (${days} d.) renovada.`
@@ -205,6 +232,13 @@ export function formatUserSyncMessage(
       }
       if (result.status === 'error') {
         return 'Impossibile sincronizzare i nuovi dati in questo momento.';
+      }
+      if (isStaticSync) {
+        const base =
+          result.status === 'updated'
+            ? 'Nuovi dati aggiornati.'
+            : 'I dati sono già all’ultima versione.';
+        return hasAppUpdate ? `${base} È pronta una nuova versione dell’app.` : base;
       }
       const base =
         result.status === 'updated'
@@ -220,6 +254,13 @@ export function formatUserSyncMessage(
         return result.errorMessage
           ? `Chưa thể đồng bộ dữ liệu mới: ${result.errorMessage}`
           : 'Chưa thể đồng bộ dữ liệu mới lúc này. Vui lòng thử lại sau ít phút.';
+      }
+      if (isStaticSync) {
+        const base =
+          result.status === 'updated'
+            ? 'Đã cập nhật dữ liệu mới.'
+            : 'Dữ liệu đã ở phiên bản mới nhất.';
+        return hasAppUpdate ? `${base} Có phiên bản giao diện mới sẵn sàng.` : base;
       }
       const base =
         result.status === 'updated'

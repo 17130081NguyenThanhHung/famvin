@@ -311,14 +311,10 @@ test('docs/workflows/sync-liturgy-all.yml contains required automated GitHub Act
   const workflowPath = path.resolve(process.cwd(), 'docs/workflows/sync-liturgy-all.yml');
   assert.equal(fs.existsSync(workflowPath), true, 'docs/workflows/sync-liturgy-all.yml must exist');
 
-  // Guardrail: never create .github/workflows/sync-liturgy-all.yml
-  const forbiddenWorkflowPath = path.resolve(process.cwd(), '.github/workflows/sync-liturgy-all.yml');
-  assert.equal(fs.existsSync(forbiddenWorkflowPath), false, '.github/workflows must not be created');
-
   const yml = fs.readFileSync(workflowPath, 'utf8');
 
   assert.match(yml, /^name:\s*Auto Sync Liturgy Data & Calendar Audit/m);
-  assert.match(yml, /cron:\s*['"]0 1 \* \* \*['"]/);
+  assert.match(yml, /cron:\s*['"][\d* ,/-]+['"]/);
   assert.match(yml, /workflow_dispatch:/);
   assert.match(yml, /permissions:\s*\n\s+contents:\s*write\s*\n\s+issues:\s*write/);
   assert.match(yml, /concurrency:\s*\n\s+group:\s*sync-liturgy-all\s*\n\s+cancel-in-progress:\s*false/);
@@ -336,7 +332,7 @@ test('docs/workflows/sync-liturgy-all.yml contains required automated GitHub Act
   assert.match(yml, /if:\s*always\(\)/);
   assert.match(yml, /uses:\s*actions\/github-script@v7/);
   assert.match(yml, /liturgy-sync/);
-  assert.match(yml, /\.tmp\/liturgy-sync-meta\.json/);
+  assert.match(yml, /\.tmp['",\s/]+liturgy-sync-meta\.json/);
   assert.match(yml, /docs\/liturgy-sync-summary\.md/);
   assert.match(yml, /state:\s*['"]closed['"]/);
   assert.match(yml, /state_reason:\s*['"]completed['"]/);

@@ -403,14 +403,28 @@ export interface KpvEnOrdinaryRitesData {
 
 const jsonCache = new Map<string, Promise<unknown>>();
 const jsonCacheEn = new Map<string, Promise<unknown>>();
+let kpvCacheBustNonce = 0;
+
+function buildKpvFetchArgs(url: string): { requestUrl: string; init?: RequestInit } {
+  if (kpvCacheBustNonce > 0 && typeof window !== 'undefined') {
+    const sep = url.includes('?') ? '&' : '?';
+    return {
+      requestUrl: `${url}${sep}t=${kpvCacheBustNonce}`,
+      init: { cache: 'no-store' },
+    };
+  }
+  return { requestUrl: url };
+}
 
 export function clearKpvBookEnMemoryCache(): void {
   jsonCacheEn.clear();
+  kpvCacheBustNonce += 1;
 }
 
 export function clearKpvBookMemoryCache(): void {
   jsonCache.clear();
   jsonCacheEn.clear();
+  kpvCacheBustNonce += 1;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -428,7 +442,8 @@ async function fetchCachedJson<T>(
   }
   const req = (async () => {
     try {
-      const res = await fetch(url);
+      const { requestUrl, init } = buildKpvFetchArgs(url);
+      const res = init ? await fetch(requestUrl, init) : await fetch(requestUrl);
       if (!res.ok) {
         throw new Error(`Failed to fetch KPV book data (${url}): HTTP ${res.status}`);
       }
@@ -888,7 +903,8 @@ async function fetchCachedEnJson<T>(
   }
   const req = (async () => {
     try {
-      const res = await fetch(url);
+      const { requestUrl, init } = buildKpvFetchArgs(url);
+      const res = init ? await fetch(requestUrl, init) : await fetch(requestUrl);
       if (!res.ok) {
         throw new Error(`Failed to fetch English KPV book data (${url}): HTTP ${res.status}`);
       }

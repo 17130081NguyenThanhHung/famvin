@@ -35,7 +35,8 @@ export type AutoUpdateNoticeReason =
   | 'schema_upgrade'
   | 'sw_update'
   | 'manual_sync'
-  | 'cloud_sync';
+  | 'cloud_sync'
+  | 'static_sync';
 
 export interface AutoUpdateNoticePayload {
   reason: AutoUpdateNoticeReason;
@@ -274,7 +275,8 @@ export function consumePendingAutoUpdateNotice(
       (parsed.reason === 'schema_upgrade' ||
         parsed.reason === 'sw_update' ||
         parsed.reason === 'manual_sync' ||
-        parsed.reason === 'cloud_sync')
+        parsed.reason === 'cloud_sync' ||
+        parsed.reason === 'static_sync')
     ) {
       return {
         reason: parsed.reason,
@@ -305,22 +307,27 @@ export function formatAutoUpdateToastMessage(
     case 'en':
       if (reason === 'sw_update') return 'Updated to the latest app version & liturgical data';
       if (reason === 'cloud_sync') return 'Synced the latest data from Cloud';
+      if (reason === 'static_sync') return 'Updated with new liturgical data';
       return 'Updated to the latest liturgical data';
     case 'fr':
       if (reason === 'sw_update') return 'Application et données liturgiques mises à jour';
       if (reason === 'cloud_sync') return 'Dernières données synchronisées depuis le Cloud';
+      if (reason === 'static_sync') return 'Nouvelles données mises à jour';
       return 'Données liturgiques mises à jour';
     case 'es':
       if (reason === 'sw_update') return 'Aplicación y datos litúrgicos actualizados';
       if (reason === 'cloud_sync') return 'Últimos datos sincronizados desde la Nube';
+      if (reason === 'static_sync') return 'Se actualizaron los nuevos datos';
       return 'Datos litúrgicos más recientes actualizados';
     case 'it':
       if (reason === 'sw_update') return 'App e dati liturgici aggiornati all’ultima versione';
       if (reason === 'cloud_sync') return 'Ultimi dati sincronizzati dal Cloud';
+      if (reason === 'static_sync') return 'Nuovi dati aggiornati';
       return 'Dati liturgici aggiornati all’ultima versione';
     default:
       if (reason === 'sw_update') return 'Đã cập nhật phiên bản & dữ liệu phụng vụ mới nhất';
       if (reason === 'cloud_sync') return 'Đã tự động đồng bộ dữ liệu mới nhất từ Cloud';
+      if (reason === 'static_sync') return 'Đã cập nhật dữ liệu mới';
       return 'Đã cập nhật dữ liệu phụng vụ mới nhất';
   }
 }

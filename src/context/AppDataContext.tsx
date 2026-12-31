@@ -51,11 +51,9 @@ import {
   FIRESTORE_UPGRADE_CONSOLE_URL,
   isSessionReadQuotaExhausted,
   publishChunkedCmsToFirestore,
-  recordGlobalVisitorSessionToCloud,
   resolveAndAutoLinkAdminRole,
   resolveGoogleRedirectSignIn,
   saveChurchSaintBioToCloud,
-  sendPresenceHeartbeatToCloud,
   signInWithGoogle,
   signOutAccount,
   upsertDailyAnalyticsRecord,
@@ -72,7 +70,6 @@ import {
   isFirestoreQuotaError,
   preserveMediaUrlsFromFallback,
 } from '../services/firestore-chunked-cms';
-import { shouldStartCloudTelemetryAfterBoot } from '../services/firestore-transport';
 import {
   isBootstrappedSuperAdminUser,
   resolveAdminAccessState,
@@ -88,8 +85,6 @@ import {
 import {
   ensureAndTouchLocalVisitorSession,
   loadLocalVisitorProfile,
-  markVisitorSessionSyncedToCloud,
-  PRESENCE_HEARTBEAT_INTERVAL_MS,
   saveLocalVisitorProfile,
   type GlobalAnalyticsBundle,
   type LocalVisitorProfile,
@@ -127,7 +122,6 @@ import {
 } from '../services/church-saint-bios';
 import {
   detectCloudPublishConflict,
-  evaluateCrossDeviceAutoSync,
   extractCmsCoreBaselineCounts,
   FOREGROUND_SYNC_CHECK_COOLDOWN_MS,
   formatPublishBlockerMessage,
@@ -138,6 +132,15 @@ import {
   type CmsCoreBaselineCounts,
   type PublishConflictCheckResult,
 } from '../services/cms-publish-safety';
+import {
+  compareStaticVersionManifest,
+  DEFAULT_STATIC_SYNC_TIMEOUT_MS,
+  fetchStaticVersionManifest,
+  loadStoredStaticVersionMeta,
+  prefetchStaticJsonBundle,
+  saveStoredStaticVersionMeta,
+  type StoredStaticVersionMeta,
+} from '../services/static-data-sync';
 import { resolveLiturgicalDay } from '../engine/precedence-engine';
 import { addDaysUTC, parseISODateUTC, toISODateUTC } from '../engine/easter-calendar';
 import {
@@ -169,7 +172,6 @@ import {
   normalizeDeletedIds,
   restoreDefaultPrayersInCmsState,
   serializeCmsPayload,
-  shouldApplyCloudSnapshotOnBoot,
   type DeletableCollectionKey,
   type PersistentCmsState,
 } from '../services/cms-persistence';
@@ -567,14 +569,16 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  // Boot: record daily reader activity, anonymous session write (0 reads), hydrate local IndexedDB & manifest-first Firestore CMS snapshots
+  // Boot: 100% Static JSON Public Data Sync — ZERO Firestore reads/writes for public users.
+  // Hydrates React state immediately from IndexedDB + built-in defaults, then checks
+  // `/data/version.json` in the background without blocking initial reading.
   useEffect(() => {
     let active = true;
     migrateLegacyLogoInStorage();
     const { map: nextAnalyticsMap } = recordLocalAnalyticsEvent('USER_ACTIVITY');
     setLocalAnalyticsMap(nextAnalyticsMap);
 
-    // Lightweight anonymous visitor tracking & visibility-gated live presence heartbeat (0 Firestore reads)
+    // Purely local visitor profile persistence in localStorage (ZERO Firestore telemetry calls)
     const storedLang = (() => {
       try {
         return window.localStorage?.getItem('vincentian_language_v1') || undefined;
@@ -583,65 +587,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       }
     })();
     const sessionInit = ensureAndTouchLocalVisitorSession(storedLang);
-    let currentProfile = sessionInit.profile;
-    setLocalVisitorProfile(currentProfile);
-
-    let lastHeartbeatSentMs = 0;
-    let cloudReachableForTelemetry = false;
-    const sendHeartbeatIfVisible = () => {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        return;
-      }
-      if (!cloudReachableForTelemetry) {
-        return;
-      }
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-        return;
-      }
-      const nowMs = Date.now();
-      if (nowMs - lastHeartbeatSentMs < PRESENCE_HEARTBEAT_INTERVAL_MS - 10_000) {
-        return;
-      }
-      lastHeartbeatSentMs = nowMs;
-      currentProfile = saveLocalVisitorProfile({
-        ...currentProfile,
-        lastSeenMs: nowMs,
-      });
-      if (active) {
-        setLocalVisitorProfile(currentProfile);
-      }
-      void sendPresenceHeartbeatToCloud(currentProfile, nowMs);
-    };
-
-    const flushInitialTelemetryIfOnline = () => {
-      if (!active) return;
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      cloudReachableForTelemetry = true;
-      if (sessionInit.shouldSyncSessionToCloud) {
-        void recordGlobalVisitorSessionToCloud({
-          profile: currentProfile,
-          isFirstEverCloudVisit: sessionInit.isFirstEverCloudVisit,
-          isNewDailyVisitor: sessionInit.isNewDailyVisitor,
-        }).then((ok) => {
-          if (ok && active) {
-            currentProfile = markVisitorSessionSyncedToCloud(currentProfile);
-            setLocalVisitorProfile(currentProfile);
-          }
-        });
-      }
-      sendHeartbeatIfVisible();
-    };
-
-    const heartbeatTimer = window.setInterval(
-      sendHeartbeatIfVisible,
-      PRESENCE_HEARTBEAT_INTERVAL_MS
-    );
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        sendHeartbeatIfVisible();
-      }
-    };
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    const localProfile = saveLocalVisitorProfile({
+      ...sessionInit.profile,
+      lastSeenMs: Date.now(),
+    });
+    setLocalVisitorProfile(localProfile);
 
     const unsub = onAuthStateChanged(auth, (u) => {
       if (!active) return;
@@ -685,7 +635,6 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           clearVincentianMissalMemoryCache();
           clearLectionaryCache();
           if (isOnline) {
-            // Only clear derived 7-day & Workbox caches; NEVER wipe IndexedDB cmsSnapshots before Cloud fetch succeeds
             await clearSevenDayLiturgyCache();
             await clearRuntimeLiturgicalCaches();
           }
@@ -704,10 +653,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           setCms(hydratedLocal);
           saveStoredBrandingSettings(hydratedLocal.branding);
         }
+
         const savedBookmarks = await getAllLocalBookmarks();
         if (active) setBookmarks(savedBookmarks);
 
-        // Hydrate General Calendar Saint Biographies from IndexedDB if localStorage was empty
+        // Hydrate General Calendar Saint Biographies from local IndexedDB if localStorage was empty
         const idbBios = await loadChurchSaintBiosFromIndexedDb();
         if (active && Object.keys(idbBios).length > 0 && Object.keys(churchSaintBiosRef.current).length === 0) {
           churchSaintBiosRef.current = idbBios;
@@ -715,118 +665,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           saveChurchSaintBiosToLocalStorage(idbBios);
         }
 
-        const hasValidLocal = hasValidLocalCmsSnapshot(localSnap);
-        const localFallbackSnap = (localSnap as Record<string, unknown> | null) ?? null;
+        const activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;
 
-        // Strictly READ-ONLY manifest-first boot sync from Firestore:
-        // NEVER forceFullFetch just because DATA_SCHEMA_VERSION changed; when Cloud version & updatedAt
-        // match IndexedDB (`not_modified`), skip scanning ~110+ docs and hydrate locally (1 read total).
-        const serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
-          hasLocalSnapshot: hasValidLocal,
-          knownVersion: hydratedLocal?.version ?? 0,
-          knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
-          forceFullFetch: false,
-          fallbackSnapshot: localFallbackSnap,
-        });
-
-        if (active && shouldStartCloudTelemetryAfterBoot(serverResult.status)) {
-          flushInitialTelemetryIfOnline();
-        }
-        let activeBootState: CmsDataState = hydratedLocal ?? DEFAULT_CMS_STATE;
-        let cloudApplied = false;
-
-        if (active && serverResult.status === 'error') {
-          // Partial-fetch / quota / network error: preserve 100% of React state and IndexedDB (`core_state`).
-        } else if (active && serverResult.status === 'not_modified') {
-          lastBackgroundCheckMsRef.current = Date.now();
-        } else if (active && serverResult.status === 'ok') {
-          const localVersion = hydratedLocal?.version ?? 0;
-          const shouldApply =
-            schemaUpgradeNeeded ||
-            shouldApplyCloudSnapshotOnBoot({
-              hasLocalSnapshot: hasValidLocal,
-              localVersion,
-              cloudVersion: serverResult.version,
-              cloudUpdatedAtIso: serverResult.updatedAtIso,
-              lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
-            });
-          if (shouldApply) {
-            const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
-              serverResult.payload,
-              localFallbackSnap
-            );
-            const cloudDataVersion =
-              typeof rehydratedCloudPayload.dataSchemaVersion === 'string' &&
-              rehydratedCloudPayload.dataSchemaVersion.trim()
-                ? rehydratedCloudPayload.dataSchemaVersion.trim()
-                : DATA_SCHEMA_VERSION;
-            const mergedPayload: Partial<CmsDataState> = {
-              ...rehydratedCloudPayload,
-              version: serverResult.version,
-              isInitialized: true,
-            };
-            const hydratedCloud = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
-              fromCloud: true,
-              forceCatalogRefresh: schemaUpgradeNeeded,
-            });
-            activeBootState = hydratedCloud;
-            cloudApplied = true;
-            cmsRef.current = hydratedCloud;
-            coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(hydratedCloud);
-            setCms(hydratedCloud);
-            saveStoredBrandingSettings(hydratedCloud.branding);
-            await saveLocalCmsSnapshot(
-              'core_state',
-              serializeCmsPayload(hydratedCloud),
-              hydratedCloud.version,
-              DATA_SCHEMA_VERSION
-            );
-            lastBackgroundCheckMsRef.current = Date.now();
-            const nowIso = new Date().toISOString();
-            setLastPublishedAtIso(serverResult.updatedAtIso ?? nowIso);
-            commitCloudSyncCheckpoint({
-              syncedAtIso: nowIso,
-              cloudUpdatedAtIso: serverResult.updatedAtIso,
-              cloudVersion: serverResult.version,
-              dataVersion: cloudDataVersion,
-            });
-          }
-        }
-
-        // Only fetch `church_saint_bios` on boot when cache is missing/expired (>= 6h TTL)
-        // OR when Cloud manifest actually changed, and never when session read quota is exhausted.
-        const shouldFetchBiosOnBoot = shouldFetchChurchSaintBiosFromCloud({
-          lastSyncedMs: loadChurchSaintBiosLastSyncMs(),
-          hasStoredCache:
-            hasChurchSaintBiosStoredCache() ||
-            Object.keys(churchSaintBiosRef.current).length > 0,
-          manifestChanged: serverResult.status === 'ok' && cloudApplied,
-          quotaExhausted: isSessionReadQuotaExhausted(),
-        });
-        if (active && shouldFetchBiosOnBoot && serverResult.status !== 'offline') {
-          const biosBootResult = await syncChurchSaintBiosPreservingCache({
-            currentCache: churchSaintBiosRef.current,
-            fetchFromCloud: () => fetchChurchSaintBiosFromCloud(),
-            persistCache: async (nextMap) => {
-              saveChurchSaintBiosToLocalStorage(nextMap);
-              saveChurchSaintBiosLastSyncMs(Date.now());
-              await saveChurchSaintBiosToIndexedDb(nextMap);
-            },
-          });
-          if (active && biosBootResult.ok) {
-            churchSaintBiosRef.current = biosBootResult.data;
-            setChurchSaintBios(biosBootResult.data);
-          }
-        }
-
-        // Persist local schema upgrade ONLY when Cloud fetch did NOT fail (never overwrite IndexedDB on error)
-        if (
-          active &&
-          schemaUpgradeNeeded &&
-          !cloudApplied &&
-          serverResult.status !== 'error' &&
-          serverResult.status !== 'offline'
-        ) {
+        if (active && schemaUpgradeNeeded) {
           await saveLocalCmsSnapshot(
             'core_state',
             serializeCmsPayload(activeBootState),
@@ -834,11 +675,10 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             DATA_SCHEMA_VERSION
           );
         }
-
-        if (active && serverResult.status !== 'error' && (schemaUpgradeNeeded || !storedSchemaFromStorage)) {
+        if (active && (schemaUpgradeNeeded || !storedSchemaFromStorage)) {
           saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
         }
-        if (active && serverResult.status !== 'error' && (schemaUpgradeNeeded || !savedBuildId)) {
+        if (active && (schemaUpgradeNeeded || !savedBuildId)) {
           saveStoredAppBuildId(APP_BUILD_ID);
         }
 
@@ -860,14 +700,95 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           }
         })();
 
-        if (active && (isReturningUserUpgrade || (Boolean(localSnap) && cloudApplied))) {
+        if (active && isReturningUserUpgrade) {
           setDataSyncNonce((n) => n + 1);
-          emitAutoUpdateNotice(isReturningUserUpgrade ? 'schema_upgrade' : 'cloud_sync');
+          emitAutoUpdateNotice('schema_upgrade');
           await buildSevenDayOfflinePackForState(
             activeBootState,
             userPrefSnapshot.branchCode,
             userPrefSnapshot.lang
           );
+        }
+
+        // Non-blocking background static version check against `/data/version.json` (ZERO Firestore calls)
+        if (!active) return;
+        const manifestResult = await fetchStaticVersionManifest({
+          timeoutMs: DEFAULT_STATIC_SYNC_TIMEOUT_MS,
+        });
+        if (!active || manifestResult.status !== 'ok') {
+          // Offline or transient network error: silently preserve existing IndexedDB/localStorage data
+          return;
+        }
+
+        lastBackgroundCheckMsRef.current = Date.now();
+        const storedFromLocal = loadStoredStaticVersionMeta();
+        const idbStaticRecord = await loadLocalCmsSnapshotRecord<StoredStaticVersionMeta>(
+          'static_version_meta'
+        );
+        const storedStaticMeta: StoredStaticVersionMeta = storedFromLocal.version
+          ? storedFromLocal
+          : idbStaticRecord?.payload ?? storedFromLocal;
+
+        const { hasUpdate, isInitial } = compareStaticVersionManifest(
+          storedStaticMeta,
+          manifestResult.manifest
+        );
+
+        if (hasUpdate && active) {
+          await clearRuntimeLiturgicalCaches();
+          clearKpvBookMemoryCache();
+          clearVincentianMissalMemoryCache();
+          clearLectionaryCache();
+
+          const bundle = await prefetchStaticJsonBundle(
+            manifestResult.manifest,
+            userPrefSnapshot.lang,
+            { timeoutMs: DEFAULT_STATIC_SYNC_TIMEOUT_MS }
+          );
+          if (!active) return;
+
+          const nowIso = new Date().toISOString();
+          const nextMeta: StoredStaticVersionMeta = {
+            version: manifestResult.manifest.version,
+            updatedAt: manifestResult.manifest.updatedAt,
+            syncedAtIso: nowIso,
+          };
+
+          saveStoredStaticVersionMeta(nextMeta);
+          await saveLocalCmsSnapshot(
+            'static_version_meta',
+            nextMeta,
+            activeBootState.version,
+            manifestResult.manifest.version
+          );
+          await saveLocalCmsSnapshot(
+            'static_json_bundle',
+            bundle.payloads,
+            activeBootState.version,
+            manifestResult.manifest.version
+          );
+
+          setLastSyncedAtIso(nowIso);
+          saveStoredSyncMeta({
+            lastSyncedAtIso: nowIso,
+            lastCloudUpdatedAtIso: manifestResult.manifest.updatedAt,
+            lastSyncedVersion: activeBootState.version,
+          });
+          setDataSyncNonce((n) => n + 1);
+
+          await buildSevenDayOfflinePackForState(
+            activeBootState,
+            userPrefSnapshot.branchCode,
+            userPrefSnapshot.lang
+          );
+          const swReady = await checkPwaServiceWorkerUpdate();
+          if (active && swReady) {
+            setPwaUpdateReady(true);
+          }
+
+          if (active && !isInitial && !isReturningUserUpgrade) {
+            emitAutoUpdateNotice('static_sync');
+          }
         }
       } catch (err) {
         console.warn('[AppDataContext] Boot hydration fallback to local defaults:', err);
@@ -876,11 +797,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
     return () => {
       active = false;
-      window.clearInterval(heartbeatTimer);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsub();
     };
-  }, []);
+  }, [buildSevenDayOfflinePackForState]);
 
   // Consume Google redirect sign-in result strictly once per page load (React StrictMode safe)
   useEffect(() => {
@@ -984,6 +903,9 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       adminInviteDoc
     );
   }, [user, adminRoleDoc, adminInviteDoc, authReady, roleChecked, authRedirectPending]);
+
+  const adminAccessRef = useRef<AdminAccessState>(adminAccess);
+  adminAccessRef.current = adminAccess;
 
   const refreshAnalytics = useCallback(
     async (options?: { force?: boolean }) => {
@@ -1414,10 +1336,11 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   /**
-   * Strictly READ-ONLY Cloud sync (`Tải dữ liệu` / `Cập nhật dữ liệu`):
-   * - NEVER writes or pushes local state back to Firestore.
-   * - Fetches from Firestore FIRST before invalidating any derived caches, so if the device
-   *   is offline or Firestore returns an error, 100% of IndexedDB & localStorage data stays intact.
+   * Public 100% Static JSON Sync (`Cập nhật dữ liệu mới`):
+   * - ZERO Firestore reads or writes.
+   * - Fetches `/data/version.json?t=<now>` with `cache: 'no-store'` and an 8s timeout.
+   * - Only invalidates derived caches AFTER the manifest fetch succeeds, preserving 100%
+   *   of IndexedDB & localStorage data whenever offline or when a network error occurs.
    */
   const syncLatestData = useCallback(
     async (opts?: {
@@ -1425,7 +1348,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       languageCode?: string;
       silent?: boolean;
       forceRefresh?: boolean;
-    }) => {
+    }): Promise<UserDataSyncResult> => {
       const branchCode = opts?.branchCode ?? DEFAULT_VINCENTIAN_BRANCH_CODE;
       const languageCode = opts?.languageCode ?? 'vi';
       const silent = Boolean(opts?.silent);
@@ -1434,64 +1357,55 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       const hadSchemaUpgrade = needsDataSchemaUpgrade(loadStoredDataSchemaVersion());
       const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
 
-      if (silent && isSessionReadQuotaExhausted()) {
-        const cachedResult: UserDataSyncResult = {
-          status: 'up_to_date',
+      if (!silent) {
+        setUserSyncStatus('syncing');
+      }
+
+      // 1. Fetch static `/data/version.json` with cache-busting & 8s timeout (ZERO Firestore calls)
+      const manifestResult = await fetchStaticVersionManifest({
+        timeoutMs: DEFAULT_STATIC_SYNC_TIMEOUT_MS,
+      });
+
+      if (manifestResult.status === 'offline' || manifestResult.status === 'error') {
+        // Preserve 100% of existing IndexedDB, localStorage, and React state
+        const fallbackResult: UserDataSyncResult = {
+          status: manifestResult.status,
           previousVersion,
           currentVersion: previousVersion,
           cloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
           syncedAtIso: new Date().toISOString(),
           cachedDays: cachedDaysCount,
           appUpdateReady: false,
+          ...(manifestResult.status === 'error'
+            ? { errorMessage: manifestResult.errorMessage }
+            : {}),
         };
-        return cachedResult;
+        if (!silent) {
+          setLastUserSyncResult(fallbackResult);
+          setUserSyncStatus(manifestResult.status);
+        }
+        return fallbackResult;
       }
 
-      if (!silent) {
-        setUserSyncStatus('syncing');
-      }
+      const { manifest } = manifestResult;
+      const storedFromLocal = loadStoredStaticVersionMeta();
+      const idbStaticRecord = await loadLocalCmsSnapshotRecord<StoredStaticVersionMeta>(
+        'static_version_meta'
+      );
+      const effectiveStoredMeta: StoredStaticVersionMeta = storedFromLocal.version
+        ? storedFromLocal
+        : idbStaticRecord?.payload ?? storedFromLocal;
 
-      // 1. Strictly READ-ONLY manifest-first fetch from Firestore (never clear IndexedDB/localStorage beforehand).
-      // Never forceFullFetch on schema upgrade; only fetch full chunks when local snapshot is missing
-      // or Cloud version/updatedAt differs.
-      const fallbackSnapForSync = serializeCmsPayload(cmsRef.current) as Record<string, unknown>;
-      const hasValidLocal =
-        hasValidLocalCmsSnapshot(cmsRef.current) &&
-        (cmsRef.current.isInitialized ||
-          previousVersion > 1 ||
-          Boolean(lastCloudUpdatedAtRef.current));
-
-      let serverResult: Awaited<ReturnType<typeof fetchChunkedCmsFromServer<Partial<CmsDataState>>>>;
-      try {
-        serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
-          hasLocalSnapshot: hasValidLocal,
-          knownVersion: previousVersion,
-          knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
-          forceFullFetch: false,
-          pullIfVersionDiffers: forceRefresh,
-          fallbackSnapshot: fallbackSnapForSync,
-        });
-      } catch (err) {
-        serverResult = {
-          status: 'error',
-          errorMessage: err instanceof Error ? err.message : String(err),
-        };
-      }
-
-      const decision = evaluateCloudSyncDecision({
-        serverResult,
-        localVersion: previousVersion,
-        lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
-        forceRefresh,
-      });
+      const { hasUpdate } = compareStaticVersionManifest(effectiveStoredMeta, manifest);
 
       let nextCms = cmsRef.current;
-      let appUpdateReady = false;
       let cachedDays = cachedDaysCount;
+      const syncedAtIso = new Date().toISOString();
+      lastBackgroundCheckMsRef.current = Date.now();
 
-      if (decision.status === 'updated' || decision.status === 'up_to_date') {
-        // 2. Only clear derived memory/Workbox/7-day caches AFTER Firestore fetch succeeded cleanly
-        if (forceRefresh && isOnline) {
+      if (hasUpdate || hadSchemaUpgrade) {
+        // 2. Clear derived/Workbox/7-day caches AFTER manifest fetch succeeds
+        if (isOnline) {
           await clearSevenDayLiturgyCache();
           await clearRuntimeLiturgicalCaches();
           clearKpvBookMemoryCache();
@@ -1499,46 +1413,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           clearLectionaryCache();
         }
 
-        let syncedDataVersion: string | null =
-          cloudSyncCheckpointRef.current.lastSyncedDataVersion ?? DATA_SCHEMA_VERSION;
-        let syncedCloudVersion: number | null =
-          serverResult.status === 'ok' || serverResult.status === 'not_modified'
-            ? serverResult.version
-            : cloudSyncCheckpointRef.current.lastSyncedCloudVersion;
-
-        if (decision.shouldApply && serverResult.status === 'ok') {
-          const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
-            serverResult.payload,
-            fallbackSnapForSync
-          );
-          if (
-            typeof rehydratedCloudPayload.dataSchemaVersion === 'string' &&
-            rehydratedCloudPayload.dataSchemaVersion.trim()
-          ) {
-            syncedDataVersion = rehydratedCloudPayload.dataSchemaVersion.trim();
-          }
-          const mergedPayload: Partial<CmsDataState> = {
-            ...rehydratedCloudPayload,
-            version: decision.nextVersion,
-            isInitialized: true,
-          };
-          nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
-            fromCloud: true,
-            forceCatalogRefresh: forceRefresh || hadSchemaUpgrade,
-          });
-          cmsRef.current = nextCms;
-          coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
-          setCms(nextCms);
-          saveStoredBrandingSettings(nextCms.branding);
-          await saveLocalCmsSnapshot(
-            'core_state',
-            serializeCmsPayload(nextCms),
-            nextCms.version,
-            DATA_SCHEMA_VERSION
-          );
-          syncedCloudVersion = serverResult.version;
-        } else if (serverResult.status === 'not_modified' && hadSchemaUpgrade) {
-          // Cloud matches local version/updatedAt: hydrate locally with updated schema catalog (0 extra reads)
+        if (hadSchemaUpgrade) {
           nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, cmsRef.current, {
             forceCatalogRefresh: true,
           });
@@ -1552,128 +1427,110 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
             nextCms.version,
             DATA_SCHEMA_VERSION
           );
-        } else if (serverResult.status === 'empty' && (forceRefresh || hadSchemaUpgrade)) {
-          // Even when Firestore Cloud has no custom bundle yet, re-hydrate cleanly from
-          // the latest built-in liturgical defaults (all Vincentian proper feasts)
-          nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, null, {
-            forceCatalogRefresh: true,
-          });
-          cmsRef.current = nextCms;
-          coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
-          setCms(nextCms);
-          saveStoredBrandingSettings(nextCms.branding);
-          await saveLocalCmsSnapshot(
-            'core_state',
-            serializeCmsPayload(nextCms),
-            nextCms.version,
-            DATA_SCHEMA_VERSION
-          );
         }
 
-        // Sync `church_saint_bios` only when manifest changed, TTL (>= 6h) expired, or manual refresh requested
-        const shouldSyncBios = shouldFetchChurchSaintBiosFromCloud({
-          lastSyncedMs: loadChurchSaintBiosLastSyncMs(),
-          hasStoredCache:
-            hasChurchSaintBiosStoredCache() ||
-            Object.keys(churchSaintBiosRef.current).length > 0,
-          manifestChanged: decision.status === 'updated',
-          force: !silent && forceRefresh,
-          quotaExhausted: isSessionReadQuotaExhausted(),
+        const bundle = await prefetchStaticJsonBundle(manifest, languageCode, {
+          timeoutMs: DEFAULT_STATIC_SYNC_TIMEOUT_MS,
         });
-        if (shouldSyncBios) {
-          const biosSyncResult = await syncChurchSaintBiosPreservingCache({
-            currentCache: churchSaintBiosRef.current,
-            fetchFromCloud: () => fetchChurchSaintBiosFromCloud({ force: !silent && forceRefresh }),
-            persistCache: async (nextMap) => {
-              saveChurchSaintBiosToLocalStorage(nextMap);
-              saveChurchSaintBiosLastSyncMs(Date.now());
-              await saveChurchSaintBiosToIndexedDb(nextMap);
-            },
-          });
-          if (biosSyncResult.ok) {
-            churchSaintBiosRef.current = biosSyncResult.data;
-            setChurchSaintBios(biosSyncResult.data);
-          }
-        }
 
+        const nextMeta: StoredStaticVersionMeta = {
+          version: manifest.version,
+          updatedAt: manifest.updatedAt,
+          syncedAtIso,
+        };
+        saveStoredStaticVersionMeta(nextMeta);
+        await saveLocalCmsSnapshot(
+          'static_version_meta',
+          nextMeta,
+          nextCms.version,
+          manifest.version
+        );
+        await saveLocalCmsSnapshot(
+          'static_json_bundle',
+          bundle.payloads,
+          nextCms.version,
+          manifest.version
+        );
         saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
         saveStoredAppBuildId(APP_BUILD_ID);
 
-        if (!silent || decision.status === 'updated' || hadSchemaUpgrade) {
-          setDataSyncNonce((n) => n + 1);
-        }
-
+        setDataSyncNonce((n) => n + 1);
         cachedDays = await buildSevenDayOfflinePackForState(nextCms, branchCode, languageCode);
-        appUpdateReady = await checkPwaServiceWorkerUpdate();
+        const appUpdateReady = await checkPwaServiceWorkerUpdate();
         if (appUpdateReady) {
           setPwaUpdateReady(true);
         }
 
-        const syncedAtIso = new Date().toISOString();
-        lastBackgroundCheckMsRef.current = Date.now();
-        if (decision.cloudUpdatedAtIso) {
-          setLastPublishedAtIso(decision.cloudUpdatedAtIso);
-        }
-        commitCloudSyncCheckpoint({
-          syncedAtIso,
-          cloudUpdatedAtIso: decision.cloudUpdatedAtIso,
-          cloudVersion: syncedCloudVersion ?? nextCms.version,
-          dataVersion: syncedDataVersion,
+        setLastSyncedAtIso(syncedAtIso);
+        saveStoredSyncMeta({
+          lastSyncedAtIso: syncedAtIso,
+          lastCloudUpdatedAtIso: manifest.updatedAt,
+          lastSyncedVersion: nextCms.version,
         });
 
-        const effectiveStatus: UserDataSyncResult['status'] =
-          hadSchemaUpgrade && decision.status === 'up_to_date' ? 'updated' : decision.status;
-
-        const result: UserDataSyncResult = {
-          status: effectiveStatus,
+        const updatedResult: UserDataSyncResult = {
+          status: 'updated',
           previousVersion,
           currentVersion: nextCms.version,
-          cloudUpdatedAtIso: decision.cloudUpdatedAtIso,
+          cloudUpdatedAtIso: manifest.updatedAt,
           syncedAtIso,
           cachedDays,
           appUpdateReady,
+          staticVersion: manifest.version,
         };
-        if (!silent || effectiveStatus === 'updated') {
-          setLastUserSyncResult(result);
-          setUserSyncStatus(effectiveStatus);
+        if (!silent || updatedResult.status === 'updated') {
+          setLastUserSyncResult(updatedResult);
+          setUserSyncStatus('updated');
         }
-        return result;
+        return updatedResult;
       }
 
-      // Offline or Firestore error: preserve 100% of existing IndexedDB, localStorage, and React state
-      const fallbackResult: UserDataSyncResult = {
-        status: decision.status,
+      // Already up to date with static manifest: refresh derived caches cleanly if manual forceRefresh
+      if (forceRefresh && isOnline) {
+        await clearRuntimeLiturgicalCaches();
+        clearKpvBookMemoryCache();
+        clearVincentianMissalMemoryCache();
+        clearLectionaryCache();
+        setDataSyncNonce((n) => n + 1);
+      }
+
+      cachedDays = await buildSevenDayOfflinePackForState(nextCms, branchCode, languageCode);
+      const appUpdateReady = await checkPwaServiceWorkerUpdate();
+      if (appUpdateReady) {
+        setPwaUpdateReady(true);
+      }
+
+      setLastSyncedAtIso(syncedAtIso);
+      saveStoredSyncMeta({
+        lastSyncedAtIso: syncedAtIso,
+        lastCloudUpdatedAtIso: manifest.updatedAt,
+        lastSyncedVersion: nextCms.version,
+      });
+
+      const upToDateResult: UserDataSyncResult = {
+        status: 'up_to_date',
         previousVersion,
-        currentVersion: previousVersion,
-        cloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
-        syncedAtIso: new Date().toISOString(),
+        currentVersion: nextCms.version,
+        cloudUpdatedAtIso: manifest.updatedAt,
+        syncedAtIso,
         cachedDays,
-        appUpdateReady: false,
-        errorMessage: decision.errorMessage,
+        appUpdateReady,
+        staticVersion: manifest.version,
       };
       if (!silent) {
-        setLastUserSyncResult(fallbackResult);
-        setUserSyncStatus(decision.status);
+        setLastUserSyncResult(upToDateResult);
+        setUserSyncStatus('up_to_date');
       }
-      return fallbackResult;
+      return upToDateResult;
     },
-    [
-      buildSevenDayOfflinePackForState,
-      cachedDaysCount,
-      commitCloudSyncCheckpoint,
-      resolveCloudPayloadWithMediaShards,
-    ]
+    [buildSevenDayOfflinePackForState, cachedDaysCount]
   );
 
-  // Cross-device lightweight check on foreground / tab focus / network reconnect
-  // Checks DATA_SCHEMA_VERSION + liturgy_config/main metadata (1 read), automatically pulls
-  // newer Cloud data into React state + IndexedDB while preserving 100% of user preferences.
-  // Never scans `church_saint_bios` automatically on tab focus/visibilitychange.
+  // Lightweight static version check on foreground / tab focus / network reconnect (ZERO Firestore reads)
   useEffect(() => {
-    const maybeForegroundCrossDeviceCheck = () => {
+    const maybeForegroundStaticCheck = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-      if (isSessionReadQuotaExhausted()) return;
       if (isPublishingRef.current || unsavedChangesCountRef.current > 0) return;
 
       const now = Date.now();
@@ -1681,21 +1538,19 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       lastBackgroundCheckMsRef.current = now;
 
       void (async () => {
-        if (isSessionReadQuotaExhausted()) return;
-        const storedSchema = loadStoredDataSchemaVersion();
-        const meta = await fetchCloudManifestMetadata({ timeoutMs: 8_000 });
-        if (isSessionReadQuotaExhausted()) return;
-        const cloudSnapshot = meta.status === 'ok' ? meta : null;
-        const autoDecision = evaluateCrossDeviceAutoSync({
-          storedSchemaVersion: storedSchema,
-          cloud: cloudSnapshot,
-          checkpoint: cloudSyncCheckpointRef.current,
-          localVersion: cmsRef.current.version,
-          unsavedAdminChangesCount: unsavedChangesCountRef.current,
+        const manifestResult = await fetchStaticVersionManifest({
+          timeoutMs: DEFAULT_STATIC_SYNC_TIMEOUT_MS,
         });
-        if (!autoDecision.shouldSync) return;
+        if (manifestResult.status !== 'ok') return;
 
-        // Respect saved user branch & language preferences during silent sync
+        const hadSchemaUpgrade = needsDataSchemaUpgrade(loadStoredDataSchemaVersion());
+        const storedStaticMeta = loadStoredStaticVersionMeta();
+        const { hasUpdate } = compareStaticVersionManifest(
+          storedStaticMeta,
+          manifestResult.manifest
+        );
+        if (!hasUpdate && !hadSchemaUpgrade) return;
+
         let userBranch: string = DEFAULT_VINCENTIAN_BRANCH_CODE;
         let userLang = 'vi';
         try {
@@ -1720,20 +1575,18 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
           forceRefresh: false,
         });
         if (result.status === 'updated') {
-          emitAutoUpdateNotice(
-            autoDecision.reason === 'schema_upgrade' ? 'schema_upgrade' : 'cloud_sync'
-          );
+          emitAutoUpdateNotice(hadSchemaUpgrade ? 'schema_upgrade' : 'static_sync');
         }
       })();
     };
 
-    window.addEventListener('online', maybeForegroundCrossDeviceCheck);
-    window.addEventListener('focus', maybeForegroundCrossDeviceCheck);
-    document.addEventListener('visibilitychange', maybeForegroundCrossDeviceCheck);
+    window.addEventListener('online', maybeForegroundStaticCheck);
+    window.addEventListener('focus', maybeForegroundStaticCheck);
+    document.addEventListener('visibilitychange', maybeForegroundStaticCheck);
     return () => {
-      window.removeEventListener('online', maybeForegroundCrossDeviceCheck);
-      window.removeEventListener('focus', maybeForegroundCrossDeviceCheck);
-      document.removeEventListener('visibilitychange', maybeForegroundCrossDeviceCheck);
+      window.removeEventListener('online', maybeForegroundStaticCheck);
+      window.removeEventListener('focus', maybeForegroundStaticCheck);
+      document.removeEventListener('visibilitychange', maybeForegroundStaticCheck);
     };
   }, [syncLatestData]);
 
@@ -1823,20 +1676,207 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   );
 
   /**
-   * Admin "Tải dữ liệu" (`Pull from Cloud`): strictly READ-ONLY against Firestore.
-   * Pulls the latest Cloud dataset into React state & IndexedDB without pushing local edits.
+   * Admin `/admin` ONLY — "Tải dữ liệu" (`Pull from Cloud`): strictly READ-ONLY against Firestore.
+   * Decoupled from public `syncLatestData`; only executes when an authorized Admin is signed in.
    */
   const pullCmsFromCloud = useCallback(
     async (opts?: { branchCode?: string; languageCode?: string }): Promise<UserDataSyncResult> => {
+      const branchCode = opts?.branchCode ?? DEFAULT_VINCENTIAN_BRANCH_CODE;
+      const languageCode = opts?.languageCode ?? 'vi';
+      const previousVersion = cmsRef.current.version;
+      const hadSchemaUpgrade = needsDataSchemaUpgrade(loadStoredDataSchemaVersion());
+      const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
+
+      if (!adminAccessRef.current?.canEditCms || !auth.currentUser) {
+        const authErr =
+          'Chỉ Quản trị viên đã đăng nhập mới có quyền tải dữ liệu trực tiếp từ Firestore Cloud.';
+        setCloudSyncStatus('error');
+        setCloudSyncMessage(authErr);
+        setPublishToast({ id: Date.now(), type: 'error', message: authErr });
+        return {
+          status: 'error',
+          previousVersion,
+          currentVersion: previousVersion,
+          cloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          syncedAtIso: new Date().toISOString(),
+          cachedDays: cachedDaysCount,
+          appUpdateReady: false,
+          errorMessage: authErr,
+        };
+      }
+
       setIsPullingFromCloud(true);
       try {
-        const res = await syncLatestData({
-          branchCode: opts?.branchCode ?? DEFAULT_VINCENTIAN_BRANCH_CODE,
-          languageCode: opts?.languageCode ?? 'vi',
-          silent: false,
+        const fallbackSnapForPull = serializeCmsPayload(cmsRef.current) as Record<string, unknown>;
+        const hasValidLocal =
+          hasValidLocalCmsSnapshot(cmsRef.current) &&
+          (cmsRef.current.isInitialized ||
+            previousVersion > 1 ||
+            Boolean(lastCloudUpdatedAtRef.current));
+
+        let serverResult: Awaited<ReturnType<typeof fetchChunkedCmsFromServer<Partial<CmsDataState>>>>;
+        try {
+          serverResult = await fetchChunkedCmsFromServer<Partial<CmsDataState>>({
+            hasLocalSnapshot: hasValidLocal,
+            knownVersion: previousVersion,
+            knownUpdatedAtIso: lastCloudUpdatedAtRef.current,
+            forceFullFetch: false,
+            pullIfVersionDiffers: true,
+            fallbackSnapshot: fallbackSnapForPull,
+          });
+        } catch (err) {
+          serverResult = {
+            status: 'error',
+            errorMessage: err instanceof Error ? err.message : String(err),
+          };
+        }
+
+        const decision = evaluateCloudSyncDecision({
+          serverResult,
+          localVersion: previousVersion,
+          lastCloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
           forceRefresh: true,
         });
-        if (res.status === 'updated' || res.status === 'up_to_date') {
+
+        let nextCms = cmsRef.current;
+        let cachedDays = cachedDaysCount;
+
+        if (decision.status === 'updated' || decision.status === 'up_to_date') {
+          if (isOnline) {
+            await clearSevenDayLiturgyCache();
+            await clearRuntimeLiturgicalCaches();
+            clearKpvBookMemoryCache();
+            clearVincentianMissalMemoryCache();
+            clearLectionaryCache();
+          }
+
+          let syncedDataVersion: string | null =
+            cloudSyncCheckpointRef.current.lastSyncedDataVersion ?? DATA_SCHEMA_VERSION;
+          let syncedCloudVersion: number | null =
+            serverResult.status === 'ok' || serverResult.status === 'not_modified'
+              ? serverResult.version
+              : cloudSyncCheckpointRef.current.lastSyncedCloudVersion;
+
+          if (decision.shouldApply && serverResult.status === 'ok') {
+            const rehydratedCloudPayload = await resolveCloudPayloadWithMediaShards(
+              serverResult.payload,
+              fallbackSnapForPull
+            );
+            if (
+              typeof rehydratedCloudPayload.dataSchemaVersion === 'string' &&
+              rehydratedCloudPayload.dataSchemaVersion.trim()
+            ) {
+              syncedDataVersion = rehydratedCloudPayload.dataSchemaVersion.trim();
+            }
+            const mergedPayload: Partial<CmsDataState> = {
+              ...rehydratedCloudPayload,
+              version: decision.nextVersion,
+              isInitialized: true,
+            };
+            nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, mergedPayload, {
+              fromCloud: true,
+              forceCatalogRefresh: true,
+            });
+            cmsRef.current = nextCms;
+            coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
+            setCms(nextCms);
+            saveStoredBrandingSettings(nextCms.branding);
+            await saveLocalCmsSnapshot(
+              'core_state',
+              serializeCmsPayload(nextCms),
+              nextCms.version,
+              DATA_SCHEMA_VERSION
+            );
+            syncedCloudVersion = serverResult.version;
+          } else if (serverResult.status === 'not_modified' && hadSchemaUpgrade) {
+            nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, cmsRef.current, {
+              forceCatalogRefresh: true,
+            });
+            cmsRef.current = nextCms;
+            coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
+            setCms(nextCms);
+            saveStoredBrandingSettings(nextCms.branding);
+            await saveLocalCmsSnapshot(
+              'core_state',
+              serializeCmsPayload(nextCms),
+              nextCms.version,
+              DATA_SCHEMA_VERSION
+            );
+          } else if (serverResult.status === 'empty') {
+            nextCms = hydrateCmsSnapshot(DEFAULT_CMS_STATE, null, {
+              forceCatalogRefresh: true,
+            });
+            cmsRef.current = nextCms;
+            coreBaselineCountsRef.current = extractCmsCoreBaselineCounts(nextCms);
+            setCms(nextCms);
+            saveStoredBrandingSettings(nextCms.branding);
+            await saveLocalCmsSnapshot(
+              'core_state',
+              serializeCmsPayload(nextCms),
+              nextCms.version,
+              DATA_SCHEMA_VERSION
+            );
+          }
+
+          const shouldSyncBios = shouldFetchChurchSaintBiosFromCloud({
+            lastSyncedMs: loadChurchSaintBiosLastSyncMs(),
+            hasStoredCache:
+              hasChurchSaintBiosStoredCache() ||
+              Object.keys(churchSaintBiosRef.current).length > 0,
+            manifestChanged: decision.status === 'updated',
+            force: true,
+            quotaExhausted: isSessionReadQuotaExhausted(),
+          });
+          if (shouldSyncBios) {
+            const biosSyncResult = await syncChurchSaintBiosPreservingCache({
+              currentCache: churchSaintBiosRef.current,
+              fetchFromCloud: () => fetchChurchSaintBiosFromCloud({ force: true }),
+              persistCache: async (nextMap) => {
+                saveChurchSaintBiosToLocalStorage(nextMap);
+                saveChurchSaintBiosLastSyncMs(Date.now());
+                await saveChurchSaintBiosToIndexedDb(nextMap);
+              },
+            });
+            if (biosSyncResult.ok) {
+              churchSaintBiosRef.current = biosSyncResult.data;
+              setChurchSaintBios(biosSyncResult.data);
+            }
+          }
+
+          saveStoredDataSchemaVersion(DATA_SCHEMA_VERSION);
+          saveStoredAppBuildId(APP_BUILD_ID);
+          setDataSyncNonce((n) => n + 1);
+
+          cachedDays = await buildSevenDayOfflinePackForState(nextCms, branchCode, languageCode);
+          const appUpdateReady = await checkPwaServiceWorkerUpdate();
+          if (appUpdateReady) {
+            setPwaUpdateReady(true);
+          }
+
+          const syncedAtIso = new Date().toISOString();
+          if (decision.cloudUpdatedAtIso) {
+            setLastPublishedAtIso(decision.cloudUpdatedAtIso);
+          }
+          commitCloudSyncCheckpoint({
+            syncedAtIso,
+            cloudUpdatedAtIso: decision.cloudUpdatedAtIso,
+            cloudVersion: syncedCloudVersion ?? nextCms.version,
+            dataVersion: syncedDataVersion,
+          });
+
+          const effectiveStatus: UserDataSyncResult['status'] =
+            hadSchemaUpgrade && decision.status === 'up_to_date' ? 'updated' : decision.status;
+
+          const res: UserDataSyncResult = {
+            status: effectiveStatus,
+            previousVersion,
+            currentVersion: nextCms.version,
+            cloudUpdatedAtIso: decision.cloudUpdatedAtIso,
+            syncedAtIso,
+            cachedDays,
+            appUpdateReady,
+          };
+
           pendingPublishPayloadRef.current = null;
           setPendingPublishConflict(null);
           setUnsavedChangesCount(0);
@@ -1847,26 +1887,45 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
               : `✓ Đã đồng bộ bản mới nhất từ Firestore Cloud (v${res.currentVersion}).`;
           setCloudSyncMessage(msg);
           setPublishToast({ id: Date.now(), type: 'success', message: msg });
-        } else if (res.status === 'offline') {
+          return res;
+        }
+
+        const fallbackRes: UserDataSyncResult = {
+          status: decision.status,
+          previousVersion,
+          currentVersion: previousVersion,
+          cloudUpdatedAtIso: lastCloudUpdatedAtRef.current,
+          syncedAtIso: new Date().toISOString(),
+          cachedDays,
+          appUpdateReady: false,
+          errorMessage: decision.errorMessage,
+        };
+
+        if (fallbackRes.status === 'offline') {
           const msg =
             'Thiết bị đang ngoại tuyến — giữ nguyên toàn bộ dữ liệu hiện có trong bộ nhớ cục bộ (IndexedDB / localStorage).';
           setCloudSyncStatus('error');
           setCloudSyncMessage(msg);
           setPublishToast({ id: Date.now(), type: 'error', message: msg });
         } else {
-          const msg = res.errorMessage
-            ? `Không thể tải dữ liệu từ Cloud (đã giữ nguyên cache cục bộ): ${res.errorMessage}`
+          const msg = fallbackRes.errorMessage
+            ? `Không thể tải dữ liệu từ Cloud (đã giữ nguyên cache cục bộ): ${fallbackRes.errorMessage}`
             : 'Không thể tải dữ liệu từ Cloud — đã giữ nguyên toàn bộ dữ liệu cục bộ.';
           setCloudSyncStatus('error');
           setCloudSyncMessage(msg);
           setPublishToast({ id: Date.now(), type: 'error', message: msg });
         }
-        return res;
+        return fallbackRes;
       } finally {
         setIsPullingFromCloud(false);
       }
     },
-    [syncLatestData]
+    [
+      buildSevenDayOfflinePackForState,
+      cachedDaysCount,
+      commitCloudSyncCheckpoint,
+      resolveCloudPayloadWithMediaShards,
+    ]
   );
 
   const dismissPublishConflict = useCallback(() => {
@@ -1897,6 +1956,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
 
   const refreshChurchSaintBios = useCallback(
     async (options?: { silent?: boolean; force?: boolean }): Promise<ChurchSaintBioRefreshResult> => {
+      if (!adminAccessRef.current?.canEditCms || !auth.currentUser) {
+        return {
+          ok: false,
+          data: churchSaintBiosRef.current,
+          preservedCache: true,
+          permissionDenied: true,
+        };
+      }
       const silent = Boolean(options?.silent);
       const force = options?.force !== undefined ? Boolean(options.force) : !silent;
       if (silent && isSessionReadQuotaExhausted()) {
@@ -2232,4 +2299,8 @@ export function useAppData() {
   const ctx = useContext(AppDataContext);
   if (!ctx) throw new Error('useAppData must be used inside AppDataProvider');
   return ctx;
+}
+
+export function useOptionalAppData(): AppDataContextValue | null {
+  return useContext(AppDataContext);
 }

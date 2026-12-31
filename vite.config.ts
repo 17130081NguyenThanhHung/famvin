@@ -68,6 +68,81 @@ export default defineConfig(({command}) => {
                 ],
                 runtimeCaching: [
                   {
+                    urlPattern: ({ request }) => request.mode === 'navigate',
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `vincentian-html-network-first-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 10,
+                        maxAgeSeconds: 60 * 60 * 24 * 7,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/version\.json/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `vincentian-version-manifest-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 4,
+                        maxAgeSeconds: 60 * 60 * 24 * 7,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/mass-readings\/.*\.json$/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `mass-readings-json-cache-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 15,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/liturgy-hours\/.*\.json$/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `liturgy-hours-json-cache-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 15,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /\/data\/global-presence\.json/i,
+                    handler: 'NetworkFirst',
+                    options: {
+                      cacheName: `global-presence-json-cache-${APP_BUILD_ID}`,
+                      networkTimeoutSeconds: 4,
+                      expiration: {
+                        maxEntries: 4,
+                        maxAgeSeconds: 60 * 60 * 24 * 30,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
                     urlPattern: /\/assets\/.*\.(?:js|css)$/i,
                     handler: 'NetworkFirst',
                     options: {

@@ -148,6 +148,96 @@ function writeJsonAtomic(filePath, payload) {
   fs.renameSync(tmpPath, filePath);
 }
 
+const DEFAULT_STATIC_VERSION_FILES = {
+  massReadings: {
+    vi: '/data/mass-readings/vi.json',
+    en: '/data/mass-readings/en.json',
+    fr: '/data/mass-readings/fr.json',
+    es: '/data/mass-readings/es.json',
+    it: '/data/mass-readings/it.json',
+  },
+  liturgyHours: {
+    vi: '/data/liturgy-hours/vi.json',
+    en: '/data/liturgy-hours/en.json',
+    fr: '/data/liturgy-hours/fr.json',
+    es: '/data/liturgy-hours/es.json',
+    it: '/data/liturgy-hours/it.json',
+  },
+  globalPresence: '/data/global-presence.json',
+};
+
+/**
+ * Updates `public/data/version.json` whenever any static JSON file changed
+ * (or if `public/data/version.json` does not yet exist).
+ * Version format: `YYYY.MM.DD.<seq>` (increments `<seq>` if today's date matches, else starts at `.1`).
+ *
+ * @param {{ rootDir?: string; changedFiles?: string[]; now?: Date; dryRun?: boolean }} [options]
+ */
+export function bumpStaticDataVersionManifest({
+  rootDir = ROOT_DIR,
+  changedFiles = [],
+  now = new Date(),
+  dryRun = false,
+} = {}) {
+  const manifestPath = path.resolve(rootDir, 'public/data/version.json');
+  const exists = fs.existsSync(manifestPath);
+  const hasJsonChanges =
+    Array.isArray(changedFiles) &&
+    changedFiles.some(
+      (file) => typeof file === 'string' && file.endsWith('.json') && file !== 'public/data/version.json'
+    );
+
+  const existing = readJsonSafe(manifestPath);
+  if (exists && !hasJsonChanges) {
+    return { updated: false, manifest: existing };
+  }
+
+  const datePrefix = formatSaigonDateTime(now).dateISO.replace(/-/g, '.');
+  let nextSeq = 1;
+  if (typeof existing?.version === 'string') {
+    const match = existing.version.trim().match(/^(\d{4}\.\d{2}\.\d{2})\.(\d+)$/);
+    if (match && match[1] === datePrefix) {
+      const parsedSeq = Number(match[2]);
+      if (Number.isFinite(parsedSeq) && parsedSeq >= 1) {
+        nextSeq = parsedSeq + 1;
+      }
+    }
+  }
+
+  const existingFiles = existing && typeof existing.files === 'object' && existing.files ? existing.files : {};
+  const nextManifest = {
+    version: `${datePrefix}.${nextSeq}`,
+    updatedAt: now instanceof Date ? now.toISOString() : new Date(now).toISOString(),
+    files: {
+      massReadings: {
+        ...DEFAULT_STATIC_VERSION_FILES.massReadings,
+        ...(existingFiles.massReadings && typeof existingFiles.massReadings === 'object'
+          ? existingFiles.massReadings
+          : {}),
+      },
+      liturgyHours: {
+        ...DEFAULT_STATIC_VERSION_FILES.liturgyHours,
+        ...(existingFiles.liturgyHours && typeof existingFiles.liturgyHours === 'object'
+          ? existingFiles.liturgyHours
+          : {}),
+      },
+      globalPresence:
+        typeof existingFiles.globalPresence === 'string' && existingFiles.globalPresence.trim()
+          ? existingFiles.globalPresence.trim()
+          : DEFAULT_STATIC_VERSION_FILES.globalPresence,
+    },
+  };
+
+  if (!dryRun) {
+    writeJsonAtomic(manifestPath, nextManifest);
+    if (Array.isArray(changedFiles) && !changedFiles.includes('public/data/version.json')) {
+      changedFiles.push('public/data/version.json');
+    }
+  }
+
+  return { updated: true, manifest: nextManifest };
+}
+
 /**
  * Clean liturgical HTML sanitizer:
  * - Strips navigation menus, buttons, modals, popups, scripts, styles
@@ -612,7 +702,20 @@ async function main() {
     const changes = results.flatMap((r) => r.changes || []);
     const changedFiles = Array.from(new Set(results.flatMap((r) => r.changedFiles || [])));
 
-    const nowInfo = formatSaigonDateTime();
+    const nowDate = new Date();
+    const versionBump = bumpStaticDataVersionManifest({
+      rootDir: ROOT_DIR,
+      changedFiles,
+      now: nowDate,
+      dryRun: opts.dryRun,
+    });
+    if (versionBump.updated && !opts.dryRun) {
+      console.log(
+        `[sync:liturgy] Updated public/data/version.json -> ${versionBump.manifest.version}`
+      );
+    }
+
+    const nowInfo = formatSaigonDateTime(nowDate);
     const syncMeta = {
       ranAt: nowInfo.iso,
       dateISO: nowInfo.dateISO,

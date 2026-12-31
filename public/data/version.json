@@ -1,0 +1,21 @@
+{
+  "version": "2026.12.31.1",
+  "updatedAt": "2026-12-31T05:30:00.000Z",
+  "files": {
+    "massReadings": {
+      "vi": "/data/mass-readings/vi.json",
+      "en": "/data/mass-readings/en.json",
+      "fr": "/data/mass-readings/fr.json",
+      "es": "/data/mass-readings/es.json",
+      "it": "/data/mass-readings/it.json"
+    },
+    "liturgyHours": {
+      "vi": "/data/liturgy-hours/vi.json",
+      "en": "/data/liturgy-hours/en.json",
+      "fr": "/data/liturgy-hours/fr.json",
+      "es": "/data/liturgy-hours/es.json",
+      "it": "/data/liturgy-hours/it.json"
+    },
+    "globalPresence": "/data/global-presence.json"
+  }
+}

@@ -18,6 +18,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { writeSyncSummaryFiles } from './lib/liturgy-sync-summary.mjs';
 
 // ---------------------------------------------------------------------------
 // 1. Local FS Fetch Shim (serves /data/* from public/ without network calls)
@@ -295,6 +296,10 @@ async function main() {
     if (status === 'OK') totalOk++;
     else totalMismatch++;
 
+    const sourceDisplayed = ref
+      ? `${ref.key} · ${ref.sundayCycle}/${ref.weekdayCycle}/${ref.psalterWeek} (Mass VI:${ref.hasMassVi ? 'OK' : 'OPT'}, EN:${ref.hasMassEn ? 'OK' : 'OPT'}; Hours 7/7)`
+      : probe.modeLabel;
+
     rows.push({
       dateISO,
       canonicalKey,
@@ -310,6 +315,7 @@ async function main() {
       hourStatusesVi,
       hourStatusesEn,
       status,
+      sourceDisplayed,
       notes: mismatches.length > 0 ? mismatches.join('; ') : 'Verified',
       kpvUrl: buildExternalLiturgyFallbackUrl({ lang: 'vi', dateISO, mode: 'MASS' }),
       divineOfficeUrl: buildExternalLiturgyFallbackUrl({ lang: 'en', dateISO, mode: 'MASS' }),
@@ -332,13 +338,14 @@ async function main() {
   console.log(`Summary: ${totalOk}/${rows.length} OK, ${totalMismatch} MISMATCH\n`);
 
   // Markdown Report Generation (`docs/liturgy-audit-report.md`)
+  const generatedAt = new Date().toISOString();
   const mdLines = [
     '# Liturgical Calendar Audit Report (Mass Readings + Liturgy of the Hours)',
     '',
     `- **Window:** \`${opts.from}\` → \`${opts.to}\` (${rows.length} days, including \`2026-12-30\` & \`2027-01-01\`)`,
     `- **Branch:** \`${opts.branch}\` · **Timezone:** \`Asia/Ho_Chi_Minh\``,
     `- **Source Mode:** \`${probe.modeLabel}\``,
-    `- **Generated At:** \`${new Date().toISOString()}\``,
+    `- **Generated At:** \`${generatedAt}\``,
     `- **Result:** **${totalOk}/${rows.length} OK** · **${totalMismatch} MISMATCH**`,
     '',
     '## Daily Overview (Cycles, Mass Readings & 7-Hour Coverage)',
@@ -381,6 +388,28 @@ async function main() {
   fs.mkdirSync(path.dirname(REPORT_PATH), { recursive: true });
   fs.writeFileSync(REPORT_PATH, mdLines.join('\n'), 'utf8');
   console.log(`Audit report written to ${path.relative(ROOT_DIR, REPORT_PATH)}`);
+
+  // Structured Audit Metadata & Unified Sync Summary (`docs/liturgy-sync-summary.md`)
+  const auditMeta = {
+    ranAt: generatedAt,
+    window: { from: opts.from, to: opts.to },
+    branch: opts.branch,
+    sourceMode: probe.modeLabel,
+    total: rows.length,
+    okCount: totalOk,
+    mismatchCount: totalMismatch,
+    entries: rows.map((r) => ({
+      dateISO: r.dateISO,
+      lang: 'VI/EN',
+      status: r.status,
+      appComputed: `${r.titleVi} [${r.canonicalKey} · ${r.cycles}] (Mass VI:${r.massVi}, EN:${r.massEn}; Hours VI:${r.hoursVi}, EN:${r.hoursEn})`,
+      sourceDisplayed: r.sourceDisplayed,
+      note: `${r.titleVi} · ${r.cycles}`,
+    })),
+  };
+
+  writeSyncSummaryFiles({ rootDir: ROOT_DIR, auditMeta });
+  console.log('Unified sync & audit summary written to docs/liturgy-sync-summary.md');
 
   if (totalMismatch > 0) {
     process.exitCode = 1;

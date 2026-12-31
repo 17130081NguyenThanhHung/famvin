@@ -14,6 +14,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import * as cheerio from 'cheerio';
+import {
+  formatSaigonDateTime,
+  summarizeEntryDiff,
+  writeSyncSummaryFiles,
+} from './lib/liturgy-sync-summary.mjs';
 
 const ROOT_DIR = process.cwd();
 const MASS_DIR = path.resolve(ROOT_DIR, 'public/data/mass-readings');
@@ -34,16 +39,26 @@ const KPV_HOURS_SLUGS = [
   'compline',
 ];
 
-function parseCliArgs(argv) {
-  const todayISO = new Date().toISOString().slice(0, 10);
+function shiftDateISO(dateISO, deltaDays) {
+  const d = new Date(`${dateISO}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+}
+
+export function parseCliArgs(argv, referenceDate = new Date()) {
+  const todayISO = formatSaigonDateTime(referenceDate).dateISO;
   const opts = {
     only: 'all', // all | mass | hours
     lang: 'all', // vi | en | all
     from: todayISO,
     to: todayISO,
+    days: null,
     delay: 400,
     dryRun: false,
   };
+
+  let hasFrom = false;
+  let hasTo = false;
 
   for (const arg of argv) {
     if (arg.startsWith('--only=')) {
@@ -54,15 +69,39 @@ function parseCliArgs(argv) {
       if (val === 'vi' || val === 'en' || val === 'all') opts.lang = val;
     } else if (arg.startsWith('--from=')) {
       const val = arg.slice('--from='.length).trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) opts.from = val;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        opts.from = val;
+        hasFrom = true;
+      }
     } else if (arg.startsWith('--to=')) {
       const val = arg.slice('--to='.length).trim();
-      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) opts.to = val;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+        opts.to = val;
+        hasTo = true;
+      }
+    } else if (arg.startsWith('--days=')) {
+      const n = Number(arg.slice('--days='.length).trim());
+      if (Number.isFinite(n) && n >= 1) {
+        opts.days = Math.min(60, Math.floor(n));
+      }
     } else if (arg.startsWith('--delay=')) {
       const n = Number(arg.slice('--delay='.length));
       if (Number.isFinite(n)) opts.delay = Math.max(MIN_DELAY_MS, Math.floor(n));
     } else if (arg === '--dry-run') {
       opts.dryRun = true;
+    }
+  }
+
+  if (opts.days !== null) {
+    if (!hasFrom && !hasTo) {
+      const back = Math.floor((opts.days - 1) / 2);
+      const forward = opts.days - 1 - back;
+      opts.from = shiftDateISO(todayISO, -back);
+      opts.to = shiftDateISO(todayISO, forward);
+    } else if (hasFrom && !hasTo) {
+      opts.to = shiftDateISO(opts.from, opts.days - 1);
+    } else if (!hasFrom && hasTo) {
+      opts.from = shiftDateISO(opts.to, -(opts.days - 1));
     }
   }
 
@@ -272,8 +311,26 @@ function parseKpvMassHtml(html, dateISO) {
   return isValidMassEntry(entry) ? entry : null;
 }
 
+function readRawSafe(filePath) {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    return fs.readFileSync(filePath, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+function serializeJson(payload) {
+  return `${JSON.stringify(payload, null, 2)}\n`;
+}
+
+function toRelPosix(filePath) {
+  return path.relative(ROOT_DIR, filePath).split(path.sep).join('/');
+}
+
 async function syncKpvMassVi(dates, opts) {
   const targetPath = path.join(MASS_DIR, 'vi.json');
+  const beforeRaw = readRawSafe(targetPath);
   const existing = readJsonSafe(targetPath) || {
     schemaVersion: '1.0.0',
     packId: 'mass-readings-vi',
@@ -284,10 +341,15 @@ async function syncKpvMassVi(dates, opts) {
     sourceAttribution: 'Bài Đọc Thánh Lễ — Nhóm Phiên Dịch Các Giờ Kinh Phụng Vụ (kpv.vn)',
     entries: {},
   };
+  const beforeEntries = structuredClone(existing.entries || {});
 
   let fetchedOk = 0;
-  let updated = 0;
-  let skipped = 0;
+  let addedCount = 0;
+  let updatedCount = 0;
+  let unchangedCount = 0;
+  let errorCount = 0;
+  const changes = [];
+  const changedFiles = [];
 
   for (const dateISO of dates) {
     const url = `https://kpv.vn/liturgy/mass-readings?date=${dateISO}`;
@@ -295,13 +357,29 @@ async function syncKpvMassVi(dates, opts) {
     await sleep(opts.delay);
 
     if (!res.ok || !res.text) {
-      skipped++;
+      errorCount++;
+      changes.push({
+        dateISO,
+        lang: 'VI',
+        sectionLabel: 'Thánh Lễ',
+        action: 'Bỏ qua do lỗi nguồn',
+        detail: res.status
+          ? `Nguồn kpv.vn trả về HTTP ${res.status} (giữ nguyên dữ liệu hiện có)`
+          : `Không thể kết nối nguồn kpv.vn (${res.error || 'timeout'})`,
+      });
       continue;
     }
 
     const parsed = parseKpvMassHtml(res.text, dateISO);
     if (!parsed || !isValidMassEntry(parsed)) {
-      skipped++;
+      errorCount++;
+      changes.push({
+        dateISO,
+        lang: 'VI',
+        sectionLabel: 'Thánh Lễ',
+        action: 'Bỏ qua do lỗi nguồn',
+        detail: 'Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)',
+      });
       continue;
     }
 
@@ -313,21 +391,61 @@ async function syncKpvMassVi(dates, opts) {
     const key = existingKey || parsed.liturgicalKey;
     if (existing.entries[key] && isValidMassEntry(existing.entries[key])) {
       // Safe Write: preserve curated entry if already valid and non-empty
+      unchangedCount++;
       continue;
     }
-    existing.entries[key] = { ...parsed, id: key, liturgicalKey: key };
-    updated++;
-  }
 
-  existing.totalEntries = Object.keys(existing.entries).length;
-  if (updated > 0) {
-    existing.lastSyncedAt = new Date().toISOString();
-    if (!opts.dryRun) {
-      writeJsonAtomic(targetPath, existing);
+    const beforeEntry = beforeEntries[key] || null;
+    const nextEntry = { ...parsed, id: key, liturgicalKey: key };
+    existing.entries[key] = nextEntry;
+
+    if (!beforeEntry) {
+      addedCount++;
+      changes.push({
+        dateISO,
+        lang: 'VI',
+        sectionLabel: 'Thánh Lễ',
+        action: 'Thêm mới',
+        detail: summarizeEntryDiff(null, nextEntry, 'mass'),
+      });
+    } else {
+      updatedCount++;
+      changes.push({
+        dateISO,
+        lang: 'VI',
+        sectionLabel: 'Thánh Lễ',
+        action: 'Cập nhật',
+        detail: summarizeEntryDiff(beforeEntry, nextEntry, 'mass'),
+      });
     }
   }
 
-  return { target: 'mass-readings/vi.json', fetchedOk, updated, skipped, totalEntries: existing.totalEntries };
+  const totalChanged = addedCount + updatedCount;
+  existing.totalEntries = Object.keys(existing.entries).length;
+  if (totalChanged > 0) {
+    existing.lastSyncedAt = new Date().toISOString();
+    const afterRaw = serializeJson(existing);
+    if (afterRaw !== beforeRaw) {
+      if (!opts.dryRun) {
+        writeJsonAtomic(targetPath, existing);
+      }
+      changedFiles.push(toRelPosix(targetPath));
+    }
+  }
+
+  return {
+    target: 'mass-readings/vi.json',
+    fetchedOk,
+    updated: totalChanged,
+    skipped: errorCount,
+    addedCount,
+    updatedCount,
+    unchangedCount,
+    errorCount,
+    changes,
+    changedFiles,
+    totalEntries: existing.totalEntries,
+  };
 }
 
 async function syncDivineOfficeMetadataEn(dates, opts) {
@@ -335,9 +453,13 @@ async function syncDivineOfficeMetadataEn(dates, opts) {
   const hoursManifestPath = path.join(HOURS_DIR, 'en.json');
   const existingMass = readJsonSafe(massTargetPath);
   const existingHours = readJsonSafe(hoursManifestPath);
+  const beforeHoursRaw = readRawSafe(hoursManifestPath);
 
   let calendarFetched = 0;
-  let skipped = 0;
+  let unchangedCount = 0;
+  let errorCount = 0;
+  const changes = [];
+  const changedFiles = [];
 
   // Polite metadata check against divineoffice.org WP REST API (never overwrites curated Public Domain texts)
   for (const dateISO of dates.slice(0, 7)) {
@@ -350,27 +472,47 @@ async function syncDivineOfficeMetadataEn(dates, opts) {
         const parsed = JSON.parse(res.text);
         if (parsed && typeof parsed === 'object') {
           calendarFetched++;
+          unchangedCount++;
           continue;
         }
       } catch {
         // Non-JSON response ignored cleanly
       }
     }
-    skipped++;
+    errorCount++;
+    changes.push({
+      dateISO,
+      lang: 'EN',
+      sectionLabel: 'Kinh Sách',
+      action: 'Bỏ qua do lỗi nguồn',
+      detail: res.status
+        ? `Nguồn divineoffice.org trả về HTTP ${res.status}`
+        : `Không thể kết nối divineoffice.org (${res.error || 'timeout'})`,
+    });
   }
 
   if (existingHours && !opts.dryRun && calendarFetched > 0) {
     const oorData = readJsonSafe(KPV_EN_OOR_PATH);
     existingHours.totalEntries = oorData?.byKey ? Object.keys(oorData.byKey).length : existingHours.totalEntries || 0;
     existingHours.lastSyncedAt = new Date().toISOString();
-    writeJsonAtomic(hoursManifestPath, existingHours);
+    const afterRaw = serializeJson(existingHours);
+    if (afterRaw !== beforeHoursRaw) {
+      writeJsonAtomic(hoursManifestPath, existingHours);
+      changedFiles.push(toRelPosix(hoursManifestPath));
+    }
   }
 
   return {
     target: 'mass-readings/en.json + liturgy-hours/en.json',
     fetchedOk: calendarFetched,
     updated: 0,
-    skipped,
+    skipped: errorCount,
+    addedCount: 0,
+    updatedCount: 0,
+    unchangedCount,
+    errorCount,
+    changes,
+    changedFiles,
     totalEntries: existingMass?.entries ? Object.keys(existingMass.entries).length : 0,
     note: 'Curated Public Domain English texts preserved (metadata-only sync)',
   };
@@ -378,11 +520,15 @@ async function syncDivineOfficeMetadataEn(dates, opts) {
 
 async function syncKpvHoursVi(dates, opts) {
   const manifestPath = path.join(HOURS_DIR, 'vi.json');
+  const beforeRaw = readRawSafe(manifestPath);
   const manifest = readJsonSafe(manifestPath);
   const oorData = readJsonSafe(KPV_VI_OOR_PATH);
 
   let probedOk = 0;
-  let skipped = 0;
+  let unchangedCount = 0;
+  let errorCount = 0;
+  const changes = [];
+  const changedFiles = [];
 
   // Politely verify availability of Office of Readings on kpv.vn without overwriting curated KPV texts
   for (const dateISO of dates) {
@@ -391,8 +537,18 @@ async function syncKpvHoursVi(dates, opts) {
     await sleep(opts.delay);
     if (res.ok && res.text && sanitizeLiturgicalHtml(res.text, { poetic: true }).length > 100) {
       probedOk++;
+      unchangedCount++;
     } else {
-      skipped++;
+      errorCount++;
+      changes.push({
+        dateISO,
+        lang: 'VI',
+        sectionLabel: 'Kinh Sách',
+        action: 'Bỏ qua do lỗi nguồn',
+        detail: res.status
+          ? `Nguồn kpv.vn trả về HTTP ${res.status} (giữ nguyên dữ liệu KPV hiện có)`
+          : `Không thể kiểm tra Kinh Sách trên kpv.vn (${res.error || 'timeout'})`,
+      });
     }
   }
 
@@ -400,10 +556,26 @@ async function syncKpvHoursVi(dates, opts) {
   if (manifest && !opts.dryRun && probedOk > 0) {
     manifest.totalEntries = totalEntries;
     manifest.lastSyncedAt = new Date().toISOString();
-    writeJsonAtomic(manifestPath, manifest);
+    const afterRaw = serializeJson(manifest);
+    if (afterRaw !== beforeRaw) {
+      writeJsonAtomic(manifestPath, manifest);
+      changedFiles.push(toRelPosix(manifestPath));
+    }
   }
 
-  return { target: 'liturgy-hours/vi.json', fetchedOk: probedOk, updated: 0, skipped, totalEntries };
+  return {
+    target: 'liturgy-hours/vi.json',
+    fetchedOk: probedOk,
+    updated: 0,
+    skipped: errorCount,
+    addedCount: 0,
+    updatedCount: 0,
+    unchangedCount,
+    errorCount,
+    changes,
+    changedFiles,
+    totalEntries,
+  };
 }
 
 async function main() {
@@ -416,20 +588,86 @@ async function main() {
 
   const results = [];
 
-  if ((opts.only === 'all' || opts.only === 'mass') && (opts.lang === 'all' || opts.lang === 'vi')) {
-    results.push(await syncKpvMassVi(dates, opts));
-  }
-  if ((opts.only === 'all' || opts.only === 'hours') && (opts.lang === 'all' || opts.lang === 'vi')) {
-    results.push(await syncKpvHoursVi(dates, opts));
-  }
-  if (opts.lang === 'all' || opts.lang === 'en') {
-    results.push(await syncDivineOfficeMetadataEn(dates, opts));
-  }
+  try {
+    if ((opts.only === 'all' || opts.only === 'mass') && (opts.lang === 'all' || opts.lang === 'vi')) {
+      results.push(await syncKpvMassVi(dates, opts));
+    }
+    if ((opts.only === 'all' || opts.only === 'hours') && (opts.lang === 'all' || opts.lang === 'vi')) {
+      results.push(await syncKpvHoursVi(dates, opts));
+    }
+    if (opts.lang === 'all' || opts.lang === 'en') {
+      results.push(await syncDivineOfficeMetadataEn(dates, opts));
+    }
 
-  for (const r of results) {
-    console.log(
-      `  • ${r.target}: fetchedOk=${r.fetchedOk}, updated=${r.updated}, skipped=${r.skipped}, totalEntries=${r.totalEntries}${r.note ? ` (${r.note})` : ''}`
-    );
+    for (const r of results) {
+      console.log(
+        `  • ${r.target}: fetchedOk=${r.fetchedOk}, updated=${r.updated}, skipped=${r.skipped}, totalEntries=${r.totalEntries}${r.note ? ` (${r.note})` : ''}`
+      );
+    }
+
+    const addedCount = results.reduce((sum, r) => sum + (r.addedCount || 0), 0);
+    const updatedCount = results.reduce((sum, r) => sum + (r.updatedCount || 0), 0);
+    const unchangedCount = results.reduce((sum, r) => sum + (r.unchangedCount || 0), 0);
+    const errorCount = results.reduce((sum, r) => sum + (r.errorCount || 0), 0);
+    const changes = results.flatMap((r) => r.changes || []);
+    const changedFiles = Array.from(new Set(results.flatMap((r) => r.changedFiles || [])));
+
+    const nowInfo = formatSaigonDateTime();
+    const syncMeta = {
+      ranAt: nowInfo.iso,
+      dateISO: nowInfo.dateISO,
+      displayTime: nowInfo.displayTime,
+      status: addedCount + updatedCount > 0 || changedFiles.length > 0 ? 'updated' : 'unchanged',
+      mode: opts.only,
+      lang: opts.lang,
+      range: { from: opts.from, to: opts.to, days: dates.length },
+      addedCount,
+      updatedCount,
+      unchangedCount,
+      errorCount,
+      changedFiles,
+      changes,
+    };
+
+    if (!opts.dryRun) {
+      writeSyncSummaryFiles({ rootDir: ROOT_DIR, syncMeta });
+      console.log('[sync:liturgy] Sync summary written to docs/liturgy-sync-summary.md');
+    } else {
+      console.log(
+        `[sync:liturgy] Dry-run summary: added=${addedCount}, updated=${updatedCount}, unchanged=${unchangedCount}, errors=${errorCount}, changedFiles=${changedFiles.length} (skipped disk writes)`
+      );
+    }
+  } catch (err) {
+    if (!opts.dryRun) {
+      const nowInfo = formatSaigonDateTime();
+      writeSyncSummaryFiles({
+        rootDir: ROOT_DIR,
+        syncMeta: {
+          ranAt: nowInfo.iso,
+          dateISO: nowInfo.dateISO,
+          displayTime: nowInfo.displayTime,
+          status: 'error',
+          mode: opts.only,
+          lang: opts.lang,
+          range: { from: opts.from, to: opts.to, days: dates.length },
+          addedCount: 0,
+          updatedCount: 0,
+          unchangedCount: 0,
+          errorCount: 1,
+          changedFiles: [],
+          changes: [
+            {
+              dateISO: nowInfo.dateISO,
+              lang: opts.lang === 'all' ? 'VI' : opts.lang.toUpperCase(),
+              sectionLabel: 'Thánh Lễ',
+              action: 'Bỏ qua do lỗi nguồn',
+              detail: err instanceof Error ? err.message : String(err),
+            },
+          ],
+        },
+      });
+    }
+    throw err;
   }
 }
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": "1.0.0",
   "language": "vi",
-  "lastSyncedAt": "2026-12-30T14:50:00Z",
+  "lastSyncedAt": "2026-12-31T03:57:03.238Z",
   "bookBasePath": "/data/kpv-book/",
   "indexFile": "/data/kpv-book/index.json",
   "oorReadingsFile": "/data/kpv-book/oor-readings-vi.json",
@@ -16,35 +16,162 @@
     "EASTER": "/data/kpv-book/season-easter.json"
   },
   "totalEntries": 23,
-  "psalterWeeks": ["W1", "W2", "W3", "W4"],
+  "psalterWeeks": [
+    "W1",
+    "W2",
+    "W3",
+    "W4"
+  ],
   "oorCycle": "single-year",
-  "optionalYearCycleSupport": ["I", "II"],
-  "gospelAntiphonSundayCycles": ["A", "B", "C"],
+  "optionalYearCycleSupport": [
+    "I",
+    "II"
+  ],
+  "gospelAntiphonSundayCycles": [
+    "A",
+    "B",
+    "C"
+  ],
   "psalmPrayerOptional": true,
   "sourceAttribution": "Các Giờ Kinh Phụng Vụ (HĐGMVN / Nhóm Phiên Dịch KPV — kpv.vn)",
   "oorKeyMap": {
-    "advent-dec-17": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-17", "dateRef": "2026-12-17" },
-    "advent-dec-18": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-18", "dateRef": "2026-12-18" },
-    "advent-dec-19": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-19", "dateRef": "2026-12-19" },
-    "advent-4-sunday-B": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "advent-sunday-4", "dateRef": "2026-12-20" },
-    "advent-dec-21": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-21", "dateRef": "2026-12-21" },
-    "advent-dec-22": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-22", "dateRef": "2026-12-22" },
-    "advent-dec-23": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-23", "dateRef": "2026-12-23" },
-    "advent-dec-24": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-24", "dateRef": "2026-12-24" },
-    "christmas-nativity": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-25", "dateRef": "2026-12-25" },
-    "christmas-octave-day-2": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-26", "dateRef": "2026-12-26" },
-    "holy-family": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "holy-family", "dateRef": "2026-12-27" },
-    "christmas-octave-day-4": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-28", "dateRef": "2026-12-28" },
-    "christmas-octave-day-5": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-29", "dateRef": "2026-12-29" },
-    "christmas-octave-day-6": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-30", "dateRef": "2026-12-30" },
-    "christmas-octave-day-7": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "12-31", "dateRef": "2026-12-31" },
-    "solemnity-mary-mother-of-god": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "01-01", "dateRef": "2027-01-01" },
-    "christmas-jan-02": { "file": "oor-readings-vi.json", "section": "byFixedMmDd", "key": "01-02", "dateRef": "2027-01-02" },
-    "epiphany-of-the-lord": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "epiphany", "dateRef": "2027-01-03" },
-    "christmas-after-epiphany-mon": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "after-epiphany-mon", "dateRef": "2027-01-04" },
-    "christmas-after-epiphany-tue": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "after-epiphany-tue", "dateRef": "2027-01-05" },
-    "christmas-after-epiphany-wed": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "after-epiphany-wed", "dateRef": "2027-01-06" },
-    "christmas-after-epiphany-thu": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "after-epiphany-thu", "dateRef": "2027-01-07" },
-    "christmas-after-epiphany-fri": { "file": "oor-readings-vi.json", "section": "bySlug", "key": "after-epiphany-fri", "dateRef": "2027-01-08" }
+    "advent-dec-17": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-17",
+      "dateRef": "2026-12-17"
+    },
+    "advent-dec-18": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-18",
+      "dateRef": "2026-12-18"
+    },
+    "advent-dec-19": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-19",
+      "dateRef": "2026-12-19"
+    },
+    "advent-4-sunday-B": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "advent-sunday-4",
+      "dateRef": "2026-12-20"
+    },
+    "advent-dec-21": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-21",
+      "dateRef": "2026-12-21"
+    },
+    "advent-dec-22": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-22",
+      "dateRef": "2026-12-22"
+    },
+    "advent-dec-23": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-23",
+      "dateRef": "2026-12-23"
+    },
+    "advent-dec-24": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-24",
+      "dateRef": "2026-12-24"
+    },
+    "christmas-nativity": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-25",
+      "dateRef": "2026-12-25"
+    },
+    "christmas-octave-day-2": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-26",
+      "dateRef": "2026-12-26"
+    },
+    "holy-family": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "holy-family",
+      "dateRef": "2026-12-27"
+    },
+    "christmas-octave-day-4": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-28",
+      "dateRef": "2026-12-28"
+    },
+    "christmas-octave-day-5": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-29",
+      "dateRef": "2026-12-29"
+    },
+    "christmas-octave-day-6": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-30",
+      "dateRef": "2026-12-30"
+    },
+    "christmas-octave-day-7": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "12-31",
+      "dateRef": "2026-12-31"
+    },
+    "solemnity-mary-mother-of-god": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "01-01",
+      "dateRef": "2027-01-01"
+    },
+    "christmas-jan-02": {
+      "file": "oor-readings-vi.json",
+      "section": "byFixedMmDd",
+      "key": "01-02",
+      "dateRef": "2027-01-02"
+    },
+    "epiphany-of-the-lord": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "epiphany",
+      "dateRef": "2027-01-03"
+    },
+    "christmas-after-epiphany-mon": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "after-epiphany-mon",
+      "dateRef": "2027-01-04"
+    },
+    "christmas-after-epiphany-tue": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "after-epiphany-tue",
+      "dateRef": "2027-01-05"
+    },
+    "christmas-after-epiphany-wed": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "after-epiphany-wed",
+      "dateRef": "2027-01-06"
+    },
+    "christmas-after-epiphany-thu": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "after-epiphany-thu",
+      "dateRef": "2027-01-07"
+    },
+    "christmas-after-epiphany-fri": {
+      "file": "oor-readings-vi.json",
+      "section": "bySlug",
+      "key": "after-epiphany-fri",
+      "dateRef": "2027-01-08"
+    }
   }
 }

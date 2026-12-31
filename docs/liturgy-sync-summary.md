@@ -2,14 +2,16 @@
 
 ## 1. Tổng quan
 
-- **Thời gian chạy:** 10:32 31/12/2026 (Asia/Saigon)
-- **Trạng thái:** Thành công (Không đổi)
-- **Số file JSON thay đổi:** 0
-- **Thống kê mục:** Thêm mới 0 · Cập nhật 0 · Giữ nguyên 0 · Lỗi / Bỏ qua 0
+- **Thời gian chạy:** 10:57 31/12/2026 (Asia/Saigon)
+- **Trạng thái:** Thành công (Có cập nhật)
+- **Số file JSON thay đổi:** 2
+- **Thống kê mục:** Thêm mới 0 · Cập nhật 0 · Giữ nguyên 6 · Lỗi / Bỏ qua 3
 
 ## 2. Chi tiết thay đổi theo ngày & giờ kinh
 
-_Không có mục nào thay đổi trong lần chạy này._
+- **2026-12-30** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2026-12-31** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-01** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
 
 ## 3. Kết quả kiểm tra chéo (Audit)
 
@@ -32,4 +34,5 @@ Tổng số ngày kiểm tra: **14** · OK: **14** · Lệch (MISMATCH): **0**
 
 ## 4. File dữ liệu đã cập nhật
 
-_Không có file dữ liệu nào thay đổi._
+- `public/data/liturgy-hours/vi.json`
+- `public/data/liturgy-hours/en.json`

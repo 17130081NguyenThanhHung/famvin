@@ -653,6 +653,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAdminLinkDesc: 'Mở trang quản trị hoặc đăng nhập biên tập viên',
     externalOpenKpvBtn: 'Xem tại kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Xem tại divineoffice.org ↗',
+    headerAdminShortcut: 'Quản trị',
   },
   en: {
     branchPrefix: 'Branch:',
@@ -1095,6 +1096,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAdminLinkDesc: 'Open admin workspace or sign in as editor',
     externalOpenKpvBtn: 'Open on kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Open on divineoffice.org ↗',
+    headerAdminShortcut: 'Admin',
   },
   fr: {
     branchPrefix: 'Branche :',
@@ -1537,6 +1539,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAdminLinkDesc: 'Ouvrir l’espace d’administration ou se connecter',
     externalOpenKpvBtn: 'Voir sur kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Voir sur divineoffice.org ↗',
+    headerAdminShortcut: 'Admin',
   },
   es: {
     branchPrefix: 'Rama:',
@@ -1979,6 +1982,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAdminLinkDesc: 'Abrir el panel de administración o iniciar sesión',
     externalOpenKpvBtn: 'Ver en kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Ver en divineoffice.org ↗',
+    headerAdminShortcut: 'Admin',
   },
   it: {
     branchPrefix: 'Ramo:',
@@ -2421,6 +2425,7 @@ export const UI_LABELS: Record<SupportedLang, Record<string, string>> = {
     drawerAdminLinkDesc: 'Apri l’area amministrazione o accedi come redattore',
     externalOpenKpvBtn: 'Apri su kpv.vn ↗',
     externalOpenDivineOfficeBtn: 'Apri su divineoffice.org ↗',
+    headerAdminShortcut: 'Admin',
   },
 };
 

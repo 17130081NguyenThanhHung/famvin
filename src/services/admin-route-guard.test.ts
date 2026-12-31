@@ -4,8 +4,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   evaluateAdminRouteGuard,
+  isNativeCapacitorRuntime,
   registerSecretLogoTap,
   resolveAdminPathIntent,
+  shouldShowWebAdminShortcut,
 } from './admin-route-guard';
 import {
   BOOTSTRAPPED_SUPER_ADMIN_EMAIL,
@@ -137,3 +139,61 @@ test('no public Admin entry points remain in ThemeStudioDrawer or App navigation
     'App.tsx must not include an ADMIN item in navItems / Header / Bottom Nav / Footer'
   );
 });
+
+test('shouldShowWebAdminShortcut shows shortcut only for authenticated web admins', () => {
+  assert.equal(
+    shouldShowWebAdminShortcut({ canEditCms: false, isNativeApp: false }),
+    false
+  );
+  assert.equal(
+    shouldShowWebAdminShortcut({ canEditCms: false, isNativeApp: true }),
+    false
+  );
+  assert.equal(
+    shouldShowWebAdminShortcut({ canEditCms: true, isNativeApp: true }),
+    false
+  );
+  assert.equal(
+    shouldShowWebAdminShortcut({ canEditCms: true, isNativeApp: false }),
+    true
+  );
+});
+
+test('isNativeCapacitorRuntime detects native Capacitor/Ionic runtimes and returns false on web and SSR', () => {
+  assert.equal(
+    isNativeCapacitorRuntime({ Capacitor: { isNativePlatform: () => true } }),
+    true
+  );
+  assert.equal(
+    isNativeCapacitorRuntime({ Capacitor: { getPlatform: () => 'ios' } }),
+    true
+  );
+  assert.equal(
+    isNativeCapacitorRuntime({ Capacitor: { getPlatform: () => 'android' } }),
+    true
+  );
+  assert.equal(
+    isNativeCapacitorRuntime({ location: { protocol: 'capacitor:' } }),
+    true
+  );
+  assert.equal(
+    isNativeCapacitorRuntime({ location: { protocol: 'ionic:' } }),
+    true
+  );
+  assert.equal(
+    isNativeCapacitorRuntime({
+      Capacitor: { isNativePlatform: () => false, getPlatform: () => 'web' },
+      location: { protocol: 'https:', href: 'https://famvin.vercel.app' },
+    }),
+    false
+  );
+  assert.equal(
+    isNativeCapacitorRuntime({
+      location: { protocol: 'https:', href: 'https://famvin.vercel.app' },
+    }),
+    false
+  );
+  assert.equal(isNativeCapacitorRuntime(undefined), false);
+  assert.equal(isNativeCapacitorRuntime(null), false);
+});
+

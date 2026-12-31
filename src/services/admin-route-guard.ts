@@ -94,3 +94,60 @@ export function registerSecretLogoTap(
   }
   return { triggered: false, nextTimestamps: withinWindow };
 }
+
+interface CapacitorLikeWindow {
+  Capacitor?: {
+    isNativePlatform?: () => unknown;
+    getPlatform?: () => unknown;
+  };
+  location?: {
+    protocol?: unknown;
+  };
+}
+
+/**
+ * Detects whether the app is running inside a native Capacitor/Cordova/Ionic WebView.
+ * Returns false safely during SSR or in normal web browsers.
+ */
+export function isNativeCapacitorRuntime(win?: unknown): boolean {
+  const target = (
+    win === undefined ? (typeof window !== 'undefined' ? window : undefined) : win
+  ) as CapacitorLikeWindow | undefined | null;
+
+  if (!target || typeof target !== 'object') {
+    return false;
+  }
+
+  try {
+    if (target.Capacitor?.isNativePlatform?.() === true) {
+      return true;
+    }
+    if (
+      typeof target.Capacitor?.getPlatform === 'function' &&
+      ['ios', 'android'].includes(String(target.Capacitor.getPlatform()).toLowerCase())
+    ) {
+      return true;
+    }
+    if (
+      ['capacitor:', 'ionic:'].includes(String(target.location?.protocol ?? '').toLowerCase())
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+
+  return false;
+}
+
+/**
+ * Pure visibility predicate for the conditional web-only Admin shortcut in Header Zone 3.
+ * Never shown to guests, non-admin sessions, or native Capacitor/mobile builds.
+ */
+export function shouldShowWebAdminShortcut(params: {
+  canEditCms: boolean;
+  isNativeApp: boolean;
+}): boolean {
+  return Boolean(params.canEditCms) && !params.isNativeApp;
+}
+

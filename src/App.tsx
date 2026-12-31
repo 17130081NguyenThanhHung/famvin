@@ -4,6 +4,7 @@ import {
   HeartHandshake,
   Landmark,
   ShieldAlert,
+  ShieldCheck,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -42,8 +43,10 @@ import { uiLabel } from './lib/i18n';
 import type { AdminTabId } from './services/admin-auth';
 import {
   evaluateAdminRouteGuard,
+  isNativeCapacitorRuntime,
   registerSecretLogoTap,
   resolveAdminPathIntent,
+  shouldShowWebAdminShortcut,
 } from './services/admin-route-guard';
 import {
   DEFAULT_ROUTE_LANG,
@@ -999,6 +1002,10 @@ function VincentianShell() {
 
   const isDistractionFreeActive = distractionFree && activeRoute === 'LITURGY';
   const activeLogoUrl = normalizeBrandingLogoUrl(cms.branding?.logoUrl);
+  const showWebAdminShortcut = shouldShowWebAdminShortcut({
+    canEditCms: adminAccess.canEditCms,
+    isNativeApp: isNativeCapacitorRuntime(),
+  });
 
   return (
     <div
@@ -1089,6 +1096,24 @@ function VincentianShell() {
               <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{t('btnStudio', prefs.primaryLanguage)}</span>
             </button>
+            {showWebAdminShortcut && (
+              <button
+                type="button"
+                data-testid="header-admin-shortcut-btn"
+                aria-label={uiLabel(prefs.primaryLanguage, 'headerAdminShortcut')}
+                aria-current={activeRoute === 'ADMIN' ? 'page' : undefined}
+                onClick={() => navigateRoute('ADMIN')}
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-lg border text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 min-h-[44px] cursor-pointer"
+                style={{
+                  borderColor: activeRoute === 'ADMIN' ? 'var(--v-accent)' : 'var(--v-border)',
+                  backgroundColor: activeRoute === 'ADMIN' ? 'var(--v-accent-soft)' : 'var(--v-bg-secondary)',
+                  color: activeRoute === 'ADMIN' ? 'var(--v-accent)' : 'var(--v-text-primary)',
+                }}
+              >
+                <ShieldCheck className="w-4 h-4 shrink-0" style={{ color: 'var(--v-accent)' }} aria-hidden="true" />
+                <span className="hidden sm:inline">{uiLabel(prefs.primaryLanguage, 'headerAdminShortcut')}</span>
+              </button>
+            )}
           </div>
         </div>
       </header>

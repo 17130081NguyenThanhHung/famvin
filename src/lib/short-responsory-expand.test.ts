@@ -262,10 +262,13 @@ describe('expandCompactShortResponsoryTurns & unified X/Đ (V./R.) rendering', (
     ];
 
     const normalizedEn = normalizeDisplayBlocks(enThreePair, 'Short Responsory', { lang: 'en' });
-    assert.equal(normalizedEn.length, 3);
-    assert.equal(normalizedEn[0].people, 'Christ, Son of the living God, have mercy on us.');
-    assert.equal(normalizedEn[1].people, 'have mercy on us.');
-    assert.equal(normalizedEn[0].label, 'RESPONSORY');
+    assert.equal(normalizedEn.length, 6);
+    assert.deepEqual(
+      normalizedEn.map((b) => b.label),
+      [...SIX_TURN_LABELS]
+    );
+    assert.equal(normalizedEn[1].text, 'Christ, Son of the living God, have mercy on us.');
+    assert.equal(normalizedEn[3].text, 'have mercy on us.');
 
     const enHtml = renderToStaticMarkup(
       React.createElement(StructuredLiturgyRenderer, {
@@ -335,5 +338,240 @@ describe('expandCompactShortResponsoryTurns & unified X/Đ (V./R.) rendering', (
     assert.ok(viHtml.includes('>Đ<'), 'VI must render clean Đ label');
     assert.equal(viHtml.includes('pl-4'), false);
     assert.equal(/\btext-red-\d{2,3}\b/.test(viHtml), false);
+  });
+
+  it('stripLeadingResponsoryDash strips stray dashes and V./R. prefixes cleanly without touching hyphenated words', async () => {
+    const { stripLeadingResponsoryDash } = await import('./liturgy-block-format');
+    assert.equal(stripLeadingResponsoryDash('- The Lord has made known.'), 'The Lord has made known.');
+    assert.equal(stripLeadingResponsoryDash('– have mercy on us.'), 'have mercy on us.');
+    assert.equal(stripLeadingResponsoryDash('— All the kings of the earth.'), 'All the kings of the earth.');
+    assert.equal(stripLeadingResponsoryDash('V. Lord, open my lips.'), 'Lord, open my lips.');
+    assert.equal(stripLeadingResponsoryDash('R. And my mouth will proclaim your praise.'), 'And my mouth will proclaim your praise.');
+    assert.equal(stripLeadingResponsoryDash('V./ Come, Lord Jesus.'), 'Come, Lord Jesus.');
+    assert.equal(stripLeadingResponsoryDash('R./ Amen.'), 'Amen.');
+    assert.equal(stripLeadingResponsoryDash('℣. Glory to the Father'), 'Glory to the Father');
+    assert.equal(stripLeadingResponsoryDash('℟. Amen.'), 'Amen.');
+    assert.equal(stripLeadingResponsoryDash('Ha-lê-lui-a.'), 'Ha-lê-lui-a.');
+  });
+
+  it('Normalizes real EN mixed paragraph+response Responsories (christmas-12-31, christmas-after-epiphany-d4, commons.json, psalter-w2.json) into exact 6 turns with zero stray "- " and zero missing V./R.', () => {
+    const readJson = (rel: string) =>
+      JSON.parse(fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8'));
+
+    const adventChristmas = readJson('public/data/kpv-book-en/season-advent-christmas.json');
+    const commons = readJson('public/data/kpv-book-en/commons.json');
+    const psalterW2 = readJson('public/data/kpv-book-en/psalter-w2.json');
+
+    const findResp = (sections: Array<{ title: string; blocks: StructuredLiturgyBlock[] }>) => {
+      const sec = sections.find((s) => /^Responsory$/i.test(s.title.trim()));
+      assert.ok(sec, 'Expected Responsory section');
+      return sec;
+    };
+
+    const assertCleanSixTurn = (
+      sec: { title: string; blocks: StructuredLiturgyBlock[] },
+      label: string
+    ) => {
+      const out = formatResponsoryBlocks(sec.blocks, 'en');
+      assert.equal(out.length, 6, `${label}: expected exact 6 turns, got ${out.length}`);
+      assert.deepEqual(
+        out.map((b) => b.label),
+        [...SIX_TURN_LABELS],
+        `${label}: expected exact alternating RESPONSORY_X/D labels`
+      );
+      for (const blk of out) {
+        assert.ok(blk.text && blk.text.trim().length > 0, `${label}: turn text must not be empty`);
+        assert.equal(
+          /^[-–—]\s+/.test(blk.text!),
+          false,
+          `${label}: stray leading dash found in "${blk.text}"`
+        );
+      }
+
+      const html = renderToStaticMarkup(
+        React.createElement(StructuredLiturgyRenderer, {
+          primaryBlocks: sec.blocks,
+          sectionTitle: sec.title,
+          overrideLang: 'en',
+          overrideShowRubrics: true,
+          overrideReadingLayout: 'CHOIR',
+        })
+      );
+      const turns = html.match(/data-liturgy-block="responsory-turn"/g) ?? [];
+      assert.equal(turns.length, 6, `${label}: rendered HTML must have 6 responsory-turn rows`);
+      const vLabels = html.match(/>V\.</g) ?? [];
+      const rLabels = html.match(/>R\.</g) ?? [];
+      assert.equal(vLabels.length, 3, `${label}: must render 3 V. labels`);
+      assert.equal(rLabels.length, 3, `${label}: must render 3 R. labels`);
+      assert.equal(/>[-–—]\s+/.test(html), false, `${label}: rendered HTML must have zero stray "- " prefix`);
+    };
+
+    // 1. christmas-12-31 Morning Prayer (paragraph + "- paragraph" + 2 responses)
+    assertCleanSixTurn(
+      findResp(adventChristmas.entriesById['christmas-12-31'].hours.MORNING_PRAYER),
+      'christmas-12-31'
+    );
+
+    // 2. christmas-after-epiphany-d4 Morning Prayer (paragraph + "- paragraph" + response + paragraph + "- paragraph")
+    assertCleanSixTurn(
+      findResp(adventChristmas.entriesById['christmas-after-epiphany-d4'].hours.MORNING_PRAYER),
+      'christmas-after-epiphany-d4'
+    );
+
+    // 3. christmas-after-epiphany-d6 Morning Prayer
+    assertCleanSixTurn(
+      findResp(adventChristmas.entriesById['christmas-after-epiphany-d6'].hours.MORNING_PRAYER),
+      'christmas-after-epiphany-d6'
+    );
+
+    // 4. psalter-w2 Sunday Evening Prayer I (wrapped opening & closing fragments)
+    assertCleanSixTurn(
+      findResp(psalterW2.days['0'].hours.EVENING_PRAYER_1),
+      'psalter-w2 EP1'
+    );
+
+    // 5. commons.json THANH_NAM Evening Prayer II (response + response + paragraph + paragraph)
+    assertCleanSixTurn(
+      findResp(commons.items.THANH_NAM.hours.EVENING_PRAYER_2),
+      'commons THANH_NAM EP2'
+    );
+
+    // 6. commons.json THANH_NU Morning Prayer (inline " - " split + "For several holy women:" NOTE + second 6-turn responsory)
+    const holyWomenSec = findResp(commons.items.THANH_NU.hours.MORNING_PRAYER);
+    const holyWomenOut = formatResponsoryBlocks(holyWomenSec.blocks, 'en');
+    assert.equal(holyWomenOut.length, 13, 'commons THANH_NU must normalize to 6 + NOTE + 6 blocks');
+    assert.deepEqual(
+      holyWomenOut.slice(0, 6).map((b) => b.label),
+      [...SIX_TURN_LABELS]
+    );
+    assert.equal(holyWomenOut[2].text, 'He dwells in her; she will not falter.');
+    assert.equal(holyWomenOut[3].text, 'His loving presence will be with her.');
+    assert.equal(holyWomenOut[6].type, 'rubric');
+    assert.equal(holyWomenOut[6].label, 'NOTE');
+    assert.equal(holyWomenOut[6].text, 'For several holy women:');
+    assert.deepEqual(
+      holyWomenOut.slice(7, 13).map((b) => b.label),
+      [...SIX_TURN_LABELS]
+    );
+    for (const blk of holyWomenOut) {
+      assert.equal(/^[-–—]\s+/.test(blk.text ?? ''), false);
+    }
+
+    // 7. Render safety net: stray "- " inside an already-constructed RESPONSORY_D block is stripped on render
+    const safetyHtml = renderToStaticMarkup(
+      React.createElement(StructuredLiturgyRenderer, {
+        primaryBlocks: [
+          { type: 'rubric', label: 'RESPONSORY_X', text: 'V. The Lord has made known.' },
+          { type: 'rubric', label: 'RESPONSORY_D', text: '- The Lord has made known.' },
+        ],
+        sectionTitle: 'Short Responsory',
+        overrideLang: 'en',
+        overrideShowRubrics: true,
+        overrideReadingLayout: 'CHOIR',
+      })
+    );
+    assert.equal(safetyHtml.includes('- The Lord has made known.'), false);
+    assert.equal(safetyHtml.includes('V. The Lord has made known.'), false);
+  });
+
+  it('Gospel Acclamation & Responsorial Psalm deduplication removes exact/whitespace/punctuation duplicates across vi, en, fr, es, it and real mass-readings packs', async () => {
+    const { dedupeBlocksAgainstBannerText } = await import('./liturgy-block-format');
+
+    // Real vi.json and en.json mass-readings packs: every GOSPEL_ACCLAMATION duplicates acclamationVerse in paragraphs
+    for (const rel of ['public/data/mass-readings/vi.json', 'public/data/mass-readings/en.json']) {
+      const pack = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8')) as {
+        entries: Record<
+          string,
+          {
+            parts?: {
+              GOSPEL_ACCLAMATION?: { acclamationVerse?: string; paragraphs?: string[] };
+              RESPONSORIAL_PSALM?: { psalmResponse?: string; paragraphs?: string[] };
+            };
+          }
+        >;
+      };
+
+      let checkedAcclamations = 0;
+      for (const [entryKey, entry] of Object.entries(pack.entries)) {
+        const acc = entry.parts?.GOSPEL_ACCLAMATION;
+        if (!acc?.acclamationVerse) continue;
+        checkedAcclamations += 1;
+        const blocks: StructuredLiturgyBlock[] = (acc.paragraphs ?? []).map((text) => ({
+          type: 'paragraph',
+          text,
+        }));
+        const filtered = dedupeBlocksAgainstBannerText(blocks, acc.acclamationVerse);
+        assert.equal(
+          filtered.length,
+          0,
+          `${rel} [${entryKey}]: duplicate Gospel Acclamation paragraph must be completely filtered out`
+        );
+      }
+      assert.ok(checkedAcclamations > 0, `${rel} must contain Gospel Acclamation entries`);
+    }
+
+    // Punctuation, smart-quote, whitespace & case normalization across all 5 languages
+    const samples: Array<{ banner: string; duplicateBlock: string; extraVerse: string }> = [
+      {
+        banner: 'Ha-lê-lui-a. Ha-lê-lui-a. Vinh danh Thiên Chúa trên trời.',
+        duplicateBlock: '  Ha-lê-lui-a.   Ha-lê-lui-a. Vinh danh Thiên Chúa trên trời! ',
+        extraVerse: 'Câu tung hô khác.',
+      },
+      {
+        banner: 'Alleluia, alleluia. “Glory to God in the highest.”',
+        duplicateBlock: 'alleluia, alleluia. "Glory to God in the highest."',
+        extraVerse: 'Second distinct line.',
+      },
+      {
+        banner: 'Alléluia. Alléluia. Louange à toi, Seigneur !',
+        duplicateBlock: 'Alléluia. Alléluia. Louange à toi, Seigneur',
+        extraVerse: 'Verset distinct.',
+      },
+      {
+        banner: '¡Aleluya, aleluya! Gloria a Dios en el cielo.',
+        duplicateBlock: 'Aleluya, aleluya! Gloria a Dios en el cielo',
+        extraVerse: 'Otro versículo.',
+      },
+      {
+        banner: 'Alleluia, alleluia. Gloria a Dio nell’alto dei cieli.',
+        duplicateBlock: "Alleluia, alleluia. Gloria a Dio nell'alto dei cieli.",
+        extraVerse: 'Altro versetto.',
+      },
+    ];
+
+    for (const s of samples) {
+      const deduped = dedupeBlocksAgainstBannerText(
+        [
+          { type: 'paragraph', text: s.duplicateBlock },
+          { type: 'paragraph', text: s.extraVerse },
+        ],
+        s.banner
+      );
+      assert.equal(deduped.length, 1);
+      assert.equal(deduped[0].text, s.extraVerse);
+    }
+
+    // Responsorial Psalm leadingOnly strips duplicated leading response while keeping body stanzas
+    const psalmBlocks: StructuredLiturgyBlock[] = [
+      { type: 'verse', text: 'R. Into your hands, O Lord, I commend my spirit.' },
+      { type: 'verse', text: '3 Be to me a rock of refuge, a strong fortress to save me.' },
+      { type: 'verse', text: 'Into your hands, O Lord, I commend my spirit.' },
+    ];
+    const dedupedPsalm = dedupeBlocksAgainstBannerText(
+      psalmBlocks,
+      'Into your hands, O Lord, I commend my spirit.',
+      { leadingOnly: true }
+    );
+    assert.equal(dedupedPsalm.length, 2, 'leadingOnly must strip only leading duplicate psalm response');
+    assert.equal(dedupedPsalm[0].text, '3 Be to me a rock of refuge, a strong fortress to save me.');
+
+    // Verify LiturgyWorkspace.tsx uses --v-bg-secondary for gospel-acclamation-banner & skips renderer when empty
+    const workspaceSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/liturgy/LiturgyWorkspace.tsx'),
+      'utf8'
+    );
+    assert.ok(workspaceSrc.includes('export { dedupeBlocksAgainstBannerText }'));
+    assert.ok(workspaceSrc.includes('data-testid="gospel-acclamation-banner"'));
+    assert.ok(workspaceSrc.includes('shouldRenderMassBodyBlocks && ('));
   });
 });

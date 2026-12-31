@@ -9,7 +9,7 @@ import {
   Clock,
   Users,
 } from 'lucide-react';
-import type { LiturgicalColor } from '../../types/liturgy';
+import type { InDayLiturgicalOption, LiturgicalColor } from '../../types/liturgy';
 import {
   resolveLiturgicalHeroTheme,
   shouldShowHeroTodayButton,
@@ -17,6 +17,7 @@ import {
 } from '../../services/liturgical-hero-theme';
 import { convertIsoToVietnameseLunar } from '../../services/vietnamese-lunar-calendar';
 import { getIntlLocale, getLiturgicalColorLabel, uiLabel } from '../../lib/i18n';
+import { InDayOptionTabs } from './InDayOptionTabs';
 
 export interface LiturgicalDayHeroCardProps {
   localDateISO: string;
@@ -54,6 +55,11 @@ export interface LiturgicalDayHeroCardProps {
   isAutoTimezone: boolean;
   isSimulationEnabled?: boolean;
   onOpenTimezoneModal: () => void;
+  // Compact In-Day Liturgical Options (rendered only when inDayOptions.length > 1)
+  inDayOptions?: InDayLiturgicalOption[];
+  selectedOptionId?: string | null;
+  onSelectInDayOption?: (option: InDayLiturgicalOption) => void;
+  inDayOptionsTitle?: string;
 }
 
 function formatHeroSolarDateHeader(localDateISO: string, lang: string): string {
@@ -126,6 +132,10 @@ export function LiturgicalDayHeroCard({
   isAutoTimezone,
   isSimulationEnabled = false,
   onOpenTimezoneModal,
+  inDayOptions,
+  selectedOptionId = null,
+  onSelectInDayOption,
+  inDayOptionsTitle,
 }: LiturgicalDayHeroCardProps) {
   const heroTheme = useMemo(() => resolveLiturgicalHeroTheme(color), [color]);
   const showTodayBtn = useMemo(
@@ -428,10 +438,25 @@ export function LiturgicalDayHeroCard({
             )}
           </div>
 
+          {/* Compact In-Day Liturgical Options Segmented Chip Bar (rendered ONLY when > 1 option) */}
+          {inDayOptions && inDayOptions.length > 1 && onSelectInDayOption && (
+            <InDayOptionTabs
+              options={inDayOptions}
+              selectedOptionId={selectedOptionId}
+              onSelect={onSelectInDayOption}
+              lang={lang}
+              title={inDayOptionsTitle}
+              textPrimary={heroTheme.textPrimary}
+              textSecondary={heroTheme.textSecondary}
+            />
+          )}
+
           {/* Bottom Row: 3 Frosted-Glass Quick Action Chips */}
           <div
             data-testid="hero-quick-chips"
-            className="border-t border-white/15 pt-3 mt-4 flex flex-wrap items-center gap-2"
+            className={`border-t border-white/15 pt-3 ${
+              inDayOptions && inDayOptions.length > 1 ? 'mt-3' : 'mt-4'
+            } flex flex-wrap items-center gap-2`}
           >
             {/* 1. Branch Chip (CM / DC) */}
             <button

@@ -196,5 +196,111 @@ test('Streamlined LiturgicalDayHeroCard renders full-width single block with mot
     false,
     'Old white liturgy-utility-toolbar box must be completely removed from LiturgyWorkspace.tsx'
   );
+  assert.equal(
+    workspaceSrc.includes('<InDayOptionTabs'),
+    false,
+    'Standalone white/beige <InDayOptionTabs /> box below Hero must be completely removed from LiturgyWorkspace.tsx'
+  );
 });
+
+test('LiturgicalDayHeroCard renders compact frosted-glass in-day-option-tabs inside Hero ONLY when inDayOptions.length > 1', () => {
+  const noop = () => {};
+  const baseProps = {
+    localDateISO: '2026-12-31',
+    todayISO: '2026-12-31',
+    lang: 'en',
+    color: 'WHITE' as const,
+    rankLabel: 'Optional Memorial',
+    title: 'Saint Sylvester I, Pope',
+    psalterWeekLabel: 'Psalter Week I',
+    liturgicalCycleShortLabel: 'Year A · Year II',
+    canChangeDate: true,
+    onPrevDay: noop,
+    onNextDay: noop,
+    onJumpToToday: noop,
+    onOpenDatePicker: noop,
+    branchCode: 'CM',
+    branchName: 'Congregation of the Mission (CM)',
+    onOpenBranchModal: noop,
+    notificationEnabled: false,
+    onOpenNotificationModal: noop,
+    localTimeDisplay: '08:30',
+    ianaTimezone: 'UTC',
+    isAutoTimezone: true,
+    isSimulationEnabled: false,
+    onOpenTimezoneModal: noop,
+  };
+
+  const singleOption = [
+    {
+      optionId: 'opt-1',
+      label: 'Seventh Day in the Octave of Christmas',
+      optionType: 'SEASONAL_WEEKDAY' as const,
+      celebrationId: 'cel-1',
+      celebrationSlug: 'christmas-octave-d7',
+      title: 'Seventh Day in the Octave of Christmas',
+      rankCode: 'SEASONAL_WEEKDAY',
+      rankLabel: 'Octave Day',
+      liturgicalColor: 'WHITE' as const,
+      linkedSaintIds: [],
+    },
+  ];
+
+  // Single option: chip bar must NOT render
+  const singleHtml = renderToStaticMarkup(
+    React.createElement(LiturgicalDayHeroCard, {
+      ...baseProps,
+      inDayOptions: singleOption,
+      selectedOptionId: 'opt-1',
+      onSelectInDayOption: noop,
+    })
+  );
+  assert.equal(singleHtml.includes('data-testid="in-day-option-tabs"'), false);
+
+  // Multiple options: compact frosted-glass chip bar renders INSIDE hero card right above hero-quick-chips
+  const multiOptions = [
+    ...singleOption,
+    {
+      optionId: 'opt-2',
+      label: 'St. Sylvester I',
+      optionType: 'GENERAL_MEMORIAL' as const,
+      celebrationId: 'cel-2',
+      celebrationSlug: 'st-sylvester-i',
+      title: 'Saint Sylvester I, Pope',
+      rankCode: 'OPTIONAL_MEMORIAL',
+      rankLabel: 'Optional Memorial',
+      liturgicalColor: 'WHITE' as const,
+      linkedSaintIds: [],
+      isCommemoration: true,
+    },
+  ];
+
+  const multiHtml = renderToStaticMarkup(
+    React.createElement(LiturgicalDayHeroCard, {
+      ...baseProps,
+      inDayOptions: multiOptions,
+      selectedOptionId: 'opt-2',
+      onSelectInDayOption: noop,
+      inDayOptionsTitle: 'In-Day Liturgical Options',
+    })
+  );
+
+  const tabsIdx = multiHtml.indexOf('data-testid="in-day-option-tabs"');
+  const quickChipsIdx = multiHtml.indexOf('data-testid="hero-quick-chips"');
+  assert.ok(tabsIdx > 0, 'in-day-option-tabs must render inside LiturgicalDayHeroCard');
+  assert.ok(quickChipsIdx > tabsIdx, 'in-day-option-tabs must render immediately above hero-quick-chips');
+  assert.ok(multiHtml.includes('overflow-x-auto no-scrollbar sm:flex-wrap'));
+  assert.ok(multiHtml.includes('data-testid="option-btn-christmas-octave-d7"'));
+  assert.ok(multiHtml.includes('data-testid="option-btn-st-sylvester-i"'));
+  assert.ok(multiHtml.includes('aria-pressed="true"'));
+  assert.ok(multiHtml.includes('aria-pressed="false"'));
+  assert.ok(multiHtml.includes('data-option-type="SEASONAL_WEEKDAY"'));
+  assert.ok(multiHtml.includes('data-option-type="GENERAL_MEMORIAL"'));
+  assert.ok(multiHtml.includes('data-commemoration="true"'));
+  assert.ok(multiHtml.includes('bg-white/25 border-white/50 font-semibold shadow-sm'));
+  assert.ok(multiHtml.includes('bg-white/10 hover:bg-white/18 border-white/15 opacity-85'));
+  assert.ok(multiHtml.includes('w-2 h-2 rounded-full shrink-0'));
+  assert.equal(/\btext-red-\d{2,3}\b/.test(multiHtml), false);
+});
+
 

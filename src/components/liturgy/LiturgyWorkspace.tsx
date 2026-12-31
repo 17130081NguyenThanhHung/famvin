@@ -35,12 +35,15 @@ import {
 } from '../../services/liturgical-bookmarks';
 import { buildPsalterHourKey } from '../../services/liturgical-smart-formatter';
 import {
+  dedupeBlocksAgainstBannerText,
   isPsalmOrCanticleTitle,
   isScriptureReadingTitle,
   normalizeHourSectionItemReadings,
   realignHourSectionItemAntiphons,
   resolveClosingAntiphonForSection,
 } from '../../lib/liturgy-block-format';
+
+export { dedupeBlocksAgainstBannerText };
 import {
   applyResolvedSlotsToHourSections,
   COMMON_OF_SAINTS_LABEL_MAP,
@@ -116,7 +119,6 @@ import {
   ClosingRiteSectionBlock,
   OurFatherSectionBlock,
 } from './MorningEveningFixedRites';
-import { InDayOptionTabs } from './InDayOptionTabs';
 import { LiturgicalDayHeroCard } from './LiturgicalDayHeroCard';
 import { QuickDatePickerModal } from './QuickDatePickerModal';
 import { VincentianMissalWorkspace } from './VincentianMissalWorkspace';
@@ -2167,6 +2169,30 @@ export function LiturgyWorkspace({
             isAutoTimezone={isAutoTimezone}
             isSimulationEnabled={simulation.enabled}
             onOpenTimezoneModal={() => setTimezoneModalOpen(true)}
+            inDayOptions={resolvedDay.availableOptions}
+            selectedOptionId={selectedOptionId}
+            inDayOptionsTitle={t('optionTabsTitle', prefs.primaryLanguage)}
+            onSelectInDayOption={(opt) => {
+              setSelectedOptionId(opt.optionId);
+              setMassReadingMode(opt.optionType === 'SEASONAL_WEEKDAY' ? 'SEASONAL' : 'PROPER');
+              let nextMissalSlug = selectedMissalSaintSlug;
+              if (opt.optionType === 'PROPER_CONGREGATION' && opt.linkedSaintIds.length > 0) {
+                const linkedSaint = cms.saints.find((s) => opt.linkedSaintIds.includes(s.id));
+                if (linkedSaint) {
+                  nextMissalSlug = linkedSaint.slug || linkedSaint.id;
+                  setSelectedMissalSaintSlug(nextMissalSlug);
+                }
+              }
+              if (activeSubModule === 'MISSAL') {
+                onLiturgyUrlSync?.({
+                  dateISO: resolvedDay.localDateISO,
+                  subModule: 'MISSAL',
+                  hour: null,
+                  missalSaintSlug: nextMissalSlug,
+                  mode: 'replace',
+                });
+              }
+            }}
           />
 
           {/* Transferred-out celebration notice (rendered directly only when applicable) */}
@@ -2270,36 +2296,6 @@ export function LiturgyWorkspace({
             </div>
           )}
         </div>
-      )}
-
-      {/* In-day Option Tabs (1-tap switch synced across all 7 Hours, Daily Mass Readings & Vincentian Missal) */}
-      {!distractionFree && (
-        <InDayOptionTabs
-          title={t('optionTabsTitle', prefs.primaryLanguage)}
-          options={resolvedDay.availableOptions}
-          selectedOptionId={selectedOptionId}
-          onSelect={(opt) => {
-            setSelectedOptionId(opt.optionId);
-            setMassReadingMode(opt.optionType === 'SEASONAL_WEEKDAY' ? 'SEASONAL' : 'PROPER');
-            let nextMissalSlug = selectedMissalSaintSlug;
-            if (opt.optionType === 'PROPER_CONGREGATION' && opt.linkedSaintIds.length > 0) {
-              const linkedSaint = cms.saints.find((s) => opt.linkedSaintIds.includes(s.id));
-              if (linkedSaint) {
-                nextMissalSlug = linkedSaint.slug || linkedSaint.id;
-                setSelectedMissalSaintSlug(nextMissalSlug);
-              }
-            }
-            if (activeSubModule === 'MISSAL') {
-              onLiturgyUrlSync?.({
-                dateISO: resolvedDay.localDateISO,
-                subModule: 'MISSAL',
-                hour: null,
-                missalSaintSlug: nextMissalSlug,
-                mode: 'replace',
-              });
-            }
-          }}
-        />
       )}
 
       {/* Core Liturgical Switch: Liturgy of the Hours | Vincentian Missal | Daily Mass Readings | Bookmarks */}
@@ -3492,6 +3488,28 @@ export function LiturgyWorkspace({
                 const pBlocks = pickLocalized(reading.blocksByLang, lang) ?? [];
                 const isMassBilingualActive =
                   prefs.bilingualEnabled && prefs.secondaryLanguage !== prefs.primaryLanguage;
+
+                const secondaryPsalmResponse = isMassBilingualActive
+                  ? reading.psalmResponseByLang?.[prefs.secondaryLanguage]
+                  : undefined;
+                const rawSecondaryAcclamation = isMassBilingualActive
+                  ? reading.acclamationVerseByLang?.[prefs.secondaryLanguage]
+                  : undefined;
+                const effectiveSecondaryAcclamation =
+                  isMassBilingualActive && reading.partType === 'GOSPEL_ACCLAMATION'
+                    ? !resolvedDay.alleluiaEnabled
+                      ? pickLocalized(LENT_ACCLAMATION_BY_LANG, prefs.secondaryLanguage)
+                      : rawSecondaryAcclamation
+                    : undefined;
+                const distinctSecondaryAcclamation =
+                  effectiveSecondaryAcclamation &&
+                  dedupeBlocksAgainstBannerText(
+                    [{ type: 'paragraph', text: effectiveSecondaryAcclamation }],
+                    effectiveAcclamation
+                  ).length > 0
+                    ? effectiveSecondaryAcclamation
+                    : undefined;
+
                 const rawMassSecondary = isMassBilingualActive
                   ? reading.blocksByLang?.[prefs.secondaryLanguage] ?? []
                   : [];
@@ -3501,7 +3519,9 @@ export function LiturgyWorkspace({
                     ? rawMassSecondary
                     : [];
                 const massSecondaryUnavailableNotice =
-                  isMassBilingualActive && sBlocks.length === 0
+                  isMassBilingualActive &&
+                  sBlocks.length === 0 &&
+                  !distinctSecondaryAcclamation
                     ? getBilingualUnavailableNotice(
                         prefs.secondaryLanguage,
                         prefs.primaryLanguage
@@ -3525,7 +3545,7 @@ export function LiturgyWorkspace({
                 const secondaryRubricIntro = isMassBilingualActive
                   ? pickLocalized(reading.rubricIntroByLang, prefs.secondaryLanguage)
                   : undefined;
-                const effectiveMassPrimaryBlocks =
+                const rawEffectiveMassPrimaryBlocks =
                   isMassScriptureReading && rubricIntro?.trim()
                     ? [
                         {
@@ -3536,7 +3556,7 @@ export function LiturgyWorkspace({
                         ...pBlocks,
                       ]
                     : pBlocks;
-                const effectiveMassSecondaryBlocks =
+                const rawEffectiveMassSecondaryBlocks =
                   isMassScriptureReading && sBlocks.length > 0 && secondaryRubricIntro?.trim()
                     ? [
                         {
@@ -3547,6 +3567,40 @@ export function LiturgyWorkspace({
                         ...sBlocks,
                       ]
                     : sBlocks;
+
+                // Deduplicate Gospel Acclamation & Responsorial Psalm blocks against banner boxes across all 5 languages
+                const effectiveMassPrimaryBlocks =
+                  reading.partType === 'GOSPEL_ACCLAMATION' && effectiveAcclamation
+                    ? dedupeBlocksAgainstBannerText(
+                        rawEffectiveMassPrimaryBlocks,
+                        effectiveAcclamation
+                      )
+                    : reading.partType === 'RESPONSORIAL_PSALM' && psalmResponse
+                      ? dedupeBlocksAgainstBannerText(
+                          rawEffectiveMassPrimaryBlocks,
+                          psalmResponse,
+                          { leadingOnly: true }
+                        )
+                      : rawEffectiveMassPrimaryBlocks;
+
+                const effectiveMassSecondaryBlocks =
+                  reading.partType === 'GOSPEL_ACCLAMATION' && effectiveSecondaryAcclamation
+                    ? dedupeBlocksAgainstBannerText(
+                        rawEffectiveMassSecondaryBlocks,
+                        effectiveSecondaryAcclamation
+                      )
+                    : reading.partType === 'RESPONSORIAL_PSALM' && secondaryPsalmResponse
+                      ? dedupeBlocksAgainstBannerText(
+                          rawEffectiveMassSecondaryBlocks,
+                          secondaryPsalmResponse,
+                          { leadingOnly: true }
+                        )
+                      : rawEffectiveMassSecondaryBlocks;
+
+                const shouldRenderMassBodyBlocks =
+                  effectiveMassPrimaryBlocks.length > 0 ||
+                  effectiveMassSecondaryBlocks.length > 0 ||
+                  Boolean(massSecondaryUnavailableNotice);
 
                 return (
                   <section
@@ -3610,7 +3664,7 @@ export function LiturgyWorkspace({
                               .filter(Boolean)
                               .join('\n');
                             const { excerpt, fullText } = extractPassageText(
-                              pBlocks,
+                              effectiveMassPrimaryBlocks,
                               extraLead
                             );
                             handleTogglePassageBookmark({
@@ -3692,33 +3746,48 @@ export function LiturgyWorkspace({
 
                     {effectiveAcclamation && (
                       <div
-                        className="px-4 py-3 rounded-lg border font-reader font-medium"
+                        data-testid="gospel-acclamation-banner"
+                        className="px-4 py-3 rounded-lg border font-reader font-medium space-y-2"
                         style={{
-                          backgroundColor: 'var(--v-accent-soft)',
+                          backgroundColor: 'var(--v-bg-secondary)',
                           borderColor: 'var(--v-border)',
                           color: 'var(--v-text-primary)',
                         }}
                       >
-                        {effectiveAcclamation}
+                        <p className="m-0 leading-[var(--v-reader-lh)]">{effectiveAcclamation}</p>
+                        {distinctSecondaryAcclamation && (
+                          <p
+                            data-testid="gospel-acclamation-secondary"
+                            className="m-0 pt-2 border-t text-[0.95em] leading-[var(--v-reader-lh)]"
+                            style={{
+                              borderColor: 'var(--v-border)',
+                              color: 'var(--v-text-muted)',
+                            }}
+                          >
+                            {distinctSecondaryAcclamation}
+                          </p>
+                        )}
                       </div>
                     )}
 
-                    <StructuredLiturgyRenderer
-                      primaryBlocks={effectiveMassPrimaryBlocks}
-                      secondaryBlocks={effectiveMassSecondaryBlocks}
-                      primaryLangLabel={primaryLangLabel}
-                      secondaryLangLabel={secondaryLangLabel}
-                      sectionTitle={displayMassLabel}
-                      sectionCitation={citation || undefined}
-                      isReadingSection={isMassScriptureReading}
-                      enablePsalmodyClosure={false}
-                      enableVerseSuperscript={
-                        reading.partType === 'RESPONSORIAL_PSALM' ||
-                        reading.partType === 'ENTRANCE_ANTIPHON' ||
-                        reading.partType === 'COMMUNION_ANTIPHON'
-                      }
-                      secondaryUnavailableNotice={massSecondaryUnavailableNotice}
-                    />
+                    {shouldRenderMassBodyBlocks && (
+                      <StructuredLiturgyRenderer
+                        primaryBlocks={effectiveMassPrimaryBlocks}
+                        secondaryBlocks={effectiveMassSecondaryBlocks}
+                        primaryLangLabel={primaryLangLabel}
+                        secondaryLangLabel={secondaryLangLabel}
+                        sectionTitle={displayMassLabel}
+                        sectionCitation={citation || undefined}
+                        isReadingSection={isMassScriptureReading}
+                        enablePsalmodyClosure={false}
+                        enableVerseSuperscript={
+                          reading.partType === 'RESPONSORIAL_PSALM' ||
+                          reading.partType === 'ENTRANCE_ANTIPHON' ||
+                          reading.partType === 'COMMUNION_ANTIPHON'
+                        }
+                        secondaryUnavailableNotice={massSecondaryUnavailableNotice}
+                      />
+                    )}
                   </section>
                 );
               })}

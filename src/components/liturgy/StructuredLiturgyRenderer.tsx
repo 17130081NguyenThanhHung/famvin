@@ -16,6 +16,7 @@ import {
   normalizeDisplayBlocks,
   parsePsalmMetadataLines,
   parseRomanDivisionFromAntiphon,
+  stripLeadingResponsoryDash,
 } from '../../lib/liturgy-block-format';
 import { parseSafeLiturgicalInline } from '../../services/liturgical-smart-formatter';
 import {
@@ -597,7 +598,8 @@ export function SingleBlockView({
       block.label === 'RESPONSORY_X' ||
       block.label === 'RESPONSORY_D'
     ) {
-      if (!block.text) return null;
+      const cleanedTurnText = stripLeadingResponsoryDash(block.text);
+      if (!cleanedTurnText) return null;
       const isReply = block.label === 'RESPONSORY_D';
       const labels = getResponsoryTurnLabels(lang);
       const tag =
@@ -624,7 +626,7 @@ export function SingleBlockView({
             style={{ color: 'var(--v-text-primary)' }}
           >
             <SafeInlineText
-              text={block.text}
+              text={cleanedTurnText}
               showRubrics={showRubrics}
               preserveLiturgicalPause
             />
@@ -723,10 +725,11 @@ export function SingleBlockView({
     const isResponsory = block.label === 'RESPONSORY';
     if (isResponsory) {
       const labels = getResponsoryTurnLabels(lang);
+      const cleanedLeader = stripLeadingResponsoryDash(block.leader);
       const peopleLines = block.people
         ? block.people
             .split(/\r?\n/)
-            .map((ln) => ln.trim())
+            .map((ln) => stripLeadingResponsoryDash(ln) ?? '')
             .filter(Boolean)
         : [];
       return (
@@ -734,7 +737,7 @@ export function SingleBlockView({
           data-liturgy-block="responsory-pair"
           className="my-2 space-y-2 font-reader leading-[var(--v-reader-lh)] text-left"
         >
-          {block.leader && (
+          {cleanedLeader && (
             <div
               data-liturgy-block="responsory-turn"
               data-responsory-role="leader"
@@ -752,7 +755,7 @@ export function SingleBlockView({
                 style={{ color: 'var(--v-text-primary)' }}
               >
                 <SafeInlineText
-                  text={block.leader}
+                  text={cleanedLeader}
                   showRubrics={showRubrics}
                   preserveLiturgicalPause
                 />

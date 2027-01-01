@@ -678,3 +678,83 @@ test('6. 2027-01-02 EN OFFICE_OF_READINGS (Sts. Basil & Gregory, Memorial) uses 
     restore();
   }
 });
+
+test('7. Christmas season-advent-christmas.json contains zero hymn title-list menus, fixes christmas-after-epiphany-d6 Morning Prayer Hymn, and resolves 2027-01-02 EN MORNING_PRAYER to a 4-stanza "O come, all ye faithful" Hymn', async () => {
+  const { restore } = installFsFetch();
+  try {
+    const raw = await fs.readFile(
+      path.resolve(process.cwd(), 'public/data/kpv-book-en/season-advent-christmas.json'),
+      'utf8'
+    );
+    assert.equal(
+      /Go tell it on the mountain/i.test(raw),
+      false,
+      'season-advent-christmas.json must not contain "Go tell it on the mountain"'
+    );
+    assert.equal(
+      /From Heaven high I come to you/i.test(raw),
+      false,
+      'season-advent-christmas.json must not contain "From Heaven high I come to you"'
+    );
+
+    const parsed = JSON.parse(raw) as {
+      entriesById: Record<
+        string,
+        {
+          hours?: Record<
+            string,
+            Array<{
+              title?: string;
+              blocks?: Array<{ type?: string; stanza?: number; lines?: string[] }>;
+            }>
+          >;
+        }
+      >;
+    };
+
+    // christmas-after-epiphany-d6 MORNING_PRAYER Hymn starts with a capitalized full stanza (not truncated "born in our darkness")
+    const afterEp6MpSections = parsed.entriesById['christmas-after-epiphany-d6']?.hours?.MORNING_PRAYER ?? [];
+    const afterEp6Hymn = afterEp6MpSections.find((s) => /^Hymn$/i.test((s.title ?? '').trim()));
+    assert.ok(afterEp6Hymn, 'Missing christmas-after-epiphany-d6 MORNING_PRAYER Hymn section');
+    const afterEp6Verses = (afterEp6Hymn.blocks ?? []).filter((b) => b.type === 'verse');
+    assert.equal(afterEp6Verses.length, 4, 'christmas-after-epiphany-d6 MORNING_PRAYER Hymn must have 4 stanzas');
+    const afterEp6FirstLine = (afterEp6Verses[0]?.lines?.[0] ?? '').trim();
+    assert.match(afterEp6FirstLine, /^[A-Z]/, `First line must be capitalized, got: ${afterEp6FirstLine}`);
+    assert.equal(
+      /^born in our darkness/i.test(afterEp6FirstLine),
+      false,
+      'christmas-after-epiphany-d6 MORNING_PRAYER Hymn must not start with truncated "born in our darkness"'
+    );
+    assert.equal(afterEp6FirstLine.startsWith('O come, all ye faithful'), true);
+
+    // Verify advent-w2-d6 remains untouched
+    const advW2D6Hymn = (parsed.entriesById['advent-w2-d6']?.hours?.MORNING_PRAYER ?? []).find((s) =>
+      /^Hymn$/i.test((s.title ?? '').trim())
+    );
+    assert.ok(advW2D6Hymn);
+    assert.equal(
+      advW2D6Hymn.blocks?.[1]?.lines?.[0],
+      "Christ is the world's light, he and none other"
+    );
+
+    // Verify 2027-01-02 EN MORNING_PRAYER resolves a real 4-stanza Hymn starting with "O come, all ye faithful"
+    const jan02Day = resolveDay('2027-01-02', '08:00');
+    const jan02Mp = await assembleEnglishLiturgicalHour(jan02Day, 'MORNING_PRAYER');
+    assert.ok(jan02Mp, '2027-01-02 EN MORNING_PRAYER must resolve');
+    const hymnSec = jan02Mp.sections.find((s) => /^Hymn$/i.test((s.titleByLang?.en ?? '').trim()));
+    assert.ok(hymnSec, 'Missing Hymn section on 2027-01-02 EN MORNING_PRAYER');
+    const verseBlocks = (hymnSec.blocksByLang?.en ?? []).filter((b) => b.type === 'verse');
+    assert.equal(verseBlocks.length, 4, `Expected 4 stanzas for 2027-01-02 EN MORNING_PRAYER Hymn, got ${verseBlocks.length}`);
+    const firstLine = (verseBlocks[0]?.lines?.[0] ?? '').trim();
+    assert.equal(
+      firstLine.startsWith('O come, all ye faithful'),
+      true,
+      `Expected 2027-01-02 EN MORNING_PRAYER Hymn to start with "O come, all ye faithful", got: ${firstLine}`
+    );
+    const hymnText = getSectionText(hymnSec);
+    assert.equal(/Go tell it on the mountain|From Heaven high I come to you/i.test(hymnText), false);
+  } finally {
+    restore();
+  }
+});
+

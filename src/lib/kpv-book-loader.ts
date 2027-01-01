@@ -295,6 +295,8 @@ export interface KpvEnOorEntry {
   };
   responsory2: KpvEnOorResponsory;
   hasTeDeum?: boolean;
+  /** When true (or on Memorials outside Christmas Octave), prefer dynamic Psalter Week OOR psalms */
+  usePsalterScheduleOnMemorial?: boolean;
   /** Optional 2-year Biblical lectionary cycle marker ('I' | 'II'); omitted for canonical single-year default */
   yearCycle?: OorYearCycle;
   concludingPrayer: string;
@@ -346,6 +348,7 @@ export interface KpvEnOorReadingsData {
   byKey: Record<string, KpvEnOorEntry>;
   byFixedMmDd?: Record<string, string>;
   bySlug?: Record<string, string>;
+  psalmTexts?: Record<string, string[] | string[][]>;
   psalterOorSchedule?: Record<
     string,
     Record<string, Array<{ ref: string; antiphon: string; psalmPrayer?: string; verses?: string[][] }>>
@@ -5007,8 +5010,51 @@ function isEnDoxologyLikeBlock(blk: StructuredLiturgyBlock): boolean {
 function findEnglishPsalmVersesByRef(
   psalmRef: string,
   psalterWeeks: KpvPsalterWeekData[],
-  ordinaryRites: KpvEnOrdinaryRitesData | null
+  ordinaryRites: KpvEnOrdinaryRitesData | null,
+  oorPsalmTexts?: Record<string, string[] | string[][]>
 ): StructuredLiturgyBlock[] {
+  const rawOorPsalm = oorPsalmTexts?.[psalmRef];
+  if (Array.isArray(rawOorPsalm) && rawOorPsalm.length > 0) {
+    if (Array.isArray(rawOorPsalm[0])) {
+      const stanzas = (rawOorPsalm as string[][])
+        .map((stanza) =>
+          Array.isArray(stanza) ? stanza.map((l) => String(l).trim()).filter(Boolean) : []
+        )
+        .filter((stanza) => stanza.length > 0);
+      if (stanzas.length > 0) {
+        return stanzas.map((stanzaLines, idx) => ({
+          type: 'verse' as const,
+          role: 'ALL' as const,
+          stanza: idx + 1,
+          lines: stanzaLines,
+        }));
+      }
+    } else {
+      const flatLines = (rawOorPsalm as string[]).map((s) => String(s).trim()).filter(Boolean);
+      if (flatLines.some((s) => /\r?\n/.test(s))) {
+        return flatLines.map((stanzaStr, idx) => ({
+          type: 'verse' as const,
+          role: 'ALL' as const,
+          stanza: idx + 1,
+          lines: stanzaStr
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean),
+        }));
+      }
+      if (flatLines.length > 0) {
+        return [
+          {
+            type: 'verse' as const,
+            role: 'ALL' as const,
+            stanza: 1,
+            lines: flatLines,
+          },
+        ];
+      }
+    }
+  }
+
   const numMatch = psalmRef.match(/\bPsalm\s+(\d+[A-B]?)\b/i);
   const psalmNum = numMatch?.[1]?.toUpperCase() ?? '';
   if (!psalmNum) return [];
@@ -8129,7 +8175,37 @@ export async function resolveEnglishKpvHourSections(params: {
           return m ? m[1] : null;
         };
 
-        entry.psalms.forEach((psalmItem, pIdx) => {
+        // On Memorials outside the Christmas Octave (12-25..01-01), use the dynamic Psalter Week
+        // OOR psalms for `(effectivePsalterWeek, dayOfWeek)` whenever all 3 psalms resolve full verses.
+        const isMemorialOutsideChristmasOctave =
+          Boolean(oorMatch) &&
+          /MEMORIAL/i.test(displayedRankCode) &&
+          !/SOLEMNITY|FEAST/i.test(displayedRankCode) &&
+          !isChristmasOctaveDate(effectiveDateISO);
+
+        let effectivePsalms: KpvEnOorPsalmItem[] = entry.psalms;
+        if (isMemorialOutsideChristmasOctave) {
+          const scheduledMemorialPsalms =
+            oorData.psalterOorSchedule?.[String(effectivePsalterWeek)]?.[String(dayOfWeek)];
+          if (
+            Array.isArray(scheduledMemorialPsalms) &&
+            scheduledMemorialPsalms.length === 3 &&
+            scheduledMemorialPsalms.every((p) => {
+              if (Array.isArray(p.verses) && p.verses.length > 0) return true;
+              const resolvedVerses = findEnglishPsalmVersesByRef(
+                p.ref,
+                validPsalterWeeks,
+                ordinaryRites,
+                oorData.psalmTexts
+              );
+              return resolvedVerses.length > 0;
+            })
+          ) {
+            effectivePsalms = scheduledMemorialPsalms;
+          }
+        }
+
+        effectivePsalms.forEach((psalmItem, pIdx) => {
           const antLabel = `Ant. ${pIdx + 1}`;
           const verses: StructuredLiturgyBlock[] = psalmItem.verses?.length
             ? psalmItem.verses.map((stanzaLines, idx) => ({
@@ -8141,7 +8217,8 @@ export async function resolveEnglishKpvHourSections(params: {
             : findEnglishPsalmVersesByRef(
                 psalmItem.ref,
                 validPsalterWeeks,
-                ordinaryRites
+                ordinaryRites,
+                oorData.psalmTexts
               );
 
           const psalmBlocks: StructuredLiturgyBlock[] = [
@@ -8163,7 +8240,7 @@ export async function resolveEnglishKpvHourSections(params: {
           ];
 
           const curNum = extractPsalmNumKey(psalmItem.ref);
-          const nextItem = entry.psalms[pIdx + 1];
+          const nextItem = effectivePsalms[pIdx + 1];
           const nextNum = nextItem ? extractPsalmNumKey(nextItem.ref) : null;
           const isNonFinalDividedPart = Boolean(curNum && nextNum && curNum === nextNum);
 

@@ -429,16 +429,16 @@ test('4. Newly verified proper entries: 01-02 (Sts. Basil & Gregory), 01-04 (St.
     });
     assert.equal(setonLookup?.key, '01-04');
 
-    // 1) 01-02: Saints Basil the Great and Gregory Nazianzen (Psalms 139, 145, 147; Isaiah 61:1-11; St. Gregory Nazianzen Oration 43; hasTeDeum: false)
+    // 1) 01-02: Saints Basil the Great and Gregory Nazianzen (Psalter Week I Saturday: Psalm 105 Parts I/II/III; Isaiah 61:1-11; St. Gregory Nazianzen Oration 43; hasTeDeum: false)
     const jan02Day = resolveDay('2027-01-02', '08:00');
     const jan02Res = await assembleEnglishLiturgicalHour(jan02Day, 'OFFICE_OF_READINGS');
     assert.ok(jan02Res, '2027-01-02 EN OOR must resolve');
     const jan02Txt = flattenEn(jan02Res.sections);
     assert.equal(VIETNAMESE_DIACRITICS_RE.test(jan02Txt), false);
     assert.equal(/being prepared/i.test(jan02Txt), false);
-    assert.match(jan02Txt, /Psalm 139/);
-    assert.match(jan02Txt, /Psalm 145/);
-    assert.match(jan02Txt, /Psalm 147/);
+    assert.match(jan02Txt, /Psalm 105 \(Part I\)/);
+    assert.match(jan02Txt, /Psalm 105 \(Part II\)/);
+    assert.match(jan02Txt, /Psalm 105 \(Part III\)/);
     assert.match(jan02Txt, /Isaiah 61:1[–-]11/);
     assert.match(jan02Txt, /Gregory Nazianzen/i);
     assert.match(jan02Txt, /Two bodies, but a single spirit/i);
@@ -605,6 +605,75 @@ test('5. Christmas Octave (12-25, 12-29, 12-31, 01-01), Epiphany, Baptism of the
     // Verify guardrails: DATA_SCHEMA_VERSION untouched
     assert.equal(DATA_SCHEMA_VERSION, '2026.12.28.1');
     assert.equal(BRANCH_MIGRATION_SCHEMA_VERSION, '2026.12.17.1');
+  } finally {
+    restore();
+  }
+});
+
+test('6. 2027-01-02 EN OFFICE_OF_READINGS (Sts. Basil & Gregory, Memorial) uses O God Our Help hymn, dynamic Psalter Week I Saturday Psalm 105 Parts I–III, Isaiah 61:1–11, St. Gregory Nazianzen, no Te Deum, and Basil & Gregory collect', async () => {
+  const { restore } = installFsFetch();
+  try {
+    const day = resolveDay('2027-01-02', '08:00');
+    const resolved = await assembleEnglishLiturgicalHour(day, 'OFFICE_OF_READINGS');
+    assert.ok(resolved, '2027-01-02 EN OOR must resolve');
+
+    // 1. Hymn starts with "O God, our help in ages past" (NOT "Bethlehem, of noblest cities" and NOT "Praise, my soul")
+    const hymnSec = resolved.sections.find((s) => /^Hymn$/i.test((s.titleByLang?.en ?? '').trim()));
+    assert.ok(hymnSec, 'Missing Hymn section on 2027-01-02');
+    const hymnText = getSectionText(hymnSec).trim();
+    assert.equal(
+      hymnText.startsWith('O God, our help in ages past'),
+      true,
+      `Expected Hymn to start with "O God, our help in ages past", got: ${hymnText.slice(0, 80)}`
+    );
+    assert.equal(/Bethlehem, of noblest cities/i.test(hymnText), false, 'Hymn must NOT be "Bethlehem, of noblest cities"');
+    assert.equal(/Praise, my soul/i.test(hymnText), false, 'Hymn must NOT be "Praise, my soul"');
+
+    // 2. Psalmody sections are Psalm 105 (Part I), Psalm 105 (Part II), Psalm 105 (Part III) with non-empty verse stanzas
+    const psalmSections = resolved.sections.filter((s) =>
+      /^Psalmody\s*·/i.test((s.titleByLang?.en ?? '').trim())
+    );
+    assert.equal(psalmSections.length, 3, 'Expected exactly 3 Psalmody sections on 2027-01-02');
+    assert.deepEqual(
+      psalmSections.map((s) => s.titleByLang?.en?.trim()),
+      [
+        'Psalmody · Psalm 105 (Part I)',
+        'Psalmody · Psalm 105 (Part II)',
+        'Psalmody · Psalm 105 (Part III)',
+      ]
+    );
+    for (const ps of psalmSections) {
+      const verseBlocks = (ps.blocksByLang?.en ?? []).filter(
+        (b) => b.type === 'verse' && Array.isArray(b.lines) && b.lines.length > 0
+      );
+      assert.ok(
+        verseBlocks.length >= 4,
+        `${ps.titleByLang?.en} must contain non-empty verse stanzas (got ${verseBlocks.length})`
+      );
+    }
+
+    // 3. First Reading: Isaiah 61:1-11
+    const r1Sec = resolved.sections.find((s) => /^First Reading$/i.test((s.titleByLang?.en ?? '').trim()));
+    assert.ok(r1Sec, 'Missing First Reading on 2027-01-02');
+    assert.match(r1Sec.citation ?? '', /Isaiah 61:1[–-]11/);
+
+    // 4. Second Reading: Saint Gregory Nazianzen ("Two bodies, but a single spirit")
+    const r2Sec = resolved.sections.find((s) => /^Second Reading$/i.test((s.titleByLang?.en ?? '').trim()));
+    assert.ok(r2Sec, 'Missing Second Reading on 2027-01-02');
+    const r2Text = getSectionText(r2Sec);
+    assert.match(r2Text, /Saint Gregory Nazianzen/i);
+    assert.match(r2Text, /Two bodies, but a single spirit/i);
+
+    // 5. Te Deum is NOT included
+    const teDeumSec = resolved.sections.find((s) => /Te Deum/i.test(s.titleByLang?.en ?? ''));
+    assert.equal(teDeumSec, undefined, 'Te Deum must NOT be included on 2027-01-02 Memorial');
+
+    // 6. Concluding Prayer is the St. Basil & Gregory collect
+    const collectSec = resolved.sections.find((s) => /^Concluding Prayer$/i.test((s.titleByLang?.en ?? '').trim()));
+    assert.ok(collectSec, 'Missing Concluding Prayer on 2027-01-02');
+    const collectText = getSectionText(collectSec);
+    assert.match(collectText, /Saints Basil and Gregory/i);
+    assert.match(collectText, /give light to your Church/i);
   } finally {
     restore();
   }

@@ -1029,24 +1029,22 @@
       "feast": "Saints Basil the Great and Gregory Nazianzen, Bishops and Doctors of the Church",
       "invitatoryAntiphon": "Come, let us adore Christ the newborn King, the wisdom and glory of his bishops and doctors.",
       "hymn": {
-        "text": "Christ, eternal Truth and Light,\nShepherd of the flock you love,\nGuide your pastors in your might,\nGrant them wisdom from above.\n\nBasil, steadfast in the faith,\nGregory, with tongues of flame,\nTaught the mystery of grace,\nGlorified the Triune Name.\n\nTo the Father and the Son\nAnd the Spirit, One in Three,\nHonor, praise, and glory run\nThrough all ages endlessly. Amen.",
-        "credit": "Classical Office Hymn (Public Domain)"
+        "text": "O God, our help in ages past,\nOur hope for years to come,\nOur shelter from the stormy blast,\nAnd our eternal home.\n\nUnder the shadow of thy throne\nThy saints have dwelt secure;\nSufficient is thine arm alone,\nAnd our defense is sure.\n\nBefore the hills in order stood,\nOr earth received her frame,\nFrom everlasting thou art God,\nTo endless years the same.\n\nO God, our help in ages past,\nOur hope for years to come,\nBe thou our guard while troubles last,\nAnd our eternal home.",
+        "credit": "Text: Isaac Watts, 1674–1748 (Public Domain)"
       },
+      "usePsalterScheduleOnMemorial": true,
       "psalms": [
         {
-          "ref": "Psalm 139",
-          "antiphon": "O Lord, you search me and you know me; you discern my thoughts from afar.",
-          "psalmPrayer": "Lord God, you know the depths of every heart and guide your servants along the eternal way. Keep us faithful in your light, that we may walk always in your presence."
+          "ref": "Psalm 105 (Part I)",
+          "antiphon": "Remember the marvels the Lord has done."
         },
         {
-          "ref": "Psalm 145",
-          "antiphon": "I will give you glory, O God my King; I will bless your name for ever.",
-          "psalmPrayer": "Gracious and merciful Father, your kingdom endures through all generations. Open our lips to proclaim your mighty deeds and fill our lives with your steadfast love."
+          "ref": "Psalm 105 (Part II)",
+          "antiphon": "The Lord guided his people in the way of truth."
         },
         {
-          "ref": "Psalm 147",
-          "antiphon": "Praise the Lord, for he is good; sing to our God, for he is loving.",
-          "psalmPrayer": "Lord of wisdom and peace, you gather the scattered and heal the brokenhearted. Strengthen your Church with your living word, that all nations may praise your name."
+          "ref": "Psalm 105 (Part III)",
+          "antiphon": "The Lord led out his people with joy, his chosen ones with shouts of rejoicing."
         }
       ],
       "transitionResponsory": {
@@ -1360,6 +1358,136 @@
     "elizabeth-ann-seton": "01-04",
     "st-elizabeth-ann-seton": "01-04"
   },
+  "psalmTexts": {
+    "Psalm 105 (Part I)": [
+      [
+        "Give thanks to the Lord, call on his name; *",
+        "make known his deeds among the peoples.",
+        "Sing to him, sing praises to him; *",
+        "tell of all his wondrous works.",
+        "Glory in his holy name; *",
+        "let the hearts of those who seek the Lord rejoice."
+      ],
+      [
+        "Seek the Lord and his strength; *",
+        "seek his presence continually.",
+        "Remember the wondrous works he has done, *",
+        "his marvels and the judgments he uttered,",
+        "O offspring of Abraham his servant, *",
+        "children of Jacob, his chosen ones."
+      ],
+      [
+        "He is the Lord our God; *",
+        "his judgments are in all the earth.",
+        "He remembers his covenant for ever, *",
+        "the word that he commanded for a thousand generations,",
+        "the covenant that he made with Abraham, *",
+        "his sworn promise to Isaac,"
+      ],
+      [
+        "which he confirmed to Jacob as a statute, *",
+        "to Israel as an everlasting covenant,",
+        "saying, “To you I will give the land of Canaan *",
+        "as your portion for an inheritance.”",
+        "When they were few in number, *",
+        "of little account, and strangers in the land,"
+      ],
+      [
+        "wandering from nation to nation, *",
+        "from one kingdom to another people,",
+        "he allowed no one to oppress them; *",
+        "he rebuked kings on their account,",
+        "saying, “Do not touch my anointed ones, *",
+        "do my prophets no harm.”"
+      ]
+    ],
+    "Psalm 105 (Part II)": [
+      [
+        "He called down a famine on the land, *",
+        "and broke every staff of bread.",
+        "He had sent a man ahead of them, *",
+        "Joseph, who was sold as a slave.",
+        "His feet were hurt with fetters; *",
+        "his neck was put in a collar of iron,"
+      ],
+      [
+        "until what he had said came to pass, *",
+        "the word of the Lord tested him.",
+        "The king sent and released him; *",
+        "the ruler of the peoples set him free.",
+        "He made him lord of his house, *",
+        "and ruler of all his possessions,"
+      ],
+      [
+        "to instruct his princes at his pleasure, *",
+        "and to teach his elders wisdom.",
+        "Then Israel came to Egypt; *",
+        "Jacob lived as a stranger in the land of Ham.",
+        "And the Lord made his people very fruitful, *",
+        "and made them stronger than their foes."
+      ],
+      [
+        "He turned their hearts to hate his people, *",
+        "to deal craftily with his servants.",
+        "He sent Moses his servant, *",
+        "and Aaron whom he had chosen.",
+        "They performed his signs among them, *",
+        "and miracles in the land of Ham."
+      ],
+      [
+        "He sent darkness, and made the land dark; *",
+        "they did not rebel against his words.",
+        "He turned their waters into blood, *",
+        "and caused their fish to die.",
+        "Their land swarmed with frogs, *",
+        "even in the chambers of their kings."
+      ],
+      [
+        "He spoke, and there came swarms of flies, *",
+        "and gnats throughout their country.",
+        "He gave them hail for rain, *",
+        "and lightning that flashed through their land.",
+        "He struck their vines and fig trees, *",
+        "and shattered the trees of their country."
+      ],
+      [
+        "He spoke, and the locusts came, *",
+        "and young locusts without number;",
+        "they devoured all the vegetation in their land, *",
+        "and ate up the fruit of their ground.",
+        "He struck down all the firstborn in their land, *",
+        "the firstfruits of all their strength."
+      ]
+    ],
+    "Psalm 105 (Part III)": [
+      [
+        "He brought out Israel laden with silver and gold, *",
+        "and there was none among his tribes who stumbled.",
+        "Egypt was glad when they departed, *",
+        "for dread of them had fallen upon it."
+      ],
+      [
+        "He spread a cloud for a covering, *",
+        "and fire to give light by night.",
+        "They asked, and he brought quails, *",
+        "and gave them bread from heaven in abundance."
+      ],
+      [
+        "He opened the rock, and water gushed out; *",
+        "it flowed through the desert like a river.",
+        "For he remembered his holy promise, *",
+        "and Abraham his servant."
+      ],
+      [
+        "So he led out his people with joy, *",
+        "his chosen ones with singing.",
+        "He gave them the lands of the nations, *",
+        "and they took possession of the wealth of the peoples,",
+        "so that they might keep his statutes *",
+        "and observe his laws. Alleluia."
+      ]
+    ]
+  },
   "psalterOorSchedule": {
     "1": {
       "0": [
@@ -1448,16 +1576,16 @@
       ],
       "6": [
         {
-          "ref": "Psalm 42",
-          "antiphon": "Like the deer that yearns for running streams, so my soul is yearning for you, my God."
+          "ref": "Psalm 105 (Part I)",
+          "antiphon": "Remember the marvels the Lord has done."
         },
         {
-          "ref": "Psalm 43",
-          "antiphon": "Send forth your light and your truth; let these be my guide."
+          "ref": "Psalm 105 (Part II)",
+          "antiphon": "The Lord guided his people in the way of truth."
         },
         {
-          "ref": "Psalm 46",
-          "antiphon": "God is for us a refuge and strength, a helper close at hand."
+          "ref": "Psalm 105 (Part III)",
+          "antiphon": "The Lord led out his people with joy, his chosen ones with shouts of rejoicing."
         }
       ]
     },

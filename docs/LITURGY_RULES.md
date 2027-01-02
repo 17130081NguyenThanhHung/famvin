@@ -204,4 +204,41 @@ Hệ thống áp dụng nhất quán 3 tầng chu kỳ chuẩn phụng vụ trê
 | **Kinh Sách — Bài đọc I & II (`OFFICE_OF_READINGS`)** | **Chu kỳ cố định 1 năm (Single-year fixed cycle)** làm mặc định | Khớp chuẩn `kpv.vn` & `divineoffice.org` (dùng `defaultReading` trong `seasonalCycles` và các mục riêng `byKey` / `byFixedMmDd` / `bySlug`). Giữ trường tùy chọn `yearCycle?: 'I' \| 'II'` (`'I' → ODD`, `'II' → EVEN`) để sẵn sàng mở rộng chu kỳ Kinh Thánh 2 năm (GILH §145) khi được yêu cầu rõ ràng. |
 | **Điệp ca Thánh ca Tin Mừng Chúa Nhật (`Benedictus` / `Magnificat`) & Bài đọc Thánh Lễ (`Mass Readings`)** | **Chu kỳ Chúa Nhật 3 năm (`A · B · C`)**; ngày thường Thánh Lễ: **Năm I (Lẻ / `ODD`) & Năm II (Chẵn / `EVEN`)** | Điệp ca Tin Mừng Chúa Nhật dùng `LITURGICAL_YEAR_ABC_ANTIPHONS` (`src/data/liturgical-year-abc-antiphons.ts`); Bài đọc Thánh Lễ phân nhánh theo `sundayCycle` (`A / B / C`) và `weekdayCycle` (`ODD / EVEN`). |
 
+---
 
+## 5. Permanent Reference for Developers & Future AI Sessions
+
+> Concise, canonical rules and anti-regression guardrails that MUST be preserved across every code, data, and sync update.
+
+### 5.1 Liturgical Rank & Psalmody Matrix (GILH §§227–239)
+
+| Liturgical Rank | Psalmody & Hour Assembly Rules |
+| :--- | :--- |
+| **Memorial (`MEMORIAL_FULL`)** | • **Lauds / Midday / Vespers:** Weekday 4-week Psalter (`W1–W4`) psalms.<br>• **Office of Readings (`OFFICE_OF_READINGS`):** Dynamic `(psalterWeek, dayOfWeek)` psalms (e.g., `en` `01-02` Sts. Basil & Gregory → `Psalm 105 (Part I–III)` on W1 Saturday).<br>• **Proper Elements:** Hymn, Short Reading, Responsory, Gospel Canticle Antiphon, Intercessions, and Collect ALWAYS prioritize **Proper → Common of Saints** — NEVER overwritten by the seasonal weekday hymn (e.g., `01-02` EN Morning Prayer = *"Jesus, Our Teacher, Loving Lord and Master"*). |
+| **Privileged Commemoration (`MEMORIAL_COMMEMORATION` — Lent & Dec 17–24)** | • **100% Seasonal Weekday hour** (keeping seasonal psalms, antiphons, hymn, readings, and collect) + optional **Saint's Collect** (and OOR Reading II when selected). |
+| **Feast of Saint (`FEAST_SAINT`)** | • **Morning Prayer (`MORNING_PRAYER`):** Sunday Week I (`Tv 62`, `Tc Đn 3`, `Tv 149`).<br>• **Evening Prayer & Office of Readings:** Proper / Common of Saints (never weekday psalter).<br>• **Midday:** Complementary psalms (`Tv 119–127`) or weekday psalms if the Common omits them. |
+| **Solemnity & Feast of Lord (`SOLEMNITY` / `FEAST_LORD`, incl. CM `27/09` St. Vincent de Paul & DC `09/05` St. Louise de Marillac)** | • **100% Proper / Sunday Week I (Morning Prayer)** (`Tv 62`, `Tc Đn 3`, `Tv 149`).<br>• **Evening Prayer & OOR:** Proper / Common of Saints (never weekday psalter).<br>• **Midday Sext / None:** Common or Gradual-Complementary `Tv 122–127` (never weekday psalter, never abbreviated seed stub `svp-mp-1`). |
+
+### 5.2 Canonical Cycle Rules (5 Languages `VI · EN · FR · ES · IT`)
+
+- **Lauds / Daytime / Vespers:** 4-week Psalter (`W1–W4`) + Propers (unchanged across Years `A · B · C`).
+- **Office of Readings (`Bài đọc I & II`):** Single-year fixed cycle by default (`yearCycle?: 'I' | 'II'` optional for the 2-year Biblical Lectionary).
+- **Sunday Gospel Canticle Antiphons & Mass Readings:** 3-year cycle `A · B · C` (Mass weekdays: `Year I` odd / `Year II` even).
+
+### 5.3 Authoritative Sources, Zero-Firestore Static Sync & GitHub Actions
+
+- **`VI` Authoritative Source:** `kpv.vn` → `public/data/kpv-book/`, `public/data/mass-readings/vi.json`, `public/data/liturgy-hours/vi.json`.
+- **`EN` Authoritative Source:** `divineoffice.org` + ICEL → `public/data/kpv-book-en/`, `public/data/mass-readings/en.json`, `public/data/liturgy-hours/en.json`.
+- **Zero-Firestore Public Reads:** Public users read **100% static JSON** versioned via `/data/version.json` (`0` Firestore reads on public routes); Firebase Auth and Firestore are strictly scoped to `/admin`.
+- **GitHub Actions (`sync-liturgy-all.yml`):**
+  - Off-peak schedule: `17 19 * * 2` & `17 19 * * 5` (`02:17` AM Wed/Sat Vietnam time, UTC+7).
+  - 7-day lookahead sync (`VI` & `EN`) with Safe Write protection, auto-commit/push, and automated GitHub Issue report notifying `@17130081NguyenThanhHung` (`permissions: contents: write, issues: write`, auto-closed on success).
+
+### 5.4 Permanent Anti-Regression Guardrails (Past Bugs Never to Repeat)
+
+1. **No `liturgies.net` hymn-title menu lists as 1-stanza hymns** (e.g., never emit `"From Heaven high I come to you"` / `"Go tell it on the mountain"` title lists).
+2. **No lowercase truncated first hymn lines** (every hymn's opening stanza line must start cleanly with an uppercase letter, never mid-sentence fragments like `"born in our darkness"`).
+3. **No seasonal weekday hymn overwriting a Memorial's Proper/Common hymn** (Proper → Common of Saints always wins over seasonal weekday hymns on `MEMORIAL_FULL`; Christmas After-Epiphany weekdays `d1..d6` must use Christmas/Epiphany hymns, never Ordinary Time hymns).
+4. **No hardcoded fixed-year Psalter Week OOR psalms on Memorials** (always resolve dynamically from `(psalterWeek, dayOfWeek)`).
+5. **No abbreviated seed overrides (`svp-mp-1`) shadowing Solemnities** (keep `INITIAL_HOURS_CONTENT` free of legacy stubs and strip legacy cached stubs during hydration/merging).
+6. **Never create or edit `.github/workflows/*` inside Google AI Studio** (maintain the reference backup in `docs/workflows/` instead).

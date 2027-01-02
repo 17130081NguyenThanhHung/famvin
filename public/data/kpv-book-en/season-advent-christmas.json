@@ -66132,10 +66132,10 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "I sing the mighty power of God,",
-                  "that made the mountains rise,",
-                  "That spread the flowing seas abroad,",
-                  "and built the lofty skies."
+                  "Brightest and best of the sons of the morning,",
+                  "Dawn on our darkness and lend us Thine aid;",
+                  "Star of the East, the horizon adorning,",
+                  "Guide where our infant Redeemer is laid."
                 ]
               },
               {
@@ -66143,10 +66143,10 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "I sing the wisdom that ordained",
-                  "the sun to rule the day;",
-                  "The moon shines full at God’s command,",
-                  "and all the stars obey."
+                  "Cold on His cradle the dewdrops are shining;",
+                  "Low lies His head with the beasts of the stall;",
+                  "Angels adore Him in slumber reclining,",
+                  "Maker and Monarch and Savior of all!"
                 ]
               },
               {
@@ -66154,10 +66154,10 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "I sing the goodness of the Lord,",
-                  "who filled the earth with food,",
-                  "Who formed the creatures through the Word,",
-                  "and then pronounced them good."
+                  "Say, shall we yield Him, in costly devotion,",
+                  "Odors of Edom and offerings divine?",
+                  "Gems of the mountain and pearls of the ocean,",
+                  "Myrrh from the forest, or gold from the mine?"
                 ]
               },
               {
@@ -66165,33 +66165,10 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "Lord, how Thy wonders are displayed,",
-                  "where’er I turn my eye,",
-                  "If I survey the ground I tread,",
-                  "or gaze upon the sky."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 5,
-                "lines": [
-                  "There’s not a plant or flower below,",
-                  "but makes Thy glories known,",
-                  "And clouds arise, and tempests blow,"
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 6,
-                "lines": [
-                  "by order from Thy throne;",
-                  "While all that borrows life from Thee",
-                  "is ever in Thy care;",
-                  "And everywhere that we can be,",
-                  "Thou, God art present there.",
-                  "Words: Isaac Watts"
+                  "Vainly we offer each ample oblation,",
+                  "Vainly with gifts would His favor secure;",
+                  "Richer by far is the heart’s adoration,",
+                  "Dearer to God are the prayers of the poor."
                 ]
               }
             ]
@@ -67123,14 +67100,12 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "Now fades all earthly splendor,",
-                  "The shades of night descend;",
-                  "The dying of the daylight",
-                  "Foretells creation's end.",
-                  "Though noon gives place to sunset,",
-                  "Yet dark gives place to light:",
-                  "The promise of tomorrow",
-                  "With dawn's new hope is bright."
+                  "As with gladness, men of old",
+                  "Did the guiding star behold",
+                  "As with joy they hailed its light",
+                  "Leading onward, beaming bright",
+                  "So, most glorious Lord, may we",
+                  "Evermore be led to Thee."
                 ]
               },
               {
@@ -67138,14 +67113,12 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "The silver notes of morning",
-                  "Will greet the rising sun,",
-                  "As once the Easter glory",
-                  "Shone round the Risen One.",
-                  "So will the night of dying",
-                  "Give peace to heaven's day,",
-                  "And hope of heaven's vision",
-                  "Will light our pilgrim way."
+                  "As with joyful steps they sped",
+                  "To that lowly manger bed",
+                  "There to bend the knee before",
+                  "Him Whom Heaven and earth adore;",
+                  "So may we with willing feet",
+                  "Ever seek Thy mercy seat."
                 ]
               },
               {
@@ -67153,14 +67126,38 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "So will the new creation",
-                  "Rise from the old reborn",
-                  "To splendor in Christ's glory",
-                  "And everlasting morn.",
-                  "All darkness will be ended",
-                  "As faith gives place to sight",
-                  "Of Father, Son and Spirit,",
-                  "One God, in heaven's light."
+                  "As they offered gifts most rare",
+                  "At that manger rude and bare;",
+                  "So may we with holy joy,",
+                  "Pure and free from sin’s alloy,",
+                  "All our costliest treasures bring,",
+                  "Christ, to Thee, our heavenly King."
+                ]
+              },
+              {
+                "type": "verse",
+                "role": "ALL",
+                "stanza": 4,
+                "lines": [
+                  "Holy Jesus, every day",
+                  "Keep us in the narrow way;",
+                  "And, when earthly things are past,",
+                  "Bring our ransomed souls at last",
+                  "Where they need no star to guide,",
+                  "Where no clouds Thy glory hide."
+                ]
+              },
+              {
+                "type": "verse",
+                "role": "ALL",
+                "stanza": 5,
+                "lines": [
+                  "In the heavenly country bright,",
+                  "Need they no created light;",
+                  "Thou its Light, its Joy, its Crown,",
+                  "Thou its Sun which goes not down;",
+                  "There forever may we sing",
+                  "Alleluias to our King!"
                 ]
               }
             ]
@@ -69505,13 +69502,10 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "Strength of high heaven.",
-                  "Sun and moon shining.",
-                  "Flame in my hearth.",
-                  "Flashing of lightning.",
-                  "Wind in its swiftness.",
-                  "Deeps of the ocean.",
-                  "Firmness of earth."
+                  "O come, all ye faithful, joyful and triumphant,",
+                  "O come ye, O come ye to Bethlehem;",
+                  "Come and behold him, born the King of angels;",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               },
               {
@@ -69519,13 +69513,10 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "Strength as my steersman,",
-                  "Might to uphold me.",
-                  "Wisdom as guide.",
-                  "Your eyes are watchful.",
-                  "Your ears are listening.",
-                  "Your lips are speaking.",
-                  "Friend at my side."
+                  "God of God, Light of Light,",
+                  "Lo! he abhors not the Virgin's womb;",
+                  "Very God, begotten, not created:",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               },
               {
@@ -69533,13 +69524,10 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "God's shield is round me.",
-                  "God's host defends me.",
-                  "Saving from ill.",
-                  "Angels of heaven,",
-                  "Drive from me always",
-                  "All that would harm me.",
-                  "Stand by me still."
+                  "Sing, choirs of angels, sing in exultation,",
+                  "Sing, all ye citizens of heaven above:",
+                  "Glory to God in the highest:",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               },
               {
@@ -69547,13 +69535,10 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "Mighty and strong one.",
-                  "King of creation,",
-                  "Giver of rest.",
-                  "Firmly confessing",
-                  "Threeness of persons,",
-                  "Oneness of Godhead,",
-                  "Trinity blest."
+                  "Yea, Lord, we greet thee, born this happy morning,",
+                  "Jesus, to thee be glory given;",
+                  "Word of the Father, now in flesh appearing:",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               }
             ]
@@ -70533,10 +70518,12 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "Day is done, but love unfailing",
-                  "dwells ever here",
-                  "Shadows fall, but hope, prevailing,",
-                  "calms every fear."
+                  "Of the Father's love begotten,",
+                  "Ere the worlds began to be,",
+                  "He is Alpha and Omega,",
+                  "He the source, the ending he,",
+                  "Of the things that are, that have been,",
+                  "And that future years shall see, evermore and evermore."
                 ]
               },
               {
@@ -70544,10 +70531,12 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "Loving Father, none forsaking,",
-                  "take our hearts of Love's own making",
-                  "Watch our sleeping, guard our waking,",
-                  "be always near."
+                  "O that birth forever blessed,",
+                  "When the Virgin, full of grace,",
+                  "By the Holy Ghost conceiving,",
+                  "Bore the Savior of our race;",
+                  "And the babe, the world's Redeemer,",
+                  "First revealed his sacred face, evermore and evermore."
                 ]
               },
               {
@@ -70555,10 +70544,12 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "Dusk descends, but light unending",
-                  "shines through our night",
-                  "You are with us, ever lending",
-                  "new strength to sight"
+                  "This is he whom seers in old time",
+                  "Chanted of with one accord;",
+                  "Whom the voices of the prophets",
+                  "Promised in their faithful word;",
+                  "Now he shines, the long-expected:",
+                  "Let creation praise its Lord, evermore and evermore."
                 ]
               },
               {
@@ -70566,32 +70557,12 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "One in love, your truth confessing",
-                  "one in hope of heaven's blessing",
-                  "May we see, in love's possessing",
-                  "love's endless light!"
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 5,
-                "lines": [
-                  "Eyes will close, but you unsleeping",
-                  "watch by our side",
-                  "Death may come, in love's safekeeping",
-                  "still we abide"
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 6,
-                "lines": [
-                  "God of love, all evil quelling",
-                  "sin forgiving, fear dispelling",
-                  "Stay with us, our hearts indwelling",
-                  "this eventide."
+                  "Christ, to thee, with God the Father,",
+                  "And, O Holy Ghost, to thee,",
+                  "Hymn and chant and high thanksgiving,",
+                  "And unwearied praises be,",
+                  "Honor, glory, and dominion,",
+                  "And eternal victory, evermore and evermore."
                 ]
               }
             ]
@@ -72869,11 +72840,10 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "All creatures of our God and King",
-                  "Lift up your voice and with us sing,",
-                  "Alleluia! Alleluia!",
-                  "Thou burning sun with golden beam,",
-                  "Thou silver moon with softer gleam!"
+                  "Brightest and best of the sons of the morning,",
+                  "Dawn on our darkness and lend us Thine aid;",
+                  "Star of the East, the horizon adorning,",
+                  "Guide where our infant Redeemer is laid."
                 ]
               },
               {
@@ -72881,9 +72851,10 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "Refrain",
-                  "O praise Him! O praise Him!",
-                  "Alleluia! Alleluia! Alleluia!"
+                  "Cold on His cradle the dewdrops are shining;",
+                  "Low lies His head with the beasts of the stall;",
+                  "Angels adore Him in slumber reclining,",
+                  "Maker and Monarch and Savior of all!"
                 ]
               },
               {
@@ -72891,11 +72862,21 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "Thou rushing wind that art so strong",
-                  "Ye clouds that sail in Heaven along,",
-                  "O praise Him! Alleluia!",
-                  "Thou rising moon, in praise rejoice,",
-                  "Ye lights of evening, find a voice!"
+                  "Say, shall we yield Him, in costly devotion,",
+                  "Odors of Edom and offerings divine?",
+                  "Gems of the mountain and pearls of the ocean,",
+                  "Myrrh from the forest, or gold from the mine?"
+                ]
+              },
+              {
+                "type": "verse",
+                "role": "ALL",
+                "stanza": 4,
+                "lines": [
+                  "Vainly we offer each ample oblation,",
+                  "Vainly with gifts would His favor secure;",
+                  "Richer by far is the heart’s adoration,",
+                  "Dearer to God are the prayers of the poor."
                 ]
               }
             ]
@@ -73925,10 +73906,12 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "O worship the King, all glorious above,",
-                  "O gratefully sing His power and His love;",
-                  "Our Shield and Defender, the Ancient of Days,",
-                  "Pavilioned in splendor, and girded with praise."
+                  "As with gladness, men of old",
+                  "Did the guiding star behold",
+                  "As with joy they hailed its light",
+                  "Leading onward, beaming bright",
+                  "So, most glorious Lord, may we",
+                  "Evermore be led to Thee."
                 ]
               },
               {
@@ -73936,10 +73919,12 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "O tell of His might, O sing of His grace,",
-                  "Whose robe is the light, whose canopy space,",
-                  "His chariots of wrath the deep thunderclouds form,",
-                  "And dark is His path on the wings of the storm."
+                  "As with joyful steps they sped",
+                  "To that lowly manger bed",
+                  "There to bend the knee before",
+                  "Him Whom Heaven and earth adore;",
+                  "So may we with willing feet",
+                  "Ever seek Thy mercy seat."
                 ]
               },
               {
@@ -73947,10 +73932,12 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "The earth with its store of wonders untold,",
-                  "Almighty, Thy power hath founded of old;",
-                  "Established it fast by a changeless decree,",
-                  "And round it hath cast, like a mantle, the sea."
+                  "As they offered gifts most rare",
+                  "At that manger rude and bare;",
+                  "So may we with holy joy,",
+                  "Pure and free from sin’s alloy,",
+                  "All our costliest treasures bring,",
+                  "Christ, to Thee, our heavenly King."
                 ]
               },
               {
@@ -73958,10 +73945,12 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "Thy bountiful care, what tongue can recite?",
-                  "It breathes in the air, it shines in the light;",
-                  "It streams from the hills, it descends to the plain,",
-                  "And sweetly distills in the dew and the rain."
+                  "Holy Jesus, every day",
+                  "Keep us in the narrow way;",
+                  "And, when earthly things are past,",
+                  "Bring our ransomed souls at last",
+                  "Where they need no star to guide,",
+                  "Where no clouds Thy glory hide."
                 ]
               },
               {
@@ -73969,21 +73958,12 @@
                 "role": "ALL",
                 "stanza": 5,
                 "lines": [
-                  "Frail children of dust, and feeble as frail,",
-                  "In Thee do we trust, nor find Thee to fail;",
-                  "Thy mercies how tender, how firm to the end,",
-                  "Our Maker, Defender, Redeemer, and Friend."
-                ]
-              },
-              {
-                "type": "verse",
-                "role": "ALL",
-                "stanza": 6,
-                "lines": [
-                  "O measureless might! Ineffable love!",
-                  "While angels delight to worship Thee above,",
-                  "The humbler creation, though feeble their lays,",
-                  "With true adoration shall all sing Thy praise."
+                  "In the heavenly country bright,",
+                  "Need they no created light;",
+                  "Thou its Light, its Joy, its Crown,",
+                  "Thou its Sun which goes not down;",
+                  "There forever may we sing",
+                  "Alleluias to our King!"
                 ]
               }
             ]
@@ -76367,10 +76347,10 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "O God of light, the dawning day",
-                  "Gives us new promise of your love.",
-                  "Each fresh beginning is your gift,",
-                  "Like gentle dew from heav‘n above."
+                  "O come, all ye faithful, joyful and triumphant,",
+                  "O come ye, O come ye to Bethlehem;",
+                  "Come and behold him, born the King of angels;",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               },
               {
@@ -76378,10 +76358,10 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "Your blessings, Father, never fail:",
-                  "Your Son, who is our daily Bread,",
-                  "The Holy Spirit of your love,",
-                  "By whom each day your children are led."
+                  "God of God, Light of Light,",
+                  "Lo! he abhors not the Virgin's womb;",
+                  "Very God, begotten, not created:",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               },
               {
@@ -76389,10 +76369,10 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "Make us the servant of your peace,",
-                  "Renew our strength, remove all fear;",
-                  "Be with us, Lord, throughout this day,",
-                  "For all is joy if you are near."
+                  "Sing, choirs of angels, sing in exultation,",
+                  "Sing, all ye citizens of heaven above:",
+                  "Glory to God in the highest:",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               },
               {
@@ -76400,10 +76380,10 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "To Father, Son and Spirit blest,",
-                  "One only God, we humbly pray;",
-                  "Show us the splendor of your light",
-                  "In death, the dawn of perfect day."
+                  "Yea, Lord, we greet thee, born this happy morning,",
+                  "Jesus, to thee be glory given;",
+                  "Word of the Father, now in flesh appearing:",
+                  "O come, let us adore him, Christ the Lord."
                 ]
               }
             ]
@@ -77396,10 +77376,12 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "Let all things now living a song of thanksgiving",
-                  "To God our creator triumphantly raise.",
-                  "Who fashioned and made us, protected and stayed us,",
-                  "Who guideth us on to the end of our days."
+                  "Of the Father's love begotten,",
+                  "Ere the worlds began to be,",
+                  "He is Alpha and Omega,",
+                  "He the source, the ending he,",
+                  "Of the things that are, that have been,",
+                  "And that future years shall see, evermore and evermore."
                 ]
               },
               {
@@ -77407,10 +77389,12 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "God's banners are o'er us, His light goes before us,",
-                  "A pillar of fire shining forth in the night.",
-                  "Till shadows have vanished and darkness is banished",
-                  "As forward we travel from light into Light."
+                  "O that birth forever blessed,",
+                  "When the Virgin, full of grace,",
+                  "By the Holy Ghost conceiving,",
+                  "Bore the Savior of our race;",
+                  "And the babe, the world's Redeemer,",
+                  "First revealed his sacred face, evermore and evermore."
                 ]
               },
               {
@@ -77418,10 +77402,12 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "His law he enforces, the stars in their courses",
-                  "And sun in his orbit obediently shine;",
-                  "The hills and the mountains, the rivers and fountains,",
-                  "The deeps of the ocean proclaim him divine."
+                  "This is he whom seers in old time",
+                  "Chanted of with one accord;",
+                  "Whom the voices of the prophets",
+                  "Promised in their faithful word;",
+                  "Now he shines, the long-expected:",
+                  "Let creation praise its Lord, evermore and evermore."
                 ]
               },
               {
@@ -77429,10 +77415,12 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "We too should be voicing our love and rejoicing;",
-                  "With glad adoration a song let us raise",
-                  "Till all things now living unite in thanksgiving:",
-                  "\"To God in the highest, Hosanna and praise!\""
+                  "Christ, to thee, with God the Father,",
+                  "And, O Holy Ghost, to thee,",
+                  "Hymn and chant and high thanksgiving,",
+                  "And unwearied praises be,",
+                  "Honor, glory, and dominion,",
+                  "And eternal victory, evermore and evermore."
                 ]
               }
             ]
@@ -79778,10 +79766,10 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "We turn to you, O God of every nation,",
-                  "Giver of life and origin of good;",
-                  "Your love is at the heart of all creation,",
-                  "Your hurt is people's broken brotherhood."
+                  "Brightest and best of the sons of the morning,",
+                  "Dawn on our darkness and lend us Thine aid;",
+                  "Star of the East, the horizon adorning,",
+                  "Guide where our infant Redeemer is laid."
                 ]
               },
               {
@@ -79789,10 +79777,10 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "We turn to you, that we may be forgiven",
-                  "For crucifying Christ on earth again.",
-                  "We know that we have never wholly striven,",
-                  "Forgetting self, to love the other man."
+                  "Cold on His cradle the dewdrops are shining;",
+                  "Low lies His head with the beasts of the stall;",
+                  "Angels adore Him in slumber reclining,",
+                  "Maker and Monarch and Savior of all!"
                 ]
               },
               {
@@ -79800,10 +79788,10 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "Free every heart from pride and self-reliance,",
-                  "Our ways of thought inspire with simple grace",
-                  "Break down among us barriers of defiance,",
-                  "Speak to the soul of all the human race."
+                  "Say, shall we yield Him, in costly devotion,",
+                  "Odors of Edom and offerings divine?",
+                  "Gems of the mountain and pearls of the ocean,",
+                  "Myrrh from the forest, or gold from the mine?"
                 ]
               },
               {
@@ -79811,10 +79799,10 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "Teach us, good Lord, to serve the need of others,",
-                  "Help us to give and not to count the cost.",
-                  "Unite us all, for we are born as brothers:",
-                  "Defeat our Babel with your Pentecost."
+                  "Vainly we offer each ample oblation,",
+                  "Vainly with gifts would His favor secure;",
+                  "Richer by far is the heart’s adoration,",
+                  "Dearer to God are the prayers of the poor."
                 ]
               }
             ]
@@ -80789,10 +80777,12 @@
                 "role": "ALL",
                 "stanza": 1,
                 "lines": [
-                  "Father we thank Thee who has planted",
-                  "Thy holy name within our hearts.",
-                  "Knowledge and faith and life immortal",
-                  "Jesus The Son to us imparts."
+                  "As with gladness, men of old",
+                  "Did the guiding star behold",
+                  "As with joy they hailed its light",
+                  "Leading onward, beaming bright",
+                  "So, most glorious Lord, may we",
+                  "Evermore be led to Thee."
                 ]
               },
               {
@@ -80800,10 +80790,12 @@
                 "role": "ALL",
                 "stanza": 2,
                 "lines": [
-                  "Thou, Lord, didst make all for Thy pleasure,",
-                  "Didst give man food for all his days,",
-                  "Giving in Christ the bread eternal;",
-                  "Thine is the power, be Thine the praise."
+                  "As with joyful steps they sped",
+                  "To that lowly manger bed",
+                  "There to bend the knee before",
+                  "Him Whom Heaven and earth adore;",
+                  "So may we with willing feet",
+                  "Ever seek Thy mercy seat."
                 ]
               },
               {
@@ -80811,10 +80803,12 @@
                 "role": "ALL",
                 "stanza": 3,
                 "lines": [
-                  "Watch o'er Thy Church, O Lord, in mercy,",
-                  "Save it from evil, guard it still,",
-                  "Perfect it in Thy love, unite it,",
-                  "Cleansed and conformed unto Thy will."
+                  "As they offered gifts most rare",
+                  "At that manger rude and bare;",
+                  "So may we with holy joy,",
+                  "Pure and free from sin’s alloy,",
+                  "All our costliest treasures bring,",
+                  "Christ, to Thee, our heavenly King."
                 ]
               },
               {
@@ -80822,10 +80816,25 @@
                 "role": "ALL",
                 "stanza": 4,
                 "lines": [
-                  "As grain, once scattered on the hillsides,",
-                  "Was in the broken bread made one,",
-                  "So from all lands Thy Church be gathered",
-                  "Into Thy kingdom by Thy Son."
+                  "Holy Jesus, every day",
+                  "Keep us in the narrow way;",
+                  "And, when earthly things are past,",
+                  "Bring our ransomed souls at last",
+                  "Where they need no star to guide,",
+                  "Where no clouds Thy glory hide."
+                ]
+              },
+              {
+                "type": "verse",
+                "role": "ALL",
+                "stanza": 5,
+                "lines": [
+                  "In the heavenly country bright,",
+                  "Need they no created light;",
+                  "Thou its Light, its Joy, its Crown,",
+                  "Thou its Sun which goes not down;",
+                  "There forever may we sing",
+                  "Alleluias to our King!"
                 ]
               }
             ]

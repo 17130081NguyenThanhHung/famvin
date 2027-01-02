@@ -2,8 +2,8 @@
 
 - **Window:** `2026-12-23` → `2027-01-05` (14 days, including `2026-12-30` & `2027-01-01`)
 - **Branch:** `CM` · **Timezone:** `Asia/Ho_Chi_Minh`
-- **Source Mode:** `HYBRID (kpv.vn SNAPSHOT / divineoffice.org LIVE)`
-- **Generated At:** `2027-01-02T00:45:28.836Z`
+- **Source Mode:** `LIVE_REFERENCE (kpv.vn + divineoffice.org)`
+- **Generated At:** `2027-01-02T07:38:36.290Z`
 - **Result:** **14/14 OK** · **0 MISMATCH**
 
 ## Daily Overview (Cycles, Mass Readings & 7-Hour Coverage)

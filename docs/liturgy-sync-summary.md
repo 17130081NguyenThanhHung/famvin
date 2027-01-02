@@ -2,14 +2,21 @@
 
 ## 1. Tổng quan
 
-- **Thời gian chạy:** 07:45 02/01/2027 (Asia/Saigon)
-- **Trạng thái:** Thành công (Không đổi)
-- **Số file JSON thay đổi:** 0
-- **Thống kê mục:** Thêm mới 0 · Cập nhật 0 · Giữ nguyên 0 · Lỗi / Bỏ qua 0
+- **Thời gian chạy:** 14:38 02/01/2027 (Asia/Saigon)
+- **Trạng thái:** Thành công (Có cập nhật)
+- **Số file JSON thay đổi:** 3
+- **Thống kê mục:** Thêm mới 0 · Cập nhật 0 · Giữ nguyên 15 · Lỗi / Bỏ qua 8
 
 ## 2. Chi tiết thay đổi theo ngày & giờ kinh
 
-_Không có mục nào thay đổi trong lần chạy này._
+- **2027-01-02** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-03** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-04** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-05** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-06** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-07** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-08** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
+- **2027-01-09** · `VI` · **Thánh Lễ** · `Bỏ qua do lỗi nguồn` — Nội dung trả về từ kpv.vn không đầy đủ (giữ nguyên dữ liệu hiện có)
 
 ## 3. Kết quả kiểm tra chéo (Audit)
 
@@ -32,4 +39,6 @@ Tổng số ngày kiểm tra: **14** · OK: **14** · Lệch (MISMATCH): **0**
 
 ## 4. File dữ liệu đã cập nhật
 
-_Không có file dữ liệu nào thay đổi._
+- `public/data/liturgy-hours/vi.json`
+- `public/data/liturgy-hours/en.json`
+- `public/data/version.json`

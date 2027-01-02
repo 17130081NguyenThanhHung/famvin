@@ -925,6 +925,102 @@ describe('theme-tokens-audit (100% CSS theme variables across all 4 themes)', ()
     assert.equal(UI_LABELS.es.prayersSearchPlaceholder, 'Buscar oración, plegaria...');
     assert.equal(UI_LABELS.it.prayersSearchPlaceholder, 'Cerca preghiera, invocazione...');
   });
+
+  it('uses Mobile Inline Accordion (< md) in HeritagePrayersView.tsx while preserving Desktop 2-Column Split View (md+) and 100% 4-theme CSS variables', () => {
+    const prayersSrc = fs.readFileSync(
+      path.resolve(ROOT_DIR, 'src/components/heritage/HeritagePrayersView.tsx'),
+      'utf8'
+    );
+
+    // 1. Inline mobile accordion elements & accessibility
+    assert.ok(
+      prayersSrc.includes('data-testid={`prayer-accordion-item-${prayer.slug}`}'),
+      'HeritagePrayersView.tsx must wrap each prayer card with prayer-accordion-item-*'
+    );
+    assert.ok(
+      prayersSrc.includes('data-testid={`prayer-accordion-content-${prayer.slug}`}'),
+      'HeritagePrayersView.tsx must render inline mobile body with prayer-accordion-content-*'
+    );
+    assert.ok(
+      prayersSrc.includes('aria-expanded={isMobileExpanded}'),
+      'Prayer accordion header button must expose aria-expanded={isMobileExpanded}'
+    );
+    assert.ok(
+      prayersSrc.includes('ChevronDown') && prayersSrc.includes('<ChevronDown'),
+      'Prayer accordion header must render ChevronDown indicator'
+    );
+    assert.equal(
+      prayersSrc.includes('ArrowLeft') || prayersSrc.includes('ChevronRight'),
+      false,
+      'HeritagePrayersView.tsx must replace ArrowLeft/ChevronRight with ChevronDown'
+    );
+
+    // 2. Old mobile master-detail sticky bar completely removed
+    assert.equal(
+      prayersSrc.includes('mobile-prayers-back-btn'),
+      false,
+      'HeritagePrayersView.tsx must remove mobile-prayers-back-btn'
+    );
+    assert.equal(
+      prayersSrc.includes('mobile-prayer-quick-select'),
+      false,
+      'HeritagePrayersView.tsx must remove mobile-prayer-quick-select'
+    );
+    assert.equal(
+      prayersSrc.includes('mobile-prayer-sticky-bar'),
+      false,
+      'HeritagePrayersView.tsx must remove mobile-prayer-sticky-bar'
+    );
+    assert.ok(
+      prayersSrc.includes('hiddenOnMobile={false}'),
+      'CompactEditorialBanner must remain visible on both mobile and desktop'
+    );
+
+    // 3. Desktop 2-column split view 100% preserved + compact CopyLinkButton inside expanded mobile body
+    assert.ok(
+      prayersSrc.includes('md:col-span-4'),
+      'Left prayer list pane must preserve md:col-span-4'
+    );
+    assert.ok(
+      prayersSrc.includes('hidden md:block md:col-span-8'),
+      'Desktop right reader pane must preserve hidden md:block md:col-span-8'
+    );
+    const mobileContentStart = prayersSrc.indexOf(
+      'data-testid={`prayer-accordion-content-${prayer.slug}`}'
+    );
+    const desktopArticleStart = prayersSrc.indexOf('data-testid="prayer-reader-pane"');
+    assert.ok(
+      mobileContentStart > 0 && desktopArticleStart > mobileContentStart,
+      'Expanded mobile accordion content must appear inside left list pane before desktop reader pane'
+    );
+    const mobileContentBlock = prayersSrc.slice(mobileContentStart, desktopArticleStart);
+    assert.ok(
+      mobileContentBlock.includes('<CopyLinkButton') &&
+        mobileContentBlock.includes('compact') &&
+        mobileContentBlock.includes('testId={`prayer-copy-link-mobile-${prayer.slug}`}'),
+      'Expanded mobile body must include compact CopyLinkButton with prayer-copy-link-mobile-* testId'
+    );
+    assert.ok(
+      mobileContentBlock.includes('<StructuredLiturgyRenderer') &&
+        mobileContentBlock.includes('enablePsalmodyClosure={false}'),
+      'Expanded mobile body must render StructuredLiturgyRenderer with enablePsalmodyClosure={false}'
+    );
+
+    // 4. 100% 4-theme CSS variables (zero hardcoded hex or Tailwind red/gray color classes)
+    assert.equal(
+      /#[0-9a-fA-F]{3,8}\b/.test(prayersSrc),
+      false,
+      'HeritagePrayersView.tsx must contain ZERO hardcoded hex colors'
+    );
+    assert.equal(
+      /\b(?:bg|text|border|ring|divide)-(?:red|gray|slate|zinc|neutral|stone|white|black)(?:-\d{2,3})?\b/.test(
+        prayersSrc
+      ),
+      false,
+      'HeritagePrayersView.tsx must contain ZERO hardcoded Tailwind red/gray color classes'
+    );
+  });
 });
+
 
 

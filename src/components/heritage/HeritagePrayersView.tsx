@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { useAppData } from '../../context/AppDataContext';
 import { useStudio } from '../../context/StudioContext';
 import { pickLocalized, uiLabel } from '../../lib/i18n';
@@ -16,11 +16,6 @@ import {
   sortPrayerCategories,
 } from '../../services/prayer-categories';
 import type { PrayerCategory } from '../../types/heritage';
-import {
-  computePrayerSelectionTransition,
-  resolveInitialPrayerMobileView,
-  type PrayerMobileViewMode,
-} from '../../services/mobile-reader-navigation';
 import { resolvePageBanner } from '../../services/page-banners';
 import { CompactEditorialBanner } from '../common/CompactEditorialBanner';
 import { CopyLinkButton } from '../common/CopyLinkButton';
@@ -80,16 +75,12 @@ export function HeritagePrayersView({
     return 'ALL';
   });
   const [searchQuery, setSearchQuery] = useState('');
-  const [mobileView, setMobileView] = useState<PrayerMobileViewMode>(() => {
-    if (
-      initialPrayerRef &&
-      !findPrayerBySlug(cms.prayers, initialPrayerRef) &&
-      (isUncategorizedCategorySlug(initialPrayerRef) ||
-        Boolean(findPrayerCategoryBySlug(dynamicCategories, initialPrayerRef)))
-    ) {
-      return 'LIST';
+  const [mobileExpandedId, setMobileExpandedId] = useState<string | null>(() => {
+    if (initialPrayerRef) {
+      const matched = findPrayerBySlug(cms.prayers, initialPrayerRef);
+      if (matched) return matched.id;
     }
-    return resolveInitialPrayerMobileView(initialPrayerRef);
+    return null;
   });
   const [selectedId, setSelectedId] = useState<string>(() => {
     if (initialPrayerRef) {
@@ -108,8 +99,7 @@ export function HeritagePrayersView({
     return cms.prayers[0]?.id ?? '';
   });
 
-  // Preserve the user's vertical scroll position in the Mobile prayer list when returning from Reader
-  const savedListScrollYRef = useRef<number>(0);
+  const itemRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
     if (initialPrayerRef) {
@@ -121,20 +111,26 @@ export function HeritagePrayersView({
         setCategoryFilter(initialCategory && initialCategory !== 'ALL' ? initialCategory : effCat);
         setSearchQuery('');
         setSelectedId(matched.id);
-        setMobileView('READER');
+        setMobileExpandedId(matched.id);
+        if (typeof window !== 'undefined' && window.innerWidth < 768) {
+          window.requestAnimationFrame(() => {
+            const el = itemRefs.current[matched.id];
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          });
+        }
         return;
       }
       if (isUncategorizedCategorySlug(initialPrayerRef)) {
         setCategoryFilter(UNCATEGORIZED_PRAYER_CATEGORY_ID);
         setSearchQuery('');
-        setMobileView('LIST');
+        setMobileExpandedId(null);
         return;
       }
       const matchedDynamicCat = findPrayerCategoryBySlug(dynamicCategories, initialPrayerRef);
       if (matchedDynamicCat) {
         setCategoryFilter(matchedDynamicCat.id);
         setSearchQuery('');
-        setMobileView('LIST');
+        setMobileExpandedId(null);
         const firstInCat = cms.prayers.find(
           (p) => resolvePrayerCategoryId(p, dynamicCategories) === matchedDynamicCat.id
         );
@@ -146,7 +142,7 @@ export function HeritagePrayersView({
       const nextCat = initialCategory ?? 'ALL';
       setCategoryFilter(nextCat);
       setSearchQuery('');
-      setMobileView('LIST');
+      setMobileExpandedId(null);
       const firstMatch =
         nextCat === 'ALL'
           ? cms.prayers[0]
@@ -219,25 +215,41 @@ export function HeritagePrayersView({
 
   const handleSelectCategory = (nextCat: PrayerCategory | 'ALL') => {
     setCategoryFilter(nextCat);
+    setMobileExpandedId(null);
     onRouteChange?.({ category: nextCat, prayerSlug: null });
   };
 
-  const handleSelectPrayer = (prayerId: string, source: 'LIST' | 'QUICK_SWITCH') => {
-    const width = typeof window !== 'undefined' ? window.innerWidth : 1024;
-    if (source === 'LIST' && typeof window !== 'undefined' && width < 768) {
-      savedListScrollYRef.current = window.scrollY;
+  const handleSelectPrayer = (prayerId: string) => {
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const chosen = cms.prayers.find((p) => p.id === prayerId);
+
+    if (isMobile) {
+      if (mobileExpandedId === prayerId) {
+        setMobileExpandedId(null);
+        onRouteChange?.({ category: categoryFilter, prayerSlug: null });
+        return;
+      }
+
+      setMobileExpandedId(prayerId);
+      setSelectedId(prayerId);
+      if (chosen) {
+        const chosenCategory =
+          resolvePrayerCategoryId(chosen, dynamicCategories) ??
+          UNCATEGORIZED_PRAYER_CATEGORY_ID;
+        onRouteChange?.({
+          category: chosenCategory,
+          prayerSlug: getPrayerRouteSlug(chosen, lang),
+        });
+      }
+      window.requestAnimationFrame(() => {
+        const el = itemRefs.current[prayerId];
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      });
+      return;
     }
 
-    const transition = computePrayerSelectionTransition({
-      nextPrayerId: prayerId,
-      viewportWidth: width,
-      currentMobileView: mobileView,
-    });
-
-    setSelectedId(transition.selectedId);
-    setMobileView(transition.mobileView);
-
-    const chosen = cms.prayers.find((p) => p.id === transition.selectedId);
+    setSelectedId(prayerId);
+    setMobileExpandedId(null);
     if (chosen) {
       const chosenCategory =
         resolvePrayerCategoryId(chosen, dynamicCategories) ??
@@ -247,29 +259,7 @@ export function HeritagePrayersView({
         prayerSlug: getPrayerRouteSlug(chosen, lang),
       });
     }
-
-    if (transition.shouldScrollToTop && typeof window !== 'undefined') {
-      window.requestAnimationFrame(() => {
-        window.scrollTo({
-          top: 0,
-          behavior: source === 'QUICK_SWITCH' ? 'smooth' : 'auto',
-        });
-      });
-    }
   };
-
-  const handleBackToMobileList = () => {
-    setMobileView('LIST');
-    onRouteChange?.({ category: categoryFilter, prayerSlug: null });
-    if (typeof window !== 'undefined') {
-      const targetY = savedListScrollYRef.current;
-      window.requestAnimationFrame(() => {
-        window.scrollTo({ top: targetY, behavior: 'auto' });
-      });
-    }
-  };
-
-  const isMobileReaderActive = mobileView === 'READER' && Boolean(activePrayer && primaryLoc);
 
   const prayersBanner = useMemo(
     () =>
@@ -281,70 +271,12 @@ export function HeritagePrayersView({
   );
 
   return (
-    <div
-      className={isMobileReaderActive ? 'space-y-4 md:space-y-6 pb-8' : 'space-y-5 md:space-y-6 pb-8'}
-      data-mobile-prayers-view={isMobileReaderActive ? 'READER' : 'LIST'}
-    >
-      {/* Mobile-only Sticky Back & Quick-Switch Bar when reading a prayer (< 768px) */}
-      {isMobileReaderActive && activePrayer && (
-        <div
-          data-testid="mobile-prayer-sticky-bar"
-          className="md:hidden sticky top-[56px] z-20 -mt-4 -mx-3.5 px-3.5 py-2 border-b backdrop-blur-md flex items-center justify-between gap-2"
-          style={{
-            backgroundColor: 'color-mix(in srgb, var(--v-bg-primary) 94%, transparent)',
-            borderColor: 'var(--v-border)',
-          }}
-        >
-          <button
-            type="button"
-            data-testid="mobile-prayers-back-btn"
-            onClick={handleBackToMobileList}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold min-h-[44px] whitespace-nowrap shrink-0 transition-opacity hover:opacity-85"
-            style={{
-              backgroundColor: 'var(--v-bg-elevated)',
-              borderColor: 'var(--v-accent)',
-              color: 'var(--v-accent)',
-            }}
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>{uiLabel(lang, 'prayersBackToList')}</span>
-          </button>
-
-          <div className="min-w-0 flex-1">
-            <label htmlFor="mobile-prayer-quick-select" className="sr-only">
-              {uiLabel(lang, 'prayersQuickSwitchLabel')}
-            </label>
-            <select
-              id="mobile-prayer-quick-select"
-              data-testid="mobile-prayer-quick-select"
-              value={activePrayer.id}
-              onChange={(e) => handleSelectPrayer(e.target.value, 'QUICK_SWITCH')}
-              className="w-full rounded-lg border px-2.5 py-2 text-xs font-medium min-h-[44px] truncate"
-              style={{
-                backgroundColor: 'var(--v-bg-elevated)',
-                borderColor: 'var(--v-border)',
-                color: 'var(--v-text-primary)',
-              }}
-            >
-              {filtered.map((prayer) => {
-                const loc = pickLocalized(prayer.translations, lang);
-                if (!loc) return null;
-                return (
-                  <option key={prayer.id} value={prayer.id}>
-                    {loc.title}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-        </div>
-      )}
-
-      {/* Sanctuary Compact Editorial Banner (hidden on Mobile while inside Reader so prayer text starts immediately at top) */}
+    <div className="space-y-5 md:space-y-6 pb-8">
+      {/* Sanctuary Compact Editorial Banner (always visible on both Mobile and Desktop) */}
       <CompactEditorialBanner
         testId="prayers-editorial-banner"
         headingLevel="h1"
-        hiddenOnMobile={isMobileReaderActive}
+        hiddenOnMobile={false}
         eyebrow={prayersBanner.subtitle}
         title={prayersBanner.title}
         description={prayersBanner.description}
@@ -353,12 +285,8 @@ export function HeritagePrayersView({
         imagePosition={prayersBanner.imagePosition}
       />
 
-      {/* Search + Category Filter (hidden on Mobile while reading; always visible on iPad/Desktop) */}
-      <div
-        className={`${
-          isMobileReaderActive ? 'hidden md:flex' : 'flex'
-        } flex-col md:flex-row md:items-start gap-3`}
-      >
+      {/* Search + Category Filter (always visible on both Mobile and Desktop) */}
+      <div className="flex flex-col md:flex-row md:items-start gap-3">
         <div className="relative w-full md:w-80 shrink-0">
           <Search
             className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -471,7 +399,7 @@ export function HeritagePrayersView({
         </div>
       </div>
 
-      {/* Master-Detail on Mobile (< 768px) + Split View on iPad/Desktop (>= 768px) */}
+      {/* Inline Accordion on Mobile (< 768px) + 2-Column Split View on iPad/Desktop (>= 768px) */}
       {filtered.length === 0 ? (
         <div
           className="rounded-2xl border p-8 text-center space-y-3"
@@ -504,67 +432,138 @@ export function HeritagePrayersView({
           data-testid="prayers-split-view"
           className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start"
         >
-          {/* Left Column (Desktop/iPad Split View) / Master List Screen (Mobile LIST mode) */}
+          {/* Left Column (Desktop/iPad Split View) / Inline Accordion List (Mobile < md) */}
           <aside
             data-testid="prayers-list-pane"
-            className={`${
-              isMobileReaderActive ? 'hidden md:block' : 'block'
-            } md:col-span-4 rounded-2xl border divide-y overflow-hidden md:sticky md:top-20 md:max-h-[75vh] md:overflow-y-auto`}
-            style={{
-              backgroundColor: 'var(--v-bg-elevated)',
-              borderColor: 'var(--v-border)',
-            }}
+            className="md:col-span-4 space-y-2.5 md:space-y-0 md:rounded-2xl md:border md:divide-y md:overflow-hidden md:sticky md:top-20 md:max-h-[75vh] md:overflow-y-auto md:bg-[var(--v-bg-elevated)] md:border-[var(--v-border)] md:divide-[var(--v-border)]"
           >
             {filtered.map((prayer) => {
               const loc = pickLocalized(prayer.translations, lang);
               if (!loc) return null;
-              const active = activePrayer?.id === prayer.id;
+              const secLoc = pickLocalized(prayer.translations, prefs.secondaryLanguage);
+              const isDesktopActive = activePrayer?.id === prayer.id;
+              const isMobileExpanded = mobileExpandedId === prayer.id;
+              const prayerCategoryId =
+                resolvePrayerCategoryId(prayer, dynamicCategories) ??
+                UNCATEGORIZED_PRAYER_CATEGORY_ID;
+              const prayerCategoryLabel = getDynamicPrayerCategoryLabel(
+                resolvePrayerCategoryId(prayer, dynamicCategories),
+                dynamicCategories,
+                lang,
+                'READER'
+              );
 
               return (
-                <button
+                <div
                   key={prayer.id}
-                  type="button"
-                  data-testid={`prayer-list-item-${prayer.slug}`}
-                  onClick={() => handleSelectPrayer(prayer.id, 'LIST')}
-                  className="w-full text-left px-4 sm:px-5 py-3.5 transition-colors min-h-[56px] flex items-center justify-between gap-3"
+                  ref={(el) => {
+                    itemRefs.current[prayer.id] = el;
+                  }}
+                  data-testid={`prayer-accordion-item-${prayer.slug}`}
+                  className="scroll-mt-20 rounded-2xl border md:rounded-none md:border-0 overflow-hidden transition-colors"
                   style={{
-                    backgroundColor: active ? 'var(--v-accent-soft)' : 'transparent',
+                    backgroundColor: 'var(--v-bg-elevated)',
+                    borderColor: isMobileExpanded ? 'var(--v-accent)' : 'var(--v-border)',
                   }}
                 >
-                  <div className="min-w-0">
+                  <button
+                    type="button"
+                    data-testid={`prayer-list-item-${prayer.slug}`}
+                    aria-expanded={isMobileExpanded}
+                    data-active-desktop={isDesktopActive}
+                    onClick={() => handleSelectPrayer(prayer.id)}
+                    className={`w-full text-left px-4 sm:px-5 py-3.5 transition-colors min-h-[56px] flex items-center justify-between gap-3 cursor-pointer ${
+                      isDesktopActive
+                        ? 'md:bg-[var(--v-accent-soft)] md:border-l-[3px] md:border-l-[var(--v-accent)]'
+                        : 'md:hover:bg-[color-mix(in_srgb,var(--v-text-primary)_4%,transparent)]'
+                    }`}
+                    style={{
+                      backgroundColor: isMobileExpanded ? 'var(--v-accent-soft)' : undefined,
+                    }}
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[11px] font-semibold uppercase tracking-wider ${
+                          isMobileExpanded
+                            ? 'text-[var(--v-accent)]'
+                            : isDesktopActive
+                              ? 'text-[var(--v-text-muted)] md:text-[var(--v-accent)]'
+                              : 'text-[var(--v-text-muted)]'
+                        }`}
+                      >
+                        {prayerCategoryLabel}
+                      </div>
+                      <div
+                        className={`text-base font-semibold font-editorial mt-0.5 leading-snug ${
+                          isDesktopActive
+                            ? 'text-[var(--v-text-primary)] md:text-[var(--v-accent)]'
+                            : 'text-[var(--v-text-primary)]'
+                        }`}
+                      >
+                        {loc.title}
+                      </div>
+                    </div>
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 md:hidden transition-transform duration-200 ${
+                        isMobileExpanded ? 'rotate-180' : 'opacity-65'
+                      }`}
+                      style={{
+                        color: isMobileExpanded ? 'var(--v-accent)' : 'var(--v-text-muted)',
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
+
+                  {isMobileExpanded && (
                     <div
-                      className="text-[11px] font-semibold uppercase tracking-wider"
-                      style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
+                      data-testid={`prayer-accordion-content-${prayer.slug}`}
+                      className="md:hidden px-4 pb-5 pt-3.5 border-t space-y-4"
+                      style={{ borderColor: 'var(--v-border)' }}
                     >
-                      {getDynamicPrayerCategoryLabel(
-                        resolvePrayerCategoryId(prayer, dynamicCategories),
-                        dynamicCategories,
-                        lang,
-                        'READER'
-                      )}
+                      <div className="flex items-start justify-between gap-3">
+                        {prefs.showRubrics && loc.rubricInstruction && (
+                          <p
+                            className="font-reader-rubric italic text-sm"
+                            style={{ color: 'var(--v-rubric)' }}
+                          >
+                            {loc.rubricInstruction}
+                          </p>
+                        )}
+                        <div className="ml-auto shrink-0">
+                          <CopyLinkButton
+                            compact
+                            testId={`prayer-copy-link-mobile-${prayer.slug}`}
+                            path={buildPrayersPath({
+                              category: prayerCategoryId,
+                              prayerSlug: getPrayerRouteSlug(prayer, lang),
+                              lang,
+                              prayerCategories: dynamicCategories,
+                            })}
+                            contextTitle={loc.title}
+                          />
+                        </div>
+                      </div>
+
+                      <StructuredLiturgyRenderer
+                        primaryBlocks={loc.blocks}
+                        secondaryBlocks={secLoc?.blocks}
+                        primaryLangLabel={primaryLangLabel}
+                        secondaryLangLabel={secondaryLangLabel}
+                        enablePsalmodyClosure={false}
+                      />
                     </div>
-                    <div className="text-base font-semibold font-editorial mt-0.5 leading-snug">
-                      {loc.title}
-                    </div>
-                  </div>
-                  <ChevronRight
-                    className="w-4 h-4 shrink-0 md:hidden opacity-60"
-                    style={{ color: active ? 'var(--v-accent)' : 'var(--v-text-muted)' }}
-                    aria-hidden="true"
-                  />
-                </button>
+                  )}
+                </div>
               );
             })}
           </aside>
 
-          {/* Right Column (Desktop/iPad Split View) / Fullscreen Reader Screen (Mobile READER mode) */}
+          {/* Right Column (Desktop/iPad Split View — md+ 100% preserved) */}
           {activePrayer && primaryLoc && (
             <article
               id="prayer-reader-card"
               data-testid="prayer-reader-pane"
-              className={`${
-                isMobileReaderActive ? 'block' : 'hidden md:block'
-              } md:col-span-8 rounded-2xl border p-4 sm:p-8 lg:p-10 space-y-6 scroll-mt-28`}
+              className="hidden md:block md:col-span-8 rounded-2xl border p-4 sm:p-8 lg:p-10 space-y-6 scroll-mt-28"
               style={{
                 backgroundColor: 'var(--v-bg-elevated)',
                 borderColor: 'var(--v-border)',

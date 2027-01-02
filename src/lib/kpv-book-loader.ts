@@ -6923,6 +6923,7 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
   };
 
   let appliedProperCollect = false;
+  let appliedProperHymn = false;
   const properSectionsList: PdfHourSection[] = Array.isArray(properHour) ? properHour : [];
 
   for (const sec of properSectionsList) {
@@ -6998,7 +6999,13 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
     }
 
     if (EN_HYMN_RE.test(title) && sec.blocks.some((b) => b.type === 'verse')) {
-      base = replaceSectionMatching(base, EN_HYMN_RE, { ...sec, blocks: [...sec.blocks] });
+      appliedProperHymn = true;
+      base = replaceSectionMatching(
+        base,
+        EN_HYMN_RE,
+        { ...sec, blocks: [...sec.blocks] },
+        EN_PSALM_SECTION_RE
+      );
       continue;
     }
     if (EN_SHORT_READING_RE.test(title)) {
@@ -7035,6 +7042,37 @@ export function mergeEnglishMemorialOrFeastWithBase(params: {
         EN_CONCLUDING_PRAYER_RE,
         { ...sec, id: `${entry.id}-proper-collect`, title: 'Concluding Prayer', blocks: [...sec.blocks] },
         EN_DISMISSAL_RE
+      );
+    }
+  }
+
+  // Memorial Hymn Priority (GILH): for Morning Prayer & Evening Prayer II, if properHour did not
+  // supply a real Hymn, use the matched Common of Saints Hymn rather than letting a seasonal
+  // weekday or psalter Hymn override the Memorial's Common Hymn.
+  if (
+    isMemorial &&
+    !appliedProperHymn &&
+    (activeHour === 'MORNING_PRAYER' || activeHour === 'EVENING_PRAYER_2')
+  ) {
+    const commonHymn = commonSections.find(
+      (s) =>
+        EN_HYMN_RE.test((s?.title ?? '').trim()) &&
+        Array.isArray(s.blocks) &&
+        s.blocks.some((b) => b.type === 'verse')
+    );
+    if (commonHymn) {
+      base = replaceSectionMatching(
+        base,
+        EN_HYMN_RE,
+        {
+          ...commonHymn,
+          id: `${entry.id}-common-hymn`,
+          blocks: commonHymn.blocks.map((b) => ({
+            ...b,
+            ...(Array.isArray(b.lines) ? { lines: [...b.lines] } : {}),
+          })),
+        },
+        EN_PSALM_SECTION_RE
       );
     }
   }

@@ -8,6 +8,8 @@ import {
   getEnglishKpvUnavailableNotice,
   loadEnOorReadings,
   lookupOorReadingsEnEntry,
+  mergeEnglishMemorialOrFeastWithBase,
+  resolveEnglishKpvHourSections,
   resolveSeasonalCycleOorEntry,
 } from './kpv-book-loader';
 import { assembleEnglishLiturgicalHour } from '../engine/liturgical-hour-assembler';
@@ -679,7 +681,7 @@ test('6. 2027-01-02 EN OFFICE_OF_READINGS (Sts. Basil & Gregory, Memorial) uses 
   }
 });
 
-test('7. Christmas season-advent-christmas.json contains zero hymn title-list menus, fixes christmas-after-epiphany-d6 Morning Prayer Hymn, and resolves 2027-01-02 EN MORNING_PRAYER to a 4-stanza "O come, all ye faithful" Hymn', async () => {
+test('7. Christmas season-advent-christmas.json has zero hymn title-lists, 2027-01-02 EN MORNING_PRAYER default Memorial uses 5-stanza "Jesus, our Teacher" Hymn, seasonal option uses 4-stanza "O come, all ye faithful", and Memorial Common Hymn priority works', async () => {
   const { restore } = installFsFetch();
   try {
     const raw = await fs.readFile(
@@ -737,22 +739,139 @@ test('7. Christmas season-advent-christmas.json contains zero hymn title-list me
       "Christ is the world's light, he and none other"
     );
 
-    // Verify 2027-01-02 EN MORNING_PRAYER resolves a real 4-stanza Hymn starting with "O come, all ye faithful"
+    // Verify commons.json THANH_TIEN_SI MORNING_PRAYER Hymn is the 5-stanza Common of Doctors hymn (singular patron)
+    const commonsRaw = await fs.readFile(
+      path.resolve(process.cwd(), 'public/data/kpv-book-en/commons.json'),
+      'utf8'
+    );
+    const commonsParsed = JSON.parse(commonsRaw) as {
+      items: Record<
+        string,
+        {
+          hours?: Record<
+            string,
+            Array<{
+              id?: string;
+              title?: string;
+              blocks?: Array<{ type?: string; stanza?: number; lines?: string[] }>;
+            }>
+          >;
+        }
+      >;
+    };
+    const doctorsMpHymn = (commonsParsed.items.THANH_TIEN_SI?.hours?.MORNING_PRAYER ?? []).find((s) =>
+      /^Hymn$/i.test((s.title ?? '').trim())
+    );
+    assert.ok(doctorsMpHymn, 'Missing THANH_TIEN_SI MORNING_PRAYER Hymn in commons.json');
+    const doctorsVerses = (doctorsMpHymn.blocks ?? []).filter((b) => b.type === 'verse');
+    assert.equal(doctorsVerses.length, 5, 'THANH_TIEN_SI MORNING_PRAYER Hymn must have 5 stanzas');
+    assert.equal(doctorsVerses[0]?.lines?.[0], 'Jesus, our Teacher, loving Lord and Master,');
+    assert.equal(doctorsVerses[4]?.lines?.[0], "May this day's patron, whom we gladly honor,");
+    assert.equal(doctorsVerses[4]?.lines?.[3], 'In light eternal. Amen.');
+
+    // 1) Verify 2027-01-02 EN MORNING_PRAYER (default Memorial — Sts. Basil & Gregory):
+    //    Hymn starts with "Jesus, our Teacher, loving Lord and Master,", has 5 stanzas, and ends with "In light eternal. Amen."
     const jan02Day = resolveDay('2027-01-02', '08:00');
     const jan02Mp = await assembleEnglishLiturgicalHour(jan02Day, 'MORNING_PRAYER');
     assert.ok(jan02Mp, '2027-01-02 EN MORNING_PRAYER must resolve');
     const hymnSec = jan02Mp.sections.find((s) => /^Hymn$/i.test((s.titleByLang?.en ?? '').trim()));
     assert.ok(hymnSec, 'Missing Hymn section on 2027-01-02 EN MORNING_PRAYER');
     const verseBlocks = (hymnSec.blocksByLang?.en ?? []).filter((b) => b.type === 'verse');
-    assert.equal(verseBlocks.length, 4, `Expected 4 stanzas for 2027-01-02 EN MORNING_PRAYER Hymn, got ${verseBlocks.length}`);
+    assert.equal(
+      verseBlocks.length,
+      5,
+      `Expected 5 stanzas for 2027-01-02 EN MORNING_PRAYER Memorial Hymn, got ${verseBlocks.length}`
+    );
     const firstLine = (verseBlocks[0]?.lines?.[0] ?? '').trim();
     assert.equal(
-      firstLine.startsWith('O come, all ye faithful'),
-      true,
-      `Expected 2027-01-02 EN MORNING_PRAYER Hymn to start with "O come, all ye faithful", got: ${firstLine}`
+      firstLine,
+      'Jesus, our Teacher, loving Lord and Master,',
+      `Expected 2027-01-02 EN MORNING_PRAYER Hymn to start with "Jesus, our Teacher, loving Lord and Master,", got: ${firstLine}`
+    );
+    const lastLines = verseBlocks[verseBlocks.length - 1]?.lines ?? [];
+    assert.equal(lastLines[0], "May this day's patrons, whom we gladly honor,");
+    assert.equal(
+      (lastLines[lastLines.length - 1] ?? '').trim(),
+      'In light eternal. Amen.',
+      `Expected 2027-01-02 EN MORNING_PRAYER Hymn to end with "In light eternal. Amen.", got: ${lastLines[lastLines.length - 1]}`
     );
     const hymnText = getSectionText(hymnSec);
     assert.equal(/Go tell it on the mountain|From Heaven high I come to you/i.test(hymnText), false);
+
+    // 2) Verify 2027-01-02 EN MORNING_PRAYER (isSeasonalOption: true — Saturday before Epiphany):
+    //    Hymn starts with "O come, all ye faithful, joyful and triumphant," (4 stanzas, zero title-list bug)
+    const jan02SeasonalMp = await resolveEnglishKpvHourSections({
+      resolvedDay: jan02Day,
+      activeHour: 'MORNING_PRAYER',
+      displayedSlug: 'seasonal-default',
+      displayedTitle: 'Saturday before Epiphany',
+      displayedRankCode: 'WEEKDAY_CHRISTMAS',
+      isSeasonalOption: true,
+    });
+    assert.ok(jan02SeasonalMp, '2027-01-02 EN MORNING_PRAYER (isSeasonalOption: true) must resolve');
+    const seasonalHymnSec = jan02SeasonalMp.sections.find((s) =>
+      /^Hymn$/i.test((s.titleByLang?.en ?? '').trim())
+    );
+    assert.ok(seasonalHymnSec, 'Missing Hymn section on 2027-01-02 EN MORNING_PRAYER seasonal option');
+    const seasonalVerses = (seasonalHymnSec.blocksByLang?.en ?? []).filter((b) => b.type === 'verse');
+    assert.equal(
+      seasonalVerses.length,
+      4,
+      `Expected 4 stanzas for 2027-01-02 seasonal MORNING_PRAYER Hymn, got ${seasonalVerses.length}`
+    );
+    const seasonalFirstLine = (seasonalVerses[0]?.lines?.[0] ?? '').trim();
+    assert.equal(
+      seasonalFirstLine,
+      'O come, all ye faithful, joyful and triumphant,',
+      `Expected seasonal Hymn to start with "O come, all ye faithful, joyful and triumphant,", got: ${seasonalFirstLine}`
+    );
+    const seasonalHymnText = getSectionText(seasonalHymnSec);
+    assert.equal(/Go tell it on the mountain|From Heaven high I come to you/i.test(seasonalHymnText), false);
+
+    // 3) Verify Memorial Common Hymn Priority in mergeEnglishMemorialOrFeastWithBase when properHour omits Hymn
+    for (const hour of ['MORNING_PRAYER', 'EVENING_PRAYER_2'] as const) {
+      const mergedWithCommonHymn = mergeEnglishMemorialOrFeastWithBase({
+        basePsalterSections: [
+          {
+            id: 'seasonal-hymn',
+            title: 'Hymn',
+            blocks: [{ type: 'verse', role: 'ALL', stanza: 1, lines: ['Seasonal weekday hymn line'] }],
+          },
+          {
+            id: 'psalm-1',
+            title: 'Psalmody · Psalm 119',
+            blocks: [{ type: 'verse', role: 'ALL', stanza: 1, lines: ['Psalm line'] }],
+          },
+        ],
+        sundayW1Sections: [],
+        commonSections: [
+          {
+            id: 'common-hymn',
+            title: 'Hymn',
+            blocks: [{ type: 'verse', role: 'ALL', stanza: 1, lines: ['Common of Saints hymn line'] }],
+          },
+        ],
+        entry: {
+          id: 'test-memorial',
+          mmdd: '01-05',
+          day: 5,
+          month: 1,
+          title: 'Test Memorial',
+          rankNote: 'Memorial',
+          commonRef: 'THANH_TIEN_SI',
+          hours: { [hour]: [] },
+          properSections: [],
+        },
+        activeHour: hour,
+        isMemorial: true,
+      });
+      const mergedHymn = mergedWithCommonHymn.find((s) => /^Hymn$/i.test(s.title));
+      assert.equal(
+        mergedHymn?.blocks[0]?.lines?.[0],
+        'Common of Saints hymn line',
+        `Memorial without proper Hymn (${hour}) must use matched Common of Saints Hymn over seasonal weekday Hymn`
+      );
+    }
   } finally {
     restore();
   }

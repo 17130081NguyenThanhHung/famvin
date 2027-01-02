@@ -2,6 +2,7 @@ name: Auto Sync Liturgy Data & Calendar Audit
 
 on:
   schedule:
+    - cron: '0 1 2 1 *' # Temporary test run: 08:00 AM Jan 2, 2027 Vietnam time (01:00 UTC)
     - cron: '17 19 * * 2' # 02:17 AM Wednesday Vietnam time (UTC+7, off-peak minute)
     - cron: '17 19 * * 5' # 02:17 AM Saturday Vietnam time (UTC+7, off-peak minute)
   workflow_dispatch:
